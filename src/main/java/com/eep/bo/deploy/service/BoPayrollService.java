@@ -556,6 +556,9 @@ public class BoPayrollService {
 		vacations.unpaid(ym).forEach((k, v) -> unpaid.put(String.valueOf(k), v));
 		Map<Object, Map<String, Object>> existing = new HashMap<>();
 		mapper.selectPayrollRows(one("YM", ym)).forEach(r -> existing.put(r.get("STAFF_SQ"), r));
+		// 사람이 고친 건별 기본(급여 줄 MANUAL_FIELDS 의 D+투입번호)은 다시 계산해도 그 값을 둔다(P4H 실제 지급액 등)
+		Map<String, Long> oldDetail = new HashMap<>();
+		mapper.selectPayrollDetails(one("YM", ym)).forEach(d -> oldDetail.put(d.get("STAFF_SQ") + "/" + d.get("DEPLOY_SQ"), n(d.get("BASE_AMT"))));
 		List<Object> keepDeploy = new ArrayList<>(), keepStaff = new ArrayList<>();
 		for (List<Map<String, Object>> rows : byStaff.values()) {
 			Map<String, Object> staff = rows.get(0);
@@ -586,6 +589,7 @@ public class BoPayrollService {
 			}
 			String type = str(primary.get("EMP_TYPE_CD"));
 			boolean hasOwn = overlap.stream().anyMatch(x -> PayCalc.isOwn(str(x.get("EMP_TYPE_CD"))));
+			Set<String> manualNow = manual(existing.getOrDefault(staff.get("STAFF_SQ"), new HashMap<>()));
 			long base = 0, meal = 0;
 			for (Map<String, Object> d : overlap) {
 				int days = (Integer) d.get("WORK_DAYS");
@@ -610,6 +614,10 @@ public class BoPayrollService {
 				int unpaidHalf = com.eep.bo.staff.service.StaffVacationService.unpaidHalfDays(unpaid.get(String.valueOf(staff.get("STAFF_SQ"))), PayCalc.date(d.get("START_DT")), PayCalc.date(d.get("END_DT")), ym);
 				if (unpaidHalf > 0 && b > 0) {
 					b = Math.max(0, b - PayCalc.unpaidCut(n(d.get("COST_PRICE")), unpaidHalf, total));
+				}
+				Long kept = oldDetail.get(d.get("STAFF_SQ") + "/" + d.get("DEPLOY_SQ"));
+				if (kept != null && manualNow.contains("D" + d.get("DEPLOY_SQ"))) {
+					b = kept;
 				}
 				// 본인 계약이 있는 사람의 기타계약·외부(수수료·기타)는 업체에 주는 돈이라 급여 기본에 넣지 않는다. 건별 기본(PAYROLL_D)에는 남겨 derive 가 기타·수수료로 센다
 				if (!hasOwn || PayCalc.isOwn(str(d.get("EMP_TYPE_CD")))) {
@@ -874,7 +882,7 @@ public class BoPayrollService {
 		if (!manual(r).isEmpty()) {
 			List<String> names = new ArrayList<>();
 			for (String m : manual(r)) {
-				names.add(m.equals("BASE_AMT") ? "기본" : m.equals("MEAL_AMT") ? "식대" : m.equals("BONUS_AMT") ? "상여" : m);
+				names.add(m.equals("BASE_AMT") ? "기본" : m.equals("MEAL_AMT") ? "식대" : m.equals("BONUS_AMT") ? "상여" : m.matches("D\\d+") ? "계약 건별 기본(업체 몫 등)" : m);
 			}
 			flag(f, "수기", "사람이 고친 칸: " + String.join(", ", names) + "\n자동계산을 덮어쓰지 않습니다. 빈칸으로 저장하면 자동값으로 돌아갑니다.");
 		}
