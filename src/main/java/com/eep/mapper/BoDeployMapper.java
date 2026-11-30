@@ -75,6 +75,11 @@ public interface BoDeployMapper {
 	public int deleteBonus(Map<String, Object> param);							//켠 사람이 없을 때만 지운다
 	public int saveBonusApply(Map<String, Object> param);						//BONUS_SQ, STAFF_SQ, AMT, REFERRER_SQ, EMPLY_ID
 	public int deleteBonusApply(Map<String, Object> param);
+	public List<Map<String, Object>> selectBonusStops();						//회차 지급중지(사유)
+	public int insertBonusStop(Map<String, Object> param);						//BONUS_SQ, STAFF_SQ, MONTHS, REASON, EMPLY_ID
+	public int deleteBonusStop(Map<String, Object> param);						//BONUS_SQ, STAFF_SQ, MONTHS
+	public List<Map<String, Object>> selectReferralStaff();					//추천인 검색: 퇴사자 포함 모든 직원
+	public String selectFirstPayYm();											//급여 대장 첫 달(그 전 달 상여는 지급된 것으로 본다)
 	public Map<String, Object> selectDeployOne(Map<String, Object> param);		//DEPLOY_SQ
 	public int updateDeployDirect(Map<String, Object> param);					//DEPLOY_SQ, CLIENT_DIRECT_CD, CLIENT_DIRECT_AMT, UPDT_EMPLY_ID
 	public int insertDeployChange(Map<String, Object> param);					//DEPLOY_SQ, STAFF_SQ, FIELD, BEFORE_VAL, AFTER_VAL, REASON, EMPLY_ID

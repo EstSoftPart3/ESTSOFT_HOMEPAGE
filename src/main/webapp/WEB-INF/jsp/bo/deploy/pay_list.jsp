@@ -2,6 +2,7 @@
 
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_head.jspf"%>
 <%@ include file="/WEB-INF/jsp/bo/deploy/deploy_common.jspf"%>
+<%@ include file="/WEB-INF/jsp/bo/deploy/referral.jspf"%>
 <style>
 	/* 펼치는 묶음 색: 수당 청록, 공제 주황, 손익 보라. 버튼·색 띠·칸이 같은 색이다 */
 	#lHead th, #lBody td { white-space: nowrap; }
@@ -238,6 +239,9 @@
 	$(document).on('change', '#pickAll', function() { var on = this.checked; $('#lBody .pl-pick').each(function() { if (this.checked !== on) $(this).prop('checked', on).trigger('change'); }); });
 
 	$(function() {
+		// 지급중지·추천인 변경은 급여 금액이 바뀌므로 대장을 다시 계산해 읽는다
+		REF.afterStop = function() { load(); };
+		refLoad('/admin/pay', function() { if (rows.length) render(); });
 		$('#ym').val(ym).on('change', function() { if (this.value) { ym = this.value; load(); } });
 		$('#keyword').on('input', render);
 		$('.pl-filter').on('change', render);
@@ -451,7 +455,7 @@
 		if (pickedYm !== ym) { picked = {}; pickedYm = ym; }
 		var bands = $('<tr class="pl-bands">').append('<th colspan="9"></th>')
 			.append(band('show-allow', 'allow', '수당', ALLOW.length)).append(band('show-ded', 'ded', '공제', DED.length)).append('<th colspan="2"></th>')
-			.append(band('show-pl', 'pl', '손익', 6)).append('<th colspan="3"></th>');
+			.append(band('show-pl', 'pl', '손익', 6)).append('<th colspan="5"></th>');
 		var $h = $('<tr>').append($('<th class="pl-pick-col">').append($('<input type="checkbox" id="pickAll" aria-label="보이는 사람 모두 체크">')))
 			.append(sortTh('성명', 'STAFF_NM', 'pl-name-col')).append(sortTh('형태', 'TYPE')).append(sortTh('고객사', 'CLIENT')).append(sortTh('프로젝트', 'PRJ'))
 			.append(sortTh('근무기간', 'PERIOD')).append($('<th data-c="PROB">').append($('<button type="button" class="pl-prob-btn" id="probToggle">').attr('aria-expanded', probOpen).text(probOpen ? '수습기간 ▾' : '수습 ▸')))
@@ -462,6 +466,7 @@
 		$h.append(sortTh('공제계', 'DED_TOTAL', 'dp-num c-ded pl-calc-h')).append(sortTh('실지급', 'NET', 'dp-num pl-calc-h')).append(sortTh('전월대비', 'DELTA_PCT', 'dp-num pl-calc-h')).append('<th class="pl-stub"></th>');
 		[['실매출', 'REAL_SALE'], ['기타', 'BUY'], ['수수료', 'FEE'], ['회사부담', 'COMPANY'], ['퇴직금(당월)', 'RETIRE']].forEach(function(t) { $h.append(sortTh(t[0], t[1], 'dp-num x-pl pl-calc-h')); });
 		$h.append(sortTh('영업이익', 'PROFIT', 'dp-num pl-profit pl-calc-h')); // 손익을 접어도 영업이익은 보인다
+		$h.append('<th data-c="REF_BY">추천인</th><th data-c="REF_PICK">추천인재 💰</th>');
 		$h.append(sortTh('확인 사항', 'FLAGS')).append('<th>메모</th><th>이력</th>');
 		$('#lHead').empty().append(bands).append($h).append(sumRow($h, list));
 		var $b = $('#lBody').empty();
@@ -496,7 +501,8 @@
 			var $tr = $('<tr>').attr('data-sq', r.STAFF_SQ).toggleClass('pl-picked', !!picked[r.STAFF_SQ]).toggleClass('pl-secret', !!r.SECRET).toggleClass('pl-dup', dup)
 				.append(rsAll($('<td class="pl-pick-col">')).append($('<input type="checkbox" class="pl-pick">').val(r.STAFF_SQ).prop('checked', !!picked[r.STAFF_SQ]).attr('aria-label', r.STAFF_NM + ' 체크')))
 				.append(rsAll($('<td class="pl-name-col">')).append(dupArrow(r, cs)).append(r.SECRET ? $('<span title="시크릿">').text('🔒 ') : '').append($('<button type="button" class="dp-name">').text(r.STAFF_NM).on('click', function() { openDetail(r); })));
-			contractCells(r, cs[0] || {}, true).forEach(function($td) { $tr.append($td); });
+			// 퇴사한 추천인 줄은 투입 건이 없다: 프로젝트 자리에 어떤 추천비인지
+			contractCells(r, cs[0] || (r.REF_ONLY ? { PRJ_NM: (r.BONUS_PLAN || []).filter(function(p) { return p.REFERRAL && p.YM === ym && p.OK; }).map(function(p) { return p.LABEL; }).join(', ') } : {}), true).forEach(function($td) { $tr.append($td); });
 			$tr.append((vk ? $('<td class="dp-num">').text(dpWon((cs[0] || {}).COST_PRICE)).append(' <small class="text-muted">계약</small>').attr('title', '투입 건 계약 단가 · 그 달 업체에 실제로 준 돈은 ' + (vk === 'fee' ? '수수료' : '기타') + ' 칸') : own.length > 1 ? $('<td class="dp-num">').text(dpWon((cs[0] || {}).BASE_AMT)).prepend(baseHowBtn(r)) : cell(r, 'BASE_AMT', '')).attr('data-c', 'BASE_AMT'));
 			ALLOW.forEach(function(a) { $tr.append(rs(cell(r, a[0], 'x-allow'))); });
 			$tr.append(rs(vk ? vendorDash('c-allow') : $('<td class="dp-num c-allow font-weight-bold pl-calc">').text(dpWon(r.PAY_TOTAL))));
@@ -505,6 +511,7 @@
 				.append(rs($('<td class="dp-num pl-calc">').text(r.DELTA_PCT === undefined ? '' : (r.DELTA_PCT > 0 ? '+' : '') + r.DELTA_PCT + '%').toggleClass('text-danger', Math.abs(r.DELTA_PCT || 0) >= 10)))
 				.append(rs($('<td class="pl-stub">')))
 				.append(rs($('<td class="dp-num x-pl pl-calc">').text(dpWon(pv.sale)))).append(rs(plAmt('buy'))).append(rs(plAmt('fee'))).append(rs($('<td class="dp-num x-pl pl-calc">').text(dpWon(r.COMPANY)))).append(rs(retireCell(r))).append(rs(r.OFFICE ? $('<td class="dp-num pl-profit text-muted" title="투입현황에서 내근직으로 켠 사람은 영업이익(합계 포함)에서 뺍니다">').text('내근 제외') : $('<td class="dp-num pl-profit font-weight-bold pl-calc">').text(dpWon(pv.profit))))
+				.append(rs(refByCell($('<td>'), r.STAFF_SQ, r.STAFF_NM))).append(rs(refPickCell($('<td>'), r.STAFF_SQ, r.STAFF_NM)))
 				.append(rs($('<td>')).append(r.FLAGS.map(function(f) { return flagChip(r, f); })))
 				.append(rs($('<td>')).append(countBtn('💬', r.MEMO_CNT, r.STAFF_NM + ' 메모', function() { memoPopup(r); })))
 				.append(rs($('<td>')).append(countBtn('✎', r.CHG_CNT, r.STAFF_NM + ' 수정이력', function() { historyPopup(r); })));
@@ -627,7 +634,7 @@
 		DED.forEach(function() { out.push($('<td class="x-ded">')); });
 		out.push($('<td class="c-ded">'), $('<td class="dp-num font-weight-bold">').text(amt), $('<td>'), $('<td class="pl-stub">'));
 		for (var i = 0; i < 5; i++) out.push($('<td class="x-pl">'));
-		out.push($('<td class="pl-profit">'), $('<td>'), $('<td>'), $('<td>'));
+		out.push($('<td class="pl-profit">'), $('<td class="rf-by-td">'), $('<td class="rf-pick-td">'), $('<td>'), $('<td>'), $('<td>'));
 		return out;
 	}
 
@@ -646,6 +653,7 @@
 	function isOther(r, d) { var t = typeOf(d) || r.EMP_TYPE_CD; return !isOwnT(t) && r.DETAILS.some(function(x) { return isOwnT(typeOf(x)); }); }
 	// 업체 몫만 있는 사람(P4H·외부 단독): 이에스티 급여가 아니라 업체에 주는 돈. 'fee'(외부수수료만) | 'buy' | ''(본인 계약 있음)
 	function vendorKind(r) {
+		if (r.REF_ONLY) return 'buy'; // 퇴사한 추천인의 추천비: 급여 아님, 기타 칸
 		var ds = r.DETAILS;
 		if (!ds.length || ds.some(function(d) { return !typeOf(d) || isOwnT(typeOf(d)); })) return '';
 		return ds.every(function(d) { return isFeeT(typeOf(d)); }) ? 'fee' : 'buy';
@@ -682,9 +690,15 @@
 	function flagChip(r, f) {
 		var $p = dpFlag(f);
 		// 상여 칩의 ✕ 는 이번 달 상여 제외, 그 밖의 칩은 확인 완료(숨김)
-		var bonus = f.K === '상여', what = bonus ? '이번 달 상여 제외' : '확인 완료(숨김)';
+		var bonus = f.K === '상여', ref = f.K === '퇴사한 추천인', what = bonus ? '이번 달 상여 제외' : ref ? '이 달 추천비 삭제' : '확인 완료(숨김)';
 		if (!monthClosed) $p.append($('<button type="button" class="pl-x">').attr({ title: what, 'aria-label': r.STAFF_NM + ' ' + f.K + ' ' + what }).text('✕').on('click', function(e) {
 			e.stopPropagation(); dpHide();
+			// 퇴사한 추천인의 외부기타 추천비: 사유를 받아 이 달 회차를 지급중지(매입에서도 빠진다)
+			if (ref) return bootbox.prompt({ title: r.STAFF_NM + ' ' + dpYmLabel(ym) + ' 추천비 ' + dpWon(r.BASE_AMT) + '원 삭제 — 사유(필수)', inputType: 'textarea', callback: function(v) {
+				if (v === null) return;
+				if (!$.trim(v)) { bootbox.alert('사유를 적어 주세요.'); return false; }
+				hrPost('/admin/pay/referralStopData.do', { STAFF_SQ: r.STAFF_SQ, YM: ym, STOP: 'Y', REASON: $.trim(v) }, function() { load(); refLoad('/admin/pay'); });
+			} });
 			function send() { hrPost('/admin/pay/ackData.do', { YM: ym, STAFF_SQ: r.STAFF_SQ, FLAG_K: f.K }, function() { load(); }); }
 			if (!bonus) return send();
 			bootbox.confirm(r.STAFF_NM + '의 ' + dpYmLabel(ym) + ' 상여 ' + dpWon(r.BONUS_AMT) + '원을 뺄까요? 수정이력과 상세의 상여 탭에 제외로 남습니다.', function(ok) { if (ok) send(); });

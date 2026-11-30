@@ -2,6 +2,7 @@
 
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_head.jspf"%>
 <%@ include file="/WEB-INF/jsp/bo/deploy/deploy_common.jspf"%>
+<%@ include file="/WEB-INF/jsp/bo/deploy/referral.jspf"%>
 <style>
 	#listHead th, #listBody td { white-space: nowrap; }
 	.st-bn { display: inline-flex; align-items: center; gap: 4px; margin: 1px 4px 1px 0; }
@@ -538,6 +539,7 @@
 			if (then) then();
 		});
 		loadBonus();
+		refLoad('/admin/staff', function() { render(); });
 	}
 
 	// ── 상여 적용 칩 (상여관리 권한이 있을 때만: 권한이 없으면 주소가 막혀 열이 안 생긴다) ──
@@ -547,7 +549,7 @@
 			if (!res || !res.result || !res.result.items) return;
 			BN = res.result;
 			var keep = $('#fBonus').val();
-			$('#fBonus').empty().append('<option value="">전체</option>').append(BN.items.filter(function(b) { return b.USE_YN === 'Y'; }).map(function(b) { return $('<option>').val(b.BONUS_SQ).text(b.BONUS_NM); })).val(keep || '');
+			$('#fBonus').empty().append('<option value="">전체</option>').append(BN.items.filter(function(b) { return b.USE_YN === 'Y' && b.TARGET_CD !== 'REFERRER'; }).map(function(b) { return $('<option>').val(b.BONUS_SQ).text(b.BONUS_NM); })).val(keep || '');
 			$('#bonusBar').removeClass('d-none').addClass('d-flex');
 			render();
 		});
@@ -557,7 +559,8 @@
 	var bnOpen = {}; // STAFF_SQ -> 펼침. 접힌 칸은 켜진 상여만 보인다
 	function bonusCell($td, r) {
 		var pick = $('#fBonus').val(), open = !!bnOpen[r.STAFF_SQ], shown = 0;
-		BN.items.filter(function(b) { return b.USE_YN === 'Y' && (!pick || String(b.BONUS_SQ) === pick); }).forEach(function(b) {
+		// 인재추천은 추천인·추천인재 칸에서 다룬다
+		BN.items.filter(function(b) { return b.USE_YN === 'Y' && b.TARGET_CD !== 'REFERRER' && (!pick || String(b.BONUS_SQ) === pick); }).forEach(function(b) {
 			var a = BN.applies.filter(function(x) { return x.BONUS_SQ === b.BONUS_SQ && x.STAFF_SQ === r.STAFF_SQ; })[0], on = !!a;
 			if (!on && !open) return;
 			shown++;
@@ -665,8 +668,9 @@
 		var list = filtered(), multi = Object.keys(STATUS).filter(function(k) { return shownSt[k]; }).length > 1;
 		renderSummary(list);
 		var cols = [['SEQ_NO', 'NO'], multi ? ['_STATUS', '재직 상태'] : null, ['ORG_NM', '소속'], ['DEPT_NM', '부서'], ['POSITION_NM', '직급'], ['STAFF_NM', '성명'], ['PHONE', '전화번호'], ['EMAIL', '개인 메일'], ['COMPANY_EMAIL', '회사 메일'],
-			['JOIN_DT', '입사일'], shownSt.LEFT ? ['LEAVE_DT', '퇴사일'] : null, ['_TENURE', '근속'], ['_DOCS', '서류'], BN && !onlyLeft() ? ['_BONUS', '상여 적용'] : null, ['_MEMO', '메모']].filter(Boolean);
-		$('#listHead').empty().append($('<tr>').append(cols.map(function(c) { return $('<th>').text(c[1]); })));
+			['JOIN_DT', '입사일'], shownSt.LEFT ? ['LEAVE_DT', '퇴사일'] : null, ['_TENURE', '근속'], ['_DOCS', '서류'], BN && !onlyLeft() ? ['_BONUS', '상여 적용'] : null,
+			REF.ready ? ['REF_BY', '추천인'] : null, REF.ready ? ['REF_PICK', '추천인재 💰'] : null, ['_MEMO', '메모']].filter(Boolean);
+		$('#listHead').empty().append($('<tr>').append(cols.map(function(c) { return $('<th>').attr('data-c', /^REF_/.test(c[0]) ? c[0] : null).text(c[1]); })));
 		var $body = $('#listBody').empty();
 		if (!list.length) { boEmpty($body, '해당하는 직원이 없습니다.'); return; }
 		list.forEach(function(r) {
@@ -686,6 +690,10 @@
 					$td.text(STATUS[r.STATUS_CD] || r.STATUS_CD);
 				} else if (c[0] === '_BONUS') {
 					if (r.STATUS_CD !== 'LEFT') bonusCell($td.addClass('st-bonus'), r);
+				} else if (c[0] === 'REF_BY') {
+					refByCell($td, r.STAFF_SQ, r.STAFF_NM);
+				} else if (c[0] === 'REF_PICK') {
+					refPickCell($td, r.STAFF_SQ, r.STAFF_NM);
 				} else if (c[0] === '_MEMO') {
 					$td.append(hrMemoBtn(MEMO_API, r.STAFF_SQ, r.MEMO_CNT, r.STAFF_NM, function() { load(); }));
 				} else {

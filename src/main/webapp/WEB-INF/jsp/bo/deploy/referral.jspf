@@ -1,0 +1,159 @@
+<%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
+<%-- 인재추천: 투입현황·급여관리·직원관리 공통 칸 2개(추천인 · 추천인재 💰). 이름만 보이고, 올리면 카드, 누르면 지급·지급중지 창.
+     쓰는 쪽: refLoad('/admin/deploy', 다시 그리기) 후 refByCell($td, 직원번호) · refPickCell($td, 직원번호). deploy_common.jspf·hr_script 뒤에 넣는다 --%>
+<style>
+	th[data-c="REF_BY"] { background: #0e7490 !important; color: #fff !important; }
+	th[data-c="REF_PICK"] { background: #7c3aed !important; color: #fff !important; }
+	td[data-c="REF_BY"], td.rf-by-td { background: #ecfeff; }
+	td[data-c="REF_PICK"], td.rf-pick-td { background: #f5f3ff; }
+	.rf-nm { background: none; border: 0; padding: 0; font-weight: 700; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+	.rf-nm.by { color: #0e7490; } .rf-nm.pick { color: #7c3aed; }
+	.rf-nm.off { color: #8a949c; text-decoration: line-through; }
+	.rf-off { color: #8a949c; font-size: 11px; margin-left: 2px; }
+	.rf-add { background: none; border: 1px dashed #b9c2ca; border-radius: 4px; color: #8a949c; font-size: 11px; line-height: 1; padding: 1px 5px; cursor: pointer; opacity: 0; }
+	td:hover > .rf-add, .rf-add:focus { opacity: 1; }
+	.rf-none { color: #c3cad0; }
+	.rf-ok { color: #16a34a; font-weight: 700; } .rf-next { color: #0b6e8a; font-weight: 700; } .rf-bad { color: #dc3545; font-weight: 700; } .rf-mut { color: #8a949c; }
+	.rf-out { color: #b45309; font-weight: 700; }
+	.rf-step td, .rf-step th { vertical-align: middle !important; }
+	.rf-list { max-height: 260px; overflow: auto; border: 1px solid #e5e8eb; border-top: 0; border-radius: 0 0 6px 6px; }
+	.rf-list button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #f0f2f4; background: #fff; padding: 6px 9px; }
+	.rf-list button:hover, .rf-list button:focus { background: #eef9fc; }
+	.rf-list small { color: #8a949c; margin-left: 6px; }
+	@media (hover: none) { .rf-add { opacity: 1; } }
+</style>
+<script>
+var REF = { base: '/admin/deploy', links: [], staff: [], byPerson: {}, byRef: {}, redraw: null, ready: false };
+function refLoad(base, redraw) {
+	REF.base = base;
+	REF.redraw = redraw || REF.redraw;
+	$.post(base + '/referralData.do', {}, function(res) {
+		if (res.error) return;
+		var d = res.result || {};
+		REF.links = d.links || [];
+		REF.staff = d.staff || [];
+		REF.byPerson = {};
+		REF.byRef = {};
+		REF.links.forEach(function(l) {
+			REF.byPerson[l.STAFF_SQ] = l;
+			if (l.REFERRER_SQ) (REF.byRef[l.REFERRER_SQ] = REF.byRef[l.REFERRER_SQ] || []).push(l);
+		});
+		REF.ready = true;
+		if (REF.redraw) REF.redraw();
+	});
+}
+function refYm(ym) { return ym ? ym.substring(2, 4) + '/' + Number(ym.substring(5, 7)) : ''; }
+function refDt(d) { return d ? d.substring(2, 4) + '/' + Number(d.substring(5, 7)) + '/' + Number(d.substring(8, 10)) : ''; }
+// 회차 상태 글자와 색. OUT = 추천인이 퇴사해 외부기타로 나감
+function refState(s) {
+	var pay = s.OUT ? '외부기타' : '급여';
+	switch (s.STATUS) {
+		case 'PAID': return ['rf-ok', refYm(s.YM) + ' ' + pay + ' 지급완료'];
+		case 'NOW': return [s.OUT ? 'rf-out' : 'rf-next', refYm(s.YM) + ' ' + pay + ' (이번 달)'];
+		case 'NEXT': return [s.OUT ? 'rf-out' : 'rf-next', '~' + refDt(s.ACHIEVE_DT) + ' → ' + refYm(s.YM) + ' ' + pay];
+		case 'LATER': return ['rf-mut', '~' + refDt(s.ACHIEVE_DT) + ' → ' + refYm(s.YM) + ' ' + pay];
+		case 'STOP': return ['rf-bad', '중지 · ' + (s.STOP_REASON || '')];
+		default:
+			var left = s.TARGET ? Math.max(0, Number(s.TARGET) - Number(s.WORKED || 0)) : 0;
+			return ['rf-bad', (s.WHY || '못 채움') + (left ? ' · ' + left + '일 남음' : '')];
+	}
+}
+function refSums(l) {
+	var got = 0, rest = 0;
+	l.steps.forEach(function(s) { if (s.STATUS === 'PAID') got += Number(s.AMT); else if (s.STATUS !== 'STOP' && s.STATUS !== 'MISS') rest += Number(s.AMT); });
+	return { got: got, rest: rest };
+}
+// 남은 회차가 모두 중지면 이름에 줄을 긋는다
+function refStopped(l) { var open = l.steps.filter(function(s) { return s.STATUS !== 'PAID'; }); return open.length > 0 && open.every(function(s) { return s.STATUS === 'STOP'; }); }
+function refCard(l, head) {
+	var sm = refSums(l), h = '<div class="dp-card sm"><div class="dp-card-top" style="background:' + (head === 'by' ? '#0e7490' : '#7c3aed') + ';color:#fff">'
+		+ dpEsc(head === 'by' ? '추천인 ' + (l.REFERRER_NM || '미지정') + ' → ' + l.STAFF_NM : l.STAFF_NM) + '<span style="color:#fff">' + dpEsc((l.BASE_DT ? refDt(l.BASE_DT) + ' 투입' : '투입 기록 없음') + (l.STAFF_LEFT ? ' · 퇴사' : '')) + '</span></div><div class="dp-sec">';
+	if (!l.REFERRER_SQ) h += '<div><span>추천인이 비어 있어 지급되지 않습니다</span></div>';
+	l.steps.forEach(function(s) {
+		var st = refState(s);
+		h += '<div><span>' + dpEsc(s.STEP) + ' · ' + dpWon(s.AMT) + '</span><span class="' + st[0] + '">' + dpEsc(st[1]) + '</span></div>';
+	});
+	h += '</div><div class="dp-sec"><div class="s"><span>받음 ' + dpWon(sm.got) + ' · 남음 ' + dpWon(sm.rest) + '</span><span>받는 사람 ' + dpEsc(l.REFERRER_NM || '—') + '</span></div>';
+	if (l.REFERRER_LEFT) h += '<div class="s"><span class="rf-out">퇴사한 추천인 · 외부기타 지급</span><span></span></div>';
+	return h + '<div class="s"><span>누르면 지급 · 지급중지</span><span></span></div></div></div>';
+}
+function refNameBtn(l, kind) {
+	var nm = kind === 'by' ? l.REFERRER_NM : l.STAFF_NM, off = refStopped(l);
+	var $b = $('<button type="button" class="rf-nm">').addClass(kind).toggleClass('off', off).text(nm || '미지정')
+		.attr('aria-label', (kind === 'by' ? '추천인 ' : '추천인재 ') + (nm || '미지정') + (off ? ' 지급중지' : '') + ' 지급 상태 보기')
+		.on('click', function(e) { e.stopPropagation(); dpHide(); refPopup(l); });
+	dpHover($b, $b, function() { return refCard(l, kind); });
+	return off ? $b.add($('<span class="rf-off">').text('중지')) : $b;
+}
+// 이 사람을 추천한 사람(1명)
+function refByCell($td, sq, name) {
+	$td.addClass('rf-by-td');
+	if (!REF.ready) return $td;
+	var l = REF.byPerson[sq];
+	if (l && l.REFERRER_SQ) return $td.append(refNameBtn(l, 'by'));
+	return $td.append($('<span class="rf-none">').text('— ')).append($('<button type="button" class="rf-add">').text('＋').attr({ title: '추천인 넣기', 'aria-label': (name || '') + ' 추천인 넣기' })
+		.on('click', function(e) { e.stopPropagation(); refPick((name || '') + ' 추천인', sq, function(p) { refSave(sq, p.STAFF_SQ); }); }));
+}
+// 이 사람이 추천한 사람들(추천비는 이 사람이 받음)
+function refPickCell($td, sq, name) {
+	$td.addClass('rf-pick-td');
+	if (!REF.ready) return $td;
+	(REF.byRef[sq] || []).forEach(function(l, i) { if (i) $td.append(', '); $td.append(refNameBtn(l, 'pick')); });
+	if (!(REF.byRef[sq] || []).length) $td.append($('<span class="rf-none">').text('— '));
+	return $td.append(' ').append($('<button type="button" class="rf-add">').text('＋').attr({ title: '추천인재 넣기', 'aria-label': (name || '') + ' 추천인재 넣기' })
+		.on('click', function(e) { e.stopPropagation(); refPick((name || '') + '이(가) 추천한 사람', null, function(p) { refSave(p.STAFF_SQ, sq); }, sq); }));
+}
+function refSave(staffSq, referrerSq, done) {
+	hrPost(REF.base + '/referrerSaveData.do', { STAFF_SQ: staffSq, REFERRER_SQ: referrerSq || '' }, function() { bootbox.hideAll(); refLoad(REF.base); if (done) done(); });
+}
+// 이름 검색 창. self = 고를 수 없는 사람
+function refPick(title, self, done, self2) {
+	var $in = $('<input class="form-control" placeholder="이름 2자 이상" autocomplete="off">').attr('aria-label', '이름 검색'), $list = $('<div class="rf-list">');
+	function draw() {
+		var q = $.trim($in.val());
+		$list.empty();
+		if (q.length < 2) return;
+		REF.staff.filter(function(s) { return String(s.STAFF_NM).indexOf(q) >= 0 && String(s.STAFF_SQ) !== String(self) && String(s.STAFF_SQ) !== String(self2); }).slice(0, 20).forEach(function(s) {
+			$list.append($('<button type="button">').append($('<b>').text(s.STAFF_NM), $('<small>').text([s.DEPT_NM || s.ORG_NM, s.STATUS_CD === 'LEFT' ? '퇴사' : '재직'].filter(Boolean).join(' · ')))
+				.on('click', function() { done(s); }));
+		});
+		if (!$list.children().length) $list.append($('<div class="p-2 text-muted small">').text('찾는 이름이 없습니다.'));
+	}
+	$in.on('input', draw);
+	bootbox.dialog({ title: title, message: $('<div>').append($in, $list), buttons: { cancel: { label: '닫기', className: 'btn-secondary' } } }).on('shown.bs.modal', function() { $in.focus(); });
+}
+// 지급 · 지급중지 창
+function refPopup(l) {
+	var $t = $('<table class="table table-sm cal-table rf-step mb-2">').append('<thead><tr><th>회차</th><th class="dp-num">금액</th><th>지급</th><th>상태</th><th></th></tr></thead>'), $b = $('<tbody>').appendTo($t);
+	l.steps.forEach(function(s) {
+		var st = refState(s), $act = $('<td>');
+		if (s.STATUS === 'STOP') $act.append($('<button type="button" class="btn btn-sm btn-outline-success py-0">').text('지급').on('click', function() { refStop(l, s.STEP, s.MONTHS, false); }));
+		else if (s.STATUS !== 'PAID' && s.STATUS !== 'MISS') $act.append($('<button type="button" class="btn btn-sm btn-outline-danger py-0">').text(s.OUT ? '삭제' : '지급중지').on('click', function() { refStop(l, s.STEP, s.MONTHS, true); }));
+		$b.append($('<tr>').toggleClass('table-danger', s.STATUS === 'STOP').append($('<td>').text(s.STEP), $('<td class="dp-num">').text(dpWon(s.AMT)), $('<td>').text(s.YM ? refYm(s.YM) + (s.OUT ? ' 외부기타' : '') : '—'), $('<td>').addClass(st[0]).text(st[1]), $act));
+	});
+	if (!l.steps.length) $b.append($('<tr>').append($('<td colspan="5" class="text-muted">').text(l.REFERRER_SQ ? '투입 기록이 없어 회차를 셀 수 없습니다.' : '추천인을 넣으면 회차가 생깁니다.')));
+	var sm = refSums(l), $m = $('<div>').append(
+		$('<div class="mb-2 small text-muted">').text('추천인 ' + (l.REFERRER_NM || '미지정') + (l.REFERRER_LEFT ? ' (퇴사 · 외부기타로 지급)' : '') + ' · 받음 ' + dpWon(sm.got) + ' · 남음 ' + dpWon(sm.rest) + (l.SET_BY ? ' · ' + l.SET_BY + ' ' + (l.SET_DT || '') + ' 지정' : '')), $t);
+	bootbox.dialog({ title: (l.REFERRER_NM || '추천인 미지정') + ' → ' + l.STAFF_NM + ' · 인재추천', size: 'large', message: $m, buttons: {
+		all: { label: '남은 회차 모두 중지', className: 'btn-outline-danger' + (l.steps.some(function(s) { return s.STATUS !== 'PAID' && s.STATUS !== 'STOP' && s.STATUS !== 'MISS'; }) ? '' : ' d-none'), callback: function() { refStop(l, '남은 회차 모두', 'ALL', true); return false; } },
+		del: { label: '추천인 지우기', className: 'btn-outline-secondary' + (l.REFERRER_SQ ? '' : ' d-none'), callback: function() {
+			bootbox.confirm(l.STAFF_NM + '의 추천인(' + l.REFERRER_NM + ')을 지울까요? 이미 나간 추천비는 그대로이고, 앞으로 회차는 생기지 않습니다.', function(ok) { if (ok) refSave(l.STAFF_SQ, ''); });
+			return false; } },
+		chg: { label: l.REFERRER_SQ ? '추천인 바꾸기' : '추천인 넣기', className: 'btn-outline-primary', callback: function() { refPick(l.STAFF_NM + ' 추천인', l.STAFF_SQ, function(p) { refSave(l.STAFF_SQ, p.STAFF_SQ); }); return false; } },
+		ok: { label: '닫기', className: 'btn-secondary' } } });
+}
+function refStop(l, label, months, stop) {
+	function send(why) {
+		hrPost(REF.base + '/referralStopData.do', { STAFF_SQ: l.STAFF_SQ, MONTHS: months, STOP: stop ? 'Y' : 'N', REASON: why || '' }, function() {
+			bootbox.hideAll();
+			refLoad(REF.base, REF.redraw);
+			if (REF.afterStop) REF.afterStop();
+		});
+	}
+	bootbox.prompt({ title: l.STAFF_NM + ' ' + label + (stop ? ' 지급중지 — 사유(필수)' : ' 다시 지급 — 사유(선택)'), inputType: 'textarea', callback: function(v) {
+		if (v === null) return;
+		if (stop && !$.trim(v)) { bootbox.alert('사유를 적어 주세요.'); return false; }
+		send($.trim(v));
+	} });
+}
+</script>

@@ -205,6 +205,16 @@
 		ORDER BY P.PARTNER_NM, D.PRJ_NM, S.STAFF_NM
 	</select>
 
+	<!-- 퇴사한 추천인의 인재추천비: 급여관리가 투입 건 없이 외부기타로 만든 줄(BoPayrollService.REFERRAL_TYPE) -->
+	<select id="selectReferralBuyLines" parameterType="hashMap" resultType="hashMap">
+		SELECT P.STAFF_SQ, S.STAFF_NM, P.BASE_AMT
+		FROM TB_EEP_PAYROLL_M P
+		JOIN TB_EEP_HR_STAFF_M S ON S.STAFF_SQ = P.STAFF_SQ
+		WHERE P.PAY_YM = #{YM} AND P.EMP_TYPE_CD = 'EXTERNAL_ETC' AND P.BASE_AMT &lt;&gt; 0
+		  AND NOT EXISTS (SELECT 1 FROM TB_EEP_PAYROLL_D D WHERE D.PAY_YM = P.PAY_YM AND D.STAFF_SQ = P.STAFF_SQ)
+		ORDER BY S.STAFF_NM
+	</select>
+
 	<select id="selectTrades" parameterType="hashMap" resultType="hashMap">
 		SELECT T.TRADE_SQ, T.PARTNER_SQ, COALESCE(P.PARTNER_NM, T.PARTNER_NM) AS PARTNER_NM, T.TYPE_NM, T.ITEM_NM, T.START_DT, T.END_DT, T.AMT, T.MEMO, T.REPEAT_UNTIL, COALESCE(T.REPEAT_SRC, T.TRADE_SQ) AS ROOT_SQ
 		FROM TB_EEP_TRADE_M T

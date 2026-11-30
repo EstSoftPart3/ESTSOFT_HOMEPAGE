@@ -34,6 +34,12 @@ public class BoPayrollService {
 	private static final String SS_IMPORT = "payImport";
 	/** 상여 칩 키워드. 이 칩의 ✕ 는 숨김이 아니라 그 달 상여 제외다 */
 	static final String BONUS_K = "상여";
+	/** 급여 줄이 없는 추천인의 인재추천비 줄: 투입 건 없이 외부기타 형태로 기본 칸에 금액 */
+	static final String REFERRAL_TYPE = "EXTERNAL_ETC", REFERRAL_K = "퇴사한 추천인";
+
+	static boolean isReferral(Map<String, Object> plan) {
+		return Boolean.TRUE.equals(plan.get("REFERRAL"));
+	}
 
 	@Autowired
 	private BoDeployMapper mapper;
@@ -249,6 +255,7 @@ public class BoPayrollService {
 		q.put("STAFF_SQ", staffSq);
 		q.put("FLAG_K", keyword);
 		q.put("EMPLY_ID", loginId);
+		require(!REFERRAL_K.equals(keyword), "추천비는 사유를 적고 지워 주세요.");
 		if (BONUS_K.equals(keyword)) {
 			require(!closed(ym), "마감된 달은 상여를 뺄 수 없습니다.");
 			if (mapper.saveAck(q) == 1) {
@@ -261,7 +268,11 @@ public class BoPayrollService {
 
 	/** 켠 상여 전체의 단계별 지급 예정 */
 	public List<Map<String, Object>> bonusPlans() {
-		return BonusCalc.plans(mapper.selectBonusList(), mapper.selectBonusApplies(), mapper.selectDeployList());
+		return plans(mapper.selectDeployList());
+	}
+
+	private List<Map<String, Object>> plans(List<Map<String, Object>> deploys) {
+		return BonusCalc.plans(mapper.selectBonusList(), mapper.selectBonusApplies(), deploys, mapper.selectBonusStops(), LocalDate.now());
 	}
 
 	public void payDate(String ym, String date, String loginId) {
@@ -532,7 +543,7 @@ public class BoPayrollService {
 		for (Map<String, Object> d : deploys) {
 			byStaff.computeIfAbsent(d.get("STAFF_SQ"), k -> new ArrayList<>()).add(d);
 		}
-		Map<String, List<Map<String, Object>>> plans = BonusCalc.byRecipient(BonusCalc.plans(mapper.selectBonusList(), mapper.selectBonusApplies(), deploys));
+		Map<String, List<Map<String, Object>>> plans = BonusCalc.byRecipient(plans(deploys));
 		Set<String> noBonus = new HashSet<>(); // 상여 칩 ✕ 로 이번 달 상여에서 뺀 사람
 		mapper.selectAcks(one("YM", ym)).forEach(a -> {
 			if (BONUS_K.equals(a.get("FLAG_K"))) {
@@ -650,6 +661,29 @@ public class BoPayrollService {
 			}
 			keepStaff.add(staff.get("STAFF_SQ"));
 		}
+		// 급여 줄이 없는 추천인(퇴사 등)의 이 달 인재추천비: 외부기타 줄(급여가 아닌 기타 지급, 매입에도 나감)로 넣는다
+		Set<String> kept = new HashSet<>();
+		keepStaff.forEach(k -> kept.add(String.valueOf(k)));
+		plans.forEach((sq, list) -> {
+			long amt = list.stream().filter(p -> isReferral(p) && ym.equals(p.get("YM")) && Boolean.TRUE.equals(p.get("OK"))).mapToLong(p -> n(p.get("AMT"))).sum();
+			if (amt == 0 || kept.contains(sq) || noBonus.contains(sq)) {
+				return;
+			}
+			Map<String, Object> cur = existing.entrySet().stream().filter(e -> String.valueOf(e.getKey()).equals(sq)).map(Map.Entry::getValue).findFirst().orElse(null);
+			Map<String, Object> auto = new HashMap<>();
+			auto.put("YM", ym);
+			auto.put("STAFF_SQ", Integer.valueOf(sq));
+			auto.put("EMP_TYPE_CD", REFERRAL_TYPE);
+			auto.put("BASE_AMT", cur != null && manual(cur).contains("BASE_AMT") ? n(cur.get("BASE_AMT")) : amt);
+			auto.put("MEAL_AMT", 0L);
+			auto.put("BONUS_AMT", 0L);
+			if (cur == null) {
+				mapper.insertPayroll(auto);
+			} else if (!REFERRAL_TYPE.equals(cur.get("EMP_TYPE_CD")) || n(cur.get("BASE_AMT")) != n(auto.get("BASE_AMT")) || n(cur.get("MEAL_AMT")) != 0 || n(cur.get("BONUS_AMT")) != 0) {
+				mapper.updatePayrollAuto(auto);
+			}
+			keepStaff.add(auto.get("STAFF_SQ"));
+		});
 		Map<String, Object> q = one("YM", ym);
 		q.put("KEEP", keepDeploy);
 		mapper.deletePayrollDetailsExcept(q);
@@ -782,6 +816,7 @@ public class BoPayrollService {
 			r.put("SALE_PRICE", latest == null ? 0 : n(latest.get("SALE_PRICE")));
 			r.put("COST_PRICE", latest == null ? 0 : n(latest.get("COST_PRICE")));
 			r.put("BASE_HOW", baseHow(r, ds));
+			r.put("REF_ONLY", ds.isEmpty() && REFERRAL_TYPE.equals(type));
 		}
 		return rows;
 	}
@@ -817,9 +852,18 @@ public class BoPayrollService {
 			}
 			flag(f, BONUS_K, d + "상여 칸 " + won(n(r.get("BONUS_AMT"))) + (manual(r).contains("BONUS_AMT") ? " (직접 입력)" : "") + "\n✕ 를 누르면 이번 달 상여에서 뺍니다.");
 		}
+		if (Boolean.TRUE.equals(r.get("REF_ONLY"))) {
+			StringBuilder d = new StringBuilder();
+			for (Map<String, Object> b : plan) {
+				if (isReferral(b) && str(b.get("YM")).equals(r.get("PAY_YM")) && Boolean.TRUE.equals(b.get("OK"))) {
+					d.append(b.get("LABEL")).append(" ").append(won(n(b.get("AMT")))).append(" (").append(b.get("ACHIEVE_DT")).append(" 달성)\n");
+				}
+			}
+			flag(f, REFERRAL_K, d + "급여 줄이 없어 외부기타로 지급합니다(기타 칸, 매입에도 나감).\n✕ 를 누르면 사유를 적고 이 달 추천비를 지웁니다.");
+		}
 		StringBuilder miss = new StringBuilder();
 		for (Map<String, Object> b : plan) {
-			if (str(b.get("YM")).equals(r.get("PAY_YM")) && !Boolean.TRUE.equals(b.get("OK"))) {
+			if (str(b.get("YM")).equals(r.get("PAY_YM")) && !Boolean.TRUE.equals(b.get("OK")) && !Boolean.TRUE.equals(b.get("STOP"))) {
 				miss.append(b.get("LABEL")).append(" ").append(won(n(b.get("AMT")))).append("\n").append(b.get("WHY")).append("\n");
 			}
 		}

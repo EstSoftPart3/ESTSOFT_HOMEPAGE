@@ -118,6 +118,7 @@
 	}
 </style>
 <%@ include file="/WEB-INF/jsp/bo/deploy/deploy_common.jspf"%>
+<%@ include file="/WEB-INF/jsp/bo/deploy/referral.jspf"%>
 
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_open.jspf"%>
 				<div class="card-header d-flex align-items-center dp-headbar">
@@ -220,7 +221,7 @@
 	<script>
 	// 이 순서가 순정(기본) 칸 순서. 급여 칸 묶음은 기본으로 계약단가 뒤, 기본 정렬은 입사일 오름차순
 	var COLS = [['STAFF_NM', '성명'], ['EMP_TYPE_CD', '형태'], ['SALE_PARTNER_NM', '매출처'], ['BUY_PARTNER_NM', '매입처'], ['PRJ_NM', '프로젝트'], ['GRADE_CD', '등급'], ['JOIN_DT', '입사일'], ['START_DT', '투입일'],
-		['END_DT', '철수일'], ['REMAIN', '남은 기간'], ['SALE_PRICE', '매출단가', true], ['REAL_SALE', '실매출', true], ['COST_PRICE', '계약단가', true], ['MEMOS', '메모'], ['HIST', '이력'], ['HOME_AREA', '거주지역'], ['WORK_AREA', '근무지역'],
+		['END_DT', '철수일'], ['REMAIN', '남은 기간'], ['SALE_PRICE', '매출단가', true], ['REAL_SALE', '실매출', true], ['COST_PRICE', '계약단가', true], ['MEMOS', '메모'], ['HIST', '이력'], ['REF_BY', '추천인'], ['REF_PICK', '추천인재 💰'], ['HOME_AREA', '거주지역'], ['WORK_AREA', '근무지역'],
 		['CLIENT_NM', '고객사'], ['TENURE', '근속'], ['PRJ', '프로젝트 이력']];
 	var data = null, order = [], view = 'table', drag = null, page = 'ACTIVE', prjCache = {};
 	// 관리자 홈 바로가기: ?page=IDLE(대기 현황) · ENDING(철수 임박)
@@ -250,6 +251,7 @@
 			if (/[?&]view=timeline\b/.test(q)) $('[data-view=timeline]').click();
 			if (x) openDetail(x); else if (/[?&]add=1\b/.test(q)) $('#btnAdd').click();
 		});
+		refLoad('/admin/deploy', function() { if (data) render(); });
 		$('#views').on('click', 'button', function() { page = $(this).attr('data-page'); render(); });
 		$('#showSecret').on('change', function() { render(); });
 		$('#keyword').on('input', render);
@@ -740,7 +742,7 @@
 	}
 
 	// 사람 단위 칸(성명·근속·거주지역·이력 등)은 윗줄에만, 계약 단위 칸은 줄마다
-	var PERSON = ['STAFF_NM', 'JOIN_DT', 'TENURE', 'HOME_AREA', 'PRJ', 'MEMOS', 'HIST'];
+	var PERSON = ['STAFF_NM', 'JOIN_DT', 'TENURE', 'HOME_AREA', 'PRJ', 'MEMOS', 'HIST', 'REF_BY', 'REF_PICK'];
 
 	// 정규·수습은 '정규'로, 입사일부터 3개월(수습 기간) 안이면 '정규(수습 D-n)'
 	function typeLabel(r) {
@@ -768,6 +770,8 @@
 			else if (c[0] === 'STAFF_NM') $td.append(dupArrow(g)).append(r.SECRET ? $('<span title="시크릿">').text('🔒 ') : '').append(r.PSEUDO ? $('<span class="font-weight-bold">').text(r.STAFF_NM) : $('<button type="button" class="dp-name">').text(r.STAFF_NM).on('click', function() { openDetail(r); }));
 			else if (c[0] === 'MEMOS') $td.append(countBtn('💬', counts(data.memoCounts)[r.STAFF_SQ], r.STAFF_NM + ' 메모', function() { memoPopup(r); }));
 			else if (c[0] === 'HIST') $td.append(countBtn('✎', counts(data.chgCounts)[r.STAFF_SQ], r.STAFF_NM + ' 수정이력', function() { historyPopup(r); }));
+			else if (c[0] === 'REF_BY') refByCell($td, r.STAFF_SQ, r.STAFF_NM);
+			else if (c[0] === 'REF_PICK') refPickCell($td, r.STAFF_SQ, r.STAFF_NM);
 			else if (EDIT[c[0]]) editCell($td, r, c);
 			else if (c[0] === 'EMP_TYPE_CD') $td.text(typeName(v));
 			else if (c[2]) $td.addClass('dp-num').text(v ? dpWon(v) : '').append(c[0] === 'SALE_PRICE' && !r.PSEUDO ? dpInfoBtn(r.STAFF_NM + ' 단가·급여 이력', function() { payHistory(r); }) : '');
