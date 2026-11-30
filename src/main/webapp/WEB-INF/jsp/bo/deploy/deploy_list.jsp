@@ -46,8 +46,6 @@
 	.dp-adj { font-size: 10.5px; font-weight: 700; color: #a33; line-height: 1.2; }
 	#dpBody td[data-c=REAL_SALE].edit { cursor: pointer; text-decoration: underline dotted rgba(23,105,47,.6); text-underline-offset: 3px; }
 	.dp-part-sum { font-size: 10.5px; font-weight: 400; color: #6b7680; line-height: 1.2; }
-	.dp-resize { height: 10px; cursor: ns-resize; background: linear-gradient(#b9c2cb, #b9c2cb) center / 48px 3px no-repeat; border-bottom: 1px solid #e5e9ee; }
-	.dp-resize:hover, .dp-resize:focus { background-color: #eef3f8; outline: none; }
 	.dp-pay-tog { border: 0; background: #111; color: #fff; border-radius: 999px; padding: 1px 10px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
 	.dp-pay-band { border: 0; border-radius: 8px; padding: 0 6px; font-size: 11px; font-weight: 700; color: #fff; margin-left: 4px; }
 	.dp-pay-band.a { background: #0e7c86; } .dp-pay-band.d { background: #b4531a; } .dp-pay-band.p { background: #6b3fa0; }
@@ -159,7 +157,6 @@
 									<tbody id="dpBody"></tbody>
 								</table>
 							</div>
-							<div class="dp-resize" id="mainResize" role="separator" aria-orientation="horizontal" aria-label="목록 높이 조절(↑↓)" tabindex="0" title="위아래로 끌어 목록 높이 조절 · 더블클릭하면 창에 맞춤"></div>
 							<div class="small text-muted px-3 py-2">
 								기준월에 걸친 투입 건을 보여 줍니다. 한 달에 두 건 이상이면 최근 건이 윗줄, 나머지는 └ 줄입니다. 칸을 누르면 바로 고치고 수정이력에 남습니다(되돌리기는 ✎ 이력에서).
 								머리글을 좌우로 끌면 순서가 바뀌고 이 계정에 저장됩니다(머리글에서 Alt+←/→ 도 됩니다). <b>추가</b>를 누르면 맨 아래에 입력 행이 생깁니다: Tab 이동, Enter 저장 후 다음 행, Esc 취소.
@@ -709,33 +706,12 @@
 		});
 	}
 
-	// 표 높이를 창 남은 높이에 맞춰 페이지는 그대로, 표 안에서만 스크롤(머리글·합계가 늘 보이게)
-	// 아래 손잡이로 높이를 직접 정하면 그 값(이 브라우저에 기억, 손잡이 더블클릭이면 다시 창에 맞춤)
-	var userH = 0;
-	try { userH = Number(localStorage.getItem('dpScrollH')) || 0; } catch (e) {}
+	// 목록은 높이 제한 없이 모든 줄을 펼친다(페이지가 스크롤). 예전에 손잡이로 정해 둔 높이는 지운다
+	try { localStorage.removeItem('dpScrollH'); } catch (e) {}
 	function fitScroll() {
 		var el = document.getElementById('mainScroll');
-		if (!el || !el.offsetParent) return;
-		el.style.maxHeight = (userH || Math.max(320, window.innerHeight - (el.getBoundingClientRect().top + window.pageYOffset) - 16)) + 'px';
+		if (el) el.style.maxHeight = 'none';
 	}
-	function setUserH(h) {
-		userH = h ? Math.max(200, Math.round(h)) : 0;
-		try { if (userH) localStorage.setItem('dpScrollH', userH); else localStorage.removeItem('dpScrollH'); } catch (e) {}
-		fitScroll();
-	}
-	$(window).on('resize', fitScroll);
-	$(function() {
-		$('#mainResize').on('mousedown', function(e) {
-			e.preventDefault();
-			var y = e.pageY, h = document.getElementById('mainScroll').getBoundingClientRect().height;
-			$(document).on('mousemove.dpr', function(ev) { setUserH(h + ev.pageY - y); }).one('mouseup', function() { $(document).off('mousemove.dpr'); });
-		}).on('dblclick', function() { setUserH(0); })
-			.on('keydown', function(e) {
-				if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-				e.preventDefault();
-				setUserH(document.getElementById('mainScroll').getBoundingClientRect().height + (e.key === 'ArrowDown' ? 40 : -40));
-			});
-	});
 
 	// 프로젝트 칸 앞뒤 표시: 휴직중·대기중(프로젝트 대신), 내근, 🏖 휴가(유급·무급만, 자세한 건 마우스를 올리면)
 	function shortDt(d) { return d ? moment(d).format('YY.M.D') : ''; }
