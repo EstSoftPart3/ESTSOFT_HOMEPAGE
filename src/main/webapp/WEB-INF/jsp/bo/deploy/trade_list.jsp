@@ -190,6 +190,16 @@
 		return $('<button type="button" class="tr-cp" title="복사">&#10697;</button>').attr('aria-label', label + ' ' + v + ' 복사').click(function(e) { e.stopPropagation(); copyText(String(v), label + ' 복사: ' + v); });
 	}
 	function pName(l) { return l.PARTNER_NM || (SALE ? '매출처 미지정' : '매입처 미지정'); }
+
+	// 세금계산서: 업체별 탭(전체 + 업체마다 건 수). 고른 탭은 숨긴 거래처 선택 칸에 둬서 기존 거르기를 그대로 쓴다
+	function drawPartnerTabs() {
+		var cnt = {}, cur = $('#fPartner').val() || '', $t = $('#tabs').empty().show();
+		lines.forEach(function(l) { cnt[pKey(l)] = (cnt[pKey(l)] || 0) + 1; });
+		[['', '전체', lines.length]].concat(Object.keys(cnt).sort(function(a, b) { return pnm[a].localeCompare(pnm[b], 'ko'); }).map(function(k) { return [k, pnm[k], cnt[k]]; })).forEach(function(x) {
+			$('<button type="button" class="cate-tab" role="tab">').toggleClass('active', x[0] === cur).attr('aria-selected', x[0] === cur ? 'true' : 'false').text(x[1] + '(' + x[2] + ')')
+				.click(function() { $('#fPartner').val(x[0]); draw(); }).appendTo($t);
+		});
+	}
 	function sum(list) { return list.reduce(function(a, l) { return a + Number(l.AMT || 0); }, 0); }
 	function issued(g) { return g.length > 0 && g.every(function(l) { return !!l.ISSUE_DT; }); }
 	function typePill(l) { return $('<span class="dp-pill">').addClass(l.SRC_CD === 'D' ? 'rent' : '').text(l.TYPE_NM); }
@@ -238,7 +248,8 @@
 				var $i = $('<input type="checkbox" class="tr-chk">').prop('checked', !invOff[x[0]]).on('change', function() { invOff[x[0]] = !this.checked; draw(); });
 				$c.append($('<label class="tr-chip">').toggleClass('on', !invOff[x[0]]).append($i, document.createTextNode(x[1] + ' ' + x[2])));
 			});
-			$('#tabs, #paneList').hide();
+			$('#paneList, #fPartner').hide();
+			drawPartnerTabs();
 			$('#paneInv').show();
 			drawInv();
 			return;
