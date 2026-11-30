@@ -111,6 +111,51 @@
 	</select>
 
 	<!-- 화면에 원래 있던 칸별 변경 이력(투입현황 TB_EEP_DEPLOY_CHG_H, 급여관리 TB_EEP_PAYROLL_CHG_H). SRC = D | P -->
+	<!-- 그 밖의 화면이 원래 쌓던 이력을 같은 모양(AT, EMPLY_ID, EMPLY_NM, ACT_CD, TARGET_NM, DIFF_TXT, STAFF_SQ)으로.
+		 R 모집 관리 · S 직원 관리(수행이력) · E 장비 관리(대여·이슈) · L 월간 연구일지 · M 메일 설정 -->
+	<select id="selectOtherEdits" parameterType="hashMap" resultType="hashMap">
+		SELECT X.*, COALESCE((SELECT E.EMPLY_NM FROM TB_EEP_EMPLY_M E WHERE E.EMPLY_ID = X.EMPLY_ID LIMIT 1), X.ACTOR_NM, X.EMPLY_ID) AS EMPLY_NM
+		FROM (
+		<choose>
+			<when test='SRC == "R"'>
+			SELECT H.REG_DT AS AT, H.EMPLY_ID, NULL AS ACTOR_NM, H.ACT AS ACT_CD, CONCAT_WS(' · ', R.CLIENT_NM, R.PRJ_NM) AS TARGET_NM, H.SUMMARY AS DIFF_TXT, A.STAFF_SQ
+			FROM TB_EEP_RECRUIT_LOG_H H
+			LEFT JOIN TB_EEP_RECRUIT_M R ON R.RECRUIT_SQ = H.RECRUIT_SQ
+			LEFT JOIN TB_EEP_RECRUIT_APPLY_R A ON A.APPLY_SQ = H.APPLY_SQ
+			WHERE H.REG_DT &gt;= #{FROM} AND H.REG_DT &lt; #{TO}
+			</when>
+			<when test='SRC == "S"'>
+			SELECT H.REG_DT AS AT, H.REG_EMPLY_ID AS EMPLY_ID, NULL AS ACTOR_NM, H.ACT_CD, (SELECT S.STAFF_NM FROM TB_EEP_HR_STAFF_M S WHERE S.STAFF_SQ = H.STAFF_SQ) AS TARGET_NM,
+				CONCAT('수행이력: ', COALESCE(H.DETAIL, H.PRJ_NM, '')) AS DIFF_TXT, H.STAFF_SQ
+			FROM TB_EEP_HR_STAFF_PRJ_LOG_H H
+			WHERE H.REG_DT &gt;= #{FROM} AND H.REG_DT &lt; #{TO}
+			</when>
+			<when test='SRC == "E"'>
+			SELECT H.REG_DT AS AT, H.REG_EMPLY_ID AS EMPLY_ID, NULL AS ACTOR_NM, 'RENT' AS ACT_CD, CONCAT_WS(' · ', Q.EQP_NO, H.HOLDER_NM) AS TARGET_NM,
+				CONCAT('대여: ', COALESCE(H.START_DT, ''), ' ~ ', COALESCE(H.END_DT, ''), IF(H.PURPOSE_NM IS NULL OR H.PURPOSE_NM = '', '', CONCAT(' · ', H.PURPOSE_NM))) AS DIFF_TXT, H.STAFF_SQ
+			FROM TB_EEP_EQP_RENT_H H LEFT JOIN TB_EEP_EQP_M Q ON Q.EQP_SQ = H.EQP_SQ
+			WHERE H.REG_DT &gt;= #{FROM} AND H.REG_DT &lt; #{TO}
+			UNION ALL
+			SELECT I.OPEN_DT, I.REG_EMPLY_ID, NULL, 'ISSUE', Q.EQP_NO, CONCAT('이슈: ', LEFT(I.CONTENT, 60)), NULL
+			FROM TB_EEP_EQP_ISSUE_H I LEFT JOIN TB_EEP_EQP_M Q ON Q.EQP_SQ = I.EQP_SQ
+			WHERE I.OPEN_DT &gt;= #{FROM} AND I.OPEN_DT &lt; #{TO}
+			</when>
+			<when test='SRC == "L"'>
+			SELECT H.REG_DT AS AT, H.ACTOR_ID AS EMPLY_ID, H.ACTOR_NM, H.ACTION_CD AS ACT_CD, CONCAT_WS(' · ', J.YM, J.SNAP_PRJ_NM, J.WRITER_NM) AS TARGET_NM, H.NOTE AS DIFF_TXT, NULL AS STAFF_SQ
+			FROM TB_EEP_LAB_JOURNAL_H H LEFT JOIN TB_EEP_LAB_JOURNAL_M J ON J.JRN_SQ = H.JRN_SQ
+			WHERE H.REG_DT &gt;= #{FROM} AND H.REG_DT &lt; #{TO}
+			</when>
+			<otherwise>
+			SELECT H.REG_DT AS AT, H.EMPLY_ID, NULL AS ACTOR_NM, 'CONF' AS ACT_CD, H.TARGET AS TARGET_NM, H.SUMMARY AS DIFF_TXT, NULL AS STAFF_SQ
+			FROM TB_EEP_MAIL_CONF_H H
+			WHERE H.REG_DT &gt;= #{FROM} AND H.REG_DT &lt; #{TO}
+			</otherwise>
+		</choose>
+		) X
+		ORDER BY X.AT DESC
+		LIMIT 5000
+	</select>
+
 	<!-- 매출처·매입처는 업체 이름, 형태는 코드 이름으로(이 MyBatis 는 include 에 property 를 못 넘겨 두 번 쓴다) -->
 	<select id="selectLegacyEdits" parameterType="hashMap" resultType="hashMap">
 		SELECT H.STAFF_SQ, H.REG_DT AS AT, H.EMPLY_ID, H.FIELD_NM
@@ -127,7 +172,7 @@
 					WHERE C.COMN_CD = 'HR_EMP_TYPE' AND D.COMN_DTL_CD = H.AFTER_VAL LIMIT 1) END,
 				H.AFTER_VAL) AS AFTER_VAL
 		<choose>
-			<when test="SRC == 'D'">
+			<when test='SRC == "D"'>
 			, (SELECT D.PRJ_NM FROM TB_EEP_DEPLOY_R D WHERE D.DEPLOY_SQ = H.DEPLOY_SQ) AS PRJ_NM
 			FROM TB_EEP_DEPLOY_CHG_H H
 			</when>

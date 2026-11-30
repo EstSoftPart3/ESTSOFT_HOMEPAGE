@@ -39,7 +39,50 @@ final class EditHistory {
 		}
 	}
 
+	/** 그 밖의 화면 → selectOtherEdits 의 SRC */
+	static final Map<String, String> OTHER = new HashMap<>();
+	private static final Map<String, String> OTHER_ACT = new HashMap<>();
+	static {
+		OTHER.put("/admin/recruit/openRecruitList.do", "R");
+		OTHER.put("/admin/staff/openStaffList.do", "S");
+		OTHER.put("/admin/equipment/openEquipmentList.do", "E");
+		OTHER.put("/admin/lab/openJournalList.do", "L");
+		OTHER.put("/admin/system/mail/openMailConf.do", "M");
+		String[][] a = { { "NEW", "등록" }, { "CAL", "캘린더 갱신" }, { "APPLY", "지원" }, { "CANCEL", "지원 취소" }, { "DELETE", "삭제" }, { "EDIT", "저장" },
+				{ "INTV", "인터뷰 확정" }, { "LINK", "링크 만듦" }, { "NOTE", "기록 제출" }, { "STATUS", "상태 변경" }, { "STEP", "단계 변경" }, { "WORD", "워드 저장" },
+				{ "VERSION", "버전 저장" }, { "IMPORT", "워드 반영" }, { "RESTORE", "되돌림" }, { "RENT", "대여 등록" }, { "ISSUE", "이슈 등록" },
+				{ "CREATE", "작성 시작" }, { "SAVE", "저장" }, { "SUBMIT", "제출" }, { "APPROVE", "승인" }, { "REJECT", "반려" }, { "CLOSE", "마감" },
+				{ "UPLOAD", "파일 올리기" }, { "MAIL", "메일 발송" }, { "REQ_MAIL", "요청 메일" }, { "CONF", "설정 변경" } };
+		for (String[] x : a) {
+			OTHER_ACT.put(x[0], x[1]);
+		}
+	}
+
 	private EditHistory() {
+	}
+
+	/** 이력 글 속 메일 주소·전화번호는 가린다 */
+	static String hide(Object v) {
+		String s = v == null ? "" : String.valueOf(v).replaceAll("\\s+", " ").trim();
+		s = s.replaceAll("[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+", "(메일)").replaceAll("01[0-9]-?\\d{3,4}-?\\d{4}", "(전화)");
+		return s.length() > 120 ? s.substring(0, 120) + "…" : s;
+	}
+
+	static List<Map<String, Object>> fromOther(List<Map<String, Object>> rows, String src) {
+		List<Map<String, Object>> out = new ArrayList<>();
+		for (Map<String, Object> r : rows) {
+			Map<String, Object> o = new HashMap<>();
+			String a = String.valueOf(r.get("ACT_CD"));
+			o.put("AT", r.get("AT"));
+			o.put("EMPLY_ID", r.get("EMPLY_ID"));
+			o.put("EMPLY_NM", r.get("EMPLY_NM") == null ? "자동" : r.get("EMPLY_NM"));
+			o.put("ACT_NM", OTHER_ACT.containsKey(a) ? OTHER_ACT.get(a) : a);
+			o.put("TARGET_NM", hide(r.get("TARGET_NM")));
+			o.put("DIFF_TXT", hide(r.get("DIFF_TXT")));
+			o.put("LEGACY", true);
+			out.add(o);
+		}
+		return out;
 	}
 
 	static String label(String src, String f) {

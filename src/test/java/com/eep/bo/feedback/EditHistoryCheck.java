@@ -45,6 +45,14 @@ public class EditHistoryCheck {
 		eq(mon.get(2).get("DAY"), "2026-11-29");
 		eq(EditHistory.show("2026-11-30"), "2026-11-30");
 		eq(EditHistory.show(""), "(빈칸)");
+		// 그 밖의 화면 이력: 동작 이름, 메일·전화 가림, 사람 없으면 「자동」
+		eq(EditHistory.hide("주소 서버 설정 → est.test@gmail.com, 010-1234-5678"), "주소 서버 설정 → (메일), (전화)");
+		List<Map<String, Object>> o = new ArrayList<>();
+		o.add(m("AT", t, "EMPLY_ID", "BATCH", "EMPLY_NM", null, "ACT_CD", "CAL", "TARGET_NM", "한전 · 나주 운영", "DIFF_TXT", "캘린더에 같은 모집이 다시 올라옴"));
+		Map<String, Object> r = EditHistory.fromOther(o, "R").get(0);
+		eq(r.get("ACT_NM"), "캘린더 갱신");
+		eq(r.get("EMPLY_NM"), "자동");
+		eq(EditHistory.OTHER.get("/admin/lab/openJournalList.do"), "L");
 		System.out.println("ok");
 	}
 }

@@ -332,12 +332,15 @@ public class BoFeedbackController {
 
 	/** 투입현황·급여관리는 이 기능 전부터 칸별 변경 이력이 따로 쌓여 있어 같이 보여 준다(시크릿 직원은 뺌) */
 	private List<Map<String, Object>> legacy(String url, Map<String, Object> q, String id, BoSystemService.Access access) {
-		String src = url.equals(EditHistory.DEPLOY_PAGE) ? "D" : url.equals(EditHistory.PAY_PAGE) ? "P" : null;
+		String src = url.equals(EditHistory.DEPLOY_PAGE) ? "D" : url.equals(EditHistory.PAY_PAGE) ? "P" : EditHistory.OTHER.get(url);
 		if (src == null) {
 			return new java.util.ArrayList<>();
 		}
 		Map<String, Object> l = new HashMap<>(q);
 		l.put("SRC", src);
+		if (!"D".equals(src) && !"P".equals(src)) {
+			return EditHistory.fromOther(secret.view(id).filter(mapper.selectOtherEdits(l)), src);
+		}
 		List<Map<String, Object>> rows = secret.view(id).filter(mapper.selectLegacyEdits(l));
 		return EditHistory.fromLegacy(rows, src, access.allows(EditHistory.PAY_PAGE));
 	}

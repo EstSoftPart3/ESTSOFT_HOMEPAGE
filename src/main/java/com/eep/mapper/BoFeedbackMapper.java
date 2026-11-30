@@ -22,4 +22,5 @@ public interface BoFeedbackMapper {
 	public int deleteOldEditLog();												//1년 지난 수정 이력
 	public List<Map<String, Object>> selectEditRange(Map<String, Object> param);	//URL, FROM, TO
 	public List<Map<String, Object>> selectLegacyEdits(Map<String, Object> param);	//SRC(D 투입·P 급여), FROM, TO
+	public List<Map<String, Object>> selectOtherEdits(Map<String, Object> param);	//SRC(R 모집·S 직원·E 장비·L 연구일지·M 메일 설정), FROM, TO
 }
