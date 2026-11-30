@@ -81,6 +81,10 @@ public class PayCalcCheck {
 		sv = BoPayrollService.service(cs, null, java.time.YearMonth.parse("2026-10"));
 		same(sv[0] + "~" + sv[1], "2025-07-01~2026-10-31", "1년 가까이 비면 재입사로 새로");
 		same(BoPayrollService.service(null, "2026-02-01", java.time.YearMonth.parse("2026-10"))[0], "2026-02-01", "계약이 없으면 입사일");
+		java.util.List<String[]> re = java.util.Arrays.asList(new String[] { "2020-11-23", "2025-07-31", "N" }, new String[] { "2025-08-01", null, "Y" });
+		same(BoPayrollService.service(re, null, java.time.YearMonth.parse("2026-10"))[0].toString(), "2025-08-01", "퇴직금 정산한 재입사는 앞 계약과 잇지 않음");
+		re = java.util.Arrays.asList(new String[] { "2020-11-23", "2025-07-31", "N" }, new String[] { "2025-08-01", null, "N" });
+		same(BoPayrollService.service(re, null, java.time.YearMonth.parse("2026-10"))[0].toString(), "2020-11-23", "정산 안 했으면 이어 봄");
 		bonus();
 
 		// 대장 합계·손익 (엑셀 BP, BQ, BV)

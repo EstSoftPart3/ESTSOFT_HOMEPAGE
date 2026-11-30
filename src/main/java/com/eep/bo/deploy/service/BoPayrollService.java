@@ -216,7 +216,8 @@ public class BoPayrollService {
 		}
 		for (int i = at - 1; i >= 0; i--) {
 			String e = cs.get(i)[1];
-			if (e != null && LocalDate.parse(e).plusDays(31).isBefore(start)) {
+			boolean settled = cs.get(i + 1).length > 2 && "Y".equals(cs.get(i + 1)[2]); // 재입사 때 앞 재직 퇴직금 정산함
+			if (settled || e != null && LocalDate.parse(e).plusDays(31).isBefore(start)) {
 				break;
 			}
 			LocalDate s = LocalDate.parse(cs.get(i)[0]);
