@@ -171,9 +171,48 @@
 		var url = tab && tab.tab ? tab.tab.url : location.pathname, a = document.createElement('a');
 		a.href = url;
 		var busy = tab ? !!dot : !!document.querySelector('.modal.show');
-		return { SCREEN_NM: tab ? tab.textContent.replace(/[×✕]/g, '').trim() : activeScreen(), SCREEN_URL: a.pathname, BUSY: busy ? 'Y' : 'N' };
+		var on = document.querySelector('#boTabs .bo-tab.on'), v = document.createElement('a');
+		v.href = on && on.tab ? on.tab.url : location.pathname;
+		// VIEW_URL: 지금 보는 탭. 그 화면의 오늘 수정 기록을 같이 받는다
+		return { SCREEN_NM: tab ? tab.textContent.replace(/[×✕]/g, '').trim() : activeScreen(), SCREEN_URL: a.pathname, BUSY: busy ? 'Y' : 'N', VIEW_URL: v.pathname };
 	}
-	function paintWho(list) {
+	// ── 이 화면 최근 수정(bo-edit-log.js 가 남긴 것) ──
+	var VERB = { '저장': '저장했어요', '삭제': '삭제했어요', '파일 올리기': '파일을 올렸어요', '보내기': '보냈어요', '순서 변경': '순서를 바꿨어요', '상태 변경': '상태를 바꿨어요' };
+	function hm(at) { var d = new Date(at); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+	function editRow(e) {
+		var $r = $('<div class="bo-edit">').append($('<div>').append($('<span class="tm">').text(hm(e.at)), $('<b>').text(e.mine ? '나' : e.name),
+			document.createTextNode(' ' + e.act + ' · ' + e.target)));
+		String(e.diff || '').split('\n').filter(Boolean).forEach(function (l) { $r.append($('<div class="d">').text(l)); });
+		return $r;
+	}
+	function reloadView() {
+		var on = document.querySelector('#boTabs .bo-tab.on'), t = on && on.tab;
+		var d = t && !t.self ? t.frame && t.frame.contentDocument : document;
+		var go = function () { if (t && !t.self && t.frame) t.frame.contentWindow.location.reload(); else location.reload(); };
+		if (d && d.querySelector('.modal.show, .hr-cell .form-control')) bootbox.confirm('저장하지 않은 입력이 있습니다. 새로 읽으면 사라집니다. 새로 읽을까요?', function (ok) { if (ok) go(); });
+		else go();
+	}
+	function editToast(e, more) {
+		$('#boEditToast').remove();
+		var line = e.name + '님이 ' + (e.screen || '이 화면') + '에서 ' + (VERB[e.act] || e.act + ' 했어요') + ' · ' + e.target
+			+ (e.diff ? ' · ' + String(e.diff).split('\n').slice(0, 2).join(', ') : '') + ' · ' + hm(e.at) + (more ? ' (외 ' + more + '건)' : '');
+		var $t = $('<div id="boEditToast" role="status" aria-live="polite">').append($('<span>').text(line),
+			$('<button type="button" class="btn btn-sm btn-light py-0 ml-2">새로 읽기</button>').on('click', function () { $t.remove(); reloadView(); }),
+			$('<button type="button" class="x" aria-label="알림 닫기">✕</button>').on('click', function () { $t.remove(); })).appendTo('body');
+		var hold = false, $x = $t.on('mouseenter', function () { hold = true; }).on('mouseleave', function () { hold = false; });
+		(function wait(n) { setTimeout(function () { if (hold) wait(2000); else $x.fadeOut(400, function () { $x.remove(); }); }, n); })(8000);
+	}
+	var editSeen = {};
+	function noticeEdits(view, edits) {
+		var max = edits.reduce(function (m, e) { return Math.max(m, e.at); }, 0);
+		// 처음 보는 화면은 기준만 잡는다(예전 기록은 목록 상자에서만)
+		if (!(view in editSeen)) { editSeen[view] = max; return; }
+		var fresh = edits.filter(function (e) { return e.at > editSeen[view] && !e.mine; });
+		editSeen[view] = Math.max(editSeen[view], max);
+		if (fresh.length) editToast(fresh[0], fresh.length - 1);
+	}
+	function paintWho(list, edits) {
+		edits = edits || [];
 		var $w = $('#boWho').empty().append('<i class="fas fa-user-friends" aria-hidden="true"></i>');
 		$w.attr('title', list.length ? '' : '지금 접속한 다른 관리자가 없습니다');
 		list.slice(0, 8).forEach(function (u) {
@@ -182,26 +221,32 @@
 		});
 		if (list.length > 8) $w.append($('<span class="bo-who-chip more" tabindex="0" role="img">').text('+' + (list.length - 8)).attr('aria-label', '외 ' + (list.length - 8) + '명'));
 		// 영역에 마우스를 올리거나 칩에 포커스가 오면 펼쳐지는 전체 목록(CSS :hover·:focus-within). 휴대폰은 숫자 칩 → 시트
-		if (list.length) {
-			var $pop = $('<div class="bo-who-pop" role="tooltip">').append($('<div class="h">').text('지금 접속 중 ' + list.length + '명'));
+		// 접속자가 없어도 이 화면 오늘 수정 기록이 있으면 펼친다
+		if (list.length || edits.length) {
+			var $pop = $('<div class="bo-who-pop" role="tooltip">');
+			if (list.length) $pop.append($('<div class="h">').text('지금 접속 중 ' + list.length + '명'));
 			list.forEach(function (u) {
 				$pop.append($('<div class="r">').toggleClass('busy', !!u.busy).append($('<span class="c">').text(String(u.name).charAt(0)), $('<b>').text(u.name),
 					$('<span class="s">').text((u.busy ? '작업 중: ' : '') + u.screen)));
 			});
+			if (edits.length) $pop.append($('<div class="h">').text('이 화면 최근 수정 (오늘 ' + edits.length + '건)'), edits.map(editRow));
 			$w.append($pop);
 		}
+		if (!list.length && edits.length) $w.attr('title', '');
 		// 휴대폰(767px 이하)에서만 보이는 숫자 칩 하나. 칩·툴팁 대신 누르면 목록(데스크톱은 CSS 로 숨김)
-		whoList = list;
+		whoList = list; whoEdits = edits;
 		$w.append($('<button type="button" class="bo-who-n" aria-haspopup="dialog">').toggleClass('busy', list.some(function (u) { return u.busy; }))
 			.text('👥 ' + list.length).attr('aria-label', '지금 접속 중 ' + list.length + '명'));
 	}
-	var whoList = [];
+	var whoList = [], whoEdits = [];
 	function openWho() {
 		var rows = whoList.map(function (u) {
 			return $('<div class="bo-sheet-row">').append($('<span class="t">').append($('<b>').text(u.name), document.createTextNode(' · '),
 				u.busy ? $('<span class="busy">').text('작업 중: ' + u.screen) : document.createTextNode(u.screen)))[0];
 		});
 		if (!rows.length) rows = [$('<div class="bo-sheet-row">').append($('<span class="t">').text('지금 접속한 다른 관리자가 없습니다'))[0]];
+		if (whoEdits.length) rows = rows.concat($('<div class="bo-sheet-row bo-edit-h">').text('이 화면 최근 수정 (오늘 ' + whoEdits.length + '건)')[0],
+			whoEdits.map(function (e) { return $('<div class="bo-sheet-row">').append(editRow(e))[0]; }));
 		window.boSheet('지금 접속 중 ' + whoList.length + '명', rows);
 	}
 	// 휴대폰 ⋯ 메뉴: 상단 바에서 숨긴 피드백·홈페이지/관리자 전환
@@ -219,12 +264,17 @@
 		function send(st) {
 			last = JSON.stringify(st); sentAt = Date.now();
 			// global:false — 배경 신호라 재시작 중 502·끊김이 나도 화면의 ajaxError 경고창(면접 등)을 띄우지 않게
-			$.ajax({ url: '/admin/feedback/presenceData.do', type: 'POST', data: st, global: false }).done(function (res) { if (res && res.result) paintWho(res.result); });
+			$.ajax({ url: '/admin/feedback/presenceData.do', type: 'POST', data: st, global: false }).done(function (res) {
+				var r = res && res.result;
+				if (!r) return;
+				paintWho(r.list || [], r.edits);
+				if (r.edits) noticeEdits(st.VIEW_URL, r.edits);
+			});
 		}
-		// 2초마다 살펴 팝업을 열고 닫거나 탭을 바꾸면 바로, 아니면 30초마다 보낸다
+		// 2초마다 살펴 팝업을 열고 닫거나 탭을 바꾸면 바로, 아니면 30초(같은 화면에 다른 사람이 있으면 5초)마다 보낸다
 		setInterval(function () {
-			var st = presenceState();
-			if (JSON.stringify(st) !== last || Date.now() - sentAt >= 30000) send(st);
+			var st = presenceState(), gap = whoList.some(function (u) { return u.same; }) ? 5000 : 30000;
+			if (JSON.stringify(st) !== last || Date.now() - sentAt >= gap) send(st);
 		}, 2000);
 		send(presenceState());
 	}

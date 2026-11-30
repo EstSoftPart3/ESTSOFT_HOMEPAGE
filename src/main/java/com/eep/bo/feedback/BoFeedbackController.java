@@ -247,11 +247,68 @@ public class BoFeedbackController {
 				o.put("name", m.get("name"));
 				o.put("busy", m.get("busy"));
 				o.put("screen", url.startsWith("/admin/") && access.allows(url) ? m.get("screen") : "다른 화면");
+				o.put("same", url.equals(str(p, "VIEW_URL")));
 				out.add(o);
 			});
 			out.sort((a, b) -> String.valueOf(a.get("name")).compareTo(String.valueOf(b.get("name"))));
-			return out;
+			// VIEW_URL(지금 보는 탭)을 보내는 새 화면만 수정 기록을 같이 받는다. 배포 전에 열려 있던 화면은 목록 그대로
+			String view = str(p, "VIEW_URL");
+			if (view.isEmpty()) {
+				return out;
+			}
+			Map<String, Object> res = new HashMap<>();
+			res.put("list", out);
+			res.put("edits", view.startsWith("/admin/") && access.allows(view) ? editsOf(view, id) : new java.util.ArrayList<>());
+			return res;
 		});
+	}
+
+	// ── 이 화면 최근 수정(같은 화면을 보는 사람에게 알림·👥 목록 상자). 화면마다 오늘 것 최근 20건 ──
+	// shortcut: PRESENCE 와 같이 서버 메모리에만, 재시작하면 빈다(사용자 승인). 서버를 늘리면 공유 저장소로
+	private static final Map<String, java.util.LinkedList<Map<String, Object>>> EDITS = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/** 탭 안 화면(bo-edit-log.js)이 저장·삭제 같은 호출이 성공하면 보낸다. 바뀐 칸은 화면에서 민감한 값을 이미 가려 보낸다. */
+	@RequestMapping(value = "/admin/feedback/editData.do", method = RequestMethod.POST)
+	public ModelAndView editData(@RequestParam Map<String, Object> p, HttpSession session) {
+		return run(() -> {
+			String id = loginId(session), url = cut(str(p, "SCREEN_URL"), 300);
+			require(url.startsWith("/admin/") && systemService.access(id).allows(url), "권한이 없는 화면입니다.");
+			Map<String, Object> e = new HashMap<>();
+			e.put("id", id);
+			e.put("name", loginName(session));
+			e.put("screen", cut(str(p, "SCREEN_NM"), 100));
+			e.put("act", cut(str(p, "ACT"), 20));
+			e.put("target", cut(str(p, "TARGET"), 100));
+			e.put("diff", cut(str(p, "DIFF"), 1500));
+			e.put("at", System.currentTimeMillis());
+			e.put("day", java.time.LocalDate.now().toString());
+			java.util.LinkedList<Map<String, Object>> list = EDITS.computeIfAbsent(url, k -> new java.util.LinkedList<>());
+			synchronized (list) {
+				list.addFirst(e);
+				while (list.size() > 20) {
+					list.removeLast();
+				}
+			}
+			return null;
+		});
+	}
+
+	private static List<Map<String, Object>> editsOf(String url, String me) {
+		String today = java.time.LocalDate.now().toString();
+		EDITS.values().forEach(l -> { synchronized (l) { l.removeIf(e -> !today.equals(e.get("day"))); } });
+		List<Map<String, Object>> out = new java.util.ArrayList<>();
+		java.util.LinkedList<Map<String, Object>> list = EDITS.get(url);
+		if (list != null) {
+			synchronized (list) {
+				for (Map<String, Object> e : list) {
+					Map<String, Object> o = new HashMap<>(e);
+					o.put("mine", me.equals(o.remove("id")));
+					o.remove("day");
+					out.add(o);
+				}
+			}
+		}
+		return out;
 	}
 
 	// ── 업데이트 내역 ──
