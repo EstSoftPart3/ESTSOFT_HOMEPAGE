@@ -69,7 +69,10 @@ public class BoTradeController {
 			String k = BoTradeService.kind(kind);
 			Map<String, Object> out = new HashMap<>(service.options(k));
 			out.put("closed", service.closed(ym));
-			out.put("lines", visible(k, ym, session));
+			List<Map<String, Object>> all = service.lines(k, ym);
+			SecretFilter.View v = secret.view(loginId(session));
+			out.put("dropped", v.filter(service.dropped(k, ym, all)));
+			out.put("lines", v.filter(all));
 			out.put("tabOrder", service.tabOrder());
 			return out;
 		});

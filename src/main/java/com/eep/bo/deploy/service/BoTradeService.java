@@ -133,6 +133,7 @@ public class BoTradeService {
 			l.put("AMT", n(t.get("AMT")));
 			l.put("MEMO", t.get("MEMO"));
 			l.put("REPEAT_UNTIL", t.get("REPEAT_UNTIL"));
+			l.put("ROOT_SQ", t.get("ROOT_SQ"));
 			l.put("NEW", s(t.get("ROOT_SQ")).equals(s(t.get("TRADE_SQ")))); // 이 달에 처음 등록(반복으로 복사된 건 아님)
 			prev(l, prev.get("R:" + t.get("ROOT_SQ")));
 			Map<String, Object> pt = prevTrade.get(s(t.get("ROOT_SQ")));
@@ -144,6 +145,17 @@ public class BoTradeService {
 			}
 			out.add(l);
 		}
+		return out;
+	}
+
+	/** 전달에서 빠진 건: 전달 계산서에 묶였는데 이번 달 건(lines)에 없는 것. 투입 건은 STAFF_SQ 가 있어 컨트롤러가 시크릿 직원을 거른다 */
+	public List<Map<String, Object>> dropped(String kind, String ym, List<Map<String, Object>> lines) {
+		Map<String, Object> q = q(kind, ym);
+		q.put("PREV_YM", month(ym).minusMonths(1).toString());
+		Set<String> now = new java.util.HashSet<>();
+		for (Map<String, Object> l : lines) now.add("D".equals(l.get("SRC_CD")) ? "D:" + l.get("SRC_SQ") : "R:" + l.get("ROOT_SQ"));
+		List<Map<String, Object>> out = new ArrayList<>();
+		for (Map<String, Object> r : mapper.selectPrevLines(q)) if (!now.contains(s(r.get("ID")))) out.add(r);
 		return out;
 	}
 
