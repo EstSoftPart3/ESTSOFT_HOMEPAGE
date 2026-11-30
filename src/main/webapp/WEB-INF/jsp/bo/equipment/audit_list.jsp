@@ -14,10 +14,6 @@
 	.au-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: #e3f6fb; border: 1px solid #9fd3e3; border-radius: 6px; padding: 6px 10px; margin: 6px 0; font-size: 13px; }
 	.au-note { display: block; font-size: 11px; color: #555; max-width: 260px; white-space: normal; }
 	.au-chk-col { width: 34px; text-align: center; }
-	.au-filter { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #dee2e6; margin: 4px 0 6px; }
-	.au-filter label { display: inline-flex; align-items: center; gap: 5px; margin: 0; padding: 6px 12px; border-bottom: 3px solid transparent; cursor: pointer; font-size: 13px; color: #555; }
-	.au-filter label:has(input:checked) { border-bottom-color: #0b6e8a; color: #0b6e8a; font-weight: 700; }
-	.au-filter .cnt { font-size: 12px; background: #eef1f4; border-radius: 10px; padding: 0 7px; color: #444; font-weight: 400; }
 	.au-link { background: none; border: 0; padding: 0; color: #0b6e8a; text-decoration: underline; }
 	.au-who { font-size: 12px; white-space: nowrap; }
 	@media (max-width: 768px) { .au-layout { grid-template-columns: 1fr; } }
@@ -50,12 +46,7 @@
 							<%-- 검색필터 한 영역(bo-flt, 공통): 응답상태 칩·검색·보기 한 줄 --%>
 							<div class="bo-flt mx-3 mt-2">
 								<div class="flt-row">
-									<div class="flt-chk" role="group" aria-label="응답상태로 거르기">
-										<label class="pl-chip"><input type="checkbox" class="au-fall" id="fAll" checked> 전체 <span class="cnt" data-cnt="ALL"></span></label>
-										<label class="pl-chip"><input type="checkbox" class="au-f" value="OK" checked> 확인 <span class="cnt" data-cnt="OK"></span></label>
-										<label class="pl-chip"><input type="checkbox" class="au-f" value="NONE" checked> 미응답 <span class="cnt" data-cnt="NONE"></span></label>
-										<label class="pl-chip"><input type="checkbox" class="au-f" value="BAD" checked> 이상 <span class="cnt" data-cnt="BAD"></span></label>
-									</div>
+									<div class="flt-chk" id="auChks" role="group" aria-label="응답상태로 거르기"></div>
 									<input type="search" id="q" class="form-control form-control-sm flt-q" placeholder="이름·장비번호 검색" aria-label="이름·장비번호 검색">
 									<div class="flt-tool">
 										<span class="btn-group btn-group-sm" role="group" aria-label="보기">
@@ -101,9 +92,6 @@
 		$('#newYm').val(moment().format('YYYY-MM'));
 		$('[data-view]').on('click', function() { view = $(this).data('view'); render(); });
 		$('#q').on('input', render);
-		// 응답상태 탭: 여러 개를 함께 켤 수 있고, 전체는 모두 켜기·끄기
-		$('.au-filter').on('change', '.au-f', function() { shown[this.value] = this.checked; render(); });
-		$('#fAll').on('change', function() { var on = this.checked; $.each(shown, function(k) { shown[k] = on; }); render(); });
 		$('#chkAll').on('change', function() { var on = this.checked; visible().forEach(function(r) { if (on) picked[r.EQP_SQ] = true; else delete picked[r.EQP_SQ]; }); render(); });
 		$('#body').on('change', '.au-chk', function() { if (this.checked) picked[this.value] = true; else delete picked[this.value]; paintBulk(); });
 		$('#bulk [data-result]').on('click', function() { saveMany($(this).data('result')); });
@@ -192,14 +180,12 @@
 		$('#bar').css('width', done + '%');
 		$('#barWrap').attr('aria-label', '진행률 ' + done + '퍼센트');
 		$('#btnClose').prop('hidden', !open);
-		$('[data-cnt]').each(function() { var k = $(this).data('cnt'); $(this).text(k === 'ALL' ? rows.length : n[k]); });
-		$('.au-f').each(function() { this.checked = !!shown[this.value]; });
-		var on = $('.au-f:checked').length;
-		$('#fAll').prop('checked', on === 3).prop('indeterminate', on > 0 && on < 3);
+		// 응답상태 칩(공통): 여러 개를 함께 켜고, 끌어서 순서를 바꾸면 장비별 보기가 그 순서로 묶인다
+		boChips('#auChks', [{ k: 'OK', name: '확인', n: n.OK }, { k: 'NONE', name: '미응답', n: n.NONE }, { k: 'BAD', name: '이상', n: n.BAD }], shown, render);
 		$('[data-view]').each(function() { $(this).attr('aria-pressed', $(this).data('view') === view); });
 		$('#chkHead').toggle(open);
 		var list = visible(), byPerson = view === 'person';
-		if (!byPerson) list = list.slice().sort(function(a, b) { return a.EQP_NO.localeCompare(b.EQP_NO); });
+		if (!byPerson) list = list.slice().sort(function(a, b) { return boChipRank('#auChks', a.RESULT_CD) - boChipRank('#auChks', b.RESULT_CD) || a.EQP_NO.localeCompare(b.EQP_NO); });
 		var $b = $('#body').empty(), last = null;
 		if (!list.length) boEmpty($b, '해당하는 장비가 없습니다.');
 		list.forEach(function(r) {

@@ -118,7 +118,7 @@
 		boChips('#chks', ORDER.map(function(s) {
 			return { k: s, name: st[s], n: data.list.filter(function(f) { return f.STATUS_CD === s; }).length || undefined };
 		}), checked, render);
-		var rows = data.list.filter(function(f) { return checked[f.STATUS_CD]; }), $b = $('#flBody').empty();
+		var rows = data.list.filter(function(f) { return checked[f.STATUS_CD]; }).sort(function(a, b) { return boChipRank('#chks', a.STATUS_CD) - boChipRank('#chks', b.STATUS_CD); }), $b = $('#flBody').empty(); // 상태 칩을 끌어 바꾼 순서대로(안 바꿨으면 그대로)
 		if (!rows.length) boEmpty($b, '해당하는 피드백이 없습니다.');
 		rows.forEach(function(f) {
 			$b.append($('<tr>').toggleClass('sel', f.FB_SQ === pick).on('click', function() { pick = f.FB_SQ; render(); if (matchMedia('(max-width: 767px)').matches) document.getElementById('flDetail').scrollIntoView({ behavior: 'smooth' }); })

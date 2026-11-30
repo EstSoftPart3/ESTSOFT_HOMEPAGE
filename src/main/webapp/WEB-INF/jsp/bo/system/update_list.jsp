@@ -103,6 +103,8 @@
 
 		var rows = base.filter(function(u) { return kinds[kindOf(u)]; });
 		var major = rows.filter(function(u) { return u.MAJOR_YN === 'Y'; }), minor = rows.filter(function(u) { return u.MAJOR_YN !== 'Y'; });
+		function byKind(a, b) { return boChipRank('#ulBar', kindOf(a)) - boChipRank('#ulBar', kindOf(b)); } // 분류 칩을 끌어 바꾼 순서(안 바꿨으면 그대로)
+		major.sort(byKind);
 
 		$('#ulMajorHead').empty().append('⭐ 주요 변경').append(major.length ? $('<span class="cnt">').text(major.length) : '').append($('<small>').text('새 화면·큰 개편'));
 		var $m = $('#ulMajor').empty();
@@ -121,7 +123,7 @@
 		minor.forEach(function(u) { if (days.indexOf(u.DEPLOY_DT) < 0) days.push(u.DEPLOY_DT); });
 		if (!days.length && list.length) $n.append($('<div class="cal-empty">').text('고른 분류에 자잘한 변경이 없습니다.'));
 		days.forEach(function(d) {
-			var items = minor.filter(function(u) { return u.DEPLOY_DT === d; }), on = !!open[d];
+			var items = minor.filter(function(u) { return u.DEPLOY_DT === d; }).sort(byKind), on = !!open[d];
 			var by = Object.keys(KIND).map(function(k) { var c = items.filter(function(u) { return kindOf(u) === k; }).length; return c ? KIND[k][0] + ' ' + c : ''; }).filter(Boolean).join(' · ');
 			$n.append($('<div class="ul-day" tabindex="0" role="button">').attr('aria-expanded', on).on('click keydown', function(e) {
 				if (e.type === 'keydown' && e.key !== 'Enter') return;

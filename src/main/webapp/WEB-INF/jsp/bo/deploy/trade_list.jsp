@@ -350,15 +350,10 @@
 		var cnt = {}, names = [];
 		lines.forEach(function(l) { if (!cnt[l.TYPE_NM]) { cnt[l.TYPE_NM] = 0; names.push(l.TYPE_NM); } cnt[l.TYPE_NM]++; });
 		names.sort(function(a, b) { return (b === '투입') - (a === '투입') || a.localeCompare(b, 'ko'); });
-		var allOn = names.every(function(n) { return !typeOff[n]; }), $c = $('#chips').empty();
-		if (names.length > 1) $c.append($('<button type="button" class="btn btn-sm btn-outline-secondary py-0">').text(allOn ? '☑ 전체 해제' : '☐ 전체 선택').click(function() {
-			names.forEach(function(n) { typeOff[n] = allOn; });
-			draw();
-		}));
-		names.forEach(function(n) {
-			var $i = $('<input type="checkbox">').prop('checked', !typeOff[n]).on('change', function() { typeOff[n] = !this.checked; draw(); });
-			$c.append($('<label class="tr-chip">').toggleClass('on', !typeOff[n]).append($i, document.createTextNode(n + ' ' + cnt[n])));
-		});
+		// 공통 체크 칩(끌어서 순서 바꾸기, 목록은 그 순서로 묶임). 켜짐 상태는 typeOff 로 들고 있다
+		var on = {};
+		names.forEach(function(n) { on[n] = !typeOff[n]; });
+		boChips('#chips', names.map(function(n) { return { k: n, name: n, n: cnt[n] }; }), on, function() { names.forEach(function(n) { typeOff[n] = !on[n]; }); draw(); });
 	}
 
 	// ── 내역 ──
@@ -370,7 +365,7 @@
 	function drawList(list) {
 		var $b = $('#listBody').empty();
 		if (!list.length) boEmpty($b, '이 달에 해당하는 건이 없습니다.');
-		list.slice().sort(function(a, b) { return pName(a).localeCompare(pName(b), 'ko') || String(a.ITEM_NM).localeCompare(String(b.ITEM_NM), 'ko'); }).forEach(function(l) {
+		list.slice().sort(function(a, b) { return boChipRank('#chips', a.TYPE_NM) - boChipRank('#chips', b.TYPE_NM) || pName(a).localeCompare(pName(b), 'ko') || String(a.ITEM_NM).localeCompare(String(b.ITEM_NM), 'ko'); }).forEach(function(l) {
 			var a = Number(l.AMT || 0), $amt = $('<td class="dp-num">'), $item = $('<td class="item">').attr('title', l.ITEM_NM);
 			if (l.SRC_CD === 'D') {
 				$item.text(l.ITEM_NM);
