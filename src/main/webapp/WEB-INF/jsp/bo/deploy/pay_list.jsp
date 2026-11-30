@@ -498,7 +498,7 @@
 			function plAmt(kind) {
 				if (vk !== kind) return $('<td class="dp-num x-pl pl-calc pl-buy">').text(pv[kind] ? dpWon(pv[kind]) : '—');
 				// 지급이 기본 하나뿐이면(보통) 이 칸을 눌러 업체에 준 돈(기본)을 고친다
-				return Number(r.PAY_TOTAL || 0) === Number(r.BASE_AMT || 0) ? cell(r, 'BASE_AMT', 'x-pl pl-buy') : $('<td class="dp-num x-pl pl-calc pl-buy">').text(dpWon(pv[kind]));
+				return Number(r.PAY_TOTAL || 0) === Number(r.BASE_AMT || 0) ? baseCell(r, contracts(r)[0], 'x-pl pl-buy') : $('<td class="dp-num x-pl pl-calc pl-buy">').text(dpWon(pv[kind]));
 			}
 			function rsAll($td) { return $td.attr('rowspan', open ? cs.length : 1); }
 			var $tr = $('<tr>').attr('data-sq', r.STAFF_SQ).toggleClass('pl-picked', !!picked[r.STAFF_SQ]).toggleClass('pl-secret', !!r.SECRET).toggleClass('pl-dup', dup)
@@ -506,7 +506,7 @@
 				.append(rsAll($('<td class="pl-name-col">')).append(dupArrow(r, cs)).append(r.SECRET ? $('<span title="시크릿">').text('🔒 ') : '').append($('<button type="button" class="dp-name">').text(r.STAFF_NM).on('click', function() { openDetail(r); })));
 			// 퇴사한 추천인 줄은 투입 건이 없다: 프로젝트 자리에 어떤 추천비인지
 			contractCells(r, cs[0] || (r.REF_ONLY ? { PRJ_NM: (r.BONUS_PLAN || []).filter(function(p) { return p.REFERRAL && p.YM === ym && p.OK; }).map(function(p) { return p.LABEL; }).join(', ') } : {}), true).forEach(function($td) { $tr.append($td); });
-			$tr.append((vk ? $('<td class="dp-num">').text(dpWon((cs[0] || {}).COST_PRICE)).append(' <small class="text-muted">계약</small>').attr('title', '투입 건 계약 단가 · 그 달 업체에 실제로 준 돈은 ' + (vk === 'fee' ? '수수료' : '기타') + ' 칸') : own.length > 1 ? $('<td class="dp-num">').text(dpWon((cs[0] || {}).BASE_AMT)).prepend(baseHowBtn(r)) : cell(r, 'BASE_AMT', '')).attr('data-c', 'BASE_AMT'));
+			$tr.append((vk ? $('<td class="dp-num">').text(dpWon((cs[0] || {}).COST_PRICE)).append(' <small class="text-muted">계약</small>').attr('title', '투입 건 계약 단가 · 그 달 업체에 실제로 준 돈은 ' + (vk === 'fee' ? '수수료' : '기타') + ' 칸') : own.length > 1 ? $('<td class="dp-num">').text(dpWon((cs[0] || {}).BASE_AMT)).prepend(baseHowBtn(r)) : baseCell(r, own[0] || cs[0], '')).attr('data-c', 'BASE_AMT'));
 			ALLOW.forEach(function(a) { $tr.append(rs(cell(r, a[0], 'x-allow'))); });
 			$tr.append(rs(vk ? vendorDash('c-allow') : $('<td class="dp-num c-allow font-weight-bold pl-calc">').text(dpWon(r.PAY_TOTAL))));
 			DED.forEach(function(a) { $tr.append(rs(a[0] === '_SETTLE' ? dpSettleCell($('<td class="dp-num x-ded">'), r, { YM: ym, STAFF_SQ: r.STAFF_SQ }, r.STAFF_NM, monthClosed, function() { load(function() { if (detailRow) refreshDetail(); }); }) : cell(r, a[0], 'x-ded'))); });
@@ -636,9 +636,21 @@
 		return hrEditable($td, { url: '/admin/pay/saveFieldData.do', key: { YM: ym, STAFF_SQ: r.STAFF_SQ, DEPLOY_SQ: d.DEPLOY_SQ }, field: f, label: r.STAFF_NM + ' ' + (d.PRJ_NM || '다른 계약') + ' ' + (LABEL[f] || f),
 			show: function() { return dpWon(d[f] || 0); }, value: function() { return d[f] || 0; }, saved: function() { load(function() { if (detailRow) refreshDetail(); }); } });
 	}
+	// 기본 칸: 직접 고치지 않고 ± 조정(사유와 함께, 여러 건)으로만. 금액 아래에 조정 합. d = 조정을 걸 투입 건, line = 다른 계약 줄
+	// 투입 건이 없는 급여 줄(조정을 걸 건이 없음)만 예전처럼 눌러 고친다
+	function baseCell(r, d, cls, line) {
+		if (!line && !r.DETAILS.length) return cell(r, 'BASE_AMT', cls);
+		var src = line ? [d] : r.DETAILS.filter(function(x) { return !isOther(r, x); });
+		var adj = src.reduce(function(s, x) { return s + Number(x.BASE_ADJ || 0); }, 0), why = src.map(function(x) { return x.BASE_ADJ_REASON; }).filter(Boolean).join(' / ');
+		var $td = $('<td class="dp-num">').addClass(cls);
+		if (!line && (r.BASE_HOW || []).length) $td.append(baseHowBtn(r));
+		return dpBasePaint($td, dpWon(line ? d.BASE_AMT || 0 : r.BASE_AMT), adj, why, !monthClosed && d && d.DEPLOY_SQ ? function() {
+			dpAdjPopup({ ym: ym, deploySq: d.DEPLOY_SQ, kind: 'BASE', who: r.STAFF_NM + ' · ' + (d.PRJ_NM || ''), hint: DP_BASE_HINT, done: function() { load(function() { if (detailRow) refreshDetail(); }); } });
+		} : null);
+	}
 	function otherCells(r, d) {
 		var out = contractCells(r, d, false), pay = lineAmt(d), ded = Number(d.DED_TOTAL || 0);
-		out.push(lineCell(r, d, 'BASE_AMT', '').attr({ 'data-c': 'BASE_AMT', title: '다른 계약 · 매입처에 주는 돈(우리 급여 아님, 급여명세서 없음). 비우고 저장하면 계약단가 일할로 돌아갑니다' }));
+		out.push(baseCell(r, d, '', true).attr({ 'data-c': 'BASE_AMT', title: '다른 계약 · 매입처에 주는 돈(우리 급여 아님, 급여명세서 없음). 계약단가 일할 + 기본급 조정' }));
 		ALLOW.forEach(function(a) { out.push(lineCell(r, d, a[0], 'x-allow')); });
 		out.push($('<td class="dp-num c-allow font-weight-bold">').text(dpWon(pay)));
 		DED.forEach(function(a) {
@@ -851,7 +863,8 @@
 			.append($('<tr>').append('<th>지급일자</th>').append($('<td>').text($('#payDt').val() || '')).append('<th>부서</th>').append($('<td>').text(c.DEPT_NM || c.ORG_NM || ''))));
 		function line(f, label) {
 			var $v = $('<span>').toggleClass('pl-manual', isManual(r, f));
-			if (monthClosed) $v.text(dpWon(r[f])); else hrEditable($v, { url: '/admin/pay/saveFieldData.do', key: { YM: ym, STAFF_SQ: r.STAFF_SQ }, field: f, label: label,
+			// 기본급은 직접 고치지 않는다(목록 기본 칸 옆 ± 조정으로). 투입 건이 없는 급여 줄만 여기서 고친다
+			if (monthClosed || (f === 'BASE_AMT' && r.DETAILS.length)) $v.text(dpWon(r[f])).attr('title', f === 'BASE_AMT' && !monthClosed ? '기본급은 목록의 기본 칸 옆 ± 조정으로 고쳐요' : null); else hrEditable($v, { url: '/admin/pay/saveFieldData.do', key: { YM: ym, STAFF_SQ: r.STAFF_SQ }, field: f, label: label,
 				show: function() { return dpWon(r[f]); }, value: function() { return r[f]; }, saved: function() { load(refreshDetail); } });
 			return $('<div class="pl-line">').append($('<span>').text(label)).append($v);
 		}

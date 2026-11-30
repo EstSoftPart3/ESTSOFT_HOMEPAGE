@@ -388,6 +388,7 @@ public class BoPayrollService {
 		String ym = str(h.get("PAY_YM")), field = str(h.get("FIELD_NM"));
 		require(!"Y".equals(h.get("REVERTED_YN")), "이미 되돌린 이력입니다.");
 		require(PAY_FIELDS.contains(field) || DED_FIELDS.contains(field), "금액 칸만 되돌릴 수 있습니다.");
+		require(!"BASE_AMT".equals(field), "기본급은 직접 고치지 않습니다. 기본 칸 옆 ± 조정으로 고쳐 주세요.");
 		require(!closed(ym), "마감된 달은 되돌릴 수 없습니다. 마감을 해제한 뒤 되돌려 주세요.");
 		Map<String, Object> q = one("YM", ym);
 		q.put("STAFF_SQ", h.get("STAFF_SQ"));
@@ -1013,8 +1014,10 @@ public class BoPayrollService {
 		Map<String, Object> cur = found.get(0);
 		Set<String> manual = manual(cur);
 		// 계약별 급여 줄: DEPLOY_SQ 를 보냈고 그 건이 본인 계약과 함께 있는 업체 몫 계약이면 그 줄(PAYROLL_D)에 저장한다. 아니면 지금처럼 급여 행
+		List<Map<String, Object>> ds = "MEMO".equals(field) ? new ArrayList<>() : mapper.selectPayrollDetails(q);
+		// 기본급은 직접 고치지 않는다(11/30 결정): 사유와 함께 넣는 기본급 조정으로만. 빈 값(자동으로 되돌리기)과 투입 건이 없는 급여 줄(조정을 걸 건이 없음)만 받는다
+		require(!"BASE_AMT".equals(field) || raw.isEmpty() || ds.isEmpty(), "기본급은 직접 고칠 수 없습니다. 기본 칸 옆 ± 조정으로 사유와 함께 고쳐 주세요.");
 		if (!str(p.get("DEPLOY_SQ")).isEmpty() && !"MEMO".equals(field)) {
-			List<Map<String, Object>> ds = mapper.selectPayrollDetails(q);
 			boolean hasOwn = ds.stream().anyMatch(d -> PayCalc.isOwn(str(d.get("DEPLOY_TYPE"))));
 			Map<String, Object> d = ds.stream().filter(x -> str(x.get("DEPLOY_SQ")).equals(str(p.get("DEPLOY_SQ")))).findFirst().orElse(null);
 			require(d != null, "그 달 투입 건을 찾지 못했습니다. 새로 고쳐 주세요.");
@@ -1022,6 +1025,9 @@ public class BoPayrollService {
 			if (hasOwn && !dt.isEmpty() && !PayCalc.isOwn(dt)) {
 				saveLineField(ym, cur, d, field, raw, manual, loginId);
 				return;
+			}
+			if ("BASE_AMT".equals(field)) {
+				manual.remove("D" + d.get("DEPLOY_SQ")); // 본인 계약 건에 걸어 둔 건별 고정도 함께 푼다
 			}
 		}
 		Object value;

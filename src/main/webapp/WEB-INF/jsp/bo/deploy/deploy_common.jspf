@@ -15,6 +15,10 @@
 	.dp-stl b { font-variant-numeric: tabular-nums; } .dp-stl:disabled { opacity: 1; cursor: default; }
 	.dp-stl-add { border: 1px dashed #b9c2ca; background: none; color: #8a949c; border-radius: 10px; padding: 0 6px; margin-left: 3px; font-size: 11px; line-height: 18px; }
 	.dp-stl-add:hover, .dp-stl-add:focus, .dp-stl:hover:not(:disabled) { border-color: #0b6e8a; color: #0b6e8a; }
+	/* 기본급·실매출 조정: 금액 아래 조정 합, 기본 칸 옆 ± */
+	.dp-adj { font-size: 10.5px; font-weight: 700; color: #a33; line-height: 1.2; }
+	.dp-adj-btn { border: 1px dashed #b9c2ca; background: none; color: #8a949c; border-radius: 4px; font-size: 10.5px; line-height: 1; padding: 1px 4px; margin-left: 4px; vertical-align: middle; }
+	.dp-adj-btn:hover, .dp-adj-btn:focus { border-color: #a33; color: #a33; }
 	.dp-name { background: none; border: 0; padding: 0; color: #0b6e8a; font-weight: 600; text-decoration: underline; cursor: pointer; }
 	.dp-mute { color: #8a949c; }
 	.dp-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 14px; }
@@ -99,6 +103,50 @@ function dpSettleEdit(o, key, who, s, saved) {
 			var v = String($amt.val()).replace(/[^0-9-]/g, '');
 			if (!Number(v)) { bootbox.alert('금액을 넣어 주세요. 지우려면 「지우기」를 누르세요.'); return false; }
 			send(v); return false; } } } }).on('shown.bs.modal', function() { $amt.trigger('focus'); });
+}
+
+// 조정 창(투입현황·급여관리 공통. kind: SALE 실매출 · BASE 기본급): 그 달 그 투입 건의 조정 목록(금액·사유·누가·언제, 삭제)과 아래 추가 줄. 여러 건을 넣으면 합계가 더해진다
+// o = { ym, deploySq, kind, who(창 제목 앞), hint(위 안내), done(바뀐 게 있으면 창을 닫을 때 부른다) }
+function dpAdjPopup(o) {
+	var nm = o.kind === 'SALE' ? '실매출' : '기본급', changed = false, $list = $('<div>');
+	var $amt = $('<input class="form-control dp-num" inputmode="numeric" placeholder="금액 (빼려면 앞에 -)">').attr('aria-label', nm + ' 조정 금액').css('max-width', 190);
+	var $why = $('<input class="form-control" maxlength="300" placeholder="사유 (예: 26.11 삼성 구내식당 식대 선결제분)">').attr('aria-label', nm + ' 조정 사유');
+	var $add = $('<button type="button" class="btn btn-primary text-nowrap">').text('＋ 추가');
+	function draw() {
+		hrPost('/admin/deploy/adjListData.do', { YM: o.ym, DEPLOY_SQ: o.deploySq, KIND: o.kind }, function(res) {
+			var $t = $('<table class="table table-sm cal-table mb-2">').append('<thead><tr><th class="dp-num">금액</th><th>사유</th><th>누가 · 언제</th><th></th></tr></thead>'), $b = $('<tbody>').appendTo($t), sum = 0;
+			res.result.forEach(function(j) {
+				sum += Number(j.AMT);
+				$b.append($('<tr>').append($('<td class="dp-num font-weight-bold">').toggleClass('text-danger', Number(j.AMT) < 0).text((Number(j.AMT) > 0 ? '+' : '') + dpWon(j.AMT)),
+					$('<td>').text(j.REASON), $('<td class="small text-muted text-nowrap">').text([j.EMPLY_NM, j.UPDT_DT].filter(Boolean).join(' · ')),
+					$('<td>').append($('<button type="button" class="btn btn-sm btn-outline-danger py-0">').text('삭제').attr('aria-label', dpWon(j.AMT) + ' 조정 삭제').on('click', function() {
+						hrPost('/admin/deploy/deleteAdjData.do', { ADJ_SQ: j.ADJ_SQ }, function() { changed = true; draw(); });
+					}))));
+			});
+			if (!res.result.length) $b.append($('<tr>').append($('<td colspan="4" class="text-muted py-3">').text('넣은 조정이 없습니다. 아래에 금액과 사유를 적고 ＋ 추가를 누르세요.')));
+			else $b.append($('<tr class="font-weight-bold" style="background:#f6f8fa">').append($('<td class="dp-num">').text((sum > 0 ? '+' : '') + dpWon(sum)), '<td colspan="3">조정 합계</td>'));
+			$list.empty().append($t);
+		});
+	}
+	$add.on('click', function() {
+		var v = String($amt.val()).replace(/[,\s원]/g, '');
+		if (!/^-?\d+$/.test(v) || !Number(v)) { $amt.trigger('focus'); return; }
+		if (!$.trim($why.val())) { $why.trigger('focus'); return; }
+		hrPost('/admin/deploy/saveAdjData.do', { YM: o.ym, DEPLOY_SQ: o.deploySq, KIND: o.kind, AMT: v, REASON: $.trim($why.val()) }, function() { changed = true; $amt.val(''); $why.val(''); draw(); $amt.trigger('focus'); });
+	});
+	$why.on('keydown', function(e) { if (e.key === 'Enter' && !e.originalEvent.isComposing) { e.preventDefault(); $add.trigger('click'); } });
+	var $box = $('<div>').append($('<div class="small text-muted mb-2">').text(o.ym + ' · ' + (o.hint || ''))).append($list).append($('<div class="d-flex" style="gap:6px">').append($amt, $why, $add));
+	draw();
+	bootbox.dialog({ title: (o.who || '') + ' ' + nm + ' 조정', size: 'large', message: $box, buttons: { ok: { label: '닫기', className: 'btn-secondary' } } })
+		.on('shown.bs.modal', function() { $amt.trigger('focus'); }).on('hidden.bs.modal', function() { if (changed && o.done) o.done(); });
+}
+var DP_BASE_HINT = '기본급은 직접 고치지 않고 조정으로 고칩니다. 조정 합계가 이 계약 줄 기본에 더해집니다(본인 계약이면 급여 기본·지급계, 업체 몫 계약이면 기타·수수료).';
+// 기본 칸: 금액 아래에 기본급 조정 합(올리면 사유), 옆 ± 로 조정 창. open 이 없으면(마감 달·투입 건 없음) 표시만
+function dpBasePaint($c, shown, adj, why, open) {
+	$c.append(document.createTextNode(shown || ''));
+	if (open) $c.append($('<button type="button" class="dp-adj-btn">').text('±').attr({ title: '기본급 조정(사유와 함께 더하거나 빼기, 여러 건)', 'aria-label': '기본급 조정' }).on('click', function(e) { e.stopPropagation(); if (window.dpHide) dpHide(); open(); }));
+	if (Number(adj)) $c.append($('<div class="dp-adj">').text((adj > 0 ? '+' : '') + dpWon(adj) + ' 조정').attr('title', '기본급 조정 · ' + (why || '')));
+	return $c;
 }
 
 // 상여 조건 글자. STEPS = "개월:조건:금액,..."
