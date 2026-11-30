@@ -35,7 +35,6 @@
 	/* 표는 높이 제한 없이 한 번에 다 펼친다(페이지가 스크롤). 체크·성명은 가로로 넘겨도 왼쪽에 고정, 검색·칩 줄은 페이지 위에 고정 */
 	.pl-scroll { overflow-x: auto; }
 	#ledger { overflow: clip; } /* cal-panel 의 hidden 은 스크롤 상자가 돼 아래 sticky 가 페이지에 붙지 않는다 */
-	#plBar { position: sticky; top: var(--pl-bar-top, 0); z-index: 20; background: #fff; border-bottom: 1px solid rgba(17,17,17,.08); }
 	.pl-scroll thead th { position: sticky; top: 0; z-index: 3; box-shadow: 0 1px 0 rgba(17,17,17,.1); }
 	#lHead tr.pl-sumrow th { background: #eef5ff; color: #0b4a8a; font-weight: 700; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 0 #9cc1ea; }
 	#lHead th.pl-pick-col, #lHead th.pl-name-col { left: 0; z-index: 5; background-color: #fafbfc; }
@@ -124,19 +123,22 @@
 					<button type="button" class="btn btn-link p-0 mb-1" id="kpiToggle" aria-controls="kpis"></button>
 					<div class="dp-kpis" id="kpis"></div>
 					<div class="cal-panel pl-ledger" id="ledger">
-						<div class="d-flex flex-wrap align-items-center pr-3" id="plBar">
-							<div class="pl-chks" id="chks" role="group" aria-label="보기 구분"></div>
-							<div class="d-flex align-items-center flex-wrap px-3 pb-2" style="gap:6px">
-								<input type="search" id="keyword" class="form-control form-control-sm" style="width:200px" placeholder="성명·프로젝트·고객사·매출처" aria-label="검색">
-								<select class="form-control form-control-sm pl-filter" style="width:auto;max-width:200px" data-field="SALE_PARTNER_NM" data-all="매출처 전체" aria-label="매출처"></select>
-								<select class="form-control form-control-sm pl-filter" style="width:auto;max-width:200px" data-field="CLIENT_NM" data-all="고객사 전체" aria-label="고객사"></select>
-								<select class="form-control form-control-sm pl-filter" style="width:auto;max-width:200px" data-field="WORK_AREA" data-all="근무지역 전체" aria-label="근무지역"></select>
+						<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 체크 칩·검색·도구(칸 펼치기), 2줄 드롭다운 --%>
+						<div class="bo-flt" id="plBar">
+							<div class="flt-row">
+								<div class="pl-chks flt-chk" id="chks" role="group" aria-label="보기 구분"></div>
+								<input type="search" id="keyword" class="form-control form-control-sm flt-q" placeholder="성명·프로젝트·고객사·매출처" aria-label="검색">
+								<div class="flt-tool">
+									<span id="pickCnt" role="status"></span>
+									<button type="button" class="btn btn-sm t-allow" data-t="show-allow" aria-pressed="false">수당 펼치기</button>
+									<button type="button" class="btn btn-sm t-ded" data-t="show-ded" aria-pressed="false">공제 펼치기</button>
+									<button type="button" class="btn btn-sm t-pl" data-t="show-pl" aria-pressed="false">손익 펼치기</button>
+								</div>
 							</div>
-							<div class="ml-auto d-flex align-items-center" style="gap:6px">
-								<span id="pickCnt" role="status"></span>
-								<button type="button" class="btn btn-sm t-allow" data-t="show-allow" aria-pressed="false">수당 펼치기</button>
-								<button type="button" class="btn btn-sm t-ded" data-t="show-ded" aria-pressed="false">공제 펼치기</button>
-								<button type="button" class="btn btn-sm t-pl" data-t="show-pl" aria-pressed="false">손익 펼치기</button>
+							<div class="flt-row">
+								<select class="form-control form-control-sm pl-filter" style="max-width:200px" data-field="SALE_PARTNER_NM" data-all="매출처 전체" aria-label="매출처"></select>
+								<select class="form-control form-control-sm pl-filter" style="max-width:200px" data-field="CLIENT_NM" data-all="고객사 전체" aria-label="고객사"></select>
+								<select class="form-control form-control-sm pl-filter" style="max-width:200px" data-field="WORK_AREA" data-all="근무지역 전체" aria-label="근무지역"></select>
 							</div>
 						</div>
 							<div class="pl-scroll" id="mainScroll">
@@ -467,7 +469,8 @@
 		var $b = $('#lBody').empty();
 		list.sort(function(a, b) {
 			var x = sortVal(a), y = sortVal(b);
-			return (b.SECRET ? 1 : 0) - (a.SECRET ? 1 : 0) || sortDir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true }));
+			// 체크 칩을 끌어 순서를 바꿨으면 그 형태 순서대로 묶는다(안 바꿨으면 0)
+			return (b.SECRET ? 1 : 0) - (a.SECRET ? 1 : 0) || boChipRank('#chks', chipOf(a.EMP_TYPE_CD)) - boChipRank('#chks', chipOf(b.EMP_TYPE_CD)) || sortDir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true }));
 		});
 		if (!list.length) boEmpty($b, '해당하는 급여가 없습니다. 체크를 바꾸거나, 투입현황에 투입을 등록하면 자동으로 생깁니다.');
 		list.forEach(function(r) {
@@ -544,8 +547,6 @@
 	function fitScroll() {
 		var el = document.getElementById('mainScroll');
 		if (!el || !el.offsetParent) return;
-		var hd = document.querySelector('.main-header');
-		document.getElementById('plBar').style.setProperty('--pl-bar-top', (document.documentElement.classList.contains('in-tab') || !hd || getComputedStyle(hd).position !== 'fixed' ? 0 : hd.getBoundingClientRect().height) + 'px');
 		var top = 0;
 		$('#lHead tr').each(function() { $(this).children().css('top', top); top += $(this).outerHeight(); });
 		el.style.setProperty('--pl-c1', $('#lHead th.pl-pick-col').outerWidth() + 'px');

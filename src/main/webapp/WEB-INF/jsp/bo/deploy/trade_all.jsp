@@ -47,20 +47,24 @@
 				<div class="card-body">
 					<div class="dp-kpis" id="kpis"></div>
 					<div class="cal-panel">
-						<div class="dp-bar">
-							<button type="button" class="btn btn-sm btn-outline-secondary" id="prevYm" aria-label="이전 달">◀</button>
-							<label for="ym" class="sr-only">기준월</label><input type="month" id="ym" class="form-control form-control-sm" style="width:150px">
-							<button type="button" class="btn btn-sm btn-outline-secondary" id="nextYm" aria-label="다음 달">▶</button>
-							<div class="ta-views" id="views" role="tablist" aria-label="보기"></div>
-							<div class="ml-auto"><button type="button" class="btn btn-sm btn-outline-secondary" id="btnTimeline">타임라인</button></div>
-						</div>
-						<div class="dp-bar pt-0" id="chks" role="group" aria-label="보기 구분"></div>
-						<div class="dp-bar pt-0">
-							<input type="search" id="keyword" class="form-control form-control-sm" style="width:210px" placeholder="성명·프로젝트·고객사·품목" aria-label="검색">
-							<select class="form-control form-control-sm ta-filter" style="width:auto" data-f="client" aria-label="고객사"></select>
-							<select class="form-control form-control-sm ta-filter" style="width:auto" data-f="partner" aria-label="거래처"></select>
-							<select class="form-control form-control-sm ta-filter" style="width:auto" data-f="area" aria-label="근무지역"></select>
-							<div class="ml-auto"><button type="button" class="btn btn-sm btn-outline-secondary" id="btnOpenAll">모두 펴기</button><button type="button" class="btn btn-sm btn-outline-secondary" id="btnFoldAll">모두 접기</button></div>
+						<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 기준월·체크 칩·검색·도구, 2줄 보기 탭, 3줄 드롭다운 --%>
+						<div class="bo-flt">
+							<div class="flt-row">
+								<div class="flt-keep d-flex" style="gap:4px">
+									<button type="button" class="btn btn-sm btn-outline-secondary" id="prevYm" aria-label="이전 달">◀</button>
+									<label for="ym" class="sr-only">기준월</label><input type="month" id="ym" class="form-control form-control-sm" style="width:140px">
+									<button type="button" class="btn btn-sm btn-outline-secondary" id="nextYm" aria-label="다음 달">▶</button>
+								</div>
+								<div class="flt-chk" id="chks" role="group" aria-label="보기 구분"></div>
+								<input type="search" id="keyword" class="form-control form-control-sm flt-q" placeholder="성명·프로젝트·고객사·품목" aria-label="검색">
+								<div class="flt-tool"><button type="button" class="btn btn-sm btn-outline-secondary" id="btnTimeline">타임라인</button><button type="button" class="btn btn-sm btn-outline-secondary" id="btnOpenAll">모두 펴기</button><button type="button" class="btn btn-sm btn-outline-secondary" id="btnFoldAll">모두 접기</button></div>
+							</div>
+							<div class="flt-row"><div class="ta-views flt-tabs" id="views" role="tablist" aria-label="보기"></div></div>
+							<div class="flt-row">
+								<select class="form-control form-control-sm ta-filter" data-f="client" aria-label="고객사"></select>
+								<select class="form-control form-control-sm ta-filter" data-f="partner" aria-label="거래처"></select>
+								<select class="form-control form-control-sm ta-filter" data-f="area" aria-label="근무지역"></select>
+							</div>
 						</div>
 						<div class="ta-scroll">
 							<table data-no-card class="table table-sm cal-table mb-0 ta" id="ta">
@@ -147,6 +151,7 @@
 	function vat(a) { return a < 0 ? -Math.floor(-a / 10) : Math.floor(a / 10); }
 	function md(d) { return d ? Number(d.substring(5, 7)) + '/' + Number(d.substring(8, 10)) : ''; }
 	function chipOf(t) { return TYPE_NM[t] ? t : '_NONE'; }
+	function itChip(it) { return it.staff ? chipOf(it.r.EMP_TYPE_CD) : '_GEN'; }
 	function typeOf(r, d) { return (d && d.DEPLOY_TYPE) || r.EMP_TYPE_CD || ''; }
 	function pName(l) { return l && l.PARTNER_NM || ''; }
 
@@ -309,7 +314,8 @@
 		$h.children().css('top', $bands.outerHeight()); // 둘째 머리글 줄은 색 띠 아래에 붙는다
 		list.sort(function(a, b) {
 			var x = SORT[sortKey](a), y = SORT[sortKey](b);
-			return (a.staff ? 0 : 1) - (b.staff ? 0 : 1) || sortDir * (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true }));
+			// 체크 칩을 끌어 순서를 바꿨으면 그 순서대로 묶는다(일반 건은 '일반 건' 칩 자리)
+			return boChipRank('#chks', itChip(a)) - boChipRank('#chks', itChip(b)) || (a.staff ? 0 : 1) - (b.staff ? 0 : 1) || sortDir * (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true }));
 		});
 		var $b = $('#taBody').empty(), f = { sale: 0, buy: 0, pay: 0, ded: 0, net: 0, profit: 0 };
 		if (!list.length) boEmpty($b, '해당하는 건이 없습니다. 체크나 기준월을 바꿔 보세요.');

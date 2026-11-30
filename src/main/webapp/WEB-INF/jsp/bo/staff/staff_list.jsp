@@ -152,52 +152,43 @@
 </style>
 
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_open.jspf"%>
-				<div class="card-header">
+				<div class="card-header d-flex align-items-center">
 					<h3 class="card-title bTitle"><b>직원관리</b></h3>
+					<div class="bo-actions"><button type="button" class="btn btn-sm btn-primary" onclick="openNew();"><i class="fas fa-plus"></i> 직원 등록</button></div>
 				</div>
 
 				<div class="card-body">
-					<div class="cal-panel">
-						<div class="cal-panel-body">
-							<div class="form-row align-items-end">
-								<div class="col-md-3 col-12 mb-2">
-									<label for="keyword">검색 (성명·연락처·메일·부서·메모)</label>
-									<input type="search" id="keyword" class="form-control form-control-sm">
-								</div>
-								<div class="col-md-1 col-6 mb-2"><label for="fOrg">소속</label><select id="fOrg" class="form-control form-control-sm st-filter" data-field="ORG_NM"></select></div>
-								<div class="col-md-2 col-6 mb-2"><label for="fDept">부서</label><select id="fDept" class="form-control form-control-sm st-filter" data-field="DEPT_NM"></select></div>
-								<div class="col-md-1 col-6 mb-2"><label for="fPos">직급</label><select id="fPos" class="form-control form-control-sm st-filter" data-field="POSITION_NM"></select></div>
-								<div class="col-md-2 col-6 mb-2">
-									<label for="sortSel">정렬</label>
-									<select id="sortSel" class="form-control form-control-sm">
-										<option value="joinDesc">입사일 최신순</option>
-										<option value="joinAsc">입사일 오래된순</option>
-										<option value="leaveDesc">퇴사일 최신순</option>
-										<option value="name">성명순</option>
-										<option value="seq">NO순</option>
-									</select>
-								</div>
-								<div class="col-md-3 col-12 mb-2 text-right">
-									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetFilters();"><i class="fas fa-undo"></i> 초기화</button>
-									<button type="button" class="btn btn-sm btn-primary" onclick="openNew();"><i class="fas fa-plus"></i> 직원 등록</button>
-								</div>
-							</div>
-							<div class="d-flex flex-wrap align-items-center justify-content-between mt-1">
-								<div id="summary"></div>
-								<div id="driveStatus" class="text-muted"></div>
-							</div>
+					<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 재직 상태 칩·검색·초기화, 2줄 소속 빠른 선택, 3줄 드롭다운 --%>
+					<div class="bo-flt">
+						<div class="flt-row">
+							<div class="pl-chks flt-chk" id="stChks" role="group" aria-label="재직 상태"></div>
+							<input type="search" id="keyword" class="form-control form-control-sm flt-q" placeholder="성명·연락처·메일·부서·메모" aria-label="검색 (성명·연락처·메일·부서·메모)">
+							<div class="flt-tool"><button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetFilters();"><i class="fas fa-undo"></i> 초기화</button></div>
 						</div>
-					</div>
-
-					<div class="cal-panel">
-						<div class="pl-chks" id="stChks" role="group" aria-label="재직 상태"></div>
-						<div class="d-flex flex-wrap align-items-center">
-							<div class="btn-group btn-group-sm mx-3 mt-2 mb-2" id="orgSeg" role="group" aria-label="소속 빠른 선택"></div>
-							<div class="ml-auto mr-3 d-none align-items-center" id="bonusBar" style="gap:6px">
+						<div class="flt-row"><div class="btn-group btn-group-sm flt-tabs" id="orgSeg" role="group" aria-label="소속 빠른 선택"></div></div>
+						<div class="flt-row">
+							<select id="fOrg" class="form-control form-control-sm st-filter" data-field="ORG_NM" aria-label="소속"></select>
+							<select id="fDept" class="form-control form-control-sm st-filter" data-field="DEPT_NM" aria-label="부서"></select>
+							<select id="fPos" class="form-control form-control-sm st-filter" data-field="POSITION_NM" aria-label="직급"></select>
+							<select id="sortSel" class="form-control form-control-sm" aria-label="정렬">
+								<option value="joinDesc">입사일 최신순</option>
+								<option value="joinAsc">입사일 오래된순</option>
+								<option value="leaveDesc">퇴사일 최신순</option>
+								<option value="name">성명순</option>
+								<option value="seq">NO순</option>
+							</select>
+							<div class="d-none align-items-center" id="bonusBar" style="gap:6px">
 								<label for="fBonus" class="mb-0 small text-muted">상여 항목</label>
 								<select id="fBonus" class="form-control form-control-sm" style="width:170px"><option value="">전체</option></select>
 							</div>
 						</div>
+					</div>
+					<div class="d-flex flex-wrap align-items-center justify-content-between small px-1 mb-1">
+						<div id="summary"></div>
+						<div id="driveStatus" class="text-muted"></div>
+					</div>
+
+					<div class="cal-panel">
 						<div class="table-responsive px-3">
 							<table data-no-card class="table table-sm table-hover cal-table mb-0">
 								<thead id="listHead"></thead>
@@ -633,7 +624,7 @@
 			$('.st-filter').each(function() { if ($(this).val() && r[$(this).data('field')] !== $(this).val()) ok = false; });
 			if (!ok) return false;
 			return !kw || [r.STAFF_NM, r.PHONE, r.EMAIL, r.COMPANY_EMAIL, r.DEPT_NM, r.ORG_NM, r.MEMO].some(function(v) { return v && String(v).toLowerCase().indexOf(kw) >= 0; });
-		}).sort(function(a, b) { return (b.SECRET ? 1 : 0) - (a.SECRET ? 1 : 0) || sorter($('#sortSel').val())(a, b); }); // 시크릿은 맨 위 고정
+		}).sort(function(a, b) { return (b.SECRET ? 1 : 0) - (a.SECRET ? 1 : 0) || boChipRank('#stChks', a.STATUS_CD) - boChipRank('#stChks', b.STATUS_CD) || sorter($('#sortSel').val())(a, b); }); // 시크릿은 맨 위 고정, 재직 상태 칩을 끌어 바꾼 순서대로 묶음
 	}
 
 	function sorter(key) {

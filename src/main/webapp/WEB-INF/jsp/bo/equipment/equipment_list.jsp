@@ -28,36 +28,34 @@
 </style>
 
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_open.jspf"%>
-				<div class="card-header">
+				<div class="card-header d-flex align-items-center">
 					<h3 class="card-title bTitle"><b>장비대장</b></h3>
+					<div class="bo-actions">
+						<button type="button" class="btn btn-sm btn-outline-secondary" onclick="downloadCsv();"><i class="fas fa-file-excel"></i> 엑셀 내려받기</button>
+						<button type="button" class="btn btn-sm btn-outline-secondary" onclick="printLabels();"><i class="fas fa-tag"></i> 라벨 인쇄</button>
+						<button type="button" class="btn btn-sm btn-outline-secondary" onclick="openSeal();"><i class="fas fa-stamp"></i> 직인 <span id="sealState"></span></button>
+						<button type="button" class="btn btn-sm btn-outline-primary" onclick="openNew();"><i class="fas fa-plus"></i> 장비 등록</button>
+						<button type="button" class="btn btn-sm btn-primary" onclick="openRent();"><i class="fas fa-hand-holding"></i> 대여 등록</button>
+						<button type="button" class="btn btn-sm btn-outline-primary" id="returnChecked" onclick="openReturnChecked();"><i class="fas fa-undo-alt"></i> 선택 반납</button>
+					</div>
 				</div>
 
 				<div class="card-body">
 					<div id="alerts" class="mb-2" role="group" aria-label="처리할 일"></div>
-					<div class="cal-panel">
-						<div class="cal-panel-body">
-							<div class="form-row align-items-end">
-								<div class="col-md-3 col-12 mb-2">
-									<label for="keyword">검색 (장비번호·모델·시리얼·사용자·메모)</label>
-									<input type="search" id="keyword" class="form-control form-control-sm">
-								</div>
-								<div class="col-md-1 col-6 mb-2"><label for="fType">구분</label><select id="fType" class="form-control form-control-sm"></select></div>
-								<div class="col-md-2 col-6 mb-2"><label for="fPurpose">용도</label><select id="fPurpose" class="form-control form-control-sm"></select></div>
-								<div class="col-md-6 col-12 mb-2 text-right">
-									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetFilters();"><i class="fas fa-undo"></i> 초기화</button>
-									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="downloadCsv();"><i class="fas fa-file-excel"></i> 엑셀 내려받기</button>
-									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="printLabels();"><i class="fas fa-tag"></i> 라벨 인쇄</button>
-									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="openSeal();"><i class="fas fa-stamp"></i> 직인 <span id="sealState"></span></button>
-									<button type="button" class="btn btn-sm btn-outline-primary" onclick="openNew();"><i class="fas fa-plus"></i> 장비 등록</button>
-									<button type="button" class="btn btn-sm btn-primary" onclick="openRent();"><i class="fas fa-hand-holding"></i> 대여 등록</button>
-									<button type="button" class="btn btn-sm btn-outline-primary" id="returnChecked" onclick="openReturnChecked();"><i class="fas fa-undo-alt"></i> 선택 반납</button>
-								</div>
-							</div>
+					<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 상태 탭·검색·초기화, 2줄 드롭다운 --%>
+					<div class="bo-flt">
+						<div class="flt-row">
+							<div class="cate-tabs flt-tabs" id="tabs" role="tablist" aria-label="장비 상태"></div>
+							<input type="search" id="keyword" class="form-control form-control-sm flt-q" placeholder="장비번호·모델·시리얼·사용자·메모" aria-label="검색 (장비번호·모델·시리얼·사용자·메모)">
+							<div class="flt-tool"><button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetFilters();"><i class="fas fa-undo"></i> 초기화</button></div>
+						</div>
+						<div class="flt-row">
+							<select id="fType" class="form-control form-control-sm" aria-label="구분"></select>
+							<select id="fPurpose" class="form-control form-control-sm" aria-label="용도"></select>
 						</div>
 					</div>
 
 					<div class="cal-panel">
-						<div class="cate-tabs" id="tabs" role="tablist" aria-label="장비 상태"></div>
 						<div class="table-responsive px-3">
 							<table class="table table-sm table-hover cal-table mb-0" id="focusTable" hidden>
 								<thead><tr><th>장비번호</th><th>구분</th><th>모델</th><th>상태</th><th>사용자·위치</th><th id="focusLabel"></th><th><span class="sr-only">수정</span></th></tr></thead>

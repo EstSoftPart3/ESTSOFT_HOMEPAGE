@@ -3,7 +3,7 @@
  * - 머리글을 누르면(또는 Enter) 그 칸으로 정렬, 다시 누르면 반대로. 빈 칸은 항상 아래
  * - 가로로 넘치는 표는 표 위에도 가로 스크롤바(아래 것과 같이 움직임)
  * - BO: 표를 스크롤 상자에 넣어 머리글 고정·가로 스크롤이 되게 하고, 잘린 칸은 올리면 전체 글
- * - BO: 검색필터 줄(.cal-panel-body 첫 줄)을 접고 편다. 접으면 검색어·기간·버튼만 한 줄
+ * - BO: 검색필터 영역(.bo-flt)을 접고 편다. 접으면 체크 칩·검색만 한 줄, 내리면 위에 붙어 한 줄. 그 화면 목록 표는 페이지 스크롤 + 머리글·가로 스크롤바 고정
  * - BO: 목록 표 맨 앞 체크박스(없으면 넣음)와 체크한 줄 파란 테두리 강조
  * - BO: 목록은 50줄씩, 표 끝까지 내리면 로딩 화면 뒤 50줄 더(월별 화면 제외)
  * - BO: 머리글을 끌어(또는 Alt+←/→) 칸 위치를 바꾼다. 화면·표마다 기억
@@ -62,7 +62,7 @@
 	var STEP = 50, more = new WeakMap(), monthly = null, loadEl = null;
 
 	function moreable(t) {
-		if (monthly === null) monthly = [].some.call(document.querySelectorAll('.content-wrapper input[type=month]'), function (m) { return !m.closest('.modal'); });
+		if (monthly === null) monthly = [].some.call(document.querySelectorAll('.content-wrapper input[type=month]:not([data-notmonth])'), function (m) { return !m.closest('.modal'); });
 		return !monthly && t.tBodies.length === 1 && !t.hasAttribute('data-nomore') && !t.classList.contains('dataTable') && !!t.closest('.content-wrapper') && !t.closest('.modal')
 			&& ![].some.call(t.tBodies[0].querySelectorAll('[rowspan]'), function (c) { return c.rowSpan > 1; });
 	}
@@ -190,7 +190,7 @@
 		// 틀고정·글꼴이 자리 잡은 뒤 폭이 조금 달라져 한 번 더 잰다
 		sizeTops();
 		setTimeout(sizeTops, 300);
-		if (BO) { filters(); pinFilter(); actionsTop(); checkMore(); }
+		if (BO) { fltInit(); pgMark(); actionsTop(); checkMore(); }
 	}
 
 	// ── 칸 위치 이동 (BO 목록 표, plans/list-common-all-spec.html) ──
@@ -585,69 +585,125 @@
 		});
 	}
 
-	// ── 검색필터 고정: 화면의 첫 검색 칸(표가 없는 칸)을 내려도 위에 붙여 두고, 붙은 동안은 한 줄로 줄인다 ──
-	function pinFilter() {
-		if (document.querySelector('.flt-pin')) return;
-		var row = [].filter.call(document.querySelectorAll('.content-wrapper .cal-panel-body > .form-row:first-child'), function (r) {
-			var panel = r.closest('.cal-panel');
-			return panel && !r.closest('.modal') && r.offsetParent !== null && r.querySelector('input[type=search], select') && !panel.querySelector('table');
-		})[0];
-		if (!row) return;
-		var panel = row.closest('.cal-panel'), mark = document.createElement('div');
-		panel.classList.add('flt-pin');
-		panel.parentNode.insertBefore(mark, panel); // 줄어들어도 움직이지 않는 기준점(붙었는지 판단)
-		function top() {
-			if (document.documentElement.classList.contains('in-tab')) return 0;
-			var h = document.querySelector('.main-header');
-			return h ? h.getBoundingClientRect().bottom : 0;
+	// ── 검색필터 영역 (.bo-flt, plans/bo-filter-unify-spec.html) ──
+	// 화면이 필터를 한 상자(.bo-flt)에 모으고 줄은 .flt-row 로 나눈다. 체크 칩 묶음 .flt-chk·검색 .flt-q·도구 .flt-tool(오른쪽 끝)·.flt-keep 은 접어도 남고,
+	// 그 밖(일반 탭 .flt-tabs·드롭다운 등)은 접히면 숨고 요약 글로 보인다. 체크 칩이 없는 화면은 첫 탭 묶음도 남긴다. 접힌 상자는 줄을 풀어(display:contents) 한 줄.
+	// 처음엔 펼침, 직접 접으면 화면마다 기억(flt:, 보기 저장 대상). 내리면 위에 붙어 한 줄로 접히고, 붙은 채 누르면 그 자리에서만 펼친다(조금 더 내리면 다시 접힘).
+	// 폰은 붙이지 않고 접힌 채 시작한다
+	var flt = null, KEEP = '.flt-chk, .flt-q, .flt-tool, .flt-keep, .flt-tg, .flt-sum';
+	function fltTop() {
+		if (document.documentElement.classList.contains('in-tab')) return 0;
+		var h = document.querySelector('.main-header');
+		return h ? Math.max(0, h.getBoundingClientRect().bottom) : 0;
+	}
+	function fltInit() {
+		var box = document.querySelector('.content-wrapper .bo-flt');
+		if (!box || box._flt) return;
+		flt = box;
+		var st = box._flt = { stuck: false, tmp: false, y0: 0, mobFold: true };
+		var tabs0 = box.querySelector('.flt-tabs');
+		if (!box.querySelector('.flt-chk') && tabs0) tabs0.classList.add('flt-keep'); // 체크 칩이 없으면 첫 탭 묶음이 접힌 줄에 남는다
+		var row = box.querySelector('.flt-row') || box, tool = null;
+		[].some.call(row.children, function (c) { return c.classList.contains('flt-tool') && (tool = c); });
+		var sum = document.createElement('span'), btn = document.createElement('button'), mark = document.createElement('div');
+		sum.className = 'flt-sum';
+		btn.type = 'button';
+		btn.className = 'btn btn-sm btn-outline-secondary flt-tg';
+		row.insertBefore(sum, tool);
+		row.insertBefore(btn, tool);
+		box.parentNode.insertBefore(mark, box); // 줄어들어도 움직이지 않는 기준점(붙었는지 판단)
+		var store = 'flt:' + location.pathname + ':0';
+		function saved(v) { try { return v === undefined ? localStorage.getItem(store) : localStorage.setItem(store, v); } catch (e) { return null; } }
+		// 화면이 숨겨 둔 칸(탭에 따라 안 쓰는 필터)은 요약에서 뺀다
+		function off(el) { for (var e = el; e && e !== box; e = e.parentElement) if (e.hidden || e.style.display === 'none') return true; return false; }
+		function name(el) {
+			var l = el.getAttribute('aria-label') || (el.id && box.querySelector('label[for="' + el.id + '"]') || {}).textContent || el.getAttribute('placeholder') || '';
+			return l.replace(/\s+/g, ' ').trim();
 		}
-		function on() {
-			var t = top();
-			panel.style.top = t + 'px';
-			// 폰에서는 붙이지 않는다(CSS 도 position:static)
-			panel.classList.toggle('flt-stuck', !mob() && mark.getBoundingClientRect().top < t);
+		function paint() {
+			var parts = [], n = 0;
+			[].forEach.call(box.querySelectorAll('select, input, .flt-tabs'), function (el) {
+				if (el.closest(KEEP) || off(el)) return;
+				if (el.classList.contains('flt-tabs')) {
+					var on = el.querySelector('.active, .on, [aria-selected=true], [aria-pressed=true]');
+					if (on && on !== el.firstElementChild) parts.push(on.textContent.replace(/\s+/g, ' ').trim());
+					return;
+				}
+				if (el.closest('.flt-tabs')) return;
+				if (el.tagName === 'SELECT') {
+					if (el.selectedIndex > 0 && el.value !== '') { n++; parts.push((name(el) ? name(el) + ': ' : '') + el.options[el.selectedIndex].text.trim()); }
+				} else if (el.type === 'checkbox') {
+					if (!el.checked) { n++; parts.push(((el.closest('label') || {}).textContent || name(el)).replace(/[\d\s]+$/, '').replace(/\s+/g, ' ').trim() + ' 꺼짐'); }
+				} else if (/^(search|text|date|month|number)$/.test(el.type) && el.value) { n++; parts.push((name(el) ? name(el) + ': ' : '') + el.value); }
+			});
+			var any = [].some.call(box.querySelectorAll('.flt-row > *, .bo-flt > :not(.flt-row)'), function (c) { return !c.matches(KEEP) && !off(c); });
+			var fold = mob() ? st.mobFold : st.stuck ? !st.tmp : saved() === '1';
+			box.classList.toggle('flt-fold', fold);
+			box.classList.toggle('flt-stuck', st.stuck);
+			btn.hidden = !any;
+			var t = fold ? '필터 더보기 ▾' + (n ? ' ' + n : '') : '접기 ▴', s = fold ? parts.join(' · ') : '';
+			if (btn.textContent !== t) btn.textContent = t;
+			btn.setAttribute('aria-expanded', String(!fold));
+			btn.classList.toggle('btn-warning', fold && n > 0);
+			if (sum.textContent !== s) { sum.textContent = s; sum.title = s; }
 		}
-		window.addEventListener('scroll', on, { passive: true });
-		window.addEventListener('resize', on);
-		on();
+		btn.addEventListener('click', function () {
+			if (mob()) st.mobFold = !st.mobFold;
+			else if (st.stuck) { st.tmp = !st.tmp; st.y0 = window.scrollY; }
+			else saved(box.classList.contains('flt-fold') ? '0' : '1');
+			paint();
+			pgSync();
+		});
+		function scroll() {
+			var t = fltTop(), was = st.stuck;
+			box.style.top = t + 'px';
+			st.stuck = !mob() && mark.getBoundingClientRect().top < t - 1;
+			if (!st.stuck || Math.abs(window.scrollY - st.y0) > 120) st.tmp = false;
+			if (was !== st.stuck || box.classList.contains('flt-fold') !== (st.stuck && !st.tmp)) paint();
+		}
+		box.addEventListener('change', function () { setTimeout(paint, 0); });
+		box.addEventListener('input', function () { setTimeout(paint, 0); });
+		box.addEventListener('click', function () { setTimeout(paint, 0); });
+		// 탭 건수·칩을 화면이 다시 그려도 요약을 맞춘다(요약·버튼만 바뀐 것은 건너뛴다)
+		var raf = 0;
+		if (window.MutationObserver) new MutationObserver(function (ms) {
+			if (raf || ms.every(function (m) { return m.target === sum || m.target === btn || m.target === box || sum.contains(m.target) || btn.contains(m.target); })) return;
+			raf = requestAnimationFrame(function () { raf = 0; paint(); });
+		}).observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-selected', 'aria-pressed', 'hidden', 'style'] });
+		window.addEventListener('scroll', function () { scroll(); pgSync(); }, { passive: true });
+		window.addEventListener('resize', function () { scroll(); pgSync(); });
+		paint();
+		scroll();
 	}
 
-	// ── 검색필터 접기 ──
-	function filters() {
-		[].forEach.call(document.querySelectorAll('.content-wrapper .cal-panel-body > .form-row:first-child'), function (row, i) {
-			if (row.getAttribute('data-flt') || row.closest('.modal') || !row.querySelector('input[type=search]') || !row.querySelector('select')) return;
-			row.setAttribute('data-flt', '1');
-			var body = row.parentNode, store = 'flt:' + location.pathname + ':' + i;
-			// 검색어·기간·버튼·data-keep 칸은 접어도 남긴다
-			[].forEach.call(row.children, function (c) {
-				if (!c.querySelector('input[type=search], input[type=month], input[type=date], .btn, [data-keep]') && !c.hasAttribute('data-keep')) c.classList.add('flt-more');
-			});
-			// 접으면 라벨이 숨으므로 검색칸 안내문으로 옮긴다
-			[].forEach.call(row.querySelectorAll('input[type=search]'), function (inp) {
-				var l = inp.id && row.querySelector('label[for="' + inp.id + '"]');
-				if (l && !inp.placeholder) inp.placeholder = l.textContent.trim();
-			});
-			var col = document.createElement('div'), btn = document.createElement('button');
-			col.className = 'col-auto mb-2 flt-tg';
-			btn.type = 'button';
-			btn.className = 'btn btn-sm btn-outline-secondary';
-			col.appendChild(btn);
-			row.appendChild(col);
-			function on(v) { try { return v === undefined ? localStorage.getItem(store) : localStorage.setItem(store, v); } catch (e) { return null; } }
-			function paint() {
-				var closed = body.classList.contains('flt-closed');
-				var used = [].filter.call(row.querySelectorAll(mob() ? 'select, input[type=search]' : '.flt-more select'), function (s) { return s.tagName === 'SELECT' ? s.selectedIndex > 0 && s.value !== '' : !!s.value; }).length;
-				// 폰에서 접으면 검색어까지 숨기고 이 버튼 하나만 남는다
-				btn.textContent = closed ? (mob() ? '🔍 검색·필터' : '▾ 필터') + (used ? ' (' + used + '개 적용)' : '') : '▴ 접기';
-				btn.setAttribute('aria-expanded', !closed);
-				btn.classList.toggle('btn-warning', closed && used > 0);
-			}
-			// 폰에서 펴고 접은 것은 기억하지 않는다(데스크톱 저장값·보기 설정을 건드리지 않게)
-			btn.addEventListener('click', function () { body.classList.toggle('flt-closed'); if (!mob()) on(body.classList.contains('flt-closed') ? '1' : '0'); paint(); });
-			row.addEventListener('change', paint);
-			// 처음은 접힌 상태(표를 더 많이 보이게). 화면마다 마지막 상태를 기억, 폰은 늘 접힌 채 시작
-			body.classList.toggle('flt-closed', mob() || on() !== '0');
-			paint();
+	// ── 좌우 스크롤 틀고정 (필터 영역이 있는 화면의 목록 표) ──
+	// 표 상자의 높이 제한을 풀어 페이지 하나로 스크롤하고, 표 위 가로 스크롤바(.tbl-top)·머리글·고정한 줄을 필터 줄 바로 아래에 붙여 둔다.
+	// 가로로 넘기는 상자 안이라 CSS sticky 가 페이지에 안 붙어 머리글은 --pg-y 만큼 내려 그린다
+	// 상자 안 보이는 표(장비대장처럼 표 두 개를 바꿔 보이는 상자)
+	function pgTable(b) { return [].filter.call(b.children, function (t) { return t.matches('table.table') && t.tHead && !t.hidden; })[0] || null; }
+	function pgMark() {
+		if (!flt || mob()) return;
+		var scope = flt.parentElement;
+		[].forEach.call(scope.querySelectorAll('.tbl-scroll, .table-responsive, .pl-scroll, .ta-scroll'), function (b) {
+			var t = pgTable(b);
+			if (b.classList.contains('tbl-pg') || b.closest('.modal') || b.hasAttribute('data-inner') || !t) return;
+			b.classList.add('tbl-pg');
+			if (b._top) b._top.classList.add('pg');
+		});
+		pgSync();
+	}
+	function pgSync() {
+		if (!flt) return;
+		var st = flt._flt, top = fltTop() + (st && st.stuck ? flt.offsetHeight : 0);
+		document.documentElement.style.setProperty('--tbl-top', top + 'px');
+		[].forEach.call(document.querySelectorAll('.tbl-pg'), function (b) {
+			var t = pgTable(b);
+			if (!t || !b.offsetParent || t.classList.contains('cd-on')) { if (t) t.style.removeProperty('--pg-y'); return; }
+			if (b._top) b._top.classList.add('pg');
+			var bar = b._top && !b._top.hidden ? b._top.offsetHeight : 0, r = b.getBoundingClientRect();
+			var y = Math.round(Math.max(0, Math.min(top + bar - r.top, r.height - (t.tHead ? t.tHead.offsetHeight : 0) - 40)));
+			var v = y + 'px';
+			if (t.style.getPropertyValue('--pg-y') !== v) t.style.setProperty('--pg-y', v);
 		});
 	}
 
@@ -771,8 +827,7 @@
 			+ '.cd-on .td-cut{display:inline;max-width:none;white-space:normal;overflow:visible}'
 			+ '.frz-bar.cd-bar .frz-btn,.frz-bar.cd-bar .frz-menu{display:none!important}'
 			+ '.frz-btn{min-height:36px;padding:0 12px}.frz-menu{top:40px}.frz-menu button{min-height:36px}.pl-chip,.pl-all{min-height:36px}.table th.th-sort{height:36px}.tbl-more{padding:14px 12px}'
-			+ '.flt-pin{position:static!important;box-shadow:none!important}'
-			+ '.flt-closed>.form-row:first-child>:not(.flt-tg){display:none!important}.flt-tg{flex:1 1 100%!important;max-width:100%!important;margin:0!important}.flt-tg .btn{width:100%;min-height:36px}}'
+			+ '.bo-flt{position:static!important}.flt-tg{min-height:36px}.bo-flt.flt-fold .flt-tool,.bo-flt.flt-fold .flt-sum{display:none!important}.bo-flt.flt-fold .flt-row>.flt-q{flex:1 1 90px;min-width:70px}.bo-flt.flt-fold .flt-row>.flt-chk{min-width:60px}.bo-flt{padding:6px 8px}}'
 			// 마우스가 없는 기기: 올려야 보이던 ↕·📌 를 늘 보인다
 			+ '@media (hover:none){th.th-sort:not([aria-sort])::after{content:" ↕";color:#9aa4ac;font-size:10px}.frz-pin{opacity:1}}';
 		document.head.appendChild(css);
@@ -780,6 +835,10 @@
 
 	var topCss = document.createElement('style');
 	topCss.textContent = '.tbl-top{overflow-x:auto;overflow-y:hidden;height:13px}.tbl-top>div{height:1px}.tbl-top[hidden]{display:none}'
+		// 좌우 스크롤 틀고정(pgSync): 상자 높이 제한 없음, 위 가로 스크롤바는 필터 줄 아래에 붙고 머리글·고정 줄은 --pg-y 만큼 내려 그린다
+		+ '.tbl-pg{max-height:none!important}.tbl-top.pg{position:sticky;top:var(--tbl-top,0);z-index:6;background:#fff;height:14px}'
+		+ '.tbl-pg>table>thead>tr>th,.tbl-pg>table>tbody>tr.frz-top>td,.tbl-pg>table>tbody>tr.frz-r>td{transform:translateY(var(--pg-y,0px))}'
+		+ '.tbl-pg>table>thead>tr>th{z-index:5}'
 		// 로딩 화면(더 보이기·서버 호출 중)
 		+ '.bo-load{position:fixed;top:0;right:0;bottom:0;left:0;z-index:3000;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.32);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .15s}'
 		+ '.bo-load.on{opacity:1;pointer-events:auto;cursor:progress}'

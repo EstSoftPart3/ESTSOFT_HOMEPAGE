@@ -35,23 +35,23 @@
 </style>
 
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_open.jspf"%>
-				<div class="card-header"><h3 class="card-title bTitle"><b>계정관리</b></h3></div>
+				<div class="card-header d-flex align-items-center"><h3 class="card-title bTitle"><b>계정관리</b></h3>
+					<div class="bo-actions">
+						<button type="button" class="btn btn-sm btn-outline-secondary" onclick="downloadCsv();"><i class="fas fa-file-excel" aria-hidden="true"></i> 엑셀 내려받기</button>
+						<button type="button" class="btn btn-sm btn-primary" onclick="openIssue();"><i class="fas fa-plus" aria-hidden="true"></i> 계정 발급</button>
+					</div>
+				</div>
 				<div class="card-body">
 					<div id="alerts" class="mb-2" role="group" aria-label="확인할 일"></div>
-					<div class="cal-panel">
-						<div class="cal-panel-body">
-							<div class="form-row align-items-end">
-								<div class="col-md-4 col-12 mb-2"><label for="keyword">검색 (이름·아이디·이메일)</label><input type="search" id="keyword" class="form-control form-control-sm" maxlength="50"></div>
-								<div class="col-md-2 col-6 mb-2" id="pwFilterBox"><label for="pwFilter">비밀번호</label><select id="pwFilter" class="form-control form-control-sm"><option value="">전체</option><option value="Y">초기 비밀번호</option><option value="N">변경 완료</option></select></div>
-								<div class="col-md-6 col-12 mb-2 text-right">
-									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="downloadCsv();"><i class="fas fa-file-excel" aria-hidden="true"></i> 엑셀 내려받기</button>
-									<button type="button" class="btn btn-sm btn-primary" onclick="openIssue();"><i class="fas fa-plus" aria-hidden="true"></i> 계정 발급</button>
-								</div>
-							</div>
+					<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 탭·검색, 2줄 비밀번호 --%>
+					<div class="bo-flt">
+						<div class="flt-row">
+							<div class="cate-tabs flt-tabs" id="tabs" role="tablist" aria-label="계정 구분"></div>
+							<input type="search" id="keyword" class="form-control form-control-sm flt-q" maxlength="50" placeholder="이름·아이디·이메일" aria-label="검색 (이름·아이디·이메일)">
 						</div>
+						<div class="flt-row"><div id="pwFilterBox"><select id="pwFilter" class="form-control form-control-sm" aria-label="비밀번호"><option value="">비밀번호 전체</option><option value="Y">초기 비밀번호</option><option value="N">변경 완료</option></select></div></div>
 					</div>
 					<div class="cal-panel">
-						<div class="cate-tabs" id="tabs" role="tablist" aria-label="계정 구분"></div>
 						<div id="bulkBar" class="px-3 pt-2" hidden>
 							<b id="bulkCount" class="mr-2"></b>
 							<button type="button" class="btn btn-xs btn-outline-secondary" onclick="bulk('SUSPEND');">전체 사용중지</button>

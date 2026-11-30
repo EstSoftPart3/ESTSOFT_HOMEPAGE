@@ -10,7 +10,7 @@
 	.au-bar i { display: block; height: 100%; background: #0b6e8a; }
 	#body select { width: 96px; height: 26px; padding: 0 4px; font-size: 12px; }
 	.au-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-	.au-tools .btn-group .btn[aria-pressed="true"] { background: #0b6e8a; border-color: #0b6e8a; color: #fff; }
+	[data-view][aria-pressed="true"] { background: #0b6e8a; border-color: #0b6e8a; color: #fff; }
 	.au-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: #e3f6fb; border: 1px solid #9fd3e3; border-radius: 6px; padding: 6px 10px; margin: 6px 0; font-size: 13px; }
 	.au-note { display: block; font-size: 11px; color: #555; max-width: 260px; white-space: normal; }
 	.au-chk-col { width: 34px; text-align: center; }
@@ -26,10 +26,13 @@
 
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_open.jspf"%>
 				<div class="card-header d-flex align-items-center">
-					<h3 class="card-title bTitle mr-auto"><b>전수조사</b></h3>
-					<label for="newYm" class="sr-only">조사 월</label>
-					<input type="month" id="newYm" class="form-control form-control-sm mr-2" style="width:160px;">
-					<button type="button" class="btn btn-sm btn-primary" onclick="createRound();"><i class="fas fa-plus"></i> 새 회차</button>
+					<h3 class="card-title bTitle"><b>전수조사</b></h3>
+					<div class="bo-actions">
+						<label for="newYm" class="sr-only">조사 월</label>
+						<%-- 새 회차를 만들 달(목록을 거르는 달이 아니라 월별 화면으로 보지 않는다) --%>
+						<input type="month" id="newYm" class="form-control form-control-sm" style="width:160px;" data-notmonth>
+						<button type="button" class="btn btn-sm btn-primary" onclick="createRound();"><i class="fas fa-plus"></i> 새 회차</button>
+					</div>
 				</div>
 
 				<div class="card-body">
@@ -40,23 +43,29 @@
 								<button type="button" class="btn btn-sm btn-light m-back" onclick="document.getElementById('rounds').scrollIntoView({ behavior: 'smooth' });">← 목록</button>
 								<span id="title">회차를 골라 주세요</span>
 								<span class="au-tools">
-									<label for="q" class="sr-only">이름·장비번호 검색</label>
-									<input type="search" id="q" class="form-control form-control-sm" style="width:180px;" placeholder="이름·장비번호 검색">
-									<span class="btn-group btn-group-sm" role="group" aria-label="보기">
-										<button type="button" class="btn btn-outline-secondary" data-view="person" aria-pressed="true">사람별</button>
-										<button type="button" class="btn btn-outline-secondary" data-view="equipment" aria-pressed="false">장비별</button>
-									</span>
 									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="downloadCsv();">엑셀 내려받기</button>
 									<button type="button" class="btn btn-sm btn-primary" id="btnClose" onclick="closeRound();" hidden>회차 마감</button>
 								</span>
 							</div>
-							<div class="px-3 pt-2"><div class="au-bar" role="img" id="barWrap" aria-label="진행률"><i id="bar" style="width:0"></i></div><div class="small text-muted my-1" id="summary"></div>
-								<div class="au-filter" role="group" aria-label="응답상태로 거르기">
-									<label><input type="checkbox" class="au-fall" id="fAll" checked> 전체 <span class="cnt" data-cnt="ALL"></span></label>
-									<label><input type="checkbox" class="au-f" value="OK" checked> 확인 <span class="cnt" data-cnt="OK"></span></label>
-									<label><input type="checkbox" class="au-f" value="NONE" checked> 미응답 <span class="cnt" data-cnt="NONE"></span></label>
-									<label><input type="checkbox" class="au-f" value="BAD" checked> 이상 <span class="cnt" data-cnt="BAD"></span></label>
+							<%-- 검색필터 한 영역(bo-flt, 공통): 응답상태 칩·검색·보기 한 줄 --%>
+							<div class="bo-flt mx-3 mt-2">
+								<div class="flt-row">
+									<div class="flt-chk" role="group" aria-label="응답상태로 거르기">
+										<label class="pl-chip"><input type="checkbox" class="au-fall" id="fAll" checked> 전체 <span class="cnt" data-cnt="ALL"></span></label>
+										<label class="pl-chip"><input type="checkbox" class="au-f" value="OK" checked> 확인 <span class="cnt" data-cnt="OK"></span></label>
+										<label class="pl-chip"><input type="checkbox" class="au-f" value="NONE" checked> 미응답 <span class="cnt" data-cnt="NONE"></span></label>
+										<label class="pl-chip"><input type="checkbox" class="au-f" value="BAD" checked> 이상 <span class="cnt" data-cnt="BAD"></span></label>
+									</div>
+									<input type="search" id="q" class="form-control form-control-sm flt-q" placeholder="이름·장비번호 검색" aria-label="이름·장비번호 검색">
+									<div class="flt-tool">
+										<span class="btn-group btn-group-sm" role="group" aria-label="보기">
+											<button type="button" class="btn btn-outline-secondary" data-view="person" aria-pressed="true">사람별</button>
+											<button type="button" class="btn btn-outline-secondary" data-view="equipment" aria-pressed="false">장비별</button>
+										</span>
+									</div>
 								</div>
+							</div>
+							<div class="px-3"><div class="au-bar" role="img" id="barWrap" aria-label="진행률"><i id="bar" style="width:0"></i></div><div class="small text-muted my-1" id="summary"></div>
 								<div class="au-bulk" id="bulk" hidden role="group" aria-label="선택한 장비 결과 바꾸기">
 									<b id="bulkCnt"></b>
 									<span>응답상태를</span>

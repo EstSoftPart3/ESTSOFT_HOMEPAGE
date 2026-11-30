@@ -8,7 +8,7 @@
 (function ($) {
 	if (!$ || !document.querySelector('.content-wrapper')) return;
 	var PATH = location.pathname, PEND = 'vw-apply:' + PATH, GUARD = 'vw-reload:' + PATH;
-	var LS = /^(col|frz|flt):/;
+	var LS = /^(col|frz|flt|chip):/;
 	var data = null, cur = null, base = null, ready = false;
 
 	function ss(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { return null; } }

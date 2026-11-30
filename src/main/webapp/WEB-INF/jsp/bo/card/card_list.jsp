@@ -68,13 +68,12 @@
 				<div class="card-header"><h3 class="card-title bTitle"><b>법인카드</b></h3></div>
 				<div class="card-body">
 					<div class="cd-view" id="viewList">
-						<div class="cal-panel">
-							<div class="cal-panel-body">
-								<div class="form-row align-items-end">
-									<div class="col-md-3 col-6 mb-2"><label for="fName">카드명·사용자</label><input type="search" id="fName" class="form-control form-control-sm"></div>
-									<div class="col-md-2 col-6 mb-2"><label for="fUse">사용 여부</label><select id="fUse" class="form-control form-control-sm"><option value="Y">사용</option><option value="N">미사용</option><option value="">전체</option></select></div>
-									<div class="col-md-7 col-12 mb-2 text-right"><button type="button" class="btn btn-sm btn-primary" id="cardAdd" style="display:none;" onclick="openCard();"><i class="fas fa-plus"></i> 카드 등록</button></div>
-								</div>
+						<%-- 검색필터 한 영역(bo-flt, 공통) --%>
+						<div class="bo-flt">
+							<div class="flt-row">
+								<input type="search" id="fName" class="form-control form-control-sm flt-q" placeholder="카드명·사용자" aria-label="카드명·사용자">
+								<select id="fUse" class="form-control form-control-sm flt-keep" style="width:auto" aria-label="사용 여부"><option value="Y">사용</option><option value="N">미사용</option><option value="">전체</option></select>
+								<div class="flt-tool"><button type="button" class="btn btn-sm btn-primary" id="cardAdd" style="display:none;" onclick="openCard();"><i class="fas fa-plus"></i> 카드 등록</button></div>
 							</div>
 						</div>
 						<div class="cal-panel"><div class="table-responsive px-3">

@@ -3,42 +3,37 @@
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_head.jspf"%>
 
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_open.jspf"%>
-				<div class="card-header">
+				<div class="card-header d-flex align-items-center">
 					<h3 class="card-title bTitle"><b>교육생 관리</b></h3>
+					<div class="bo-actions">
+						<button type="button" class="btn btn-sm btn-outline-primary" onclick="openEdit({ STATUS_CD: current });"><i class="fas fa-plus"></i> 직접 등록</button>
+						<button type="button" class="btn btn-sm btn-primary" onclick="openImport();"><i class="fas fa-file-import"></i> 면접관리에서 가져오기</button>
+					</div>
 				</div>
 
 				<div class="card-body">
-					<div class="cal-panel">
-						<div class="cal-panel-body">
-							<div class="form-row align-items-end">
-								<div class="col-md-3 col-12 mb-2">
-									<label for="keyword">검색 (이름·메모)</label>
-									<input type="search" id="keyword" class="form-control form-control-sm">
-								</div>
-								<div class="col-md-1 col-6 mb-2"><label for="fGender">성별</label><select id="fGender" class="form-control form-control-sm hr-board-filter"></select></div>
-								<div class="col-md-1 col-6 mb-2"><label for="fInterview">인터뷰</label><select id="fInterview" class="form-control form-control-sm hr-board-filter"></select></div>
-								<div class="col-md-1 col-6 mb-2"><label for="fLocal">지방 가능</label><select id="fLocal" class="form-control form-control-sm hr-board-filter"></select></div>
-								<div class="col-md-1 col-6 mb-2"><label for="fLeave">퇴사·잠수</label><select id="fLeave" class="form-control form-control-sm hr-board-filter"></select></div>
-								<div class="col-md-2 col-6 mb-2">
-									<label for="sortSel">정렬</label>
-									<select id="sortSel" class="form-control form-control-sm hr-board-filter">
+					<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 상태 탭·검색·초기화, 2줄 드롭다운 --%>
+					<div class="bo-flt">
+						<div class="flt-row">
+							<div class="cate-tabs flt-tabs" id="tabs" role="tablist" aria-label="교육 상태"></div>
+							<input type="search" id="keyword" class="form-control form-control-sm flt-q" placeholder="이름·메모" aria-label="검색 (이름·메모)">
+							<div class="flt-tool"><button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetFilters();"><i class="fas fa-undo"></i> 초기화</button></div>
+						</div>
+						<div class="flt-row">
+								<select id="fGender" class="form-control form-control-sm hr-board-filter" aria-label="성별"></select>
+								<select id="fInterview" class="form-control form-control-sm hr-board-filter" aria-label="인터뷰"></select>
+								<select id="fLocal" class="form-control form-control-sm hr-board-filter" aria-label="지방 가능"></select>
+								<select id="fLeave" class="form-control form-control-sm hr-board-filter" aria-label="퇴사·잠수"></select>
+									<select id="sortSel" class="form-control form-control-sm hr-board-filter" aria-label="정렬">
 										<option value="startDesc">시작일 최신순</option>
 										<option value="startAsc">시작일 오래된순</option>
 										<option value="name">이름순</option>
 										<option value="seq">순번순</option>
 									</select>
-								</div>
-								<div class="col-md-3 col-12 mb-2 text-right">
-									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetFilters();"><i class="fas fa-undo"></i> 초기화</button>
-									<button type="button" class="btn btn-sm btn-outline-primary" onclick="openEdit({ STATUS_CD: current });"><i class="fas fa-plus"></i> 직접 등록</button>
-									<button type="button" class="btn btn-sm btn-primary" onclick="openImport();"><i class="fas fa-file-import"></i> 면접관리에서 가져오기</button>
-								</div>
-							</div>
 						</div>
 					</div>
 
 					<div class="cal-panel">
-						<div class="cate-tabs" id="tabs" role="tablist" aria-label="교육 상태"></div>
 						<div class="px-3 pb-3" id="board"></div>
 						<div class="small text-muted px-3 pb-2">카드의 값을 누르면 바로 수정됩니다. 교육진행중 카드는 끌어서 주차를 옮깁니다. 교육일수는 일요일을 뺀 일수이고, 연장은 기준 28일을 넘긴 일수입니다.</div>
 					</div>

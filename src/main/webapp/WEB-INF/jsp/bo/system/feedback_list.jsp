@@ -38,8 +38,9 @@
 					<span class="small text-muted ml-3">위 💬 피드백 버튼으로 남긴 글 · 평일 오전 9시 30분·11시, 오후 2시·4시에 Claude 가 기획서를 붙여 '검토 대기'로 둡니다(코멘트를 남긴 건은 다시 만듦)</span>
 				</div>
 				<div class="card-body">
+					<%-- 검색필터 한 영역(bo-flt, 공통): 상태 칩 --%>
+					<div class="bo-flt"><div class="flt-row"><div class="fl-chks flt-chk" id="chks" aria-label="상태"></div></div></div>
 					<div class="cal-panel">
-						<div class="fl-chks" id="chks" aria-label="상태"></div>
 						<div class="fl-split">
 							<div>
 								<table class="table table-sm cal-table mb-0">

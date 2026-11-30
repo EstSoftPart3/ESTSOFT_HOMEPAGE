@@ -6,35 +6,24 @@
 <%@ include file="/WEB-INF/jsp/bo/calendar/calendar_style.jspf"%>
 
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_open.jspf"%>
-				<div class="card-header">
+				<div class="card-header d-flex align-items-center">
 					<h3 class="card-title bTitle"><b>확정 일정 분류별 보기</b></h3>
+					<div class="bo-actions"><a href="/admin/calendar/openCalendarSync.do" class="btn btn-sm btn-outline-secondary"><i class="fas fa-download"></i> 일정 가져오기·분류</a></div>
 				</div>
 
 				<div class="card-body">
-
-					<div class="cal-panel">
-						<div class="cal-panel-body">
-							<div class="form-row align-items-end">
-								<div class="col-md-2 col-6 mb-2">
-									<label for="fromDt">시작일</label>
-									<input type="date" id="fromDt" class="form-control form-control-sm">
-								</div>
-								<div class="col-md-2 col-6 mb-2">
-									<label for="toDt">종료일</label>
-									<input type="date" id="toDt" class="form-control form-control-sm">
-								</div>
-								<div class="col-md-2 col-6 mb-2">
-									<button type="button" class="btn btn-sm btn-primary btn-block" onclick="loadList();"><i class="fas fa-search"></i> 조회</button>
-								</div>
-								<div class="col-md-6 col-6 mb-2 text-right">
-									<a href="/admin/calendar/openCalendarSync.do" class="btn btn-sm btn-outline-secondary"><i class="fas fa-download"></i> 일정 가져오기·분류</a>
-								</div>
-							</div>
+					<%-- 검색필터 한 영역(bo-flt, 공통): 분류 탭·기간·조회 한 줄 --%>
+					<div class="bo-flt">
+						<div class="flt-row">
+							<div class="cate-tabs flt-tabs" id="cateTabs" role="tablist" aria-label="분류"></div>
+							<input type="date" id="fromDt" class="form-control form-control-sm flt-keep" aria-label="시작일">
+							<span class="flt-keep">~</span>
+							<input type="date" id="toDt" class="form-control form-control-sm flt-keep" aria-label="종료일">
+							<button type="button" class="btn btn-sm btn-primary flt-keep" onclick="loadList();"><i class="fas fa-search"></i> 조회</button>
 						</div>
 					</div>
 
 					<div class="cal-panel">
-						<div class="cate-tabs" id="cateTabs" role="tablist" aria-label="분류"></div>
 						<div class="table-responsive">
 							<table class="table table-sm table-hover cal-table mb-0">
 								<thead>

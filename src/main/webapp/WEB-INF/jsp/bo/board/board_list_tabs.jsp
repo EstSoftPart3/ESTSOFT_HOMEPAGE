@@ -33,23 +33,11 @@
 				</div>
 
 				<div class="card-body">
-					<div class="cal-panel">
-						<div class="cate-tabs" id="tabs" role="tablist" aria-label="게시판"></div>
-						<div class="brd-filters">
-							<div class="btn-group btn-group-sm" role="group" aria-label="사용여부" data-filter="use">
-								<button type="button" class="btn btn-outline-secondary active" data-val="">전체</button>
-								<button type="button" class="btn btn-outline-secondary" data-val="Y">사용</button>
-								<button type="button" class="btn btn-outline-secondary" data-val="N">미사용</button>
-							</div>
-							<div class="btn-group btn-group-sm" role="group" aria-label="삭제여부" data-filter="del">
-								<button type="button" class="btn btn-outline-secondary active" data-val="N">삭제 제외</button>
-								<button type="button" class="btn btn-outline-secondary" data-val="">삭제 포함</button>
-							</div>
-							<div class="btn-group btn-group-sm" role="group" aria-label="블라인드" data-filter="blind">
-								<button type="button" class="btn btn-outline-secondary active" data-val="">블라인드 포함</button>
-								<button type="button" class="btn btn-outline-secondary" data-val="Y">블라인드만</button>
-							</div>
-							<form class="brd-search" id="searchForm">
+					<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 게시판 탭·검색, 2줄 사용·삭제·블라인드 --%>
+					<div class="bo-flt">
+						<div class="flt-row">
+							<div class="cate-tabs flt-tabs" id="tabs" role="tablist" aria-label="게시판"></div>
+							<form class="brd-search flt-q" id="searchForm">
 								<select id="searchOption" class="form-control form-control-sm" aria-label="검색 대상">
 									<option value="TWC">제목+작성자+내용</option>
 									<option value="T">제목</option>
@@ -60,6 +48,23 @@
 								<button type="submit" class="btn btn-sm btn-outline-secondary"><i class="fas fa-search"></i> 검색</button>
 							</form>
 						</div>
+						<div class="flt-row brd-filters">
+							<div class="btn-group btn-group-sm flt-tabs" role="group" aria-label="사용여부" data-filter="use">
+								<button type="button" class="btn btn-outline-secondary active" data-val="">전체</button>
+								<button type="button" class="btn btn-outline-secondary" data-val="Y">사용</button>
+								<button type="button" class="btn btn-outline-secondary" data-val="N">미사용</button>
+							</div>
+							<div class="btn-group btn-group-sm flt-tabs" role="group" aria-label="삭제여부" data-filter="del">
+								<button type="button" class="btn btn-outline-secondary active" data-val="N">삭제 제외</button>
+								<button type="button" class="btn btn-outline-secondary" data-val="">삭제 포함</button>
+							</div>
+							<div class="btn-group btn-group-sm flt-tabs" role="group" aria-label="블라인드" data-filter="blind">
+								<button type="button" class="btn btn-outline-secondary active" data-val="">블라인드 포함</button>
+								<button type="button" class="btn btn-outline-secondary" data-val="Y">블라인드만</button>
+							</div>
+						</div>
+					</div>
+					<div class="cal-panel">
 						<div class="brd-bulk" id="bulk" hidden>
 							<b id="bulkCount"></b>
 							<button type="button" class="btn btn-sm btn-dark" data-bulk="blind" data-val="Y"><i class="fas fa-eye-slash"></i> 블라인드</button>

@@ -42,8 +42,12 @@
 						<span class="small text-muted" id="payDt"></span>
 					</div>
 				</div>
-				<div class="cate-tabs" id="pageTabs" role="tablist" aria-label="화면 구분"></div>
 				<div class="card-body">
+					<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 체크 칩(명세서 화면만), 2줄 화면 탭 --%>
+					<div class="bo-flt">
+						<div class="flt-row"><div class="pl-chks flt-chk" id="chks" role="group" aria-label="보기 구분"></div></div>
+						<div class="flt-row"><div class="cate-tabs flt-tabs" id="pageTabs" role="tablist" aria-label="화면 구분"></div></div>
+					</div>
 					<div class="cal-panel" data-page="tax" hidden>
 						<div class="ps-note" id="taxNote" hidden></div>
 						<div class="ps-bar">
@@ -70,14 +74,13 @@
 							</div>
 							<div>
 								<div class="small text-muted mb-1">보낸 기록</div>
-								<div class="table-responsive" style="max-height:40vh">
+								<div class="table-responsive" style="max-height:40vh" data-inner>
 									<table class="table table-sm cal-table mb-0"><thead><tr><th>일시</th><th>누가</th><th>귀속월</th><th>받는 주소</th><th>결과</th></tr></thead><tbody id="taxLogs"></tbody></table>
 								</div>
 							</div>
 						</div>
 					</div>
 					<div class="cal-panel" data-page="slip">
-						<div class="pl-chks" id="chks" role="group" aria-label="보기 구분"></div>
 						<div class="ps-note" id="note" hidden></div>
 						<div class="ps-bar">
 							<b id="pickCount">0명 선택</b>
@@ -217,6 +220,8 @@
 		try { localStorage.setItem('payslipPage', key); } catch (e) {}
 		$('#pageTabs').empty().append(hrTab('slip', '급여명세서', '', key === 'slip')).append(hrTab('tax', '세무서 자료', '', key === 'tax'));
 		$('[data-page]').each(function() { $(this).prop('hidden', $(this).attr('data-page') !== key); });
+		$('#chks').prop('hidden', key !== 'slip');
+		$('#pageTabs').toggleClass('flt-keep', key !== 'slip'); // 칩이 없는 화면은 접혀도 탭을 남긴다
 		if (key === 'tax') loadTax();
 	}
 

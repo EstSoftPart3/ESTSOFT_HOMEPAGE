@@ -153,17 +153,24 @@
 </style>
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_open.jspf"%>
 <div class="card-header d-flex align-items-center flex-wrap" style="gap:6px">
-	<h3 class="card-title bTitle mr-auto"><b>모집 관리</b></h3>
-</div>
-<div class="card-body">
-	<div class="rc-top">
-		<div id="stChips" class="rc-chips d-flex flex-wrap align-items-center" style="gap:4px" role="group" aria-label="모집 상태"></div>
-		<input type="search" id="rcFind" class="form-control form-control-sm" style="width:200px" placeholder="고객사·사업명·기술 찾기" aria-label="모집 찾기">
-		<div class="rc-views" role="group" aria-label="보기">
-			<button type="button" data-view="cal" aria-pressed="true">📅 달력</button><button type="button" data-view="card" aria-pressed="false">▦ 카드</button><button type="button" data-view="table" aria-pressed="false">☰ 표</button><button type="button" data-view="board" aria-pressed="false">▥ 상태 보드</button><button type="button" data-view="tl" aria-pressed="false">▬ 타임라인</button>
-		</div>
+	<h3 class="card-title bTitle"><b>모집 관리</b></h3>
+	<div class="bo-actions">
 		<button type="button" class="btn btn-sm btn-outline-primary" id="calBtn" title="구글 캘린더(est.part2)의 모집·인터뷰 가져오기 — 매일 09~18시 매시 배치 때도 자동">📅 캘린더</button>
 		<button type="button" class="btn btn-sm btn-primary" id="addBtn">+ 모집 등록</button>
+	</div>
+</div>
+<div class="card-body">
+	<%-- 검색필터 한 영역(bo-flt, 공통): 상태 칩·검색 + 오른쪽 보기 전환 --%>
+	<div class="bo-flt">
+		<div class="flt-row">
+			<div id="stChips" class="rc-chips flt-chk" role="group" aria-label="모집 상태"></div>
+			<input type="search" id="rcFind" class="form-control form-control-sm flt-q" placeholder="고객사·사업명·기술 찾기" aria-label="모집 찾기">
+			<div class="flt-tool">
+				<div class="rc-views" role="group" aria-label="보기">
+					<button type="button" data-view="cal" aria-pressed="true">📅 달력</button><button type="button" data-view="card" aria-pressed="false">▦ 카드</button><button type="button" data-view="table" aria-pressed="false">☰ 표</button><button type="button" data-view="board" aria-pressed="false">▥ 상태 보드</button><button type="button" data-view="tl" aria-pressed="false">▬ 타임라인</button>
+				</div>
+			</div>
+		</div>
 	</div>
 	<div class="rc-main" id="rcMain"><div class="text-muted p-3">불러오는 중…</div></div>
 	<div id="rcSideHome" hidden>

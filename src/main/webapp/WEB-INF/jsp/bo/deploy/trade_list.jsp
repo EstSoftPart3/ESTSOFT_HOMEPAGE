@@ -38,7 +38,7 @@
 	/* 세금계산서: 왼쪽 계산서 | 손잡이 | 오른쪽 새 건. 폭은 --trw */
 	.tr-split { display: flex; align-items: flex-start; }
 	.tr-split > .tr-left { flex: 0 0 var(--trw, 50%); min-width: 0; }
-	.tr-split > .tr-right { flex: 1 1 0; min-width: 0; position: sticky; top: calc(var(--trh, 0px) + 8px); max-height: calc(100vh - var(--trh, 0px) - 16px); overflow: auto; border: 1px solid #ced4da; border-radius: 8px; padding: 8px; background: #fbfcfd; }
+	.tr-split > .tr-right { flex: 1 1 0; min-width: 0; position: sticky; top: calc(var(--tbl-top, 0px) + 8px); max-height: calc(100vh - var(--tbl-top, 0px) - 16px); /* --tbl-top: 위 머리·붙은 필터 줄 아래(ui-table.js) */ overflow: auto; border: 1px solid #ced4da; border-radius: 8px; padding: 8px; background: #fbfcfd; }
 	.tr-grip { flex: 0 0 12px; align-self: stretch; cursor: col-resize; position: relative; }
 	.tr-grip::after { content: ''; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: #ced4da; }
 	.tr-grip:hover::after, .tr-grip:focus::after { background: #0b6e8a; width: 3px; }
@@ -67,15 +67,20 @@
 				<div class="card-body">
 					<div class="dp-kpis" id="kpis"></div>
 					<div class="cal-panel">
-						<div class="dp-bar">
-							<button type="button" class="btn btn-sm btn-outline-secondary" onclick="moveMonth(-1);" aria-label="이전 달">&#9664;</button>
-							<label for="ym" class="sr-only">기준월</label><input type="month" id="ym" class="form-control form-control-sm" style="width:150px">
-							<button type="button" class="btn btn-sm btn-outline-secondary" onclick="moveMonth(1);" aria-label="다음 달">&#9654;</button>
-							<label for="fPartner" class="sr-only">거래처</label><select id="fPartner" class="form-control form-control-sm" style="width:170px"></select>
-							<span id="chips" class="d-inline-flex flex-wrap" style="gap:6px;"></span>
-							<span class="ml-auto"><input type="search" id="keyword" class="form-control form-control-sm" style="width:190px" placeholder="품목·거래처" aria-label="검색"></span>
+						<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 기준월·체크 칩·검색, 2줄 탭, 3줄 거래처 --%>
+						<div class="bo-flt">
+							<div class="flt-row">
+								<div class="flt-keep d-flex" style="gap:4px">
+									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="moveMonth(-1);" aria-label="이전 달">&#9664;</button>
+									<label for="ym" class="sr-only">기준월</label><input type="month" id="ym" class="form-control form-control-sm" style="width:140px">
+									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="moveMonth(1);" aria-label="다음 달">&#9654;</button>
+								</div>
+								<span id="chips" class="flt-chk"></span>
+								<input type="search" id="keyword" class="form-control form-control-sm flt-q" placeholder="품목·거래처" aria-label="검색">
+							</div>
+							<div class="flt-row"><div class="cate-tabs flt-tabs" id="tabs" role="tablist" aria-label="보기"></div></div>
+							<div class="flt-row"><label for="fPartner" class="sr-only">거래처</label><select id="fPartner" class="form-control form-control-sm" style="width:170px" aria-label="거래처"></select></div>
 						</div>
-						<div class="cate-tabs" id="tabs" role="tablist" aria-label="보기"></div>
 
 						<div id="paneList">
 							<div class="table-responsive">
@@ -803,9 +808,6 @@
 	try { if (localStorage.getItem('tradePerInv')) $('#perInv').val(localStorage.getItem('tradePerInv')); } catch (e) {}
 	$('#perInv').on('change', function() { try { localStorage.setItem('tradePerInv', perInv()); } catch (e) {} });
 	// 대기 건이 고정된 상단 메뉴줄 바로 아래 붙게 메뉴줄 높이를 넘긴다(팝업 안에선 메뉴줄 없음 → 0)
-	function setHdr() { document.getElementById('invSplit').style.setProperty('--trh', ($('.main-header:visible').outerHeight() || 0) + 'px'); }
-	setHdr();
-	$(window).on('resize', setHdr);
 	var splitW = 50;
 	try { splitW = Number(localStorage.getItem('tradeInvSplit')) || 50; } catch (e) {}
 	setSplit(splitW);

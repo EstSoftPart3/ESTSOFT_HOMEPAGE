@@ -131,25 +131,30 @@
 					<button type="button" class="btn btn-sm btn-primary ml-2" id="btnAdd"><i class="fas fa-plus"></i> 추가</button>
 				</div>
 				<div class="card-body">
-					<div class="dp-views" id="views" role="tablist" aria-label="보기"></div>
-					<div id="secretBox" class="mb-2" hidden><label class="dp-secret-chip"><input type="checkbox" class="dp-secret-chk" id="showSecret" checked> 🔒 시크릿 <b id="secretCnt"></b></label></div>
-					<div class="cal-panel" id="altPanel" style="display:none"><div class="table-responsive" id="altView"></div></div>
-					<div class="cal-panel" id="mainPanel">
-						<div class="d-flex flex-wrap align-items-center pr-3">
-							<div class="pl-chks" id="chks" role="group" aria-label="고용형태"></div>
-							<div class="btn-group btn-group-sm ml-auto" role="group" aria-label="보기">
-								<button type="button" class="btn btn-outline-secondary active" data-view="table">표</button>
-								<button type="button" class="btn btn-outline-secondary" data-view="timeline">타임라인</button>
+					<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 체크 칩·검색·도구, 2줄 상태 탭, 3줄 시크릿·드롭다운. dp-act 는 투입 현황 탭에서만 --%>
+					<div class="bo-flt">
+						<div class="flt-row">
+							<div class="pl-chks flt-chk dp-act" id="chks" role="group" aria-label="고용형태"></div>
+							<input type="search" id="keyword" class="form-control form-control-sm flt-q dp-act" placeholder="성명·프로젝트·고객사" aria-label="검색">
+							<div class="flt-tool dp-act">
+								<div class="btn-group btn-group-sm" role="group" aria-label="보기">
+									<button type="button" class="btn btn-outline-secondary active" data-view="table">표</button>
+									<button type="button" class="btn btn-outline-secondary" data-view="timeline">타임라인</button>
+								</div>
+								<button type="button" class="btn btn-sm btn-outline-secondary" id="btnResetCols">컬럼 순서 초기화</button>
 							</div>
 						</div>
-						<div class="dp-bar">
-							<input type="search" id="keyword" class="form-control form-control-sm" style="width:180px" placeholder="성명·프로젝트·고객사" aria-label="검색">
-							<select class="form-control form-control-sm dp-filter" style="width:auto" data-field="CLIENT_NM" aria-label="고객사"></select>
-							<select class="form-control form-control-sm dp-filter" style="width:auto" data-field="SALE_PARTNER_NM" aria-label="매출처"></select>
-							<select class="form-control form-control-sm dp-filter" style="width:auto" data-field="WORK_AREA" aria-label="근무지역"></select>
-							<select class="form-control form-control-sm dp-filter" style="width:auto" data-field="GRADE_CD" aria-label="등급"></select>
-							<div class="ml-auto"><button type="button" class="btn btn-sm btn-outline-secondary" id="btnResetCols">컬럼 순서 초기화</button></div>
+						<div class="flt-row"><div class="dp-views flt-tabs" id="views" role="tablist" aria-label="보기"></div></div>
+						<div class="flt-row">
+							<div id="secretBox" hidden><label class="dp-secret-chip"><input type="checkbox" class="dp-secret-chk" id="showSecret" checked> 🔒 시크릿 <b id="secretCnt"></b></label></div>
+							<select class="form-control form-control-sm dp-filter dp-act" data-field="CLIENT_NM" aria-label="고객사"></select>
+							<select class="form-control form-control-sm dp-filter dp-act" data-field="SALE_PARTNER_NM" aria-label="매출처"></select>
+							<select class="form-control form-control-sm dp-filter dp-act" data-field="WORK_AREA" aria-label="근무지역"></select>
+							<select class="form-control form-control-sm dp-filter dp-act" data-field="GRADE_CD" aria-label="등급"></select>
 						</div>
+					</div>
+					<div class="cal-panel" id="altPanel" style="display:none"><div class="table-responsive" id="altView"></div></div>
+					<div class="cal-panel" id="mainPanel">
 						<div id="tableView">
 									<div class="pl-scroll" id="mainScroll">
 								<table data-no-card class="table table-sm cal-table mb-0">
@@ -536,10 +541,12 @@
 		PRJ: function(g) { return staffOf(g.top.STAFF_SQ).PRJ_CNT || 0; }, REAL_SALE: function(g) { return g.top.PSEUDO ? 0 : saleOf(g.top).amt; }
 	};
 	function sortVal(g) { var v = SORT[sortKey] ? SORT[sortKey](g) : g.top[sortKey]; return v === undefined || v === null ? '' : v; }
+	function groupChip(g) { return g.kind ? '_' + g.kind : chipOf(g.top.EMP_TYPE_CD); }
 	function sortGroups(list) {
 		return list.sort(function(a, b) {
 			var x = sortVal(a), y = sortVal(b);
-			return secretFirst(a.top, b.top) || sortDir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true }))
+			// 체크 칩을 끌어 순서를 바꿨으면 그 순서대로 묶는다(안 바꿨으면 0)
+			return secretFirst(a.top, b.top) || boChipRank('#chks', groupChip(a)) - boChipRank('#chks', groupChip(b)) || sortDir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true }))
 				|| String(a.top.STAFF_NM).localeCompare(String(b.top.STAFF_NM), 'ko');
 		});
 	}
@@ -638,8 +645,9 @@
 		var idle = idleList(), ending = endingList(), office = officeList(), rest = restList(), showYm = page === 'ACTIVE' && view === 'table';
 		renderViews(idle, ending, office, rest);
 		$('#ymBox').toggleClass('d-flex', showYm).toggleClass('d-none', !showYm);
-		$('#mainPanel').toggle(page === 'ACTIVE');
+		$('#mainPanel, .dp-act').toggle(page === 'ACTIVE');
 		$('#altPanel').toggle(page !== 'ACTIVE');
+		$('#views').toggleClass('flt-keep', page !== 'ACTIVE'); // 칩·검색이 없는 탭은 접혀도 탭을 남긴다
 		$('#btnAdd').toggle(page === 'ACTIVE');
 		if (page === 'IDLE') return renderIdle(idle);
 		if (page === 'ENDING') return renderEnding(ending);

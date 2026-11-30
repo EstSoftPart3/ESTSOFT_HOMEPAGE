@@ -5,19 +5,72 @@
 // 체크 칩 줄: [☐ 전체 선택] + 칩(이름·건수).
 // chips: [{ k: 값, name: 이름, n: 건수(빼면 안 보임), cls: 덧붙일 class(secret·alert), hide: true 면 그리지 않되 전체 선택에는 포함 }]. 칩 사이에 끼울 것(구분선)은 HTML 글자로 넣는다
 // checked: 화면이 들고 있는 { 값: true } 를 그대로 고친다. changed: 바뀐 뒤 부른다(보통 render)
+// 칩은 끌어 놓기(키보드: 칩에서 Alt+←/→)로 순서를 바꾼다. 구분선으로 나뉜 묶음 안에서만 옮기고, 순서는 화면·칩 줄마다 이 브라우저에 기억(chip:, 보기 저장 대상).
+// 화면은 boChipRank(칩 줄, 값)으로 목록을 칩 순서대로 정렬할 수 있다(순서를 바꾼 적 없으면 모두 0 이라 원래 정렬 그대로)
+function boChipKey(box) { var el = $(box)[0]; return 'chip:' + location.pathname + ':' + ((el && el.id) || String(box)); }
+function boChipOrder(box) { try { return JSON.parse(localStorage.getItem(boChipKey(box))) || null; } catch (e) { return null; } }
+function boChipRank(box, k) {
+	var o = boChipOrder(box);
+	if (!o) return 0;
+	var i = o.indexOf(k);
+	return i < 0 ? o.length : i;
+}
 function boChips(box, chips, checked, changed) {
 	var keys = chips.filter(function(c) { return c.k; }).map(function(c) { return c.k; }), all = keys.every(function(k) { return checked[k]; });
+	// 저장한 순서대로: 구분선 사이 묶음마다 따로 정렬(처음 보는 값은 묶음 끝, 원래 순서)
+	var order = boChipOrder(box);
+	if (order) {
+		var out = [], seg = [];
+		var flush = function() { seg.sort(function(a, b) { return (order.indexOf(a.c.k) < 0 ? 1e4 + a.i : order.indexOf(a.c.k)) - (order.indexOf(b.c.k) < 0 ? 1e4 + b.i : order.indexOf(b.c.k)); }); seg.forEach(function(x) { out.push(x.c); }); seg = []; };
+		chips.forEach(function(c, i) { if (c.k) seg.push({ c: c, i: i }); else { flush(); out.push(c); } });
+		flush();
+		chips = out;
+	}
 	var $c = $(box).empty().append($('<button type="button" class="btn btn-sm btn-outline-secondary pl-all">').text(all ? '☑ 전체 해제' : '☐ 전체 선택').on('click', function() {
 		keys.forEach(function(k) { checked[k] = !all; });
 		changed();
 	}));
+	var segOf = {}, s = 0;
+	chips.forEach(function(c) { if (c.k) segOf[c.k] = s; else s++; });
+	// 지금 그린 순서에서 from 을 to 앞(뒤)으로 옮겨 저장하고 다시 그린다
+	function move(from, to, after) {
+		if (from === to || segOf[from] !== segOf[to]) return;
+		var o = chips.filter(function(c) { return c.k; }).map(function(c) { return c.k; });
+		o.splice(o.indexOf(from), 1);
+		o.splice(o.indexOf(to) + (after ? 1 : 0), 0, from);
+		try { localStorage.setItem(boChipKey(box), JSON.stringify(o)); } catch (e) {}
+		changed();
+		setTimeout(function() { $(box).find('.pl-chip[data-k="' + from + '"] input').trigger('focus'); }, 0);
+	}
+	var drag = null;
 	chips.forEach(function(c) {
 		if (!c.k) { $c.append(c); return; }
 		if (c.hide) return;
 		// class pl-chk: Shift+클릭 범위 선택(include_bottom)이 같은 class 끼리 묶는다
-		$c.append($('<label class="pl-chip">').addClass(c.cls || '').toggleClass('on', !!checked[c.k])
+		$c.append($('<label class="pl-chip" draggable="true" title="끌어서 순서 바꾸기 (Alt+← →)">').attr('data-k', c.k).addClass(c.cls || '').toggleClass('on', !!checked[c.k])
 			.append($('<input type="checkbox" class="pl-chk">').val(c.k).prop('checked', !!checked[c.k]).on('change', function() { checked[c.k] = this.checked; changed(); }))
-			.append($('<span>').text(c.name)).append(c.n === undefined ? '' : $('<span class="cnt">').text(c.n)));
+			.append($('<span>').text(c.name)).append(c.n === undefined ? '' : $('<span class="cnt">').text(c.n))
+			.on('dragstart', function(e) { drag = c.k; e.originalEvent.dataTransfer.effectAllowed = 'move'; e.originalEvent.dataTransfer.setData('text/plain', c.k); $(this).addClass('pl-drag'); })
+			.on('dragend', function() { drag = null; $c.find('.pl-drag, .pl-drop-l, .pl-drop-r').removeClass('pl-drag pl-drop-l pl-drop-r'); })
+			.on('dragover', function(e) {
+				if (drag === null || drag === c.k || segOf[drag] !== segOf[c.k]) return;
+				e.preventDefault();
+				var r = this.getBoundingClientRect(), after = e.originalEvent.clientX > r.left + r.width / 2;
+				$(this).toggleClass('pl-drop-r', after).toggleClass('pl-drop-l', !after);
+			})
+			.on('dragleave', function() { $(this).removeClass('pl-drop-l pl-drop-r'); })
+			.on('drop', function(e) {
+				e.preventDefault();
+				var r = this.getBoundingClientRect(), f = drag;
+				drag = null;
+				if (f !== null) move(f, c.k, e.originalEvent.clientX > r.left + r.width / 2);
+			})
+			.on('keydown', function(e) {
+				if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+				e.preventDefault();
+				var sib = chips.filter(function(x) { return x.k && !x.hide && segOf[x.k] === segOf[c.k]; }), i = sib.indexOf(c), j = i + (e.key === 'ArrowLeft' ? -1 : 1);
+				if (j >= 0 && j < sib.length) move(c.k, sib[j].k, j > i);
+			}));
 	});
 	return $c;
 }

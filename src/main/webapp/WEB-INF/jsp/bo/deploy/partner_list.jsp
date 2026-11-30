@@ -48,11 +48,14 @@
 					<button type="button" class="btn btn-sm btn-primary ml-auto" onclick="openForm(null);"><i class="fas fa-plus"></i> 등록</button>
 				</div>
 				<div class="card-body">
-					<div class="cal-panel">
-						<div class="d-flex flex-wrap align-items-center pr-3">
-							<div class="cate-tabs" id="tabs" role="tablist" aria-label="구분"></div>
-							<input type="search" id="keyword" class="form-control form-control-sm ml-auto" style="width:200px" placeholder="거래처명·사업자번호·담당자" aria-label="검색">
+					<%-- 검색필터 한 영역(bo-flt, 공통): 구분 탭·검색 한 줄 --%>
+					<div class="bo-flt">
+						<div class="flt-row">
+							<div class="cate-tabs flt-tabs" id="tabs" role="tablist" aria-label="구분"></div>
+							<input type="search" id="keyword" class="form-control form-control-sm flt-q" placeholder="거래처명·사업자번호·담당자" aria-label="검색">
 						</div>
+					</div>
+					<div class="cal-panel">
 						<div class="table-responsive">
 							<table class="table table-sm cal-table mb-0">
 								<thead><tr><th>거래처명</th><th>사업자번호</th><th>대표자</th><th>구분</th><th>담당자</th><th>연락처</th><th>이메일</th><th class="dp-num">투입 기록</th><th>사용</th><th><span class="sr-only">작업</span></th></tr></thead>

@@ -57,54 +57,39 @@
 </style>
 
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_open.jspf"%>
-				<div class="card-header">
+				<div class="card-header d-flex align-items-center">
 					<h3 class="card-title bTitle"><b>면접 관리</b></h3>
+					<%-- 대시보드는 팝업으로 연다 --%>
+					<div class="bo-actions"><button type="button" class="btn btn-sm btn-outline-primary" id="btnDash"><i class="fas fa-chart-bar" aria-hidden="true"></i> 대시보드</button></div>
 				</div>
 
 				<div class="card-body">
-					<div class="cal-panel">
-						<div class="cal-panel-body">
-							<div class="form-row align-items-end">
-								<div class="col-md-1 col-6 mb-2" data-keep>
-									<label for="yearSel">연도</label>
-									<select id="yearSel" class="form-control form-control-sm"></select>
-								</div>
-								<div class="col-md-1 col-6 mb-2" data-keep>
-									<label for="monthSel">월</label>
-									<select id="monthSel" class="form-control form-control-sm hr-filter-input"></select>
-								</div>
-								<div class="col-md-2 col-6 mb-2" data-keep>
-									<label for="weekSel">주차</label>
-									<select id="weekSel" class="form-control form-control-sm hr-filter-input"></select>
-								</div>
-								<div class="col-md-3 col-6 mb-2">
-									<label for="keyword">검색 (이름·연락처·메모, 모든 연도)</label>
-									<input type="search" id="keyword" class="form-control form-control-sm">
-								</div>
-								<div class="col-md-1 col-6 mb-2"><label for="fHire">구분</label><select id="fHire" class="form-control form-control-sm hr-filter-input"></select></div>
-								<div class="col-md-2 col-6 mb-2"><label for="fRoute">경로</label><select id="fRoute" class="form-control form-control-sm hr-filter-input"></select></div>
-								<div class="col-md-1 col-6 mb-2"><label for="fAttend">참석</label><select id="fAttend" class="form-control form-control-sm hr-filter-input"></select></div>
-								<div class="col-md-1 col-6 mb-2"><label for="fNotice">통보</label><select id="fNotice" class="form-control form-control-sm hr-filter-input"></select></div>
-								<div class="col-md-1 col-6 mb-2"><label for="fJoin">입사</label><select id="fJoin" class="form-control form-control-sm hr-filter-input"></select></div>
-								<div class="col-12 mb-2 text-right">
-									<%-- 대시보드는 검색 필터와 함께 위에 고정된다 --%>
-									<button type="button" class="btn btn-sm btn-outline-primary" id="btnDash"><i class="fas fa-chart-bar" aria-hidden="true"></i> 대시보드</button>
-									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetFilters();"><i class="fas fa-undo"></i> 필터 초기화</button>
-								</div>
-							</div>
-						</div>
-					</div>
-
-					<div class="cal-panel">
-						<div class="d-flex justify-content-between align-items-center flex-wrap pr-3">
-							<div class="cate-tabs" id="tabs" role="tablist" aria-label="면접 결과"></div>
-							<div class="d-flex align-items-center" style="gap:6px;">
+					<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 연·월·주차·결과 탭·검색·도구, 2줄 드롭다운 --%>
+					<div class="bo-flt">
+						<div class="flt-row">
+							<select id="yearSel" class="form-control form-control-sm flt-keep" aria-label="연도"></select>
+							<select id="monthSel" class="form-control form-control-sm hr-filter-input flt-keep" aria-label="월"></select>
+							<select id="weekSel" class="form-control form-control-sm hr-filter-input flt-keep" aria-label="주차"></select>
+							<div class="cate-tabs flt-tabs" id="tabs" role="tablist" aria-label="면접 결과"></div>
+							<input type="search" id="keyword" class="form-control form-control-sm flt-q" placeholder="이름·연락처·메모(모든 연도)" aria-label="검색 (이름·연락처·메모, 모든 연도)">
+							<div class="flt-tool">
 								<div class="btn-group btn-group-sm" id="viewSwitch" role="group" aria-label="보기 전환">
 									<button type="button" class="btn btn-outline-secondary" data-view="list"><i class="fas fa-list"></i> 목록</button>
 									<button type="button" class="btn btn-outline-secondary" data-view="cal"><i class="far fa-calendar-alt"></i> 캘린더</button>
 								</div>
+								<button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetFilters();"><i class="fas fa-undo"></i> 필터 초기화</button>
 							</div>
 						</div>
+						<div class="flt-row">
+							<select id="fHire" class="form-control form-control-sm hr-filter-input" aria-label="구분"></select>
+							<select id="fRoute" class="form-control form-control-sm hr-filter-input" aria-label="경로"></select>
+							<select id="fAttend" class="form-control form-control-sm hr-filter-input" aria-label="참석"></select>
+							<select id="fNotice" class="form-control form-control-sm hr-filter-input" aria-label="통보"></select>
+							<select id="fJoin" class="form-control form-control-sm hr-filter-input" aria-label="입사"></select>
+						</div>
+					</div>
+
+					<div class="cal-panel">
 						<div id="calView" style="display:none;">
 							<div class="small text-muted mb-1" style="font-size:11.5px;">빈 시간을 누르면 새 면접자를, 이력서 PDF를 시간 칸에 끌어 놓으면 이력서 내용을 채워 새 면접자 창을 열어요. 일정을 끌면 면접일시가 바로 바뀌어요.</div>
 							<div id="calendar"></div>

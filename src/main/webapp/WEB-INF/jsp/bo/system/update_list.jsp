@@ -40,8 +40,9 @@
 					<span class="small text-muted ml-3">크게 바뀐 것은 위 카드로, 자잘한 수정은 날짜별로 접혀 있어요 · 누르면 바뀐 화면과 수정·테스트·주의 내용</span>
 				</div>
 				<div class="card-body">
+					<%-- 검색필터 한 영역(bo-flt, 공통): 종류 칩 --%>
+					<div class="bo-flt"><div class="flt-row"><div class="ul-bar flt-chk" id="ulBar"></div></div></div>
 					<div class="cal-panel">
-						<div class="ul-bar" id="ulBar"></div>
 						<div class="ul-sec" id="ulMajorHead"></div>
 						<div class="ul-cards" id="ulMajor"></div>
 						<div class="ul-sec" id="ulMinorHead"></div>

@@ -49,14 +49,13 @@
 				<div class="card-header"><h3 class="card-title bTitle"><b>연구소 관리</b></h3></div>
 				<div class="card-body">
 					<div class="lab-view" id="viewList">
-						<div class="cal-panel">
-							<div class="cal-panel-body">
-								<div class="form-row align-items-end">
-									<div class="col-md-3 col-6 mb-2"><label for="fName">연구팀명</label><input type="search" id="fName" class="form-control form-control-sm"></div>
-									<div class="col-md-2 col-6 mb-2"><label for="fUse">사용 여부</label><select id="fUse" class="form-control form-control-sm"><option value="">전체</option><option value="Y">사용</option><option value="N">미사용</option></select></div>
-									<div class="col-md-1 col-6 mb-2"><button type="button" class="btn btn-sm btn-primary btn-block" onclick="drawList();">조회</button></div>
-									<div class="col-md-6 col-6 mb-2 text-right"><button type="button" class="btn btn-sm btn-primary" onclick="openTeam();"><i class="fas fa-plus"></i> 연구팀 등록</button></div>
-								</div>
+						<%-- 검색필터 한 영역(bo-flt, 공통) --%>
+						<div class="bo-flt">
+							<div class="flt-row">
+								<input type="search" id="fName" class="form-control form-control-sm flt-q" placeholder="연구팀명" aria-label="연구팀명">
+								<select id="fUse" class="form-control form-control-sm flt-keep" style="width:auto" aria-label="사용 여부"><option value="">전체</option><option value="Y">사용</option><option value="N">미사용</option></select>
+								<button type="button" class="btn btn-sm btn-primary flt-keep" onclick="drawList();">조회</button>
+								<div class="flt-tool"><button type="button" class="btn btn-sm btn-primary" onclick="openTeam();"><i class="fas fa-plus"></i> 연구팀 등록</button></div>
 							</div>
 						</div>
 						<div class="cal-panel"><div class="table-responsive px-3">
