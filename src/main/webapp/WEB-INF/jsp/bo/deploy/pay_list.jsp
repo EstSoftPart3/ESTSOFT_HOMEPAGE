@@ -32,8 +32,9 @@
 	#lBody tr.pl-secret td { background-color: #f4effc; }
 	/* 체크 칩: 진짜 체크박스라 공통 Shift+클릭 범위 선택을 받는다 */
 	.pl-chks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 14px; }
-	/* 틀고정(투입현황과 같게): 표 높이는 창 아래까지, 머리글·합계 줄은 위에, 체크·성명은 왼쪽에 고정 */
-	.pl-scroll { max-height: calc(100vh - 140px); min-height: 320px; overflow: auto; }
+	/* 표는 높이 제한 없이 한 번에 다 펼친다(페이지가 스크롤). 체크·성명은 가로로 넘겨도 왼쪽에 고정, 검색·칩 줄은 페이지 위에 고정 */
+	.pl-scroll { overflow-x: auto; }
+	#plBar { position: sticky; top: var(--pl-bar-top, 0); z-index: 20; background: #fff; border-bottom: 1px solid rgba(17,17,17,.08); }
 	.pl-scroll thead th { position: sticky; top: 0; z-index: 3; box-shadow: 0 1px 0 rgba(17,17,17,.1); }
 	#lHead tr.pl-sumrow th { background: #eef5ff; color: #0b4a8a; font-weight: 700; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 0 #9cc1ea; }
 	#lHead th.pl-pick-col, #lHead th.pl-name-col { left: 0; z-index: 5; background-color: #fafbfc; }
@@ -122,8 +123,12 @@
 					<button type="button" class="btn btn-link p-0 mb-1" id="kpiToggle" aria-controls="kpis"></button>
 					<div class="dp-kpis" id="kpis"></div>
 					<div class="cal-panel pl-ledger" id="ledger">
-						<div class="d-flex flex-wrap align-items-center pr-3">
+						<div class="d-flex flex-wrap align-items-center pr-3" id="plBar">
 							<div class="pl-chks" id="chks" role="group" aria-label="보기 구분"></div>
+							<div class="d-flex align-items-center flex-wrap px-3 pb-2" style="gap:6px">
+								<input type="search" id="keyword" class="form-control form-control-sm" style="width:200px" placeholder="성명·프로젝트·고객사" aria-label="검색">
+								<select id="fClient" class="form-control form-control-sm" style="width:auto;max-width:220px" aria-label="고객사"></select>
+							</div>
 							<div class="ml-auto d-flex align-items-center" style="gap:6px">
 								<span id="pickCnt" role="status"></span>
 								<button type="button" class="btn btn-sm t-allow" data-t="show-allow" aria-pressed="false">수당 펼치기</button>
@@ -231,6 +236,8 @@
 
 	$(function() {
 		$('#ym').val(ym).on('change', function() { if (this.value) { ym = this.value; load(); } });
+		$('#keyword').on('input', render);
+		$('#fClient').on('change', render);
 		$('#prevYm').on('click', function() { step(-1); });
 		$('#nextYm').on('click', function() { step(1); });
 		$('#payDt').on('change', function() { if (this.value) hrPost('/admin/pay/payDateData.do', { YM: ym, PAY_DT: this.value }, function() {}); });
@@ -272,6 +279,7 @@
 			$('#payDt').val(res.result.PAY_DT || '');
 			var saved = (res.result.columns || []).filter(function(k) { return ORDER0.indexOf(k) >= 0; });
 			order = saved.concat(ORDER0.filter(function(k) { return saved.indexOf(k) < 0; }));
+			fillClients();
 			render();
 			if (after) after();
 		});
@@ -364,12 +372,26 @@
 		$('#status').text(monthClosed ? '마감' : '작성중').attr('class', 'dp-pill ' + (monthClosed ? 'ok' : 'warn'));
 		$('#btnClose').text(monthClosed ? '마감 해제' : '마감');
 		$('#btnImport').prop('disabled', monthClosed);
-		var list = rows.filter(visible);
+		var list = rows.filter(visible).filter(matchFilter);
 		var t = totals(list);
 		var kp = [['지급 합계', t.pay], ['공제 합계', t.ded], ['실지급 합계', t.net], ['기타 합계', t.buy], ['수수료 합계', t.fee], ['영업이익', t.profit], ['확인 필요', t.flag, 'bad']];
 		$('#kpis').empty().append(kp.map(function(k) { return $('<div class="dp-kpi">').addClass(k[2] || '').append($('<span>').text(k[0])).append($('<b>').text(dpWon(k[1]))); }));
 		renderChips();
 		renderLedger(list);
+	}
+
+	// 위 검색칸·고객사 필터: 성명·프로젝트·고객사 글자, 고객사는 그 달 계약 중 하나라도 맞으면
+	function matchFilter(r) {
+		var ds = r.DETAILS, kw = $.trim($('#keyword').val() || '').toLowerCase(), cl = $('#fClient').val() || '';
+		if (cl && !ds.some(function(d) { return d.CLIENT_NM === cl; })) return false;
+		return !kw || [r.STAFF_NM].concat(ds.map(function(d) { return (d.CLIENT_NM || '') + ' ' + (d.PRJ_NM || ''); })).join(' ').toLowerCase().indexOf(kw) >= 0;
+	}
+	function fillClients() {
+		var cur = $('#fClient').val() || '', names = [];
+		rows.forEach(function(r) { r.DETAILS.forEach(function(d) { if (d.CLIENT_NM && names.indexOf(d.CLIENT_NM) < 0) names.push(d.CLIENT_NM); }); });
+		names.sort(function(a, b) { return a.localeCompare(b, 'ko'); });
+		if (cur && names.indexOf(cur) < 0) names.unshift(cur);
+		$('#fClient').empty().append($('<option value="">').text('고객사 전체')).append(names.map(function(n) { return $('<option>').val(n).text(n); })).val(cur);
 	}
 
 	function renderChips() {
@@ -512,11 +534,12 @@
 		return $s;
 	}
 
-	// 표 높이를 창 남은 높이에 맞춰 표 안에서만 스크롤. 머리글 세 줄(색 띠·칸 이름·합계)을 차례로 위에, 체크·성명을 왼쪽에 붙인다
+	// 검색·칩 줄은 페이지 위(위 고정 머리 아래)에 붙이고, 체크·성명을 왼쪽에 붙인다. 표는 높이 제한 없이 다 펼친다
 	function fitScroll() {
 		var el = document.getElementById('mainScroll');
 		if (!el || !el.offsetParent) return;
-		el.style.maxHeight = Math.max(320, window.innerHeight - (el.getBoundingClientRect().top + window.pageYOffset) - 16) + 'px';
+		var hd = document.querySelector('.main-header');
+		document.getElementById('plBar').style.setProperty('--pl-bar-top', (document.documentElement.classList.contains('in-tab') || !hd || getComputedStyle(hd).position !== 'fixed' ? 0 : hd.getBoundingClientRect().height) + 'px');
 		var top = 0;
 		$('#lHead tr').each(function() { $(this).children().css('top', top); top += $(this).outerHeight(); });
 		el.style.setProperty('--pl-c1', $('#lHead th.pl-pick-col').outerWidth() + 'px');
