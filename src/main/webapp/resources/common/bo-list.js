@@ -6,11 +6,13 @@
 // chips: [{ k: 값, name: 이름, n: 건수(빼면 안 보임), cls: 덧붙일 class(secret·alert), hide: true 면 그리지 않되 전체 선택에는 포함 }]. 칩 사이에 끼울 것(구분선)은 HTML 글자로 넣는다
 // checked: 화면이 들고 있는 { 값: true } 를 그대로 고친다. changed: 바뀐 뒤 부른다(보통 render)
 // 칩은 끌어 놓기(키보드: 칩에서 Alt+←/→)로 순서를 바꾼다. 구분선으로 나뉜 묶음 안에서만 옮기고, 순서는 화면·칩 줄마다 이 브라우저에 기억(chip:, 보기 저장 대상).
-// 화면은 boChipRank(칩 줄, 값)으로 목록을 칩 순서대로 정렬할 수 있다(순서를 바꾼 적 없으면 모두 0 이라 원래 정렬 그대로)
+// 화면은 boChipRank(칩 줄, 값)으로 목록을 칩 순서대로 묶어 정렬한다. 순서를 바꾼 적 없으면 지금 그려진 칩 순서(기본 순서)를 쓴다.
+// 칩을 그리기 전이면 0(정렬에 영향 없음)이라, 화면은 칩을 그린 뒤 정렬한다
+var BO_CHIP_SEEN = {};
 function boChipKey(box) { var el = $(box)[0]; return 'chip:' + location.pathname + ':' + ((el && el.id) || String(box)); }
 function boChipOrder(box) { try { return JSON.parse(localStorage.getItem(boChipKey(box))) || null; } catch (e) { return null; } }
 function boChipRank(box, k) {
-	var o = boChipOrder(box);
+	var o = boChipOrder(box) || BO_CHIP_SEEN[boChipKey(box)];
 	if (!o) return 0;
 	var i = o.indexOf(k);
 	return i < 0 ? o.length : i;
@@ -30,6 +32,7 @@ function boChips(box, chips, checked, changed) {
 		keys.forEach(function(k) { checked[k] = !all; });
 		changed();
 	}));
+	BO_CHIP_SEEN[boChipKey(box)] = chips.filter(function(c) { return c.k; }).map(function(c) { return c.k; }); // 기본 순서(숨긴 칩 포함)
 	var segOf = {}, s = 0;
 	chips.forEach(function(c) { if (c.k) segOf[c.k] = s; else s++; });
 	// 지금 그린 순서에서 from 을 to 앞(뒤)으로 옮겨 저장하고 다시 그린다

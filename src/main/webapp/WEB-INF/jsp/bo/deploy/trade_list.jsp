@@ -3,9 +3,6 @@
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_head.jspf"%>
 <%@ include file="/WEB-INF/jsp/bo/deploy/deploy_common.jspf"%>
 <style>
-	.tr-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #ced4da; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; background: #fff; cursor: pointer; margin: 0; user-select: none; }
-	.tr-chip input { margin: 0; }
-	.tr-chip.on { border-color: #0b6e8a; background: #e3f6fb; color: #084f64; font-weight: 700; }
 	.tr-table td, .tr-table th { white-space: nowrap; }
 	.tr-table td.item { max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
 	.tr-amt { background: none; border: 0; padding: 0; color: inherit; border-bottom: 1px dotted #8a949c; font-variant-numeric: tabular-nums; }
@@ -319,12 +316,9 @@
 			SALE ? kpi('세금계산서', groups.length + '장 · 발급 ' + done + '장', done < groups.length ? 'warn' : '') : '');
 		$('.only-inv').toggle(INV_ONLY || (SALE && tab === 1));
 		if (INV_ONLY) {
-			// 미발급·발급 완료 칩으로 계산서를 거른다
-			var $c = $('#chips').empty();
-			[['todo', '미발급', groups.length - done], ['done', '발급 완료', done]].forEach(function(x) {
-				var $i = $('<input type="checkbox" class="tr-chk">').prop('checked', !invOff[x[0]]).on('change', function() { invOff[x[0]] = !this.checked; draw(); });
-				$c.append($('<label class="tr-chip">').toggleClass('on', !invOff[x[0]]).append($i, document.createTextNode(x[1] + ' ' + x[2])));
-			});
+			// 미발급·발급 완료 칩(공통)으로 계산서를 거르고, 거래처 안 계산서는 칩 순서대로 보인다(번호는 그대로)
+			var ion = { todo: !invOff.todo, done: !invOff.done };
+			boChips('#chips', [{ k: 'todo', name: '미발급', n: groups.length - done }, { k: 'done', name: '발급 완료', n: done }], ion, function() { invOff.todo = !ion.todo; invOff.done = !ion.done; draw(); });
 			$('#paneList, #fPartner').hide();
 			drawPartnerTabs();
 			$('#paneInv').show();
@@ -538,6 +532,8 @@
 		copyText(out.join('\n'), '계산서 ' + n + '장을 복사했습니다');
 	}
 
+	// 계산서 칩 순서(미발급·발급 완료). 세금계산서만 보는 화면에만 칩이 있어 다른 화면은 0
+	function invRank(g) { return INV_ONLY ? boChipRank('#chips', issued(g) ? 'done' : 'todo') : 0; }
 	function drawInv() {
 		var $b = $('#invBody').empty(), keys = invKeys();
 		if (!keys.length) $b.append('<p class="text-muted">이 달에 해당하는 건이 없습니다.</p>');
@@ -558,7 +554,8 @@
 				$('<button type="button" class="btn btn-sm btn-outline-secondary">다시 묶기</button>').attr('aria-label', pnm[p] + ' 다시 묶기').click(function() {
 					bootbox.confirm('발급 전인 ' + pnm[p] + ' 건을 ' + ($('#sortKey').val() ? $('#sortKey option:selected').text() + '으로 정렬해 ' : '') + perInv() + '행씩 다시 묶을까요? 손으로 맞춘 묶음은 바뀝니다.', function(ok) { if (ok) regroup(p); });
 				})));
-			groups.forEach(function(g, i) { if (!hidden(g)) $p.append(invCard(p, g, i)); });
+			groups.map(function(g, i) { return { g: g, i: i }; }).sort(function(a, b) { return invRank(a.g) - invRank(b.g) || a.i - b.i; })
+				.forEach(function(x) { if (!hidden(x.g)) $p.append(invCard(p, x.g, x.i)); });
 			var $new = $('<div class="tr-new">끌어온 행을 여기에 놓으면 새 계산서 한 장이 됩니다</div>').appendTo($p);
 			$new.on('dragover', function(e) { if (drag && drag.p === p) { e.preventDefault(); $new.addClass('over'); } }).on('dragleave', function() { $new.removeClass('over'); })
 				.on('drop', function(e) { e.preventDefault(); dropTo(p, null, 0); });

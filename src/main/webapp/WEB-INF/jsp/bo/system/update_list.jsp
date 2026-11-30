@@ -103,7 +103,7 @@
 
 		var rows = base.filter(function(u) { return kinds[kindOf(u)]; });
 		var major = rows.filter(function(u) { return u.MAJOR_YN === 'Y'; }), minor = rows.filter(function(u) { return u.MAJOR_YN !== 'Y'; });
-		function byKind(a, b) { return boChipRank('#ulBar', kindOf(a)) - boChipRank('#ulBar', kindOf(b)); } // 분류 칩을 끌어 바꾼 순서(안 바꿨으면 그대로)
+		function byKind(a, b) { return boChipRank('#ulBar', kindOf(a)) - boChipRank('#ulBar', kindOf(b)); } // 분류 칩 순서(끌어 바꾼 순서, 안 바꿨으면 기본 칩 순서)
 		major.sort(byKind);
 
 		$('#ulMajorHead').empty().append('⭐ 주요 변경').append(major.length ? $('<span class="cnt">').text(major.length) : '').append($('<small>').text('새 화면·큰 개편'));

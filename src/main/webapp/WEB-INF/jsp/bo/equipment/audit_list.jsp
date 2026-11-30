@@ -185,7 +185,14 @@
 		$('[data-view]').each(function() { $(this).attr('aria-pressed', $(this).data('view') === view); });
 		$('#chkHead').toggle(open);
 		var list = visible(), byPerson = view === 'person';
-		if (!byPerson) list = list.slice().sort(function(a, b) { return boChipRank('#auChks', a.RESULT_CD) - boChipRank('#auChks', b.RESULT_CD) || a.EQP_NO.localeCompare(b.EQP_NO); });
+		// 응답상태 칩 순서대로 묶는다. 장비별은 줄마다, 사람별은 그 사람 장비 중 가장 앞 칩 기준으로 사람째(사람 안 장비 순서는 그대로)
+		var rk = function(r) { return boChipRank('#auChks', r.RESULT_CD); };
+		if (!byPerson) list = list.slice().sort(function(a, b) { return rk(a) - rk(b) || a.EQP_NO.localeCompare(b.EQP_NO); });
+		else {
+			var best = {}, at = {};
+			list.forEach(function(r, i) { var k = r.HOLDER_NM || '보관 장비'; best[k] = Math.min(best[k] === undefined ? 99 : best[k], rk(r)); if (at[k] === undefined) at[k] = i; });
+			list = list.map(function(r, i) { return { r: r, i: i }; }).sort(function(a, b) { var x = a.r.HOLDER_NM || '보관 장비', y = b.r.HOLDER_NM || '보관 장비'; return best[x] - best[y] || at[x] - at[y] || a.i - b.i; }).map(function(o) { return o.r; });
+		}
 		var $b = $('#body').empty(), last = null;
 		if (!list.length) boEmpty($b, '해당하는 장비가 없습니다.');
 		list.forEach(function(r) {

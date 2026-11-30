@@ -308,7 +308,7 @@
 		return rows.filter(visible).sort(function(a, b) {
 			var x = SORT[sortKey] ? SORT[sortKey](a) : a[sortKey], y = SORT[sortKey] ? SORT[sortKey](b) : b[sortKey];
 			x = x === undefined || x === null ? '' : x; y = y === undefined || y === null ? '' : y;
-			// 체크 칩을 끌어 순서를 바꿨으면 형태 칩, 그다음 발송 상태 칩 순서대로 묶는다(안 바꿨으면 0)
+			// 형태 칩, 그다음 발송 상태 칩 순서대로 묶는다(끌어 바꾼 순서, 안 바꿨으면 기본 칩 순서)
 			return (b.SECRET ? 1 : 0) - (a.SECRET ? 1 : 0) || boChipRank('#chks', chipOf(typesOf(a)[0])) - boChipRank('#chks', chipOf(typesOf(b)[0])) || boChipRank('#chks', sentOf(a)) - boChipRank('#chks', sentOf(b)) || sortDir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true }));
 		});
 	}

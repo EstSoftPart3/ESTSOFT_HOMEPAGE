@@ -474,7 +474,7 @@
 		var $b = $('#lBody').empty();
 		list.sort(function(a, b) {
 			var x = sortVal(a), y = sortVal(b);
-			// 체크 칩을 끌어 순서를 바꿨으면 그 형태 순서대로 묶는다(안 바꿨으면 0)
+			// 형태 칩 순서대로 묶는다(끌어 바꾼 순서, 안 바꿨으면 기본 칩 순서)
 			return (b.SECRET ? 1 : 0) - (a.SECRET ? 1 : 0) || boChipRank('#chks', chipOf(a.EMP_TYPE_CD)) - boChipRank('#chks', chipOf(b.EMP_TYPE_CD)) || sortDir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true }));
 		});
 		if (!list.length) boEmpty($b, '해당하는 급여가 없습니다. 체크를 바꾸거나, 투입현황에 투입을 등록하면 자동으로 생깁니다.');

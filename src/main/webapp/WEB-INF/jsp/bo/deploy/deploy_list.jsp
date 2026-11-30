@@ -547,7 +547,7 @@
 	function sortGroups(list) {
 		return list.sort(function(a, b) {
 			var x = sortVal(a), y = sortVal(b);
-			// 체크 칩을 끌어 순서를 바꿨으면 그 순서대로 묶는다(안 바꿨으면 0)
+			// 체크 칩 순서대로 묶는다(끌어 바꾼 순서, 안 바꿨으면 기본 칩 순서)
 			return secretFirst(a.top, b.top) || boChipRank('#chks', groupChip(a)) - boChipRank('#chks', groupChip(b)) || sortDir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true }))
 				|| String(a.top.STAFF_NM).localeCompare(String(b.top.STAFF_NM), 'ko');
 		});

@@ -314,8 +314,7 @@ function people() {
 	var byRel = PP_SORT === 'rel' && !!CUR_SQ;
 	$('#ppSort button').each(function() { $(this).attr('aria-pressed', $(this).data('sort') === PP_SORT); });
 	$('#ppSort').prop('hidden', !CUR_SQ);
-	var stRank = boChipOrder('#ppChips') ? function(k) { return boChipRank('#ppChips', k); } : function(k) { return ['WAIT', 'SOON', 'FUTURE'].indexOf(k); }; // 대기자 칩을 끌어 바꾼 순서
-	rows.sort(function(a, b) { return (byRel ? b.rel.score - a.rel.score : 0) || stRank(a.st.k) - stRank(b.st.k) || String(a.s.STAFF_NM).localeCompare(b.s.STAFF_NM); });
+	rows.sort(function(a, b) { return (byRel ? b.rel.score - a.rel.score : 0) || boChipRank('#ppChips', a.st.k) - boChipRank('#ppChips', b.st.k) || String(a.s.STAFF_NM).localeCompare(b.s.STAFF_NM); });
 	rows.forEach(function(x) { $b.append(personRow(x.s, x.st, x.rel)); });
 	if (!rows.length) boEmpty($b, '고른 조건에 해당하는 사람이 없습니다.');
 	$('#ppCnt').text(rows.length);
@@ -452,7 +451,7 @@ function filtered() {
 		if (ST_CHK.MISS && !missing(r).length) return false;
 		if (!ST_CHK[r.STATUS_CD]) return false;
 		return !q || [r.CLIENT_NM, r.PRJ_NM, r.SKILLS, r.WORK_AREA, r.SALE_PARTNER_NM].join(' ').toLowerCase().indexOf(q) >= 0;
-	}).sort(function(a, b) { return boChipRank('#stChips', a.STATUS_CD) - boChipRank('#stChips', b.STATUS_CD); }); // 상태 칩을 끌어 바꾼 순서대로(안 바꿨으면 그대로)
+	}).sort(function(a, b) { return boChipRank('#stChips', a.STATUS_CD) - boChipRank('#stChips', b.STATUS_CD); }); // 상태 칩 순서대로(끌어 바꾼 순서, 안 바꿨으면 기본 칩 순서)
 }
 function render() {
 	if (!D) return;
