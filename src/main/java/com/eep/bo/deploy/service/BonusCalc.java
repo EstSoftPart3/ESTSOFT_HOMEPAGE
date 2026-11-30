@@ -17,7 +17,9 @@ import java.util.Objects;
 public final class BonusCalc {
 
 	public static final List<String> BASES = Arrays.asList("JOIN", "CONTRACT", "JOIN_OR_CONTRACT");
-	public static final List<String> CONDS = Arrays.asList("FULL", "TENURE", "NONE");
+	public static final List<String> CONDS = Arrays.asList("FULL", "TENURE", "NONE", "CUM");
+	/** 누적 근무를 셀 끝(기준일부터). 그 안에 못 채우면 못 채운 것으로 본다 */
+	private static final int CUM_LIMIT_YEARS = 20;
 
 	private BonusCalc() {
 	}
@@ -44,6 +46,19 @@ public final class BonusCalc {
 	 * 항목: BONUS_SQ, LABEL, PERSON_SQ(조건을 따지는 사람), RECIPIENT_SQ(받는 사람), BASE_DT, ACHIEVE_DT, YM(지급월), AMT, OK, WHY(못 받는 이유)
 	 */
 	public static List<Map<String, Object>> plans(List<Map<String, Object>> bonuses, List<Map<String, Object>> applies, List<Map<String, Object>> deploys) {
+		return plans(bonuses, applies, deploys, new ArrayList<>(), LocalDate.now());
+	}
+
+	/**
+	 * stops = 회차 지급중지(BONUS_SQ, STAFF_SQ, MONTHS, REASON, EMPLY_NM, REG_DT). 중지한 회차는 OK=false, STOP=true.
+	 * 누적 근무(CUM) 회차는 WORKED(오늘까지 근무 일수)·TARGET(채울 일수)도 붙인다. 못 채우면 ACHIEVE_DT·YM 이 비고 WHY 가 「퇴직」·「투입 종료」.
+	 */
+	public static List<Map<String, Object>> plans(List<Map<String, Object>> bonuses, List<Map<String, Object>> applies, List<Map<String, Object>> deploys,
+			List<Map<String, Object>> stops, LocalDate today) {
+		Map<String, Map<String, Object>> stopBy = new HashMap<>();
+		for (Map<String, Object> s : stops) {
+			stopBy.put(s.get("BONUS_SQ") + ":" + s.get("STAFF_SQ") + ":" + s.get("MONTHS"), s);
+		}
 		Map<String, List<Map<String, Object>>> byStaff = new HashMap<>();
 		for (Map<String, Object> d : deploys) {
 			byStaff.computeIfAbsent(str(d.get("STAFF_SQ")), k -> new ArrayList<>()).add(d);
@@ -67,20 +82,43 @@ public final class BonusCalc {
 			List<Map<String, Object>> steps = steps(str(b.get("STEPS")));
 			for (Map<String, Object> s : steps) {
 				int months = (Integer) s.get("MONTHS");
-				LocalDate achieve = base.plusMonths(months);
-				String why = check(str(s.get("COND")), months, base, achieve, ds);
-				long amt = "Y".equals(b.get("PER_AMT_YN")) && a.get("AMT") != null ? BoPayrollService.n(a.get("AMT")) : (Long) s.get("AMT");
+				String cond = str(s.get("COND"));
 				Map<String, Object> m = new HashMap<>();
+				LocalDate achieve;
+				String why;
+				if ("CUM".equals(cond)) {
+					int target = (int) java.time.temporal.ChronoUnit.DAYS.between(base, base.plusMonths(months));
+					achieve = cumAchieve(base, target, ds);
+					why = achieve != null ? null : PayCalc.date(ds.get(0).get("LEAVE_DT")) != null ? "퇴직" : "투입 종료";
+					m.put("TARGET", target);
+					m.put("WORKED", worked(base, today, ds));
+				} else {
+					achieve = base.plusMonths(months);
+					why = check(cond, months, base, achieve, ds);
+				}
+				Map<String, Object> stop = stopBy.get(b.get("BONUS_SQ") + ":" + a.get("STAFF_SQ") + ":" + months);
+				if (stop != null) {
+					why = "중지: " + str(stop.get("REASON"));
+					m.put("STOP", true);
+					m.put("STOP_REASON", stop.get("REASON"));
+					m.put("STOP_BY", stop.get("EMPLY_NM"));
+					m.put("STOP_DT", stop.get("REG_DT"));
+				}
+				long amt = "Y".equals(b.get("PER_AMT_YN")) && a.get("AMT") != null ? BoPayrollService.n(a.get("AMT")) : (Long) s.get("AMT");
 				m.put("BONUS_SQ", b.get("BONUS_SQ"));
-				m.put("LABEL", str(b.get("BONUS_NM")) + (steps.size() > 1 ? " " + (months == 0 ? "계약" : months + "개월") : "")
+				// 인재추천의 계약 시 회차는 화면 용어대로 「1개월」(투입 익월 지급)
+				String step = months == 0 ? (referral ? "1개월" : "계약") : months + "개월";
+				m.put("STEP", step);
+				m.put("REFERRAL", referral);
+				m.put("LABEL", str(b.get("BONUS_NM")) + (steps.size() > 1 ? " " + step : "")
 						+ (referral ? " (" + str(ds.get(0).get("STAFF_NM")) + ")" : ""));
 				m.put("PERSON_SQ", a.get("STAFF_SQ"));
 				m.put("RECIPIENT_SQ", recipient);
 				m.put("MONTHS", months);
 				m.put("COND", s.get("COND"));
 				m.put("BASE_DT", base.toString());
-				m.put("ACHIEVE_DT", achieve.toString());
-				m.put("YM", YearMonth.from(achieve).plusMonths(1).toString());
+				m.put("ACHIEVE_DT", achieve == null ? "" : achieve.toString());
+				m.put("YM", achieve == null ? "" : YearMonth.from(achieve).plusMonths(1).toString());
 				m.put("AMT", amt);
 				m.put("OK", why == null);
 				m.put("WHY", why);
@@ -149,6 +187,46 @@ public final class BonusCalc {
 			}
 		}
 		return false;
+	}
+
+	/** 누적 근무 target 일을 채운 날(마지막 근무일 다음 날). 쉰 기간은 빼고 센다. 못 채우면 null */
+	static LocalDate cumAchieve(LocalDate base, int target, List<Map<String, Object>> ds) {
+		int n = 0;
+		for (LocalDate d = base, end = base.plusYears(CUM_LIMIT_YEARS); d.isBefore(end); d = d.plusDays(1)) {
+			if (n >= target) {
+				return d;
+			}
+			if (covered(ds, d)) {
+				n++;
+			} else if (!anyLater(ds, d)) {
+				return null; // 뒤에 근무 기록이 없다(퇴사·철수 뒤)
+			}
+		}
+		return n >= target ? base.plusYears(CUM_LIMIT_YEARS) : null;
+	}
+
+	/** 기준일부터 오늘까지 근무한 일수 */
+	static int worked(LocalDate base, LocalDate today, List<Map<String, Object>> ds) {
+		int n = 0;
+		for (LocalDate d = base; !d.isAfter(today); d = d.plusDays(1)) {
+			n += covered(ds, d) ? 1 : 0;
+		}
+		return n;
+	}
+
+	/** day 뒤에 근무할 날이 남아 있는지(투입 시작이 뒤에 있거나 끝이 없는 투입·재직) */
+	private static boolean anyLater(List<Map<String, Object>> ds, LocalDate day) {
+		LocalDate leave = PayCalc.date(ds.get(0).get("LEAVE_DT"));
+		if (leave != null && !day.isBefore(leave)) {
+			return false;
+		}
+		for (Map<String, Object> d : ds) {
+			LocalDate s = PayCalc.date(d.get("START_DT")), e = PayCalc.date(d.get("END_DT"));
+			if (s != null && (s.isAfter(day) || e == null || e.isAfter(day))) {
+				return true;
+			}
+		}
+		return salaried(ds) && PayCalc.date(ds.get(0).get("JOIN_DT")) != null && leave == null;
 	}
 
 	/** 조건을 채웠으면 null, 아니면 이유. 만근 = 기준일부터 달성일 전날까지 매일 근무 */

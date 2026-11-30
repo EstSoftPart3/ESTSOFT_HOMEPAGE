@@ -533,6 +533,42 @@ public class BoDeployController {
 		});
 	}
 
+	// ── 인재추천: 투입현황·급여관리·직원관리가 각자 메뉴 권한 경로로 부른다 ──
+
+	@RequestMapping(value = { "/admin/deploy/referralData.do", "/admin/pay/referralData.do", "/admin/staff/referralData.do" }, method = RequestMethod.POST)
+	public ModelAndView referralData(HttpSession session) {
+		return run(() -> {
+			SecretFilter.View v = secret.view(loginId(session));
+			Map<String, Object> out = v.filterMap(bonusService.referrals(), "links", "staff");
+			@SuppressWarnings("unchecked")
+			List<Map<String, Object>> links = (List<Map<String, Object>>) out.get("links");
+			v.filter(links, "REFERRER_SQ");
+			return out;
+		});
+	}
+
+	@RequestMapping(value = { "/admin/deploy/referrerSaveData.do", "/admin/pay/referrerSaveData.do", "/admin/staff/referrerSaveData.do" }, method = RequestMethod.POST)
+	public ModelAndView referrerSaveData(@RequestParam("STAFF_SQ") int staffSq, @RequestParam(value = "REFERRER_SQ", required = false) String referrerSq, HttpSession session) {
+		return run(() -> {
+			SecretFilter.View v = secret.view(loginId(session));
+			v.guard(staffSq);
+			v.guard(referrerSq == null || referrerSq.trim().isEmpty() ? null : referrerSq.trim());
+			bonusService.setReferrer(staffSq, referrerSq, loginId(session));
+			return "OK";
+		});
+	}
+
+	/** STOP=Y 지급중지(사유 필수) / N 다시 지급. MONTHS = 회차 또는 ALL. YM 이 있으면 STAFF_SQ 는 받는 사람(급여관리 「퇴사한 추천인」 줄) */
+	@RequestMapping(value = { "/admin/deploy/referralStopData.do", "/admin/pay/referralStopData.do", "/admin/staff/referralStopData.do" }, method = RequestMethod.POST)
+	public ModelAndView referralStopData(@RequestParam("STAFF_SQ") int staffSq, @RequestParam(value = "MONTHS", required = false) String months,
+			@RequestParam(value = "YM", required = false) String ym, @RequestParam("STOP") String stop, @RequestParam(value = "REASON", required = false) String reason, HttpSession session) {
+		return run(() -> {
+			secret.view(loginId(session)).guard(staffSq);
+			bonusService.stop(staffSq, months, ym, "Y".equals(stop), reason, loginId(session));
+			return "OK";
+		});
+	}
+
 	// ── 도움 ──
 
 	private boolean canPay(String loginId) {

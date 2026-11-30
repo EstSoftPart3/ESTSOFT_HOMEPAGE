@@ -15,6 +15,7 @@ public interface BoTradeMapper {
 	public List<String> selectTypes(Map<String, Object> param);
 	public List<Map<String, Object>> selectDeployLines(Map<String, Object> param);
 	public List<Map<String, Object>> selectTrades(Map<String, Object> param);
+	public List<Map<String, Object>> selectReferralBuyLines(Map<String, Object> param);	//퇴사한 추천인의 추천비(투입 건 없는 외부기타 급여 줄)
 	public List<Map<String, Object>> selectLines(Map<String, Object> param);
 	public List<Map<String, Object>> selectPrevLayout(Map<String, Object> param);
 	public String selectIssueDt(Map<String, Object> param);

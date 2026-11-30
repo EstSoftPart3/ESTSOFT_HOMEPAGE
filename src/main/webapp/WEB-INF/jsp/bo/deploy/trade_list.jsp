@@ -194,6 +194,8 @@
 	function toast(msg) { $('#trToast').text(msg).stop(true, true).fadeIn(100).delay(1500).fadeOut(300); }
 	function ymNow() { return $('#ym').val(); }
 	function vat(a) { return a < 0 ? -Math.floor(-a / 10) : Math.floor(a / 10); }
+	// 줄의 부가세: 인재추천(개인 지급)은 없음
+	function lineVat(l) { return l.NO_VAT ? 0 : vat(Number(l.AMT || 0)); }
 	function md(d) { return d ? Number(d.substring(5, 7)) + '/' + Number(d.substring(8, 10)) : ''; }
 	function period(l) { return l.START_DT || l.END_DT ? md(l.START_DT) + '-' + md(l.END_DT) : ''; }
 	// 등록된 거래처는 번호, 직접 입력한 곳은 이름으로 묶는다
@@ -379,11 +381,11 @@
 				$amt.text(dpWon(a));
 			}
 			$('<tr>').toggleClass('dp-secret', !!l.SECRET).append($('<td>').append(typePill(l)), $('<td>').text(pName(l)), $item, $('<td>').text(period(l)), $amt,
-				$('<td class="dp-num">').text(dpWon(vat(a))), $('<td class="dp-num">').text(dpWon(a + vat(a))), SALE ? $('<td>').append(invLabel(l)) : '', $('<td>').text(l.MEMO || ''),
+				$('<td class="dp-num">').text(dpWon(lineVat(l))), $('<td class="dp-num">').text(dpWon(a + lineVat(l))), SALE ? $('<td>').append(invLabel(l)) : '', $('<td>').text(l.MEMO || (l.SRC_CD === 'B' ? l.HOW : '')),
 				$('<td>').append(l.SRC_CD === 'M' ? $('<button type="button" class="btn btn-sm btn-outline-danger py-0">삭제</button>').attr('aria-label', l.ITEM_NM + ' 삭제').click(function() { deleteTrade(l.SRC_SQ, l.ITEM_NM); }) : '')).appendTo($b);
 		});
-		var s = sum(list);
-		$('#listFoot').empty().append(list.length ? $('<tr class="font-weight-bold">').append('<td colspan="4">합계</td>', $('<td class="dp-num">').text(dpWon(s)), $('<td class="dp-num">').text(dpWon(vat(s))), $('<td class="dp-num">').text(dpWon(s + vat(s))), '<td colspan="3"></td>') : '');
+		var s = sum(list), sv = list.some(function(l) { return l.NO_VAT; }) ? list.reduce(function(t, l) { return t + lineVat(l); }, 0) : vat(s);
+		$('#listFoot').empty().append(list.length ? $('<tr class="font-weight-bold">').append('<td colspan="4">합계</td>', $('<td class="dp-num">').text(dpWon(s)), $('<td class="dp-num">').text(dpWon(sv)), $('<td class="dp-num">').text(dpWon(s + sv)), '<td colspan="3"></td>') : '');
 	}
 
 	function editAmount(l) {

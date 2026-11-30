@@ -75,6 +75,9 @@ public class PayslipService {
 		mapper.selectLastLogs(q).forEach(l -> last.put(str(l.get("STAFF_SQ")), l));
 		List<Map<String, Object>> rows = new ArrayList<>();
 		for (Map<String, Object> r : (List<Map<String, Object>>) month.get("rows")) {
+			if (Boolean.TRUE.equals(r.get("REF_ONLY"))) {
+				continue; // 퇴사한 추천인의 추천비(외부기타 지급)는 급여명세서 대상이 아니다
+			}
 			String sq = str(r.get("STAFF_SQ"));
 			Map<String, Object> s = staff.getOrDefault(sq, new HashMap<>()), row = new HashMap<>();
 			List<String> types = new ArrayList<>(), prj = new ArrayList<>();

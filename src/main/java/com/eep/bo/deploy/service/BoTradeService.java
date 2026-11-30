@@ -125,6 +125,21 @@ public class BoTradeService {
 			}
 			out.add(l);
 		}
+		// 매입: 퇴사한 추천인의 인재추천비(급여관리의 외부기타 줄과 같은 값). 개인에게 주는 돈이라 부가세 없음
+		// shortcut: 급여관리가 그 달을 계산(열람)한 뒤에 생긴다, 매입을 먼저 보는 일이 잦으면 여기서도 급여 계산을 돌린다
+		if (!"SALE".equals(kind)) {
+			for (Map<String, Object> r : mapper.selectReferralBuyLines(q)) {
+				Map<String, Object> l = line("B", r.get("STAFF_SQ"), "인재추천", r, saved);
+				l.put("STAFF_SQ", r.get("STAFF_SQ"));
+				l.put("STAFF_NM", r.get("STAFF_NM"));
+				l.put("PARTNER_NM", "개인 · " + s(r.get("STAFF_NM")));
+				l.put("ITEM_NM", "인재추천-" + s(r.get("STAFF_NM")));
+				l.put("AMT", n(r.get("BASE_AMT")));
+				l.put("NO_VAT", true);
+				l.put("HOW", "급여관리 「퇴사한 추천인」 외부기타 줄 금액");
+				out.add(l);
+			}
+		}
 		for (Map<String, Object> t : mapper.selectTrades(q)) {
 			Map<String, Object> l = line("M", t.get("TRADE_SQ"), s(t.get("TYPE_NM")), t, saved);
 			l.put("ITEM_NM", t.get("ITEM_NM"));
