@@ -1022,7 +1022,8 @@
 		var $b = $('<tbody>');
 		list.forEach(function(c) {
 			var now = ctNow(c), open = !!ctOpen[c.CONTRACT_SQ], files = c.FILES.filter(function(f) { return !f.CHG_SQ; });
-			var $type = $('<td class="text-nowrap">').append($('<span class="ct-type">').text(ctTypeNm(c.EMP_TYPE_CD) + (c.PROB_END_DT ? ' (수습 ~' + c.PROB_END_DT.substr(5).replace('-', '/') + ')' : '')));
+			var $type = $('<td class="text-nowrap">').append($('<span class="ct-type">').text(ctTypeNm(c.EMP_TYPE_CD) + (c.PROB_END_DT ? ' (수습 ~' + c.PROB_END_DT.substr(5).replace('-', '/') + ')' : '')))
+				.append(c.SETTLE_YN === 'Y' ? $('<span class="small text-muted ml-1" title="앞 재직 퇴직금을 정산하고 재입사. 퇴직금은 이 계약부터 셉니다">').text('· 재입사(퇴직금 정산)') : '');
 			$type.append($('<button type="button" class="btn btn-link btn-sm p-0 ml-1 ct-fold">').attr('aria-expanded', open).text((open ? '▴' : '▾') + ' 변경 ' + c.CHANGES.length)
 				.on('click', function() { ctOpen[c.CONTRACT_SQ] = !open; paintCard(); }));
 			var $bonus = $('<td>');
@@ -1136,6 +1137,7 @@
 			{ name: 'START_DT', label: '시작일', type: 'date', val: c ? c.START_DT : '', req: true },
 			{ name: 'END_DT', label: '종료일', type: 'date', val: c ? c.END_DT || '' : '', help: '비우면 진행 중' },
 			{ name: 'PROB_END_DT', label: '수습 종료일', type: 'date', val: c ? c.PROB_END_DT || '' : '', help: '수습이 있을 때만' },
+			{ name: 'SETTLE_YN', label: '재입사 퇴직금 정산', type: { list: [['N', '아니오 (앞 계약과 이어 셈)'], ['Y', '예 (앞 재직 퇴직금 정산함)']] }, val: c && c.SETTLE_YN === 'Y' ? 'Y' : 'N', help: '예면 급여관리 퇴직금을 이 계약 시작일부터 새로 셉니다' },
 			{ name: 'ANNUAL_AMT', label: '연봉' + (c && c.CHANGES.length ? ' (계약 시작 때)' : ''), $: am[0] },
 			{ name: 'MONTH_AMT', label: '월 급여' + (c && c.CHANGES.length ? ' (계약 시작 때)' : ''), $: am[1], help: '연봉을 넣으면 연봉÷12 로 채워짐' },
 			{ name: 'BONUS_NOTE', label: '상여 조건 메모', val: c ? c.BONUS_NOTE || '' : '', wide: true, help: '진행 중 계약의 상여 칩(취업축하금·근속 등)은 목록에서 바로 켜고 끕니다' },

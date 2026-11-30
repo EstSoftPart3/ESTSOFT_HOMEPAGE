@@ -50,6 +50,7 @@ public class StaffContractService {
 			jdbc.execute("CREATE TABLE IF NOT EXISTS TB_EEP_HR_CONTRACT_FILE_R (FILE_SQ INT AUTO_INCREMENT PRIMARY KEY, CONTRACT_SQ INT NOT NULL, CHG_SQ INT NULL COMMENT '변경 줄 첨부면 번호',"
 					+ " FILE_NM VARCHAR(300) NOT NULL, FILE_TYPE VARCHAR(100) NULL, FILE_SIZE INT NOT NULL, FILE_DATA MEDIUMBLOB NOT NULL, UPDT_EMPLY_ID VARCHAR(50) NULL, UPDT_DT DATETIME NULL,"
 					+ " KEY IX_FILE_CONTRACT (CONTRACT_SQ)) COMMENT='계약서·연봉계약서 첨부'");
+			jdbc.execute("ALTER TABLE TB_EEP_HR_CONTRACT_M ADD COLUMN IF NOT EXISTS SETTLE_YN CHAR(1) NOT NULL DEFAULT 'N' COMMENT 'Y = 이 계약 전 재직의 퇴직금을 정산함(재입사). 퇴직금 계산이 앞 계약과 잇지 않음' AFTER PROB_END_DT");
 		} catch (RuntimeException e) {
 			System.out.println("STAFF_CONTRACT_SCHEMA_ERROR " + e.getClass().getSimpleName());
 		}
@@ -57,7 +58,7 @@ public class StaffContractService {
 
 	/** 계약 목록(최근 시작 먼저). 각 계약에 CHANGES(최근 먼저), FILES(파일 내용 없이) */
 	public List<Map<String, Object>> list(int staffSq) {
-		List<Map<String, Object>> cs = jdbc.queryForList("SELECT CONTRACT_SQ, EMP_TYPE_CD, START_DT, END_DT, PROB_END_DT, ANNUAL_AMT, MONTH_AMT, BONUS_NOTE, MEMO, SRC_CD"
+		List<Map<String, Object>> cs = jdbc.queryForList("SELECT CONTRACT_SQ, EMP_TYPE_CD, START_DT, END_DT, PROB_END_DT, SETTLE_YN, ANNUAL_AMT, MONTH_AMT, BONUS_NOTE, MEMO, SRC_CD"
 				+ " FROM TB_EEP_HR_CONTRACT_M WHERE STAFF_SQ = ? ORDER BY START_DT DESC, CONTRACT_SQ DESC", staffSq);
 		if (cs.isEmpty()) return cs;
 		List<Map<String, Object>> chg = jdbc.queryForList("SELECT G.CHG_SQ, G.CONTRACT_SQ, G.APPLY_DT, G.REASON, G.ANNUAL_AMT, G.MONTH_AMT, G.BONUS_NOTE, G.MEMO FROM TB_EEP_HR_CONTRACT_CHG_R G"
@@ -89,17 +90,17 @@ public class StaffContractService {
 		date(end, "종료일", false);
 		date(prob, "수습 종료일", false);
 		if (end != null && end.compareTo(start) < 0) throw new IllegalArgumentException("종료일이 시작일보다 빠릅니다.");
-		Object[] v = { type, start, end, prob, amt(p.get("ANNUAL_AMT")), amt(p.get("MONTH_AMT")), cut(p.get("BONUS_NOTE")), cut(p.get("MEMO")), user };
+		Object[] v = { type, start, end, prob, "Y".equals(p.get("SETTLE_YN")) ? "Y" : "N", amt(p.get("ANNUAL_AMT")), amt(p.get("MONTH_AMT")), cut(p.get("BONUS_NOTE")), cut(p.get("MEMO")), user };
 		Integer sq = str(p.get("CONTRACT_SQ")) == null ? null : num(p.get("CONTRACT_SQ"));
 		if (sq == null) {
 			return tx.execute(s -> {
-				jdbc.update("INSERT INTO TB_EEP_HR_CONTRACT_M (EMP_TYPE_CD, START_DT, END_DT, PROB_END_DT, ANNUAL_AMT, MONTH_AMT, BONUS_NOTE, MEMO, UPDT_EMPLY_ID, UPDT_DT, STAFF_SQ, SRC_CD)"
-						+ " VALUES (?,?,?,?,?,?,?,?,?,NOW(),?,'USER')", plus(v, staffSq));
+				jdbc.update("INSERT INTO TB_EEP_HR_CONTRACT_M (EMP_TYPE_CD, START_DT, END_DT, PROB_END_DT, SETTLE_YN, ANNUAL_AMT, MONTH_AMT, BONUS_NOTE, MEMO, UPDT_EMPLY_ID, UPDT_DT, STAFF_SQ, SRC_CD)"
+						+ " VALUES (?,?,?,?,?,?,?,?,?,?,NOW(),?,'USER')", plus(v, staffSq));
 				return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Integer.class);
 			});
 		}
 		own(sq, staffSq);
-		jdbc.update("UPDATE TB_EEP_HR_CONTRACT_M SET EMP_TYPE_CD = ?, START_DT = ?, END_DT = ?, PROB_END_DT = ?, ANNUAL_AMT = ?, MONTH_AMT = ?, BONUS_NOTE = ?, MEMO = ?, UPDT_EMPLY_ID = ?, UPDT_DT = NOW()"
+		jdbc.update("UPDATE TB_EEP_HR_CONTRACT_M SET EMP_TYPE_CD = ?, START_DT = ?, END_DT = ?, PROB_END_DT = ?, SETTLE_YN = ?, ANNUAL_AMT = ?, MONTH_AMT = ?, BONUS_NOTE = ?, MEMO = ?, UPDT_EMPLY_ID = ?, UPDT_DT = NOW()"
 				+ " WHERE CONTRACT_SQ = ? AND STAFF_SQ = ?", plus(plus(v, sq), staffSq));
 		return sq;
 	}
@@ -170,8 +171,8 @@ public class StaffContractService {
 	/** 사람별 계약 기간 { 시작, 종료(진행 중이면 null) }, 시작 순. 급여관리 법정 퇴직금의 재직일수용 */
 	public Map<String, List<String[]>> periods() {
 		Map<String, List<String[]>> out = new LinkedHashMap<>();
-		jdbc.query("SELECT STAFF_SQ, START_DT, END_DT FROM TB_EEP_HR_CONTRACT_M ORDER BY STAFF_SQ, START_DT", rs -> {
-			out.computeIfAbsent(rs.getString(1), k -> new ArrayList<>()).add(new String[] { rs.getString(2), rs.getString(3) });
+		jdbc.query("SELECT STAFF_SQ, START_DT, END_DT, SETTLE_YN FROM TB_EEP_HR_CONTRACT_M ORDER BY STAFF_SQ, START_DT", rs -> {
+			out.computeIfAbsent(rs.getString(1), k -> new ArrayList<>()).add(new String[] { rs.getString(2), rs.getString(3), rs.getString(4) });
 		});
 		return out;
 	}
