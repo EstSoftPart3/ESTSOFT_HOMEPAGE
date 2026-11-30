@@ -885,7 +885,7 @@
 	function editCell($td, r, c) {
 		var e = EDIT[c[0]], field = e[0], type = e[1] === 'SALE_YN' || e[1] === 'BUY_YN' ? partnerOptions(e[1], r[field]) : e[1];
 		if (c[2]) $td.addClass('dp-num');
-		hrEditable($td, { url: '/admin/deploy/saveFieldData.do', key: { DEPLOY_SQ: r.DEPLOY_SQ }, field: field, type: type, label: r.STAFF_NM + ' ' + c[1],
+		hrEditable($td, { url: '/admin/deploy/saveFieldData.do', key: { DEPLOY_SQ: r.DEPLOY_SQ }, field: field, type: type, label: r.STAFF_NM + ' ' + c[1], target: r.STAFF_NM + (r.PRJ_NM ? ' · ' + r.PRJ_NM : ''),
 			show: function() { return r[c[0]]; }, value: function() { return r[field]; }, saved: function() { load(); },
 			paint: function($c, v) {
 				if (c[0] === 'EMP_TYPE_CD') $c.text(typeLabel(r));

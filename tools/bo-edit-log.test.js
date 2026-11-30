@@ -22,4 +22,10 @@ a.ok(E.isWrite('/admin/x/saveData.do') && !E.isWrite('/admin/x/selectList.do') &
 a.strictEqual(E.cleanTarget('홍길동 면접 상세 (#123)'), '홍길동 면접 상세');
 a.strictEqual(E.cleanTarget('순번 45 · 계약 수정'), '계약 수정');
 a.strictEqual(E.cleanTarget('2026-11 매출'), '2026-11 매출', '날짜는 남김');
+// 표 칸 바로 고치기(hrEditable) 한 줄
+a.strictEqual(E.line('단가', '4,500,000', '4,800,000', false), '단가: 4,500,000 → 4,800,000');
+a.strictEqual(E.line('기본', '3,000,000', '3,100,000', true), '기본: 값 바뀜');
+a.strictEqual(E.line('비고', '', '', false), '비고: (빈칸) → (빈칸)');
+// 줄 버튼·칩: 앞 칸 중 숫자·긴 글이 아닌 두 칸
+a.strictEqual(E.rowTarget(['', ' 홍길동 ', '2026-11-01', 'A사 차세대', '아주 긴 글'.repeat(10)]), '홍길동 · A사 차세대');
 console.log('ok');

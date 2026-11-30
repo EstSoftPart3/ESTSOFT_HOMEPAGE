@@ -306,6 +306,14 @@ function hrEditable($td, opts) {
 			var val = $.trim($c.val());
 			if (!save || val === String(before === undefined || before === null ? '' : before)) { paint(); return; }
 			$c.prop('disabled', true);
+			// 이 화면 최근 수정(bo-edit-log.js): 표 칸 바로 고치기는 팝업 비교가 안 걸려 여기서 「칸: 전 → 후」를 넘긴다. label 은 「대상 칸이름」
+			if (window.BO_EDIT) {
+				var sp = String(opts.label || '').indexOf(' '), nm = sp > 0 ? opts.label.slice(sp + 1) : opts.label || opts.field;
+				var now = $c.is('select') ? $c.find('option:selected').text() : val;
+				if (/^-?\d+$/.test(now) && /\d,\d/.test(String(opts.show()))) now = Number(now).toLocaleString();
+				BO_EDIT.note({ target: opts.target || (sp > 0 ? opts.label.slice(0, sp) : ''),
+					lines: [BO_EDIT.line(nm, opts.show(), now, BO_EDIT.SENS.test(nm + ' ' + opts.field) || /\/pay\//.test(opts.url), opts.type === 'textarea')] });
+			}
 			hrPost(opts.url, $.extend({ FIELD: opts.field, VALUE: val }, opts.key), function() {
 				opts.saved(val);
 				paint();

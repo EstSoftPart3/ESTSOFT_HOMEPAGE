@@ -32,6 +32,10 @@
 		var n = f.long ? 20 : 30;
 		return v.length > n ? v.slice(0, n) + '…' : v;
 	}
+	// 한 칸: 「칸 이름: 전 → 후」, 민감한 칸은 어느 칸인지만
+	function line(label, before, after, sens, long) {
+		return (label || '칸') + ': ' + (sens ? '값 바뀜' : show({ val: before, long: long }) + ' → ' + show({ val: after, long: long }));
+	}
 	// before·after: [{k, label, val, sens, long}] → ['결과: 대기 → 합격', '휴대폰: 값 바뀜']
 	function diff(before, after) {
 		var b = {}, a = {}, keys = [], out = [];
@@ -40,11 +44,15 @@
 		keys.forEach(function (k) {
 			var x = b[k] || { val: '' }, y = a[k] || { val: '' }, f = a[k] || b[k];
 			if (String(x.val == null ? '' : x.val).trim() === String(y.val == null ? '' : y.val).trim()) return;
-			out.push((f.label || '칸') + ': ' + (f.sens ? '값 바뀜' : show(x) + ' → ' + show(y)));
+			out.push(line(f.label, x.val, y.val, f.sens, f.long));
 		});
 		return out.slice(0, 10).concat(out.length > 10 ? ['외 ' + (out.length - 10) + '칸'] : []);
 	}
-	var api = { isWrite: isWrite, actOf: actOf, cleanTarget: cleanTarget, diff: diff, SENS: SENS };
+	// 팝업도 칸 바로 고치기도 아닐 때(줄의 버튼·칩·체크): 누른 줄의 앞 칸들 = 대상, 누른 것의 글자 = 무엇을
+	function rowTarget(cells) {
+		return cells.map(function (c) { return String(c || '').replace(/\s+/g, ' ').trim(); }).filter(function (c) { return c && c.length <= 30 && !/^[\d,.\-:\s]+$/.test(c); }).slice(0, 2).join(' · ');
+	}
+	var api = { isWrite: isWrite, actOf: actOf, cleanTarget: cleanTarget, diff: diff, line: line, rowTarget: rowTarget, SENS: SENS };
 	if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 	window.BO_EDIT = api;
 
@@ -82,7 +90,11 @@
 		return m[m.length - 1] || null;
 	}
 	// 처음 누르거나 칠 때(값이 바뀌기 전, 캡처 단계) 찍는다. 팝업을 다시 열면 새로
+	var pending = null, clicked = null;
+	// 표 칸 바로 고치기(hr_script 의 hrEditable)가 저장 호출 바로 전에 넘긴다: { target, lines }
+	api.note = function (n) { pending = n; };
 	function snap(e) {
+		if (e.type !== 'keydown' && e.target.closest) clicked = e.target;
 		var m = e.target.closest && e.target.closest('.modal.show');
 		if (m && !m.classList.contains('bootbox') && !m.boSnap) m.boSnap = fields(m);
 	}
@@ -101,11 +113,20 @@
 		// 저장 직전 값으로 비교(성공 처리에서 팝업을 닫고 칸을 비우는 화면이 많다)
 		.ajaxSend(function (e, xhr, o) {
 			if (!isWrite(o.url)) return;
-			var m = openModal(), act = actOf(o.url);
+			var m = openModal(), act = actOf(o.url), n = pending;
+			pending = null;
 			o.boEdit = { SCREEN_URL: location.pathname, SCREEN_NM: screen(), ACT: act,
-				TARGET: cleanTarget(m && txt(m.querySelector('.modal-title'))) || '',
-				DIFF: m && m.boSnap && act !== '삭제' ? diff(m.boSnap, fields(m)).join('\n') : '' };
-			if (m && act !== '삭제') m.boSnap = fields(m); // 같은 팝업에서 한 번 더 저장하면 그 사이 바뀐 것만
+				TARGET: n ? n.target || '' : cleanTarget(m && txt(m.querySelector('.modal-title'))) || '',
+				DIFF: n ? n.lines.join('\n') : m && m.boSnap && act !== '삭제' ? diff(m.boSnap, fields(m)).join('\n') : '' };
+			if (m && !n && act !== '삭제') m.boSnap = fields(m); // 같은 팝업에서 한 번 더 저장하면 그 사이 바뀐 것만
+			// 팝업 밖 줄의 버튼·칩·체크: 누른 줄과 누른 것으로라도 남긴다(「저장 · 화면 이름」만 남지 않게)
+			var row = !n && !m && clicked && clicked.isConnected !== false && clicked.closest('tr');
+			if (row) {
+				if (!o.boEdit.TARGET) o.boEdit.TARGET = rowTarget([].map.call(row.cells, function (c) { return c.textContent; }));
+				var what = txt(clicked.closest('button, a, label, .badge, td')).slice(0, 20), th = row.closest('table') && clicked.closest('td');
+				var head = th && row.closest('table').querySelector('thead tr:last-child') ? txt(row.closest('table').querySelector('thead tr:last-child').cells[th.cellIndex]) : '';
+				if (!o.boEdit.DIFF && (what || head)) o.boEdit.DIFF = (head || '누른 것') + (what && what !== head ? ': ' + what : '');
+			}
 		})
 		.ajaxSuccess(function (e, xhr, o) {
 			var r = xhr.responseJSON;
