@@ -88,6 +88,7 @@ public class BoTradeService {
 			if (calc == 0 && l.get("AMT_FIXED") == null) continue;
 			l.put("STAFF_SQ", d.get("STAFF_SQ"));
 			l.put("STAFF_NM", d.get("STAFF_NM"));
+			l.put("NEW", !start.isBefore(m.atDay(1))); // 이 달에 투입 시작(화면 '신규' 꼬리표만, 엑셀엔 안 씀)
 			l.put("ITEM_NM", s(d.get("PRJ_NM")) + "-" + s(d.get("STAFF_NM")));
 			l.put("PRJ_NM", d.get("PRJ_NM"));
 			l.put("MONTHLY", monthly);
@@ -108,6 +109,7 @@ public class BoTradeService {
 			l.put("AMT", n(t.get("AMT")));
 			l.put("MEMO", t.get("MEMO"));
 			l.put("REPEAT_UNTIL", t.get("REPEAT_UNTIL"));
+			l.put("NEW", s(t.get("ROOT_SQ")).equals(s(t.get("TRADE_SQ")))); // 이 달에 처음 등록(반복으로 복사된 건 아님)
 			prev(l, prev.get("R:" + t.get("ROOT_SQ")));
 			out.add(l);
 		}
@@ -319,6 +321,21 @@ public class BoTradeService {
 		q.put("UPDT_EMPLY_ID", loginId);
 		mapper.upsertForm(q);
 		return summary;
+	}
+
+	/** 업체 탭 순서: 거래처 번호 또는 'n:직접 입력 이름' 목록 */
+	public String tabOrder() {
+		return s(mapper.selectTabOrder());
+	}
+
+	public void saveTabOrder(String[] keys) {
+		StringBuilder v = new StringBuilder();
+		for (String k : keys == null ? new String[0] : keys) {
+			if (!k.matches("\\d{1,9}|n:[^|]{1,200}")) throw new IllegalArgumentException("탭 순서를 다시 불러와 주세요.");
+			if (v.length() + k.length() + 1 > 500) break; // 설정 칸 500자: 넘치는 뒤쪽 업체는 기본 순서(이름순)
+			v.append(v.length() > 0 ? "|" : "").append(k);
+		}
+		mapper.upsertTabOrder(v.toString());
 	}
 
 	public void resetForm() {

@@ -70,6 +70,7 @@ public class BoTradeController {
 			Map<String, Object> out = new HashMap<>(service.options(k));
 			out.put("closed", service.closed(ym));
 			out.put("lines", visible(k, ym, session));
+			out.put("tabOrder", service.tabOrder());
 			return out;
 		});
 	}
@@ -147,6 +148,11 @@ public class BoTradeController {
 	@RequestMapping(value = "/admin/trade/sale/readLicenseData.do", method = RequestMethod.POST)
 	public ModelAndView readLicenseData(@RequestParam("file") MultipartFile file) {
 		return run(() -> { Upload u = Upload.of(file, Upload.DOCS); return deployService.readDoc(u.name, u.mime, u.data, "LICENSE"); });
+	}
+
+	@RequestMapping(value = "/admin/trade/sale/tabOrderData.do", method = RequestMethod.POST)
+	public ModelAndView tabOrderData(@RequestParam(value = "KEY", required = false) String[] keys) {
+		return run(() -> { service.saveTabOrder(keys); return "OK"; });
 	}
 
 	@RequestMapping(value = "/admin/trade/sale/formResetData.do", method = RequestMethod.POST)

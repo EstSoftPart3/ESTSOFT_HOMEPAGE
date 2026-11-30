@@ -40,4 +40,6 @@ public interface BoTradeMapper {
 	public List<Map<String, Object>> selectSupplier();
 	public int upsertSupplier(Map<String, Object> param);
 	public List<Map<String, Object>> selectPartnerTax();
+	public String selectTabOrder();
+	public int upsertTabOrder(String v);
 }

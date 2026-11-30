@@ -110,6 +110,15 @@
 		ON DUPLICATE KEY UPDATE CONF_VAL = VALUES(CONF_VAL), UPDT_DT = NOW()
 	</insert>
 
+	<!-- 세금계산서 업체 탭 순서(모두 같은 순서): 거래처 키를 | 로 이어 둔다 -->
+	<select id="selectTabOrder" resultType="string">
+		SELECT CONF_VAL FROM TB_EEP_CAL_CONF_M WHERE CONF_KEY = 'INVOICE.TAB_ORDER'
+	</select>
+	<insert id="upsertTabOrder" parameterType="string">
+		INSERT INTO TB_EEP_CAL_CONF_M (CONF_KEY, CONF_VAL, UPDT_DT) VALUES ('INVOICE.TAB_ORDER', #{v}, NOW())
+		ON DUPLICATE KEY UPDATE CONF_VAL = VALUES(CONF_VAL), UPDT_DT = NOW()
+	</insert>
+
 	<select id="selectPartnerTax" resultType="hashMap">
 		SELECT PARTNER_SQ, PARTNER_NM, BIZ_NO, CEO_NM, ADDR, BIZ_TYPE, BIZ_ITEM, COALESCE(NULLIF(TAX_EMAIL, ''), MGR_EMAIL) AS TAX_EMAIL FROM TB_EEP_PARTNER_M
 	</select>
