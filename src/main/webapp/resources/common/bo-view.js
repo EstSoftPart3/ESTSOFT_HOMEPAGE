@@ -3,13 +3,14 @@
  * - 표 위 '보기: 이름 ▾' 로 칸 순서·틀고정·필터 접기(ui-table.js 가 이 브라우저에 기억하는 값), 머리글 정렬, 체크 칩 상태를 이름 붙여 계정에 저장해 골라 쓴다
  * - 지금 표가 고른 보기와 달라지면 '● 바뀜' 과 [💾 저장] 이 보인다. 계정·화면마다 5개, 순정(기본 보기)은 지우거나 덮어쓸 수 없다
  * - 마지막에 쓴 보기는 다음 접속 때(다른 PC 라도) 자동 적용. 칸 순서·틀고정은 이 브라우저 저장값을 바꾼 뒤 화면을 한 번 다시 읽어 적용한다
+ * - 보기를 쓰는 중에 칸 순서·틀고정·필터 접기·칩 순서(이 브라우저 저장값)를 바꾸면 그 보기에 바로 자동 저장한다(새로고침해도 그대로). 칩 켜고 끄기·정렬은 지금처럼 💾 저장으로
  * 서버: BoMyController /admin/my/*ViewPresetData.do, 표 TB_EEP_VIEW_PRESET_R
  */
 (function ($) {
 	if (!$ || !document.querySelector('.content-wrapper')) return;
 	var PATH = location.pathname, PEND = 'vw-apply:' + PATH, GUARD = 'vw-reload:' + PATH;
 	var LS = /^(col|frz|flt|chip):/;
-	var data = null, cur = null, base = null, ready = false;
+	var data = null, cur = null, base = null, ready = false, saving = false;
 
 	function ss(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { return null; } }
 	function tables() { return [].filter.call(document.querySelectorAll('.content-wrapper table.table'), function (t) { return !t.closest('.modal'); }); }
@@ -214,8 +215,19 @@
 		$menu.append('<hr>').append($c);
 	}
 	function colTable() { return $bar && $bar.parent('.frz-bar').prop('_t'); }
+	// 칸 설정(이 브라우저 저장값)이 바뀌면 지금 보기에 바로 저장한다. 보기의 칩·정렬은 저장해 둔 값 그대로 둔다
+	function autoSave() {
+		if (!ready || !cur || saving || !base) return;
+		var ls = lsNow();
+		if (same(ls, base.ls || {})) return;
+		var old = confOf(cur) || {}, conf = JSON.stringify({ ls: ls, chips: old.chips || base.chips, sort: old.sort || base.sort });
+		saving = true;
+		post('saveViewPresetData.do', { vwSq: cur.VW_SQ, nm: '', conf: conf, drop: '' }, function () { cur.CONF = conf; base.ls = ls; paint(); })
+			.always(function () { saving = false; });
+	}
 	function paint() {
 		if (!$bar) return;
+		autoSave();
 		var dirty = ready && base && !same(snap(), base), t = '보기: ' + (cur ? cur.NM : '순정') + (dirty ? ' ● 바뀜' : '') + ' ▾';
 		if ($btn.text() !== t) $btn.text(t);
 		$btn.toggleClass('dirty', dirty).toggleClass('on', !!cur);
@@ -264,10 +276,11 @@
 				cur = find(sq);
 				var conf = cur && confOf(cur);
 				// 마지막에 쓴 보기의 칸 설정이 이 브라우저와 다르면 바꿔 쓰고 한 번 다시 읽는다(다른 PC 에서 고른 보기)
-				if (conf && !same(lsNow(), conf.ls || {}) && !ss(GUARD)) {
+				var merged = conf ? $.extend({}, lsNow(), conf.ls || {}) : null; // 보기에 없는 이 브라우저 설정(보기를 만든 뒤 생긴 접힘·칩 순서 등)은 남긴다
+				if (conf && !same(lsNow(), merged) && !ss(GUARD)) {
 					ss(GUARD, '1');
 					ss(PEND, String(cur.VW_SQ));
-					writeLs(conf.ls);
+					writeLs(merged);
 					location.reload();
 					return;
 				}

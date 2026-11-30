@@ -29,10 +29,9 @@ public class BoDeployService {
 	private static final String[] PARTNER_TEXT = { "BIZ_NO", "CEO_NM", "OPEN_DT", "ADDR", "BIZ_TYPE", "BIZ_ITEM", "MGR_NM", "MGR_POS", "MGR_TEL", "MGR_HP", "MGR_EMAIL", "TAX_EMAIL", "BANK_NM", "ACCOUNT_NO", "ACCOUNT_HOLDER" };
 	private static final List<String> FILE_KINDS = Arrays.asList("LICENSE", "LOGO", "SEAL", "BANK");
 	private static final String[] DEPLOY_TEXT = { "SALE_PARTNER_SQ", "BUY_PARTNER_SQ", "CLIENT_NM", "PRJ_NM", "WORK_AREA", "GRADE_CD", "END_DT", "PROB_END_DT", "MEMO" };
-	private static final List<String> COLUMNS = Arrays.asList("STAFF_NM", "EMP_TYPE_CD", "SALE_PARTNER_NM", "BUY_PARTNER_NM", "SALE_PRICE", "COST_PRICE", "CLIENT_NM", "PRJ_NM", "WORK_AREA", "GRADE_CD", "START_DT", "END_DT", "REMAIN", "TENURE", "HOME_AREA", "PRJ", "DUP", "MEMOS", "HIST");
 	private static final String COLUMN_PREF = "DEPLOY_COLUMNS";
-	private static final List<String> PAY_COLUMNS = Arrays.asList("TYPE", "CLIENT", "PRJ", "PERIOD", "PROB", "SALE_PRICE", "BASE_AMT");
 	private static final String PAY_COLUMN_PREF = "PAY_COLUMNS";
+	private static final Pattern COLUMN_ORDER = Pattern.compile("[A-Z][A-Z0-9_]{0,39}(,[A-Z][A-Z0-9_]{0,39})*");
 	private static final int MAX_FILE = 5 * 1024 * 1024;
 
 	@Autowired
@@ -76,21 +75,25 @@ public class BoDeployService {
 	}
 
 	public void saveColumns(String loginId, String order) {
-		saveColumns(loginId, order, COLUMN_PREF, COLUMNS);
+		saveColumns(loginId, order, COLUMN_PREF);
 	}
 
 	public void savePayColumns(String loginId, String order) {
-		saveColumns(loginId, order, PAY_COLUMN_PREF, PAY_COLUMNS);
+		saveColumns(loginId, order, PAY_COLUMN_PREF);
 	}
 
-	/** 빈 값이면 저장을 지워 기본 순서로 돌아간다. 값은 알려진 컬럼만 받는다 */
-	private void saveColumns(String loginId, String order, String key, List<String> known) {
+	/**
+	 * 빈 값이면 저장을 지워 기본 순서로 돌아간다. 값은 칸 이름 형식(영문 대문자·숫자·밑줄)만 받는다.
+	 * 고정 목록으로 받으면 화면에 새 칸(입사일·실매출·추천인 등)을 넣을 때마다 저장이 조용히 실패해 새로고침하면 순서가 되돌아갔다.
+	 * 화면은 저장값 중 지금 있는 칸만 쓰므로 모르는 이름은 무시된다
+	 */
+	private void saveColumns(String loginId, String order, String key) {
 		Map<String, Object> p = pref(loginId, key);
 		if (order == null || order.isEmpty()) {
 			mapper.deletePref(p);
 			return;
 		}
-		if (!known.containsAll(Arrays.asList(order.split(",")))) {
+		if (order.length() > 2000 || !COLUMN_ORDER.matcher(order).matches()) {
 			throw new IllegalArgumentException("알 수 없는 컬럼입니다.");
 		}
 		p.put("PREF_VAL", order);
