@@ -34,6 +34,7 @@
 	.pl-chks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 14px; }
 	/* 표는 높이 제한 없이 한 번에 다 펼친다(페이지가 스크롤). 체크·성명은 가로로 넘겨도 왼쪽에 고정, 검색·칩 줄은 페이지 위에 고정 */
 	.pl-scroll { overflow-x: auto; }
+	#ledger { overflow: clip; } /* cal-panel 의 hidden 은 스크롤 상자가 돼 아래 sticky 가 페이지에 붙지 않는다 */
 	#plBar { position: sticky; top: var(--pl-bar-top, 0); z-index: 20; background: #fff; border-bottom: 1px solid rgba(17,17,17,.08); }
 	.pl-scroll thead th { position: sticky; top: 0; z-index: 3; box-shadow: 0 1px 0 rgba(17,17,17,.1); }
 	#lHead tr.pl-sumrow th { background: #eef5ff; color: #0b4a8a; font-weight: 700; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 0 #9cc1ea; }
@@ -126,8 +127,10 @@
 						<div class="d-flex flex-wrap align-items-center pr-3" id="plBar">
 							<div class="pl-chks" id="chks" role="group" aria-label="보기 구분"></div>
 							<div class="d-flex align-items-center flex-wrap px-3 pb-2" style="gap:6px">
-								<input type="search" id="keyword" class="form-control form-control-sm" style="width:200px" placeholder="성명·프로젝트·고객사" aria-label="검색">
-								<select id="fClient" class="form-control form-control-sm" style="width:auto;max-width:220px" aria-label="고객사"></select>
+								<input type="search" id="keyword" class="form-control form-control-sm" style="width:200px" placeholder="성명·프로젝트·고객사·매출처" aria-label="검색">
+								<select class="form-control form-control-sm pl-filter" style="width:auto;max-width:200px" data-field="SALE_PARTNER_NM" data-all="매출처 전체" aria-label="매출처"></select>
+								<select class="form-control form-control-sm pl-filter" style="width:auto;max-width:200px" data-field="CLIENT_NM" data-all="고객사 전체" aria-label="고객사"></select>
+								<select class="form-control form-control-sm pl-filter" style="width:auto;max-width:200px" data-field="WORK_AREA" data-all="근무지역 전체" aria-label="근무지역"></select>
 							</div>
 							<div class="ml-auto d-flex align-items-center" style="gap:6px">
 								<span id="pickCnt" role="status"></span>
@@ -237,7 +240,7 @@
 	$(function() {
 		$('#ym').val(ym).on('change', function() { if (this.value) { ym = this.value; load(); } });
 		$('#keyword').on('input', render);
-		$('#fClient').on('change', render);
+		$('.pl-filter').on('change', render);
 		$('#prevYm').on('click', function() { step(-1); });
 		$('#nextYm').on('click', function() { step(1); });
 		$('#payDt').on('change', function() { if (this.value) hrPost('/admin/pay/payDateData.do', { YM: ym, PAY_DT: this.value }, function() {}); });
@@ -380,18 +383,21 @@
 		renderLedger(list);
 	}
 
-	// 위 검색칸·고객사 필터: 성명·프로젝트·고객사 글자, 고객사는 그 달 계약 중 하나라도 맞으면
+	// 위 검색칸·필터(투입현황과 같게): 성명·프로젝트·고객사·매출처 글자, 매출처·고객사·근무지역은 그 달 계약 중 하나라도 맞으면
 	function matchFilter(r) {
-		var ds = r.DETAILS, kw = $.trim($('#keyword').val() || '').toLowerCase(), cl = $('#fClient').val() || '';
-		if (cl && !ds.some(function(d) { return d.CLIENT_NM === cl; })) return false;
-		return !kw || [r.STAFF_NM].concat(ds.map(function(d) { return (d.CLIENT_NM || '') + ' ' + (d.PRJ_NM || ''); })).join(' ').toLowerCase().indexOf(kw) >= 0;
+		var ds = r.DETAILS, kw = $.trim($('#keyword').val() || '').toLowerCase(), ok = true;
+		$('.pl-filter').each(function() { var f = $(this).attr('data-field'), v = $(this).val(); if (v && !ds.some(function(d) { return d[f] === v; })) ok = false; });
+		return ok && (!kw || [r.STAFF_NM].concat(ds.map(function(d) { return [d.CLIENT_NM, d.PRJ_NM, d.SALE_PARTNER_NM].join(' '); })).join(' ').toLowerCase().indexOf(kw) >= 0);
 	}
+	// 값이 없는 필터(그 달 아무도 안 가진 칸)는 숨긴다
 	function fillClients() {
-		var cur = $('#fClient').val() || '', names = [];
-		rows.forEach(function(r) { r.DETAILS.forEach(function(d) { if (d.CLIENT_NM && names.indexOf(d.CLIENT_NM) < 0) names.push(d.CLIENT_NM); }); });
-		names.sort(function(a, b) { return a.localeCompare(b, 'ko'); });
-		if (cur && names.indexOf(cur) < 0) names.unshift(cur);
-		$('#fClient').empty().append($('<option value="">').text('고객사 전체')).append(names.map(function(n) { return $('<option>').val(n).text(n); })).val(cur);
+		$('.pl-filter').each(function() {
+			var $s = $(this), f = $s.attr('data-field'), cur = $s.val() || '', names = [];
+			rows.forEach(function(r) { r.DETAILS.forEach(function(d) { var v = d[f]; if (v && v !== '-' && names.indexOf(v) < 0) names.push(v); }); });
+			names.sort(function(a, b) { return a.localeCompare(b, 'ko'); });
+			if (cur && names.indexOf(cur) < 0) names.unshift(cur);
+			$s.empty().append($('<option value="">').text($s.attr('data-all'))).append(names.map(function(n) { return $('<option>').val(n).text(n); })).val(cur).toggle(names.length > 0);
+		});
 	}
 
 	function renderChips() {
