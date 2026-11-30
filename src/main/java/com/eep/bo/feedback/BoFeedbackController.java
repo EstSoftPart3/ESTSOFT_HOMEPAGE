@@ -313,18 +313,33 @@ public class BoFeedbackController {
 	public ModelAndView editHistoryData(@RequestParam Map<String, Object> p, HttpSession session) {
 		return run(() -> {
 			String id = loginId(session), url = str(p, "SCREEN_URL"), day = str(p, "DAY"), ym = str(p, "YM");
-			require(url.startsWith("/admin/") && systemService.access(id).allows(url), "권한이 없는 화면입니다.");
+			BoSystemService.Access access = systemService.access(id);
+			require(url.startsWith("/admin/") && access.allows(url), "권한이 없는 화면입니다.");
+			boolean month = ym.matches("\\d{4}-\\d{2}");
+			require(month || day.matches("\\d{4}-\\d{2}-\\d{2}"), "날짜를 확인해 주세요.");
+			java.time.LocalDate from = month ? java.time.LocalDate.parse(ym + "-01") : java.time.LocalDate.parse(day);
 			Map<String, Object> q = new HashMap<>();
 			q.put("URL", url);
-			if (ym.matches("\\d{4}-\\d{2}")) {
-				q.put("FROM", ym + "-01");
-				return mapper.selectEditMonth(q);
-			}
-			require(day.matches("\\d{4}-\\d{2}-\\d{2}"), "날짜를 확인해 주세요.");
-			q.put("DAY", day);
-			q.put("ME", id);
-			return mapper.selectEditDay(q);
+			q.put("FROM", from.toString());
+			q.put("TO", (month ? from.plusMonths(1) : from.plusDays(1)).toString());
+			List<Map<String, Object>> rows = EditHistory.merge(mapper.selectEditRange(q), legacy(url, q, id, access));
+			return month ? EditHistory.month(rows) : EditHistory.day(rows, id);
 		});
+	}
+
+	@Autowired
+	private com.eep.bo.deploy.service.SecretFilter secret;
+
+	/** 투입현황·급여관리는 이 기능 전부터 칸별 변경 이력이 따로 쌓여 있어 같이 보여 준다(시크릿 직원은 뺌) */
+	private List<Map<String, Object>> legacy(String url, Map<String, Object> q, String id, BoSystemService.Access access) {
+		String src = url.equals(EditHistory.DEPLOY_PAGE) ? "D" : url.equals(EditHistory.PAY_PAGE) ? "P" : null;
+		if (src == null) {
+			return new java.util.ArrayList<>();
+		}
+		Map<String, Object> l = new HashMap<>(q);
+		l.put("SRC", src);
+		List<Map<String, Object>> rows = secret.view(id).filter(mapper.selectLegacyEdits(l));
+		return EditHistory.fromLegacy(rows, src, access.allows(EditHistory.PAY_PAGE));
 	}
 
 	private static List<Map<String, Object>> editsOf(String url, String me) {

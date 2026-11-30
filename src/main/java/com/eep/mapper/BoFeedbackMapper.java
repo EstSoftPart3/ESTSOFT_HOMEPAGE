@@ -20,6 +20,6 @@ public interface BoFeedbackMapper {
 	public Integer selectLatestUpdate();
 	public int insertEditLog(Map<String, Object> param);						//url, screen, id, name, act, target, diff (sql/edit_log.sql)
 	public int deleteOldEditLog();												//1년 지난 수정 이력
-	public List<Map<String, Object>> selectEditDay(Map<String, Object> param);	//URL, DAY(yyyy-MM-dd), ME
-	public List<Map<String, Object>> selectEditMonth(Map<String, Object> param);	//URL, FROM(yyyy-MM-01)
+	public List<Map<String, Object>> selectEditRange(Map<String, Object> param);	//URL, FROM, TO
+	public List<Map<String, Object>> selectLegacyEdits(Map<String, Object> param);	//SRC(D 투입·P 급여), FROM, TO
 }

@@ -189,7 +189,7 @@
 			if (!list.length) body.appendChild(el('p', 'bo-hist-empty', '이 날에는 수정 기록이 없습니다.'));
 			list.forEach(function (r) {
 				var ev = el('div', 'bo-hist-ev');
-				ev.append(el('span', 'tm', r.TM), el('b', '', r.MINE == 1 ? '나' : r.EMPLY_NM), el('span', '', (r.ACT_NM || '') + ' · ' + (r.TARGET_NM || '')));
+				ev.append(el('span', 'tm', r.TM), el('b', '', (r.EMPLY_NM || '?') + (r.MINE == 1 ? ' (나)' : '')), el('span', '', (r.ACT_NM || '') + ' · ' + (r.TARGET_NM || '')));
 				String(r.DIFF_TXT || '').split('\n').filter(Boolean).forEach(function (l) { ev.appendChild(el('div', 'd', l)); });
 				body.appendChild(ev);
 			});

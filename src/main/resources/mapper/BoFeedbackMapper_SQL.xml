@@ -101,20 +101,41 @@
 		DELETE FROM TB_EEP_EDIT_LOG_H WHERE REG_DT &lt; DATE_SUB(NOW(), INTERVAL 1 YEAR)
 	</delete>
 
-	<select id="selectEditDay" parameterType="hashMap" resultType="hashMap">
-		SELECT DATE_FORMAT(REG_DT, '%H:%i') AS TM, EMPLY_NM, ACT_NM, TARGET_NM, DIFF_TXT, (EMPLY_ID = #{ME}) AS MINE
+	<!-- FROM 이상 TO 미만. 일별·월별 모두 이 목록을 컨트롤러가 묶는다 -->
+	<select id="selectEditRange" parameterType="hashMap" resultType="hashMap">
+		SELECT REG_DT AS AT, EMPLY_ID, EMPLY_NM, ACT_NM, TARGET_NM, DIFF_TXT
 		FROM TB_EEP_EDIT_LOG_H
-		WHERE SCREEN_URL = #{URL} AND REG_DT &gt;= #{DAY} AND REG_DT &lt; DATE_ADD(#{DAY}, INTERVAL 1 DAY)
+		WHERE SCREEN_URL = #{URL} AND REG_DT &gt;= #{FROM} AND REG_DT &lt; #{TO}
 		ORDER BY REG_DT DESC, EDIT_SQ DESC
-		LIMIT 500
+		LIMIT 5000
 	</select>
 
-	<!-- 월별: 날짜·사람별 건수(화면에서 날짜로 묶는다) -->
-	<select id="selectEditMonth" parameterType="hashMap" resultType="hashMap">
-		SELECT DATE_FORMAT(REG_DT, '%Y-%m-%d') AS DAY, EMPLY_NM, COUNT(*) AS CNT
-		FROM TB_EEP_EDIT_LOG_H
-		WHERE SCREEN_URL = #{URL} AND REG_DT &gt;= #{FROM} AND REG_DT &lt; DATE_ADD(#{FROM}, INTERVAL 1 MONTH)
-		GROUP BY DATE_FORMAT(REG_DT, '%Y-%m-%d'), EMPLY_NM
-		ORDER BY DAY DESC, CNT DESC
+	<!-- 화면에 원래 있던 칸별 변경 이력(투입현황 TB_EEP_DEPLOY_CHG_H, 급여관리 TB_EEP_PAYROLL_CHG_H). SRC = D | P -->
+	<sql id="valNm">
+		COALESCE(
+			CASE WHEN H.FIELD_NM IN ('SALE_PARTNER_SQ', 'BUY_PARTNER_SQ') THEN (SELECT P.PARTNER_NM FROM TB_EEP_PARTNER_M P WHERE P.PARTNER_SQ = ${V}) END,
+			CASE WHEN H.FIELD_NM = 'EMP_TYPE_CD' THEN (SELECT D.COMN_DTL_CD_NM FROM TB_EEP_COMN_CD_M C JOIN TB_EEP_COMN_DTL_CD_S D ON D.COMN_CD_SQ = C.COMN_CD_SQ
+				WHERE C.COMN_CD = 'HR_EMP_TYPE' AND D.COMN_DTL_CD = ${V} LIMIT 1) END,
+			${V})
+	</sql>
+	<select id="selectLegacyEdits" parameterType="hashMap" resultType="hashMap">
+		SELECT H.STAFF_SQ, H.REG_DT AS AT, H.EMPLY_ID, H.FIELD_NM
+			, (SELECT E.EMPLY_NM FROM TB_EEP_EMPLY_M E WHERE E.EMPLY_ID = H.EMPLY_ID LIMIT 1) AS EMPLY_NM
+			, (SELECT S.STAFF_NM FROM TB_EEP_HR_STAFF_M S WHERE S.STAFF_SQ = H.STAFF_SQ) AS STAFF_NM
+			, <include refid="valNm"><property name="V" value="H.BEFORE_VAL"/></include> AS BEFORE_VAL
+			, <include refid="valNm"><property name="V" value="H.AFTER_VAL"/></include> AS AFTER_VAL
+		<choose>
+			<when test="SRC == 'D'">
+			, (SELECT D.PRJ_NM FROM TB_EEP_DEPLOY_R D WHERE D.DEPLOY_SQ = H.DEPLOY_SQ) AS PRJ_NM
+			FROM TB_EEP_DEPLOY_CHG_H H
+			</when>
+			<otherwise>
+			, H.PAY_YM
+			FROM TB_EEP_PAYROLL_CHG_H H
+			</otherwise>
+		</choose>
+		WHERE H.REG_DT &gt;= #{FROM} AND H.REG_DT &lt; #{TO}
+		ORDER BY H.REG_DT DESC
+		LIMIT 5000
 	</select>
 </mapper>

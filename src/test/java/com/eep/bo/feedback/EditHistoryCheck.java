@@ -1,0 +1,50 @@
+package com.eep.bo.feedback;
+
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** 수정 이력 묶기 자체 검사. 실행: java -cp target/classes;target/test-classes com.eep.bo.feedback.EditHistoryCheck */
+public class EditHistoryCheck {
+	static Map<String, Object> m(Object... kv) {
+		Map<String, Object> r = new HashMap<>();
+		for (int i = 0; i < kv.length; i += 2) r.put((String) kv[i], kv[i + 1]);
+		return r;
+	}
+	static void eq(Object a, Object b) { if (!String.valueOf(a).equals(String.valueOf(b))) throw new AssertionError(a + " != " + b); }
+
+	public static void main(String[] a) {
+		Timestamp t = Timestamp.valueOf("2026-11-30 14:32:05");
+		List<Map<String, Object>> leg = new ArrayList<>();
+		leg.add(m("AT", t, "EMPLY_ID", "lee", "EMPLY_NM", "이국환", "FIELD_NM", "SALE_PRICE", "STAFF_NM", "홍길동", "PRJ_NM", "A사 차세대", "BEFORE_VAL", "4500000", "AFTER_VAL", "4800000"));
+		leg.add(m("AT", Timestamp.valueOf("2026-11-29 09:00:00"), "EMPLY_ID", "kim", "EMPLY_NM", "김영희", "FIELD_NM", "NEW", "STAFF_NM", "박민수", "PRJ_NM", null));
+		List<Map<String, Object>> d = EditHistory.fromLegacy(leg, "D", true);
+		eq(d.get(0).get("TARGET_NM"), "홍길동 · A사 차세대");
+		eq(d.get(0).get("DIFF_TXT"), "매출단가: 4,500,000 → 4,800,000");
+		eq(d.get(1).get("ACT_NM"), "등록");
+		eq(d.get(1).get("DIFF_TXT"), "");
+		eq(EditHistory.fromLegacy(leg, "D", false).get(0).get("DIFF_TXT"), "매출단가: 값 바뀜");
+		List<Map<String, Object>> pay = new ArrayList<>();
+		pay.add(m("AT", t, "EMPLY_ID", "lee", "FIELD_NM", "D:1295 REAL_SALE", "STAFF_NM", "홍길동", "PAY_YM", "2026-11", "BEFORE_VAL", "1", "AFTER_VAL", "2"));
+		eq(EditHistory.fromLegacy(pay, "P", true).get(0).get("DIFF_TXT"), "투입별 실매출: 값 바뀜");
+		eq(EditHistory.fromLegacy(pay, "P", true).get(0).get("TARGET_NM"), "홍길동 · 2026-11 급여");
+		// 같은 사람·10초 안의 새 기록은 같은 저장 → 하나만, 다른 사람 것은 남는다
+		List<Map<String, Object>> fresh = new ArrayList<>();
+		fresh.add(m("AT", Timestamp.valueOf("2026-11-30 14:32:09"), "EMPLY_ID", "lee", "EMPLY_NM", "이국환"));
+		fresh.add(m("AT", Timestamp.valueOf("2026-11-30 15:00:00"), "EMPLY_ID", "park", "EMPLY_NM", "박지수"));
+		List<Map<String, Object>> all = EditHistory.merge(fresh, d);
+		eq(all.size(), 3);
+		eq(all.get(0).get("EMPLY_NM"), "박지수");
+		List<Map<String, Object>> day = EditHistory.day(all, "lee");
+		eq(day.get(1).get("TM"), "14:32");
+		eq(day.get(1).get("MINE"), 1);
+		List<Map<String, Object>> mon = EditHistory.month(all);
+		eq(mon.size(), 3);
+		eq(mon.get(2).get("DAY"), "2026-11-29");
+		eq(EditHistory.show("2026-11-30"), "2026-11-30");
+		eq(EditHistory.show(""), "(빈칸)");
+		System.out.println("ok");
+	}
+}
