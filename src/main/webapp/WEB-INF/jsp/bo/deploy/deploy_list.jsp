@@ -186,18 +186,22 @@
 				<form id="detailForm" onsubmit="saveDetail(); return false;">
 					<input type="hidden" name="DEPLOY_SQ"><input type="hidden" name="STAFF_SQ"><input type="hidden" name="STAFF_NM">
 					<div class="modal-body">
-						<div class="form-row" id="detailFields"></div>
-						<ul class="nav nav-tabs mt-3 dp-dtabs" role="tablist">
-							<li class="nav-item"><a class="nav-link active" id="dTabHistBtn" data-toggle="tab" href="#dTabHist" role="tab" aria-controls="dTabHist" aria-selected="true">투입 이력 <b id="histCnt"></b></a></li>
+						<ul class="nav nav-tabs dp-dtabs" role="tablist">
+							<li class="nav-item"><a class="nav-link active" id="dTabInfoBtn" data-toggle="tab" href="#dTabInfo" role="tab" aria-controls="dTabInfo" aria-selected="true">투입정보</a></li>
+							<li class="nav-item"><a class="nav-link" id="dTabHistBtn" data-toggle="tab" href="#dTabHist" role="tab" aria-controls="dTabHist" aria-selected="false">계약이력 <b id="histCnt"></b></a></li>
 							<li class="nav-item"><a class="nav-link" id="dTabVacBtn" data-toggle="tab" href="#dTabVac" role="tab" aria-controls="dTabVac" aria-selected="false">휴가 · 휴직 <b id="vacCnt"></b></a></li>
 						</ul>
 						<div class="tab-content pt-2">
-							<div class="tab-pane fade show active" id="dTabHist" role="tabpanel" aria-labelledby="dTabHistBtn">
+							<div class="tab-pane fade show active" id="dTabInfo" role="tabpanel" aria-labelledby="dTabInfoBtn">
+								<div class="form-row" id="detailFields"></div>
+							</div>
+							<div class="tab-pane fade" id="dTabHist" role="tabpanel" aria-labelledby="dTabHistBtn">
+								<div class="d-flex flex-wrap align-items-center mb-2" id="histChips" style="gap:6px"></div>
 								<table class="table table-sm cal-table mb-0" data-nofrz data-nopick>
-									<thead><tr><th>기간</th><th>형태</th><th>고객사 · 프로젝트</th><th>지역</th><th>등급</th><th></th></tr></thead>
+									<thead><tr><th>기간</th><th>형태</th><th>매출처</th><th>매입처</th><th>고객사 · 프로젝트</th><th>지역</th><th>등급</th><th class="dp-num dp-pay-only">매출단가</th><th class="dp-num dp-pay-only">계약단가</th><th></th></tr></thead>
 									<tbody id="histBody"></tbody>
 								</table>
-								<div class="small text-muted mt-1 dp-pay-only">기간 옆 ⓘ 를 누르면 그 건의 월별 단가·급여가 보입니다. 줄을 누르면 그 건으로 바뀝니다.</div>
+								<div class="small text-muted mt-1">우리와 계약한 투입 건 전체예요. 고객사 직접계약 건은 「고객사 직계약」 칩으로 따로 모아요. 줄을 누르면 그 건의 투입정보로 바뀝니다.<span class="dp-pay-only"> 기간 옆 ⓘ 는 월별 단가·급여.</span></div>
 							</div>
 							<div class="tab-pane fade" id="dTabVac" role="tabpanel" aria-labelledby="dTabVacBtn">
 								<table class="table table-sm cal-table mb-0" data-nofrz data-nopick>
@@ -1108,16 +1112,31 @@
 		$('#dOffice').prop('checked', isOffice(r.STAFF_SQ));
 		var st = isActive(r) ? ['진행 중', 'o'] : moment(r.START_DT).isAfter(today) ? ['투입 예정', 'w'] : ['지난 건', ''];
 		$('#detailState').attr('class', 'dp-st ml-2 ' + st[1]).text(st[0] + ' · ' + r.START_DT + ' ~ ' + (r.END_DT || '미정'));
-		var deps = data.all.filter(function(x) { return x.STAFF_SQ === r.STAFF_SQ; }).slice().reverse(), $hb = $('#histBody').empty();
-		deps.forEach(function(x) {
-			var $tr = $('<tr class="dp-hist" tabindex="0">').toggleClass('font-weight-bold cur', x.DEPLOY_SQ === r.DEPLOY_SQ)
-				.append($('<td>').text(x.START_DT + ' ~ ' + (x.END_DT || '미정')).append(data.canPay ? dpInfoBtn('단가·급여 이력', function() { payHistory(x); }) : ''))
-				.append($('<td>').text(typeName(x.EMP_TYPE_CD)))
-				.append($('<td>').text([x.CLIENT_NM, x.PRJ_NM].filter(Boolean).join(' · '))).append($('<td>').text(x.WORK_AREA || '')).append($('<td>').text(x.GRADE_CD || ''))
-				.append($('<td>').append(x.OFFICE_YN === 'Y' ? $('<span class="dp-st o">').text('내근') : ''))
-				.on('click', function() { openDetail(x); });
-			$hb.append($tr);
-		});
+		// 계약이력: 이 사람과 계약한 투입 건 전체. 칩은 형태별, 고객사 직접계약 건은 「고객사 직계약」 칩으로 따로
+		var deps = data.all.filter(function(x) { return x.STAFF_SQ === r.STAFF_SQ; }).slice().reverse();
+		function kindOfHist(x) { return Number(x.CLIENT_DIRECT_AMT) > 0 || x.CLIENT_DIRECT_CD ? '_DIRECT' : x.EMP_TYPE_CD || '_NONE'; }
+		var kinds = [], histChk = {};
+		deps.forEach(function(x) { var k = kindOfHist(x); if (kinds.indexOf(k) < 0) { kinds.push(k); histChk[k] = true; } });
+		function paintHist() {
+			boChips('#histChips', kinds.map(function(k) {
+				return { k: k, name: k === '_DIRECT' ? '고객사 직계약' : k === '_NONE' ? '코드 없음' : typeName(k), n: deps.filter(function(x) { return kindOfHist(x) === k; }).length, cls: k === '_DIRECT' ? 'dp-chip-st' : '' };
+			}), histChk, paintHist);
+			var $hb = $('#histBody').empty(), shown = deps.filter(function(x) { return histChk[kindOfHist(x)]; });
+			shown.forEach(function(x) {
+				var $tr = $('<tr class="dp-hist" tabindex="0">').toggleClass('font-weight-bold cur', x.DEPLOY_SQ === r.DEPLOY_SQ)
+					.append($('<td>').text(x.START_DT + ' ~ ' + (x.END_DT || '미정')).append(data.canPay ? dpInfoBtn('단가·급여 이력', function() { payHistory(x); }) : ''))
+					.append($('<td>').text(typeName(x.EMP_TYPE_CD)).append(kindOfHist(x) === '_DIRECT' ? $('<span class="dp-st w ml-1">').text('직계약') : ''))
+					.append($('<td>').text(x.SALE_PARTNER_NM || '')).append($('<td>').text(x.BUY_PARTNER_NM || ''))
+					.append($('<td>').text([x.CLIENT_NM, x.PRJ_NM].filter(Boolean).join(' · '))).append($('<td>').text(x.WORK_AREA || '')).append($('<td>').text(x.GRADE_CD || ''));
+				if (data.canPay) $tr.append($('<td class="dp-num">').text(dpWon(Number(x.SALE_PRICE || 0) - Number(x.CLIENT_DIRECT_AMT || 0)))).append($('<td class="dp-num">').text(dpWon(Number(x.COST_PRICE || 0))));
+				$tr.append($('<td>').append(x.OFFICE_YN === 'Y' ? $('<span class="dp-st o">').text('내근') : ''))
+					.on('click', function() { openDetail(x); });
+				$hb.append($tr);
+			});
+			if (!shown.length) boEmpty($hb, deps.length ? '고른 칩에 해당하는 계약이 없습니다.' : '계약 이력이 없습니다.');
+		}
+		paintHist();
+		$('#dTabInfoBtn').tab('show');
 		$('#histCnt').text(deps.length);
 		var vacs = vacsOf(r.STAFF_SQ).slice().sort(function(a, b) { return b.START_DT.localeCompare(a.START_DT); }), $vb = $('#vacBody').empty();
 		if (!vacs.length) boEmpty($vb, '등록된 휴가·휴직이 없습니다.');
