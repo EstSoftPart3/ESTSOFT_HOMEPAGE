@@ -32,6 +32,7 @@
 	tr.tr-part > td { background: #fff3b0 !important; } /* 일할 계산한 줄 */
 	.tr-newtag { background: #0b6efd; color: #fff; margin-right: 4px; }
 	.tr-chgtag { background: #fd7e14; color: #fff; margin-right: 4px; }
+	.tr-ptag { background: #495057; color: #fff; }
 	.cate-tab[draggable] { cursor: grab; }
 	.tr-cp:hover, .tr-cp:focus { color: #0b6e8a; outline: 2px solid #16d5ff; border-radius: 3px; }
 	/* 세금계산서: 왼쪽 계산서 | 손잡이 | 오른쪽 새 건. 폭은 --trw */
@@ -100,7 +101,7 @@
 							<div class="tr-split" id="invSplit">
 								<div class="tr-left"><div id="invBody"></div></div>
 								<div class="tr-grip" id="invGrip" role="separator" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="80" aria-label="계산서·대기 건 폭 조절 (← → 키, 두 번 누르면 반반)" tabindex="0" title="끌어서 폭 조절 · 두 번 누르면 반반"></div>
-								<div class="tr-right" id="newBody" aria-label="대기 건"></div>
+								<div class="tr-right bo-sticky" id="newBody" aria-label="대기 건"></div>
 							</div>
 						</div>
 					</div>
@@ -265,6 +266,9 @@
 
 	// ── 불러오기 ──
 	var firstOpen = true, dropped = [], folded = {};
+	function shownGroups() { var out = []; invKeys().forEach(function(p) { inv[p].forEach(function(g) { if (g.length) out.push(g[0].KEY); }); }); return out; }
+	function allFolded() { var k = shownGroups(); return k.length > 0 && k.every(function(x) { return folded[x]; }); }
+	function foldAll() { var on = !allFolded(); shownGroups().forEach(function(x) { folded[x] = on; }); drawInv(); }
 	// 노란 줄: 일할 계산했거나 전달과 달라진(변동) 건
 	function marked(l) { return partial(l) || !!(l.CHG && l.CHG.length); }
 	function load(keepTab) {
@@ -544,7 +548,9 @@
 				unsaved.length ? $('<span class="dp-pill warn">').text(auto ? '전달 기준 자동 묶음(저장 전)' : '자동 묶음(저장 전)') : '',
 				unsaved.length ? $('<button type="button" class="btn btn-sm btn-outline-primary tr-save">저장</button>').attr('aria-label', pnm[p] + ' 묶음 저장').click(function() { savePartner(p, '묶음을 저장했습니다'); }) : '',
 				// 어느 거래처에서 눌러도 지금 보이는 계산서 전체를 복사한다
-				$('<button type="button" class="btn btn-sm btn-primary ml-auto">전체 복사</button>').attr('aria-label', '보이는 계산서 전체 복사').click(copyAll),
+				// 보이는 계산서 전체 접기·펴기(하나라도 펼쳐져 있으면 모두 접기)
+				$('<button type="button" class="btn btn-sm btn-outline-secondary ml-auto">').text(allFolded() ? '전체 펴기' : '전체 접기').click(foldAll),
+				$('<button type="button" class="btn btn-sm btn-primary">전체 복사</button>').attr('aria-label', '보이는 계산서 전체 복사').click(copyAll),
 				$('<button type="button" class="btn btn-sm btn-outline-secondary">다시 묶기</button>').attr('aria-label', pnm[p] + ' 다시 묶기').click(function() {
 					bootbox.confirm('발급 전인 ' + pnm[p] + ' 건을 ' + ($('#sortKey').val() ? $('#sortKey option:selected').text() + '으로 정렬해 ' : '') + perInv() + '행씩 다시 묶을까요? 손으로 맞춘 묶음은 바뀝니다.', function(ok) { if (ok) regroup(p); });
 				})));
@@ -652,7 +658,7 @@
 		var fk = g[0].KEY;
 		$h.prepend($('<button type="button" class="btn btn-sm btn-link p-0 tr-fold">').text(folded[fk] ? '▸' : '▾').attr({ 'aria-expanded': folded[fk] ? 'false' : 'true', 'aria-label': pnm[p] + ' 계산서 ' + (i + 1) + (folded[fk] ? ' 펼치기' : ' 접기') })
 			.click(function() { folded[fk] = !folded[fk]; drawInv(); }));
-		$h.append($('<b>').text('계산서 ' + (i + 1)), $('<span class="dp-mute">').text(g.length + '행'));
+		$h.append($('<span class="dp-pill tr-ptag">').text(pnm[p]), $('<b>').text('계산서 ' + (i + 1)), $('<span class="dp-mute">').text(g.length + '행'));
 		if (lock) $h.append($('<span class="dp-pill ok">').text('발급 완료 ' + g[0].ISSUE_DT));
 		$h.append($('<span class="sum">').append('공급가액 ', $('<b>').text(dpWon(s)), cp(s, '공급가액'), ' · 세액 ' + dpWon(vat(s)), cp(vat(s), '세액'), ' · 합계 ', $('<b>').text(dpWon(s + vat(s))), cp(s + vat(s), '합계금액')));
 		if (!lock && prev && !issued(prev)) $h.append($('<button type="button" class="btn btn-sm btn-outline-secondary py-0">위와 합치기</button>').click(function() {
