@@ -179,7 +179,7 @@
 	// 체크 칩: 고용형태 [키, 이름, 형태들] + 발송 상태
 	var TYPES = [['REGULAR', '정규', ['REGULAR']], ['PROBATION', '수습', ['PROBATION']], ['SPECIAL', '특고프리', ['SPECIAL']], ['BIZ', '사업자·기타', ['BIZ', 'EMP_INS', 'ETC']], ['EXTERNAL', '외부업체', ['EXTERNAL']]];
 	var SENT = [['NONE', '미발송'], ['OK', '보냄'], ['FAIL', '실패']];
-	var ym = moment().subtract(1, 'months').format('YYYY-MM'), rows = [], monthClosed = false, ready = false, secretViewer = false, checked = { _SECRET: true }, picked = {}, sortKey = 'STAFF_NM', sortDir = 1;
+	var ym = moment().subtract(1, 'months').format('YYYY-MM'), rows = [], monthClosed = false, ready = false, secretViewer = false, checked = { _SECRET: false }, picked = {}, sortKey = 'STAFF_NM', sortDir = 1;
 	var conf = null, confTab = 'account', oEditors = [], editorReady = false, pvTimer = null, sending = false;
 	TYPES.concat(SENT).forEach(function(c) { checked[c[0]] = true; });
 

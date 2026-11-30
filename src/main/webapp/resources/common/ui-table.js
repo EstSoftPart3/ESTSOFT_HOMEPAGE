@@ -623,7 +623,7 @@
 		function paint() {
 			var parts = [], n = 0;
 			[].forEach.call(box.querySelectorAll('select, input, .flt-tabs'), function (el) {
-				if (el.closest(KEEP) || off(el)) return;
+				if (el.closest(KEEP) || off(el) || el.closest('[data-nosum]')) return; // data-nosum: 기본이 꺼짐인 칩(시크릿)은 요약·숫자에 안 센다
 				if (el.classList.contains('flt-tabs')) {
 					var on = el.querySelector('.active, .on, [aria-selected=true], [aria-pressed=true]');
 					if (on && on !== el.firstElementChild) parts.push(on.textContent.replace(/\s+/g, ' ').trim());

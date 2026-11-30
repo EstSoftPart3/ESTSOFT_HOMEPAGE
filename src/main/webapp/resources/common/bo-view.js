@@ -26,11 +26,11 @@
 		} catch (e) { /* 저장소를 못 쓰면 칸 설정은 빼고 저장 */ }
 		return out;
 	}
-	// 체크 칩: 칩 줄(부모의 부모)마다 번호를 매겨 값별 체크 상태
+	// 체크 칩: 칩 줄(부모의 부모)마다 번호를 매겨 값별 체크 상태. 🔒 시크릿 칩은 늘 꺼진 채 시작해야 해 저장·적용하지 않는다
 	function chipsNow() {
 		var out = {}, boxes = [];
 		[].forEach.call(document.querySelectorAll('.content-wrapper input.pl-chk'), function (b) {
-			if (b.closest('.modal')) return;
+			if (b.closest('.modal') || b.closest('.secret')) return;
 			var g = b.closest('label').parentNode, gi = boxes.indexOf(g);
 			if (gi < 0) { boxes.push(g); gi = boxes.length - 1; }
 			out[gi + '|' + b.value] = b.checked;

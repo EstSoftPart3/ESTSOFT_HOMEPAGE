@@ -523,7 +523,7 @@
 		$.post('/admin/staff/staffListData.do', function(res) {
 			rows = res.list || [];
 			CAN_SECRET = !!res.canSecret;
-			if (res.secretViewer && !SECRET_VIEW) shownSt._SECRET = true;
+			if (res.secretViewer && !SECRET_VIEW) shownSt._SECRET = false; // 시크릿은 늘 꺼진 채 시작
 			SECRET_VIEW = !!res.secretViewer;
 			fillFilters();
 			render();

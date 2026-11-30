@@ -284,7 +284,7 @@
 			rows = res.result.rows;
 			monthClosed = res.result.closed;
 			// 시크릿 계정에게만 서버가 secretViewer 와 시크릿 행(SECRET)을 준다
-			if (res.result.secretViewer && CHIPS[0][0] !== '_SECRET') { CHIPS.unshift(['_SECRET', '🔒 시크릿']); checked._SECRET = true; }
+			if (res.result.secretViewer && CHIPS[0][0] !== '_SECRET') { CHIPS.unshift(['_SECRET', '🔒 시크릿']); checked._SECRET = false; } // 시크릿은 늘 꺼진 채 시작
 			$('#payDt').val(res.result.PAY_DT || '');
 			var saved = (res.result.columns || []).filter(function(k) { return ORDER0.indexOf(k) >= 0; });
 			order = saved.concat(ORDER0.filter(function(k) { return saved.indexOf(k) < 0; }));

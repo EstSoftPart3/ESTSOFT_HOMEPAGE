@@ -147,7 +147,7 @@
 						</div>
 						<div class="flt-row"><div class="dp-views flt-tabs" id="views" role="tablist" aria-label="보기"></div></div>
 						<div class="flt-row">
-							<div id="secretBox" hidden><label class="dp-secret-chip"><input type="checkbox" class="dp-secret-chk" id="showSecret" checked> 🔒 시크릿 <b id="secretCnt"></b></label></div>
+							<div id="secretBox" data-nosum hidden><label class="dp-secret-chip"><input type="checkbox" class="dp-secret-chk" id="showSecret" autocomplete="off"> 🔒 시크릿 <b id="secretCnt"></b></label></div>
 							<select class="form-control form-control-sm dp-filter dp-act" data-field="CLIENT_NM" aria-label="고객사"></select>
 							<select class="form-control form-control-sm dp-filter dp-act" data-field="SALE_PARTNER_NM" aria-label="매출처"></select>
 							<select class="form-control form-control-sm dp-filter dp-act" data-field="WORK_AREA" aria-label="근무지역"></select>
@@ -258,7 +258,8 @@
 		});
 		refLoad('/admin/deploy', function() { if (data) render(); });
 		$('#views').on('click', 'button', function() { page = $(this).attr('data-page'); render(); });
-		$('#showSecret').on('change', function() { render(); });
+		// 시크릿은 들어올 때·새로고침 때 늘 꺼진 채 시작(브라우저가 체크 상태를 되살려도 끈다)
+		$('#showSecret').prop('checked', false).on('change', function() { render(); });
 		$('#keyword').on('input', render);
 		$(document).on('change', '.dp-filter', render);
 		$('[data-view]').on('click', function() { view = $(this).data('view'); $('[data-view]').removeClass('active'); $(this).addClass('active'); render(); });
