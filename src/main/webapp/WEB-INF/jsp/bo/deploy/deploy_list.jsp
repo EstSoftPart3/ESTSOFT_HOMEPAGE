@@ -264,8 +264,8 @@
 	// 고용형태 공통코드(HR_EMP_TYPE) 순서·이름대로 칩 하나씩. 코드에 없는 형태는 '코드 없음'
 	var CHIPS = hrAllCodes('HR_EMP_TYPE').map(function(c) { return [c.CD, c.NM, [c.CD]]; }).concat([['_NONE', '코드 없음', []]]), checked = {};
 	CHIPS.forEach(function(c) { checked[c[0]] = true; });
-	// 내근직·휴직중·대기중 칩은 기본 켬, 바꾼 상태는 이 브라우저에 기억
-	try { (function(s) { return s === null ? '_OFFICE,_REST,_IDLE' : s; })(localStorage.getItem('dpAway')).split(',').forEach(function(k) { if (k) checked[k] = true; }); } catch (e) {}
+	// 순정: 고용형태 칩은 모두 켬, 내근직·휴직중·대기중·투입예정 칩은 모두 끔. 바꾼 상태는 「보기」 저장으로 남긴다(새로고침하면 고른 보기대로)
+	try { localStorage.removeItem('dpAway'); } catch (e) {}
 	function chipOf(type) { var c = CHIPS.filter(function(c) { return c[2].indexOf(type) >= 0; })[0]; return c ? c[0] : '_NONE'; }
 	// 칸 바로 수정: 화면 칸 → [저장 칸, 입력 종류]
 	var EDIT = { EMP_TYPE_CD: ['EMP_TYPE_CD', { code: 'HR_EMP_TYPE' }], GRADE_CD: ['GRADE_CD', { code: 'HR_DEPLOY_GRADE' }], SALE_PARTNER_NM: ['SALE_PARTNER_SQ', 'SALE_YN'], BUY_PARTNER_NM: ['BUY_PARTNER_SQ', 'BUY_YN'],
@@ -592,7 +592,6 @@
 			return { k: c[0], name: c[1], n: n, hide: c[0] === '_NONE' && !n };
 		}).concat([$('<span class="dp-chip-sep" aria-hidden="true">'),
 			{ k: '_OFFICE', name: '내근직', n: office.length, cls: 'dp-chip-st' }, { k: '_REST', name: '휴직중', n: rest.length, cls: 'dp-chip-st' }, { k: '_IDLE', name: '대기중', n: idle.length, cls: 'dp-chip-st' }, { k: '_FUTURE', name: '투입예정', n: futureNew().length, cls: 'dp-chip-st' }]), checked, function() {
-			try { localStorage.setItem('dpAway', ['_OFFICE', '_REST', '_IDLE', '_FUTURE'].filter(function(k) { return checked[k]; }).join(',')); } catch (e) {}
 			render();
 		});
 	}
@@ -1127,7 +1126,6 @@
 			['CLIENT_NM', '고객사', 3], ['PRJ_NM', '프로젝트', 3], ['WORK_AREA', '근무지역', 3], ['PROB_END_DT', '수습해제일', 3, 'date'],
 			['START_DT', '투입일', 3, 'date'], ['END_DT', '철수일', 3, 'date']]]];
 		if (data.canPay) s.push(['단가 🔒', [['SALE_PRICE', '월 매출단가', 3], ['COST_PRICE', '월 계약단가', 3]]]);
-		s.push(['', [['MEMO', '메모', 12, null, true]]]);
 		return s;
 	}
 

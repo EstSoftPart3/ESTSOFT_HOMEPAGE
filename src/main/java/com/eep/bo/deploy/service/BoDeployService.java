@@ -312,6 +312,7 @@ public class BoDeployService {
 		String end = text(p, "END_DT"), release = text(p, "PROB_END_DT");
 		require(end.isEmpty() || (PayCalc.date(end) != null && !PayCalc.date(end).isBefore(start)), "철수일은 투입일보다 빠를 수 없습니다.");
 		require(release.isEmpty() || PayCalc.date(release) != null, "수습해제일이 날짜가 아닙니다.");
+		boolean keepMemo = !p.containsKey("MEMO"); // 상세 팝업은 메모 칸을 보내지 않는다(메모는 💬 메모 탭) — 지금 값을 지킨다
 		for (String f : DEPLOY_TEXT) {
 			p.put(f, text(p, f));
 		}
@@ -325,6 +326,7 @@ public class BoDeployService {
 		} else {
 			Map<String, Object> before = deployOne(p.get("DEPLOY_SQ"));
 			require(before != null, "투입 건을 찾지 못했습니다. 새로 고쳐 주세요.");
+			if (keepMemo) p.put("MEMO", text(before, "MEMO"));
 			// 내근직: 보내지 않은 요청(칸 바로 수정 등)은 지금 값을 지킨다
 			p.put("OFFICE_YN", p.containsKey("OFFICE_YN") ? ("Y".equals(p.get("OFFICE_YN")) ? "Y" : "N") : before.get("OFFICE_YN"));
 			// 휴직: REST_YN 을 보낸 요청(투입 상세)만 바꾸고, 그 밖의 요청은 지금 기간을 지킨다
