@@ -371,8 +371,7 @@
 	function has(l) { return l.INV_NO !== null && l.INV_NO !== undefined; }
 	function hasPrev(l) { return l.PREV_INV !== null && l.PREV_INV !== undefined; }
 
-	// 저장된 묶음 그대로. 이 달에 묶은 적 없으면 전달 묶음(같은 장·같은 순서, 저장 전)으로, 그 밖의 새 건은 오른쪽 목록으로.
-	// 전달 묶음도 없으면 품목순 N행씩(저장 전)
+	// 저장된 묶음 그대로. 이 달에 묶은 적 없으면 전달 묶음(같은 장·같은 순서, 저장 전)으로, 그 밖의 새 건은 오른쪽 대기 건으로
 	function buildInv() {
 		inv = {}; pend = {}; pnm = {};
 		var by = {};
@@ -382,7 +381,8 @@
 			var saved = by[p].filter(has), wait = by[p].filter(function(l) { return l.WAIT; }), fresh = by[p].filter(function(l) { return !has(l) && !l.WAIT; }).sort(byKey('ITEM_NM'));
 			var base = saved.length ? saved : fresh.filter(hasPrev), no = saved.length ? 'INV_NO' : 'PREV_INV', so = saved.length ? 'SORT_NO' : 'PREV_SORT', list = [], last = null;
 			pnm[p] = pName(by[p][0]);
-			if (!base.length) { inv[p] = chunk(fresh, perInv()); pend[p] = wait; return; }
+			// 저번 달 묶음이 없으면 자동으로 묶지 않고 모두 대기 건으로(직접 묶거나 「다시 묶기」)
+			if (!base.length) { inv[p] = []; pend[p] = wait.concat(fresh); return; }
 			base.sort(function(a, b) { return a[no] - b[no] || a[so] - b[so]; });
 			base.forEach(function(l) { if (l[no] !== last) { list.push([]); last = l[no]; } list[list.length - 1].push(l); });
 			inv[p] = list;
