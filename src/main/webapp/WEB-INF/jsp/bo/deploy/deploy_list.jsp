@@ -1193,7 +1193,7 @@
 			var mine = cs.map(function(c) { return c.EMP_TYPE_CD; });
 			deps.forEach(function(x) {
 				var direct = Number(x.CLIENT_DIRECT_AMT) > 0 || !!x.CLIENT_DIRECT_CD;
-				if (direct) rows.push({ k: '_DIRECT', from: x.START_DT, to: x.END_DT, src: '투입 건', type: hrCodeName('HR_CLIENT_DIRECT', x.CLIENT_DIRECT_CD) || '고객사 직접계약',
+				if (direct) rows.push({ k: '_DIRECT', from: x.START_DT, to: x.END_DT, src: '투입 건', type: '고객사 직접계약 ' + (hrAllCodes('HR_CLIENT_DIRECT').filter(function(c) { return c.CD === x.CLIENT_DIRECT_CD; }).map(function(c) { return c.NM; })[0] || ''),
 					desc: [x.CLIENT_NM, x.PRJ_NM].filter(Boolean).join(' · '), amt: dpWon(x.CLIENT_DIRECT_AMT), memo: '', x: x });
 				if (CTR_SIDE.indexOf(x.EMP_TYPE_CD) >= 0 && mine.indexOf(x.EMP_TYPE_CD) < 0) rows.push({ k: x.EMP_TYPE_CD, from: x.START_DT, to: x.END_DT, src: '투입 건', type: typeName(x.EMP_TYPE_CD),
 					desc: [x.BUY_PARTNER_NM, x.CLIENT_NM, x.PRJ_NM].filter(Boolean).join(' · '), amt: dpWon(x.COST_PRICE), memo: '', x: x });
