@@ -264,10 +264,13 @@
 	}
 
 	// ── 불러오기 ──
-	var firstOpen = true;
+	var firstOpen = true, dropped = [], folded = {};
+	// 노란 줄: 일할 계산했거나 전달과 달라진(변동) 건
+	function marked(l) { return partial(l) || !!(l.CHG && l.CHG.length); }
 	function load(keepTab) {
 		hrPost(BASE + 'listData.do', { YM: ymNow() }, function(res) {
 			lines = res.result.lines;
+			dropped = res.result.dropped || [];
 			tabOrder = (res.result.tabOrder || '').split('|').filter(Boolean);
 			partners = res.result.partners;
 			$('#typeList').empty().append(res.result.types.map(function(t) { return $('<option>').val(t); }));
@@ -584,12 +587,32 @@
 				var $ck = $('<input type="checkbox" class="tr-wait-chk">').prop('checked', !!waitOn[l.KEY]).attr('aria-label', l.ITEM_NM + ' 선택')
 					.on('change', function() { waitOn[l.KEY] = this.checked; $all.prop('checked', pend[p].every(function(x) { return waitOn[x.KEY]; })); });
 				$r.append($('<td>').append($ck), $('<td class="tr-move"><span class="hdl" aria-hidden="true">&#8942;&#8942;</span></td>'), $('<td>').append(typePill(l)), $('<td class="item">').text(l.ITEM_NM),
-					$('<td>').text(period(l)), $('<td class="dp-num">').text(dpWon(l.AMT)), $('<td>').append($sel)).toggleClass('tr-part', partial(l)).appendTo($t);
+					$('<td>').text(period(l)), $('<td class="dp-num">').text(dpWon(l.AMT)), $('<td>').append($sel)).toggleClass('tr-part', marked(l)).appendTo($t);
 			});
 			var $pack = $('<button type="button" class="btn btn-sm btn-primary py-0 ml-2">선택 묶기</button>').attr('aria-label', pnm[p] + ' 체크한 대기 건을 새 계산서로').click(function() { packWait(p); });
 			$b.append($('<div class="mb-2">').append($('<label class="mb-1">').append($all, ' ', $('<b>').text(pnm[p] + ' · ' + pend[p].length + '건')), $pack, $('<table class="table table-sm mb-0">').append($t)));
 		});
 		if (!n) $b.append('<p class="text-muted small mb-0">대기 건 없음</p>');
+		drawDropped($b);
+	}
+
+	// 대기 건 아래: 전달 계산서에 있었는데 이번 달엔 없는 건(보기만). 고른 탭 업체만
+	function drawDropped($b) {
+		var f = $('#fPartner').val(), by = {}, nm = {}, n = 0;
+		dropped.forEach(function(d) { if (f && d.PKEY !== f) return; (by[d.PKEY] = by[d.PKEY] || []).push(d); nm[d.PKEY] = d.PARTNER_NM || ''; n++; });
+		$b.append($('<h6 class="mt-3">').append('전달에서 빠진 건 ', $('<small>').text(n ? '지난달 계산서에 있었는데 이번 달엔 없는 건 ' + n + '건' : '없음')));
+		Object.keys(by).sort(function(a, b) { return pOrder2(a, b, nm); }).forEach(function(p) {
+			var $t = $('<tbody>');
+			by[p].forEach(function(d) {
+				$('<tr class="text-muted">').append($('<td>').text('#' + d.INV_NO), $('<td class="item">').text(d.ITEM_NM || ''), $('<td class="dp-num">').text(d.AMT === null || d.AMT === undefined ? '-' : dpWon(d.AMT))).appendTo($t);
+			});
+			$b.append($('<div class="mb-2">').append($('<b class="small">').text(nm[p] + ' · ' + by[p].length + '건'), $('<table class="table table-sm mb-0">').append($t)));
+		});
+	}
+	// 이번 달에 없는 업체도 저장된 탭 순서를 따른다
+	function pOrder2(a, b, nm) {
+		var i = tabOrder.indexOf(a), j = tabOrder.indexOf(b);
+		return (i < 0 ? 1e9 : i) - (j < 0 ? 1e9 : j) || String(nm[a]).localeCompare(String(nm[b]), 'ko');
 	}
 
 	// 체크한 대기 건을 지금 보이는 순서대로 새 계산서 한 장으로
@@ -625,6 +648,10 @@
 		// 홈택스 일괄발급 엑셀에 넣을 장(미발급만, 기본 체크)
 		if (!lock) $h.append($('<input type="checkbox" class="tr-pick">').prop('checked', !pickOff[g[0].KEY]).attr('aria-label', pnm[p] + ' 계산서 ' + (i + 1) + ' 홈택스 엑셀에 넣기')
 			.on('change', function() { pickOff[g[0].KEY] = !this.checked; }));
+		// 접기·펴기(장 첫 건으로 기억, 새로 고치면 다시 펼침)
+		var fk = g[0].KEY;
+		$h.prepend($('<button type="button" class="btn btn-sm btn-link p-0 tr-fold">').text(folded[fk] ? '▸' : '▾').attr({ 'aria-expanded': folded[fk] ? 'false' : 'true', 'aria-label': pnm[p] + ' 계산서 ' + (i + 1) + (folded[fk] ? ' 펼치기' : ' 접기') })
+			.click(function() { folded[fk] = !folded[fk]; drawInv(); }));
 		$h.append($('<b>').text('계산서 ' + (i + 1)), $('<span class="dp-mute">').text(g.length + '행'));
 		if (lock) $h.append($('<span class="dp-pill ok">').text('발급 완료 ' + g[0].ISSUE_DT));
 		$h.append($('<span class="sum">').append('공급가액 ', $('<b>').text(dpWon(s)), cp(s, '공급가액'), ' · 세액 ' + dpWon(vat(s)), cp(vat(s), '세액'), ' · 합계 ', $('<b>').text(dpWon(s + vat(s))), cp(s + vat(s), '합계금액')));
@@ -639,7 +666,7 @@
 		$h.append($('<button type="button" class="btn btn-sm py-0">').addClass(lock ? 'btn-outline-secondary' : 'btn-primary').text(lock ? '발급 취소' : '발급 완료').click(function() { setIssue(p, g, !lock); }));
 		var $t = $('<tbody>');
 		g.forEach(function(l, j) {
-			var $r = $('<tr>').attr('data-key', l.KEY).toggleClass('tr-part', partial(l)), $mv = $('<td class="tr-move">');
+			var $r = $('<tr>').attr('data-key', l.KEY).toggleClass('tr-part', marked(l)), $mv = $('<td class="tr-move">');
 			if (!lock) {
 				var $hdl = $('<button type="button" class="hdl" title="끌어서 옮기기" tabindex="-1" aria-hidden="true">&#8942;&#8942;</button>').on('mousedown touchstart', function() { $r.attr('draggable', 'true'); });
 				$mv.append($hdl, $('<button type="button" class="up">&#9650;</button>').attr('aria-label', l.ITEM_NM + ' 위로').click(function() { moveBy(p, l, -1); }),
@@ -657,7 +684,7 @@
 				}) : ''));
 			$t.append($r);
 		});
-		$c.append($('<table class="table table-sm">').append($t));
+		$c.append($('<table class="table table-sm">').toggle(!folded[fk]).append($t));
 		// 장의 빈 곳에 놓으면 그 장 맨 끝으로
 		if (!lock) $c.on('dragover', function(e) { if (drag && drag.p === p) { e.preventDefault(); } }).on('drop', function(e) { e.preventDefault(); dropTo(p, g, g.length); });
 		return $c;
