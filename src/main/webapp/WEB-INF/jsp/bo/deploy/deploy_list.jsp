@@ -34,6 +34,7 @@
 	.dp-prj { border: 1px solid #b9dbe6; background: #f3fbfd; color: #0b6e8a; border-radius: 10px; padding: 0 8px; font-size: 11.5px; font-weight: 700; }
 	.dp-prj.zero { opacity: .45; }
 	.prj-side .sc-stack { grid-template-columns: 1fr; }
+	#dpInfo .modal-dialog.prj-wide { max-width: min(1400px, 96vw); }
 	.dp-far { color: #7a5600; font-size: 11px; font-weight: 700; margin-left: 4px; }
 	.dp-want { color: #0b6e8a; }
 	/* 급여 칸 묶음(급여 권한만): 투입 칸과 구분되는 회색 바탕, 묶음 첫 칸 머리에 접기·펴기 */
@@ -1518,12 +1519,12 @@
 		prjLoad(sq).then(function(items) {
 			// 왼쪽 요약(기술·환경), 오른쪽 이력 목록. 좁은 화면이면 위아래로 쌓는다
 			var $box = $('<div class="d-flex flex-wrap" style="gap:18px">');
-			var $l = $('<div class="prj-side" style="flex:0 0 340px;max-width:100%">').appendTo($box), $r = $('<div style="flex:1 1 480px;min-width:0">').appendTo($box);
+			var $l = $('<div class="prj-side" style="flex:0 0 340px;max-width:100%">').appendTo($box), $r = $('<div style="flex:1 1 480px;min-width:0;overflow-x:auto">').appendTo($box);
 			if (items.length) scStack($l, items); else $l.remove();
 			scTable($r, items, { empty: '프로젝트 이력이 없습니다. 직원관리 인사카드의 수행이력 탭에서 입력할 수 있습니다.' });
 			$r.append($('<div class="small mt-2">').append($('<a target="_blank" rel="noopener">').attr('href', '/admin/staff/openStaffList.do?STAFF_SQ=' + sq).text('인사카드에서 수행이력 고치기')));
-			$('#dpInfo .modal-dialog').addClass('modal-xl');
-			$('#dpInfo').one('hidden.bs.modal', function() { $(this).find('.modal-dialog').removeClass('modal-xl'); });
+			$('#dpInfo .modal-dialog').addClass('prj-wide');
+			$('#dpInfo').one('hidden.bs.modal', function() { $(this).find('.modal-dialog').removeClass('prj-wide'); });
 			dpInfo(name + ' · 프로젝트 이력 ' + items.length + '건' + (career(items) ? ' · ' + career(items) : ''), $box);
 		});
 	}
