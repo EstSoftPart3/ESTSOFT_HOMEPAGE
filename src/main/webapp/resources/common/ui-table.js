@@ -646,6 +646,13 @@
 			btn.setAttribute('aria-expanded', String(!fold));
 			btn.classList.toggle('btn-warning', fold && n > 0);
 			if (sum.textContent !== s) { sum.textContent = s; sum.title = s; }
+			keep();
+		}
+		// 붙으면서 접혀 줄어든 높이만큼 아래 여백으로 채워 페이지 높이를 그대로 둔다.
+		// 안 그러면 목록이 짧을 때 페이지가 줄어 스크롤이 위로 밀리고 → 풀려 펼쳐지고 → 다시 붙기를 반복하며 화면이 흔들린다
+		function keep() {
+			var m = st.stuck && st.h0 ? Math.max(0, st.h0 - box.offsetHeight) + 8 + 'px' : '';
+			if (box.style.marginBottom !== m) box.style.marginBottom = m;
 		}
 		btn.addEventListener('click', function () {
 			if (mob()) st.mobFold = !st.mobFold;
@@ -657,7 +664,10 @@
 		function scroll() {
 			var t = fltTop(), was = st.stuck;
 			box.style.top = t + 'px';
-			st.stuck = !mob() && mark.getBoundingClientRect().top < t - 1;
+			var now = !mob() && mark.getBoundingClientRect().top < t - 1;
+			// 붙기 직전(접히기 전) 높이. 접기 전에 그만큼 여백을 먼저 잡아 둔다(접은 뒤 높이를 재는 순간 페이지가 줄어 스크롤이 당겨지지 않게)
+			if (now && !was) { st.h0 = box.offsetHeight; box.style.marginBottom = st.h0 + 8 + 'px'; }
+			st.stuck = now;
 			if (!st.stuck || Math.abs(window.scrollY - st.y0) > 120) st.tmp = false;
 			if (was !== st.stuck || box.classList.contains('flt-fold') !== (st.stuck && !st.tmp)) paint();
 		}
