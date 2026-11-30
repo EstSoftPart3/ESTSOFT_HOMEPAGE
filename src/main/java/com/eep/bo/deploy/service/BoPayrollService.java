@@ -54,41 +54,108 @@ public class BoPayrollService {
 		return "Y".equals(mapper.selectClosed(one("YM", ym)));
 	}
 
-	/**
-	 * 실매출 조정: 그 달 그 투입 건의 실매출에 금액(+ 더함 / − 뺌)과 사유를 남긴다. 0 이면 지운다.
-	 * 급여·영업이익·매출 현황은 조정된 실매출로 계산된다(selectPayrollDetails·selectDeployLines). 바뀐 내용은 투입 수정이력에도 남긴다
-	 */
-	public void saveSaleAdj(String ym, Object deploySq, String amt, String reason, String loginId) {
+	static final List<String> ADJ_KINDS = Arrays.asList("SALE", "BASE");
+
+	/** 그 달 그 투입 건의 조정 목록(kind = SALE 실매출 / BASE 기본급) */
+	public List<Map<String, Object>> adjList(String ym, Object deploySq, String kind) {
 		checkYm(ym);
+		require(ADJ_KINDS.contains(kind), "조정 종류가 올바르지 않습니다.");
+		Map<String, Object> q = one("YM", ym);
+		q.put("DEPLOY_SQ", deploySq);
+		q.put("KIND_CD", kind);
+		return mapper.selectPayAdjs(q);
+	}
+
+	/**
+	 * 조정 한 건 추가: 그 달 그 투입 건의 실매출(SALE)·기본급(BASE)에 금액(+ 더함 / − 뺌)과 사유를 남긴다. 여러 건을 넣을 수 있고 합계가 더해진다.
+	 * 실매출은 급여·영업이익·매출 현황에, 기본급은 그 계약 줄 기본(본인 계약이면 급여 기본, 업체 몫이면 기타·수수료)에 들어간다. 투입 수정이력에도 남긴다
+	 */
+	public void addAdj(String ym, Object deploySq, String kind, String amt, String reason, String loginId) {
+		checkYm(ym);
+		require(ADJ_KINDS.contains(kind), "조정 종류가 올바르지 않습니다.");
 		require(!closed(ym), "마감된 달은 고칠 수 없습니다. 마감을 해제한 뒤 고쳐 주세요.");
 		Map<String, Object> q = one("YM", ym);
 		q.put("DEPLOY_SQ", deploySq);
 		Map<String, Object> d = mapper.selectDeployOne(q);
 		require(d != null, "투입 건을 찾지 못했습니다. 새로 고쳐 주세요.");
 		String a = amt == null ? "" : amt.replaceAll("[,\\s원]", "");
-		require(a.matches("-?\\d{1,12}"), "금액은 숫자로 넣어 주세요(뺄 때는 앞에 -).");
+		require(a.matches("-?\\d{1,12}") && Long.parseLong(a) != 0, "금액은 0 이 아닌 숫자로 넣어 주세요(뺄 때는 앞에 -).");
 		long v = Long.parseLong(a);
 		String why = reason == null ? "" : reason.trim();
-		require(v == 0 || !why.isEmpty(), "사유를 적어 주세요.");
+		require(!why.isEmpty(), "사유를 적어 주세요.");
 		require(why.length() <= 300, "사유는 300자까지 적을 수 있습니다.");
-		Map<String, Object> before = mapper.selectSaleAdj(q);
-		if (v == 0) {
-			mapper.deleteSaleAdj(q);
-		} else {
-			q.put("AMT", v);
-			q.put("REASON", why);
-			q.put("UPDT_EMPLY_ID", loginId);
-			mapper.mergeSaleAdj(q);
+		q.put("KIND_CD", kind);
+		q.put("AMT", v);
+		q.put("REASON", why);
+		q.put("UPDT_EMPLY_ID", loginId);
+		mapper.insertPayAdj(q);
+		if ("BASE".equals(kind)) {
+			shiftManualBase(ym, d.get("STAFF_SQ"), deploySq, v, loginId);
 		}
+		adjHistory(d, kind, null, ym + " " + v + " (" + why + ")", loginId);
+	}
+
+	/** 조정 한 건 삭제 */
+	public void deleteAdj(Object adjSq, String loginId) {
+		List<Map<String, Object>> found = mapper.selectPayAdjs(one("ADJ_SQ", adjSq));
+		require(!found.isEmpty(), "조정을 찾지 못했습니다. 새로 고쳐 주세요.");
+		Map<String, Object> j = found.get(0);
+		String ym = str(j.get("PAY_YM")), kind = str(j.get("KIND_CD"));
+		require(!closed(ym), "마감된 달은 고칠 수 없습니다. 마감을 해제한 뒤 고쳐 주세요.");
+		Map<String, Object> d = mapper.selectDeployOne(one("DEPLOY_SQ", j.get("DEPLOY_SQ")));
+		mapper.deletePayAdj(one("ADJ_SQ", adjSq));
+		if (d != null) {
+			if ("BASE".equals(kind)) {
+				shiftManualBase(ym, d.get("STAFF_SQ"), j.get("DEPLOY_SQ"), -n(j.get("AMT")), loginId);
+			}
+			adjHistory(d, kind, ym + " " + j.get("AMT") + " (" + j.get("REASON") + ")", null, loginId);
+		}
+	}
+
+	/** 조정이 걸린 투입 건의 사람(시크릿 가림 확인용). 없으면 null */
+	public Object adjStaff(Object adjSq) {
+		List<Map<String, Object>> found = mapper.selectPayAdjs(one("ADJ_SQ", adjSq));
+		Map<String, Object> d = found.isEmpty() ? null : mapper.selectDeployOne(one("DEPLOY_SQ", found.get(0).get("DEPLOY_SQ")));
+		return d == null ? null : d.get("STAFF_SQ");
+	}
+
+	private void adjHistory(Map<String, Object> d, String kind, String before, String after, String loginId) {
 		Map<String, Object> h = new HashMap<>();
-		h.put("DEPLOY_SQ", deploySq);
+		h.put("DEPLOY_SQ", d.get("DEPLOY_SQ"));
 		h.put("STAFF_SQ", d.get("STAFF_SQ"));
-		h.put("FIELD", "SALE_ADJ");
-		h.put("BEFORE_VAL", before == null ? null : ym + " " + before.get("AMT") + " (" + before.get("REASON") + ")");
-		h.put("AFTER_VAL", v == 0 ? null : ym + " " + v + " (" + why + ")");
-		h.put("REASON", "실매출 조정");
+		h.put("FIELD", kind + "_ADJ");
+		h.put("BEFORE_VAL", before);
+		h.put("AFTER_VAL", after);
+		h.put("REASON", ("SALE".equals(kind) ? "실매출 조정" : "기본급 조정") + (after == null ? " 삭제" : " 추가"));
 		h.put("EMPLY_ID", loginId);
 		mapper.insertDeployChange(h);
+	}
+
+	/**
+	 * 기본급 조정이 급여 기본에 들어가는 길: 자동 계산이면 다음 계산(sync) 때 더해지고, 업체 몫 계약 줄은 읽을 때 더해진다(selectPayrollDetails).
+	 * 사람이 직접 넣은 급여 기본(MANUAL BASE_AMT)은 다시 계산하지 않으므로 여기서 그 값에 조정만큼 바로 더한다
+	 */
+	private void shiftManualBase(String ym, Object staffSq, Object deploySq, long delta, String loginId) {
+		Map<String, Object> q = one("YM", ym);
+		q.put("STAFF_SQ", staffSq);
+		List<Map<String, Object>> rows = mapper.selectPayrollRows(q);
+		if (rows.isEmpty() || !manual(rows.get(0)).contains("BASE_AMT")) {
+			return;
+		}
+		List<Map<String, Object>> ds = mapper.selectPayrollDetails(q);
+		boolean hasOwn = ds.stream().anyMatch(x -> PayCalc.isOwn(str(x.get("DEPLOY_TYPE"))));
+		Map<String, Object> d = ds.stream().filter(x -> str(x.get("DEPLOY_SQ")).equals(str(deploySq))).findFirst().orElse(null);
+		if (d == null || (hasOwn && !PayCalc.isOwn(str(d.get("DEPLOY_TYPE"))))) {
+			return; // 업체 몫 계약 줄: 급여 기본이 아니다
+		}
+		Map<String, Object> cur = rows.get(0);
+		long value = n(cur.get("BASE_AMT")) + delta;
+		q.put("FIELD", "BASE_AMT");
+		q.put("VALUE", value);
+		q.put("MANUAL_FIELDS", str(cur.get("MANUAL_FIELDS")));
+		q.put("UPDT_EMPLY_ID", loginId);
+		mapper.updatePayrollField(q);
+		change(ym, staffSq, "BASE_AMT", cur.get("BASE_AMT"), value, "기본급 조정 " + (delta > 0 ? "+" : "") + delta, loginId);
 	}
 
 	/** 그 달 대장. 마감 전이면 먼저 다시 계산한다 */
@@ -558,7 +625,10 @@ public class BoPayrollService {
 		mapper.selectPayrollRows(one("YM", ym)).forEach(r -> existing.put(r.get("STAFF_SQ"), r));
 		// 사람이 고친 건별 기본(급여 줄 MANUAL_FIELDS 의 D+투입번호)은 다시 계산해도 그 값을 둔다(P4H 실제 지급액 등)
 		Map<String, Long> oldDetail = new HashMap<>();
-		mapper.selectPayrollDetails(one("YM", ym)).forEach(d -> oldDetail.put(d.get("STAFF_SQ") + "/" + d.get("DEPLOY_SQ"), n(d.get("BASE_AMT"))));
+		// 건별 기본은 조정 전 값(BASE_RAW)으로 다룬다. 기본급 조정(사유와 함께 넣은 +/−)은 건별 줄에는 읽을 때, 급여 기본에는 아래에서 더한다
+		mapper.selectPayrollDetails(one("YM", ym)).forEach(d -> oldDetail.put(d.get("STAFF_SQ") + "/" + d.get("DEPLOY_SQ"), n(d.get("BASE_RAW"))));
+		Map<String, Long> baseAdj = new HashMap<>();
+		mapper.selectPayAdjs(one("YM", ym)).forEach(j -> { if ("BASE".equals(j.get("KIND_CD"))) baseAdj.merge(str(j.get("DEPLOY_SQ")), n(j.get("AMT")), Long::sum); });
 		List<Object> keepDeploy = new ArrayList<>(), keepStaff = new ArrayList<>();
 		for (List<Map<String, Object>> rows : byStaff.values()) {
 			Map<String, Object> staff = rows.get(0);
@@ -621,7 +691,7 @@ public class BoPayrollService {
 				}
 				// 본인 계약이 있는 사람의 기타계약·외부(수수료·기타)는 업체에 주는 돈이라 급여 기본에 넣지 않는다. 건별 기본(PAYROLL_D)에는 남겨 derive 가 기타·수수료로 센다
 				if (!hasOwn || PayCalc.isOwn(str(d.get("EMP_TYPE_CD")))) {
-					base += b;
+					base += b + baseAdj.getOrDefault(str(d.get("DEPLOY_SQ")), 0L);
 				}
 				Map<String, Object> row = new HashMap<>();
 				row.put("YM", ym);
@@ -724,10 +794,11 @@ public class BoPayrollService {
 		boolean ownPerson = ds.stream().anyMatch(d -> PayCalc.isOwn(str(d.get("DEPLOY_TYPE"))));
 		for (Map<String, Object> d : ds) {
 			String t = str(d.get("DEPLOY_TYPE")).isEmpty() ? str(r.get("EMP_TYPE_CD")) : str(d.get("DEPLOY_TYPE"));
-			long b = n(d.get("BASE_AMT")), cost = n(d.get("COST_PRICE"));
+			// 기본급 조정(사유와 함께 넣은 +/−)은 계산식 끝에 따로 붙인다. 아래 식은 조정 전 금액으로 맞춰 본다
+			long adj = n(d.get("BASE_ADJ")), b = n(d.get("BASE_AMT")) - adj, cost = n(d.get("COST_PRICE"));
 			int days = (int) n(d.get("WORK_DAYS")), total = (int) n(d.get("TOTAL_DAYS"));
 			boolean vendor = ownPerson && !PayCalc.isOwn(t);
-			auto += vendor ? 0 : b;
+			auto += vendor ? 0 : b + adj;
 			// 돈 흐름 카드용: 이 건이 급여·기타·수수료 중 무엇인지
 			d.put("KIND", !vendor ? "PAY" : PayCalc.isFee(t) ? "FEE" : "ETC");
 			// 마감 전 달의 무급휴가 차감(sync 와 같은 식). 아래 식은 차감 전 금액으로 맞춰 보고 끝에 차감을 붙인다
@@ -755,6 +826,7 @@ public class BoPayrollService {
 				how = s.contains("= " + won(b)) ? s : won(b) + " (저장된 값)";
 			}
 			if (cut > 0) how = how.endsWith("(저장된 값)") ? won(b - cut) + " (저장된 값)" : how + tail;
+			if (adj != 0) how += " " + (adj > 0 ? "+" : "−") + " 조정 " + won(Math.abs(adj)) + (str(d.get("BASE_ADJ_REASON")).isEmpty() ? "" : "(" + d.get("BASE_ADJ_REASON") + ")") + " = " + won(n(d.get("BASE_AMT")));
 			d.put("HOW", how);
 			out.add((vendor ? (PayCalc.isFee(t) ? "[수수료 · 급여 아님] " : "[기타 · 급여 아님] ") : "") + label(d) + " · " + (days < total ? days + "/" + total + "일" : "만근") + " : " + how);
 		}
@@ -989,7 +1061,8 @@ public class BoPayrollService {
 		require(DED_FIELDS.contains(field) || value >= 0, "지급 금액은 0 이상이어야 합니다.");
 		if (!unpin) {
 			q.put("FIELD", field);
-			q.put("VALUE", value);
+			// 화면의 기본은 기본급 조정이 더해진 값이다. 넣은 값이 그대로 보이게 조정 합을 뺀 값을 저장한다
+			q.put("VALUE", base ? value - n(d.get("BASE_ADJ")) : value);
 			require(mapper.updatePayrollDetailField(q) == 1, "그 달 투입 건을 찾지 못했습니다. 새로 고쳐 주세요.");
 		}
 		if (base && (unpin ? manual.remove(pin) : manual.add(pin))) {

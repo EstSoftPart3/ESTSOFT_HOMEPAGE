@@ -44,6 +44,8 @@
 	td.dp-pay.edit { text-decoration: underline dotted rgba(11,110,138,.6); text-underline-offset: 3px; cursor: pointer; }
 	#payTog { margin-right: 6px; align-self: center; }
 	.dp-adj { font-size: 10.5px; font-weight: 700; color: #a33; line-height: 1.2; }
+	.dp-adj-btn { border: 1px dashed #b9c2ca; background: none; color: #8a949c; border-radius: 4px; font-size: 10.5px; line-height: 1; padding: 1px 4px; margin-left: 4px; vertical-align: middle; }
+	.dp-adj-btn:hover, .dp-adj-btn:focus { border-color: #a33; color: #a33; }
 	#dpBody td[data-c=REAL_SALE].edit { cursor: pointer; text-decoration: underline dotted rgba(23,105,47,.6); text-underline-offset: 3px; }
 	.dp-part-sum { font-size: 10.5px; font-weight: 400; color: #6b7680; line-height: 1.2; }
 	.dp-pay-tog { border: 0; background: #111; color: #fff; border-radius: 999px; padding: 1px 10px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
@@ -271,7 +273,7 @@
 	var EDIT = { EMP_TYPE_CD: ['EMP_TYPE_CD', { code: 'HR_EMP_TYPE' }], GRADE_CD: ['GRADE_CD', { code: 'HR_DEPLOY_GRADE' }], SALE_PARTNER_NM: ['SALE_PARTNER_SQ', 'SALE_YN'], BUY_PARTNER_NM: ['BUY_PARTNER_SQ', 'BUY_YN'],
 		CLIENT_NM: ['CLIENT_NM'], PRJ_NM: ['PRJ_NM'], WORK_AREA: ['WORK_AREA'], START_DT: ['START_DT', 'date'], END_DT: ['END_DT', 'date'], SALE_PRICE: ['SALE_PRICE'], COST_PRICE: ['COST_PRICE'] };
 	var FIELD_NM = { EMP_TYPE_CD: '형태', SALE_PARTNER_SQ: '매출처', BUY_PARTNER_SQ: '매입처', CLIENT_NM: '고객사', PRJ_NM: '프로젝트', WORK_AREA: '근무지역', GRADE_CD: '등급', START_DT: '투입일', END_DT: '철수일',
-		PROB_END_DT: '수습해제일', SALE_PRICE: '매출단가', COST_PRICE: '계약단가', MEMO: '메모', OFFICE_YN: '내근직', REST_FROM_DT: '휴직 시작일', REST_TO_DT: '휴직 종료일', NEW: '등록', DELETE: '삭제', SALE_ADJ: '실매출 조정', NOTE: '기록' };
+		PROB_END_DT: '수습해제일', SALE_PRICE: '매출단가', COST_PRICE: '계약단가', MEMO: '메모', OFFICE_YN: '내근직', REST_FROM_DT: '휴직 시작일', REST_TO_DT: '휴직 종료일', NEW: '등록', DELETE: '삭제', SALE_ADJ: '실매출 조정', BASE_ADJ: '기본급 조정', NOTE: '기록' };
 	var today = moment().startOf('day'), YM = moment().format('YYYY-MM');
 	var SIDO = { '서울특별시': '서울', '서울시': '서울', '부산광역시': '부산', '대구광역시': '대구', '인천광역시': '인천', '광주광역시': '광주', '대전광역시': '대전', '울산광역시': '울산', '세종특별자치시': '세종',
 		'경기도': '경기', '강원도': '강원', '강원특별자치도': '강원', '충청북도': '충북', '충청남도': '충남', '전라북도': '전북', '전북특별자치도': '전북', '전라남도': '전남', '경상북도': '경북', '경상남도': '경남', '제주특별자치도': '제주' };
@@ -418,8 +420,10 @@
 			if (f === 'REAL_SALE') return $td.text(dpWon(d.REAL_SALE || 0));
 			var editable = f === 'BASE_AMT' || PAY_ALLOW.concat(PAY_DED).some(function(a) { return a[0] === f; });
 			if (!editable) return $td; // 기타·수수료·회사부담·퇴직적립은 사람 손익 칸
-			if (pay.closed) return $td.text(dpWon(d[f] || 0));
+			var isBase = f === 'BASE_AMT';
+			if (pay.closed) return isBase ? basePaint($td, dpWon(d[f] || 0), d.BASE_ADJ, d.BASE_ADJ_REASON) : $td.text(dpWon(d[f] || 0));
 			return hrEditable($td.addClass('edit'), { url: '/admin/pay/saveFieldData.do', key: key, field: f, label: who + ' ' + (c[1] || f),
+				paint: isBase ? function($c, v) { basePaint($c, v, d.BASE_ADJ, d.BASE_ADJ_REASON, function() { adjPopup(x, 'BASE'); }); } : null,
 				show: function() { return dpWon(d[f] || 0); }, value: function() { return d[f] || 0; }, saved: function() { loadPay(render); } });
 		});
 	}
@@ -457,8 +461,11 @@
 			if (/TOTAL$|^NET$/.test(f)) $td.addClass('font-weight-bold');
 			// 급여관리처럼 기본·수당·공제 칸은 눌러 바로 고친다(수정이력 저장). 마감된 달은 보기만
 			var editable = !pay.closed && (f === 'BASE_AMT' || PAY_ALLOW.concat(PAY_DED).some(function(x) { return x[0] === f; }));
-			if (!editable) return $td.text(dpWon(r[f]));
+			// 기본 칸: 기본급 조정 합을 아래에 보이고 ± 로 조정 창(이 줄의 투입 건)
+			var ba = f === 'BASE_AMT' ? baseAdjOf(r, !!payParts(sq)) : null, openAdj = ba && editable && top && top.DEPLOY_SQ ? function() { adjPopup(top, 'BASE'); } : null;
+			if (!editable) return ba ? basePaint($td, dpWon(r[f]), ba.amt, ba.why) : $td.text(dpWon(r[f]));
 			return hrEditable($td.addClass('edit'), { url: '/admin/pay/saveFieldData.do', key: { YM: ym, STAFF_SQ: sq }, field: f, label: r.STAFF_NM + ' ' + (c[1] || f),
+				paint: ba ? function($c, v) { basePaint($c, v, ba.amt, ba.why, openAdj); } : null,
 				show: function() { return dpWon(r[f]); }, value: function() { return r[f]; }, saved: function() { loadPay(render); } });
 		});
 	}
@@ -910,20 +917,54 @@
 		var p = pay.by[r.STAFF_SQ], d = p && (p.DETAILS || []).filter(function(x) { return String(x.DEPLOY_SQ) === String(r.DEPLOY_SQ); })[0];
 		return d && Number(d.SALE_ADJ) ? { amt: Number(d.SALE_ADJ), why: d.SALE_ADJ_REASON || '' } : null;
 	}
-	// 실매출 조정 창: 금액(+ 더함 / − 뺌)과 사유. 0 으로 저장하면 조정이 지워진다
-	function adjPopup(r) {
-		var a = adjOf(r), s = saleOf(r);
-		var $amt = $('<input class="form-control dp-num" inputmode="numeric" placeholder="예: -224083 (빼기) / 50000 (더하기)">').val(a ? a.amt : '');
-		var $why = $('<input class="form-control" maxlength="300" placeholder="예: 26.11 삼성 구내식당 식대 선결제분">').val(a ? a.why : '');
-		var $box = $('<div>').append($('<div class="small text-muted mb-2">').text(ym + ' · 계산 실매출 ' + dpWon(s.base) + ' → 조정 후 실매출이 급여 영업이익·매출 현황에 쓰입니다'))
-			.append($('<label class="small mb-1">').text('조정 금액(빼려면 앞에 -)')).append($amt).append($('<label class="small mb-1 mt-2">').text('사유')).append($why);
-		bootbox.dialog({ title: r.STAFF_NM + ' · ' + (r.PRJ_NM || '') + ' 실매출 조정', message: $box, buttons: {
-			del: { label: '조정 지우기', className: 'btn-outline-danger' + (a ? '' : ' d-none'), callback: function() { send('0', ''); } },
-			cancel: { label: '취소', className: 'btn-secondary' },
-			ok: { label: '저장', className: 'btn-primary', callback: function() { send($amt.val(), $why.val()); return false; } } } });
-		function send(v, why) {
-			hrPost('/admin/deploy/saveSaleAdjData.do', { YM: ym, DEPLOY_SQ: r.DEPLOY_SQ, AMT: String(v).replace(/[,\s원]/g, '') || '0', REASON: why }, function() { bootbox.hideAll(); loadPay(render); });
+	// 조정 창(kind: SALE 실매출 · BASE 기본급): 그 달 그 투입 건의 조정 목록(금액·사유·누가·언제, 삭제)과 아래 추가 줄. 여러 건을 넣으면 합계가 더해진다
+	function adjPopup(r, kind) {
+		kind = kind || 'SALE';
+		var nm = kind === 'SALE' ? '실매출' : '기본급', changed = false, $list = $('<div>');
+		var $amt = $('<input class="form-control dp-num" inputmode="numeric" placeholder="금액 (빼려면 앞에 -)">').attr('aria-label', nm + ' 조정 금액').css('max-width', 190);
+		var $why = $('<input class="form-control" maxlength="300" placeholder="사유 (예: 26.11 삼성 구내식당 식대 선결제분)">').attr('aria-label', nm + ' 조정 사유');
+		var $add = $('<button type="button" class="btn btn-primary text-nowrap">').text('＋ 추가');
+		function draw() {
+			hrPost('/admin/deploy/adjListData.do', { YM: ym, DEPLOY_SQ: r.DEPLOY_SQ, KIND: kind }, function(res) {
+				var $t = $('<table class="table table-sm cal-table mb-2">').append('<thead><tr><th class="dp-num">금액</th><th>사유</th><th>누가 · 언제</th><th></th></tr></thead>'), $b = $('<tbody>').appendTo($t), sum = 0;
+				res.result.forEach(function(j) {
+					sum += Number(j.AMT);
+					$b.append($('<tr>').append($('<td class="dp-num font-weight-bold">').toggleClass('text-danger', Number(j.AMT) < 0).text((Number(j.AMT) > 0 ? '+' : '') + dpWon(j.AMT)),
+						$('<td>').text(j.REASON), $('<td class="small text-muted text-nowrap">').text([j.EMPLY_NM, j.UPDT_DT].filter(Boolean).join(' · ')),
+						$('<td>').append($('<button type="button" class="btn btn-sm btn-outline-danger py-0">').text('삭제').attr('aria-label', dpWon(j.AMT) + ' 조정 삭제').on('click', function() {
+							hrPost('/admin/deploy/deleteAdjData.do', { ADJ_SQ: j.ADJ_SQ }, function() { changed = true; draw(); });
+						}))));
+				});
+				if (!res.result.length) boEmpty($b, '넣은 조정이 없습니다. 아래에 금액과 사유를 적고 ＋ 추가를 누르세요.');
+				else $b.append($('<tr class="font-weight-bold" style="background:#f6f8fa">').append($('<td class="dp-num">').text((sum > 0 ? '+' : '') + dpWon(sum)), '<td colspan="3">조정 합계</td>'));
+				$list.empty().append($t);
+			});
 		}
+		$add.on('click', function() {
+			var v = String($amt.val()).replace(/[,\s원]/g, '');
+			if (!/^-?\d+$/.test(v) || !Number(v)) { $amt.trigger('focus'); return; }
+			if (!$.trim($why.val())) { $why.trigger('focus'); return; }
+			hrPost('/admin/deploy/saveAdjData.do', { YM: ym, DEPLOY_SQ: r.DEPLOY_SQ, KIND: kind, AMT: v, REASON: $.trim($why.val()) }, function() { changed = true; $amt.val(''); $why.val(''); draw(); $amt.trigger('focus'); });
+		});
+		$why.on('keydown', function(e) { if (e.key === 'Enter' && !e.originalEvent.isComposing) { e.preventDefault(); $add.trigger('click'); } });
+		var hint = kind === 'SALE' ? '계산 실매출 ' + dpWon(saleOf(r).base) + ' 에 조정 합계를 더한 값이 급여 영업이익·매출 현황에 쓰입니다.'
+			: '조정 합계가 이 계약 줄 기본에 더해집니다(본인 계약이면 급여 기본·지급계, 업체 몫 계약이면 기타·수수료).';
+		var $box = $('<div>').append($('<div class="small text-muted mb-2">').text(ym + ' · ' + hint)).append($list).append($('<div class="d-flex" style="gap:6px">').append($amt, $why, $add));
+		draw();
+		bootbox.dialog({ title: r.STAFF_NM + ' · ' + (r.PRJ_NM || '') + ' ' + nm + ' 조정', size: 'large', message: $box, buttons: { ok: { label: '닫기', className: 'btn-secondary' } } })
+			.on('shown.bs.modal', function() { $amt.trigger('focus'); }).on('hidden.bs.modal', function() { if (changed) loadPay(render); });
+	}
+	// 기본 칸: 금액 아래에 기본급 조정 합(올리면 사유), 옆 ± 로 조정 창. open 이 없으면 표시만
+	function basePaint($c, shown, adj, why, open) {
+		$c.text(shown || '');
+		if (Number(adj)) $c.append($('<div class="dp-adj">').text((adj > 0 ? '+' : '') + dpWon(adj) + ' 조정').attr('title', '기본급 조정 · ' + (why || '')));
+		if (open) $c.append($('<button type="button" class="dp-adj-btn">').text('±').attr({ title: '기본급 조정(사유와 함께 더하거나 빼기, 여러 건)', 'aria-label': '기본급 조정' }).on('click', function(e) { e.stopPropagation(); dpHide(); open(); }));
+		return $c;
+	}
+	// 급여 행(본인 계약 줄)에 들어간 기본급 조정 합과 사유: 업체 몫 줄이 따로 있는 사람은 본인 계약 건만
+	function baseAdjOf(r, mixed) {
+		var ds = (r.DETAILS || []).filter(function(d) { return Number(d.BASE_ADJ) && (!mixed || PAY_OWN.indexOf(d.DEPLOY_TYPE) >= 0); });
+		return { amt: ds.reduce(function(s, d) { return s + Number(d.BASE_ADJ); }, 0), why: ds.map(function(d) { return d.BASE_ADJ_REASON; }).filter(Boolean).join(' / ') };
 	}
 	// 실매출: 기준월에 일한 날만큼 일할(엑셀 실매출과 같은 값). 일부만 근무하면 마우스를 올려 계산식
 	function realSaleCell($td, r) {
@@ -1019,7 +1060,7 @@
 				res.result.forEach(function(h) {
 					var $act = $('<td>');
 					if (h.REVERTED_YN === 'Y') $act.append('<span class="dp-pill">되돌림됨</span>');
-					else if (h.FIELD_NM !== 'NEW' && h.FIELD_NM !== 'DELETE' && h.FIELD_NM !== 'SALE_ADJ' && h.FIELD_NM !== 'NOTE' && h.DEPLOY_NM != null) $act.append($('<button type="button" class="btn btn-sm btn-outline-secondary">↶ 되돌리기</button>').on('click', function() {
+					else if (h.FIELD_NM !== 'NEW' && h.FIELD_NM !== 'DELETE' && h.FIELD_NM !== 'SALE_ADJ' && h.FIELD_NM !== 'BASE_ADJ' && h.FIELD_NM !== 'NOTE' && h.DEPLOY_NM != null) $act.append($('<button type="button" class="btn btn-sm btn-outline-secondary">↶ 되돌리기</button>').on('click', function() {
 						bootbox.confirm((FIELD_NM[h.FIELD_NM] || h.FIELD_NM) + ' 을(를) ' + histVal(h.FIELD_NM, h.BEFORE_VAL) + ' 으로 되돌릴까요?', function(ok) {
 							if (ok) hrPost('/admin/deploy/revertData.do', { CHG_SQ: h.CHG_SQ, STAFF_SQ: r.STAFF_SQ }, function() { draw(); load(); });
 						});

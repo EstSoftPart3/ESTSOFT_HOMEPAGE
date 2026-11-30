@@ -176,17 +176,25 @@
 		ORDER BY P.PAY_YM DESC, S.STAFF_NM, P.STAFF_SQ
 	</select>
 
+	<!-- 달·투입 건별 조정 합계(TB_EEP_PAY_ADJ_R: 실매출 SALE / 기본급 BASE, 여러 건). S_AMT·B_AMT 합, S_WHY·B_WHY 사유들 -->
+	<sql id="adjAgg">
+		(SELECT PAY_YM, DEPLOY_SQ, SUM(IF(KIND_CD = 'SALE', AMT, 0)) AS S_AMT, SUM(IF(KIND_CD = 'BASE', AMT, 0)) AS B_AMT
+			, GROUP_CONCAT(IF(KIND_CD = 'SALE', REASON, NULL) ORDER BY ADJ_SQ SEPARATOR ' / ') AS S_WHY, GROUP_CONCAT(IF(KIND_CD = 'BASE', REASON, NULL) ORDER BY ADJ_SQ SEPARATOR ' / ') AS B_WHY
+		 FROM TB_EEP_PAY_ADJ_R GROUP BY PAY_YM, DEPLOY_SQ)
+	</sql>
+
 	<select id="selectPayrollDetails" parameterType="hashMap" resultType="hashMap">
-		<!-- 실매출 = 일할 매출 + 그 달 실매출 조정(TB_EEP_SALE_ADJ_R, 사유와 함께 더하거나 뺀 금액) -->
-		SELECT P.PAY_YM, P.DEPLOY_SQ, P.STAFF_SQ, P.WORK_DAYS, P.TOTAL_DAYS, P.SALE_PRICE, P.COST_PRICE, P.REAL_SALE + IFNULL(A.AMT, 0) AS REAL_SALE, A.AMT AS SALE_ADJ, A.REASON AS SALE_ADJ_REASON
-			, P.BASE_AMT, D.CLIENT_NM, D.PRJ_NM, D.START_DT, D.EMP_TYPE_CD AS DEPLOY_TYPE, D.CLIENT_DIRECT_CD, D.CLIENT_DIRECT_AMT
+		<!-- 실매출 = 일할 매출 + 그 달 실매출 조정 합, 기본 = 계산한 기본(BASE_RAW) + 기본급 조정 합(사유와 함께 더하거나 뺀 금액, 여러 건) -->
+		SELECT P.PAY_YM, P.DEPLOY_SQ, P.STAFF_SQ, P.WORK_DAYS, P.TOTAL_DAYS, P.SALE_PRICE, P.COST_PRICE, P.REAL_SALE + IFNULL(A.S_AMT, 0) AS REAL_SALE, NULLIF(A.S_AMT, 0) AS SALE_ADJ, A.S_WHY AS SALE_ADJ_REASON
+			, P.BASE_AMT + IFNULL(A.B_AMT, 0) AS BASE_AMT, P.BASE_AMT AS BASE_RAW, NULLIF(A.B_AMT, 0) AS BASE_ADJ, A.B_WHY AS BASE_ADJ_REASON
+			, D.CLIENT_NM, D.PRJ_NM, D.START_DT, D.EMP_TYPE_CD AS DEPLOY_TYPE, D.CLIENT_DIRECT_CD, D.CLIENT_DIRECT_AMT
 			<!-- 계약별 급여 줄(업체 몫 줄의 수당·공제·정산. 본인 계약 줄은 급여 행 값) -->
 			, P.MEAL_AMT, P.RESEARCH_AMT, P.DRIVE_AMT, P.CHILD_AMT, P.BONUS_AMT, P.FUEL_AMT
 			, P.NP_AMT, P.HI_AMT, P.LTC_AMT, P.EI_AMT, P.ACC_AMT, P.IT_AMT, P.LIT_AMT
 			, P.NP_SETTLE, P.HI_SETTLE, P.EI_SETTLE, P.LTC_SETTLE, P.IT_SETTLE, P.LIT_SETTLE, P.MUTUAL_AMT, P.ETC_DED
 			, D.END_DT, D.PROB_END_DT, D.WORK_AREA, D.GRADE_CD, D.MEMO, D.OFFICE_YN, S1.PARTNER_NM AS SALE_PARTNER_NM, S2.PARTNER_NM AS BUY_PARTNER_NM
 		FROM TB_EEP_PAYROLL_D P
-		LEFT JOIN TB_EEP_SALE_ADJ_R A ON A.PAY_YM = P.PAY_YM AND A.DEPLOY_SQ = P.DEPLOY_SQ
+		LEFT JOIN <include refid="adjAgg"/> A ON A.PAY_YM = P.PAY_YM AND A.DEPLOY_SQ = P.DEPLOY_SQ
 		LEFT JOIN TB_EEP_DEPLOY_R D ON D.DEPLOY_SQ = P.DEPLOY_SQ
 		LEFT JOIN TB_EEP_PARTNER_M S1 ON S1.PARTNER_SQ = D.SALE_PARTNER_SQ
 		LEFT JOIN TB_EEP_PARTNER_M S2 ON S2.PARTNER_SQ = D.BUY_PARTNER_SQ
@@ -194,16 +202,24 @@
 		ORDER BY P.PAY_YM, D.START_DT, P.DEPLOY_SQ
 	</select>
 
-	<!-- 실매출 조정: 달·투입 건마다 금액(+/-)과 사유 하나 -->
-	<select id="selectSaleAdj" parameterType="hashMap" resultType="hashMap">
-		SELECT PAY_YM, DEPLOY_SQ, AMT, REASON FROM TB_EEP_SALE_ADJ_R WHERE PAY_YM = #{YM} AND DEPLOY_SQ = #{DEPLOY_SQ}
+	<!-- 실매출·기본급 조정: 달·투입 건마다 금액(+/-)과 사유를 여러 건. YM 만 주면 그 달 전체(급여 다시 계산용), DEPLOY_SQ·KIND_CD 로 좁힌다 -->
+	<select id="selectPayAdjs" parameterType="hashMap" resultType="hashMap">
+		SELECT T.ADJ_SQ, T.PAY_YM, T.DEPLOY_SQ, T.KIND_CD, T.AMT, T.REASON, T.UPDT_EMPLY_ID, DATE_FORMAT(T.UPDT_DT, '%Y-%m-%d %H:%i') AS UPDT_DT
+			, IFNULL((SELECT E.EMPLY_NM FROM TB_EEP_EMPLY_M E WHERE E.EMPLY_ID = T.UPDT_EMPLY_ID LIMIT 1), T.UPDT_EMPLY_ID) AS EMPLY_NM
+		FROM TB_EEP_PAY_ADJ_R T
+		<where>
+			<if test="ADJ_SQ != null">T.ADJ_SQ = #{ADJ_SQ}</if>
+			<if test="YM != null">AND T.PAY_YM = #{YM}</if>
+			<if test="DEPLOY_SQ != null">AND T.DEPLOY_SQ = #{DEPLOY_SQ}</if>
+			<if test="KIND_CD != null">AND T.KIND_CD = #{KIND_CD}</if>
+		</where>
+		ORDER BY T.ADJ_SQ
 	</select>
-	<insert id="mergeSaleAdj" parameterType="hashMap">
-		INSERT INTO TB_EEP_SALE_ADJ_R (PAY_YM, DEPLOY_SQ, AMT, REASON, UPDT_EMPLY_ID, UPDT_DT) VALUES (#{YM}, #{DEPLOY_SQ}, #{AMT}, #{REASON}, #{UPDT_EMPLY_ID}, NOW())
-		ON DUPLICATE KEY UPDATE AMT = VALUES(AMT), REASON = VALUES(REASON), UPDT_EMPLY_ID = VALUES(UPDT_EMPLY_ID), UPDT_DT = NOW()
+	<insert id="insertPayAdj" parameterType="hashMap">
+		INSERT INTO TB_EEP_PAY_ADJ_R (PAY_YM, DEPLOY_SQ, KIND_CD, AMT, REASON, UPDT_EMPLY_ID, UPDT_DT) VALUES (#{YM}, #{DEPLOY_SQ}, #{KIND_CD}, #{AMT}, #{REASON}, #{UPDT_EMPLY_ID}, NOW())
 	</insert>
-	<delete id="deleteSaleAdj" parameterType="hashMap">
-		DELETE FROM TB_EEP_SALE_ADJ_R WHERE PAY_YM = #{YM} AND DEPLOY_SQ = #{DEPLOY_SQ}
+	<delete id="deletePayAdj" parameterType="hashMap">
+		DELETE FROM TB_EEP_PAY_ADJ_R WHERE ADJ_SQ = #{ADJ_SQ}
 	</delete>
 
 	<insert id="savePayrollDetail" parameterType="hashMap">

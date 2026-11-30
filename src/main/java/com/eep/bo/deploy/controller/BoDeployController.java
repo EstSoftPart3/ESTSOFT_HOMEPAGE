@@ -104,15 +104,37 @@ public class BoDeployController {
 		});
 	}
 
-	/** 실매출 조정(그 달 그 투입 건, 금액 +/− 와 사유). 급여 권한이 있어야 한다 */
-	@RequestMapping(value = "/admin/deploy/saveSaleAdjData.do", method = RequestMethod.POST)
-	public ModelAndView saveSaleAdjData(@RequestParam("YM") String ym, @RequestParam("DEPLOY_SQ") long deploySq, @RequestParam(value = "AMT", defaultValue = "0") String amt,
+	// ── 실매출·기본급 조정(그 달 그 투입 건, 금액 +/− 와 사유를 여러 건). KIND = SALE | BASE. 급여 권한이 있어야 한다 ──
+
+	@RequestMapping(value = "/admin/deploy/adjListData.do", method = RequestMethod.POST)
+	public ModelAndView adjListData(@RequestParam("YM") String ym, @RequestParam("DEPLOY_SQ") long deploySq, @RequestParam("KIND") String kind, HttpSession session) {
+		return run(() -> {
+			String id = loginId(session);
+			if (!canPay(id)) throw new IllegalArgumentException("조정은 급여 권한이 있어야 볼 수 있습니다.");
+			secret.view(id).guard(secret.staffOfDeploy(deploySq));
+			return payrollService.adjList(ym, deploySq, kind);
+		});
+	}
+
+	@RequestMapping(value = "/admin/deploy/saveAdjData.do", method = RequestMethod.POST)
+	public ModelAndView saveAdjData(@RequestParam("YM") String ym, @RequestParam("DEPLOY_SQ") long deploySq, @RequestParam("KIND") String kind, @RequestParam(value = "AMT", defaultValue = "0") String amt,
 			@RequestParam(value = "REASON", defaultValue = "") String reason, HttpSession session) {
 		return run(() -> {
 			String id = loginId(session);
-			if (!canPay(id)) throw new IllegalArgumentException("실매출 조정은 급여 권한이 있어야 고칠 수 있습니다.");
+			if (!canPay(id)) throw new IllegalArgumentException("조정은 급여 권한이 있어야 고칠 수 있습니다.");
 			secret.view(id).guard(secret.staffOfDeploy(deploySq));
-			payrollService.saveSaleAdj(ym, deploySq, amt, reason, id);
+			payrollService.addAdj(ym, deploySq, kind, amt, reason, id);
+			return "OK";
+		});
+	}
+
+	@RequestMapping(value = "/admin/deploy/deleteAdjData.do", method = RequestMethod.POST)
+	public ModelAndView deleteAdjData(@RequestParam("ADJ_SQ") long adjSq, HttpSession session) {
+		return run(() -> {
+			String id = loginId(session);
+			if (!canPay(id)) throw new IllegalArgumentException("조정은 급여 권한이 있어야 고칠 수 있습니다.");
+			secret.view(id).guard(payrollService.adjStaff(adjSq));
+			payrollService.deleteAdj(adjSq, id);
 			return "OK";
 		});
 	}

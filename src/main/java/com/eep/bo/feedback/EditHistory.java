@@ -24,7 +24,7 @@ final class EditHistory {
 		String[][] d = { { "EMP_TYPE_CD", "형태" }, { "SALE_PARTNER_SQ", "매출처" }, { "BUY_PARTNER_SQ", "매입처" }, { "CLIENT_NM", "고객사" }, { "PRJ_NM", "프로젝트" },
 				{ "WORK_AREA", "근무지역" }, { "GRADE_CD", "등급" }, { "START_DT", "투입일" }, { "END_DT", "철수일" }, { "PROB_END_DT", "수습해제일" }, { "SALE_PRICE", "매출단가" },
 				{ "COST_PRICE", "계약단가" }, { "MEMO", "메모" }, { "OFFICE_YN", "내근직" }, { "REST_FROM_DT", "휴직 시작일" }, { "REST_TO_DT", "휴직 종료일" },
-				{ "SALE_ADJ", "실매출 조정" }, { "CLIENT_DIRECT_CD", "직접계약" }, { "CLIENT_DIRECT_AMT", "직접계약 금액" }, { "STAFF_SQ", "직원 연결" } };
+				{ "SALE_ADJ", "실매출 조정" }, { "BASE_ADJ", "기본급 조정" }, { "CLIENT_DIRECT_CD", "직접계약" }, { "CLIENT_DIRECT_AMT", "직접계약 금액" }, { "STAFF_SQ", "직원 연결" } };
 		String[][] p = { { "BASE_AMT", "기본" }, { "MEAL_AMT", "식대" }, { "RESEARCH_AMT", "연구비" }, { "DRIVE_AMT", "운전보조금" }, { "CHILD_AMT", "자녀보육" },
 				{ "BONUS_AMT", "상여" }, { "FUEL_AMT", "유류비" }, { "NP_AMT", "국민연금" }, { "HI_AMT", "건강보험" }, { "LTC_AMT", "장기요양" }, { "EI_AMT", "고용보험" },
 				{ "ACC_AMT", "산재보험" }, { "IT_AMT", "소득세" }, { "LIT_AMT", "지방소득세" }, { "NP_SETTLE", "국민연금 정산" }, { "HI_SETTLE", "건강보험 정산" },
@@ -100,6 +100,7 @@ final class EditHistory {
 		case "CLOSE": return "마감";
 		case "REOPEN": return "마감 해제";
 		case "SALE_ADJ": return "실매출 조정";
+		case "BASE_ADJ": return "기본급 조정";
 		default: return "저장";
 		}
 	}
@@ -109,7 +110,7 @@ final class EditHistory {
 		if ("P".equals(src)) {
 			return !"MEMO".equals(f);
 		}
-		return !canPay && (f.equals("SALE_PRICE") || f.equals("COST_PRICE") || f.equals("CLIENT_DIRECT_AMT") || f.equals("SALE_ADJ"));
+		return !canPay && (f.equals("SALE_PRICE") || f.equals("COST_PRICE") || f.equals("CLIENT_DIRECT_AMT") || f.equals("SALE_ADJ") || f.equals("BASE_ADJ"));
 	}
 
 	static String show(Object v) {

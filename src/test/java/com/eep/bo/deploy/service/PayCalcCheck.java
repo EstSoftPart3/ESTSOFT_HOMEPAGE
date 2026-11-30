@@ -170,6 +170,14 @@ public class PayCalcCheck {
 		row.put("EMP_TYPE_CD", "SPECIAL");
 		BoPayrollService.derive(rows, ds);
 		same(row.get("COMPANY"), 0L, "특고는 회사부담 0 (엑셀과 같음)");
+		// 기본급 조정: 건별 기본은 조정이 더해진 값으로 오고(BASE_AMT), 계산 과정은 조정 전 식 뒤에 조정을 붙인다
+		d.put("BASE_AMT", 4100000L);
+		d.put("BASE_ADJ", -100000L);
+		BoPayrollService.derive(rows, ds);
+		String adjHow = String.valueOf(((List<?>) row.get("BASE_HOW")).get(0));
+		same(adjHow.endsWith("− 조정 100,000 = 4,100,000"), true, "기본 계산 과정에 조정 표시: " + adjHow);
+		d.remove("BASE_AMT");
+		d.remove("BASE_ADJ");
 
 		// 투입현황: 진행 중 > 앞으로 > 재직자 대기
 		List<Map<String, Object>> all = new ArrayList<>();
