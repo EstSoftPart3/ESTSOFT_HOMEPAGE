@@ -270,7 +270,8 @@ public class BoBonusService {
 			String key = String.valueOf(mo);
 			Map<String, Object> s = steps.stream().filter(x -> str(x.get("MONTHS")).equals(key)).findFirst().orElse(null);
 			require(s != null, "회차를 찾지 못했습니다.");
-			require(!"PAID".equals(s.get("STATUS")), "이미 지급된 회차는 바꿀 수 없습니다.");
+			// 마감된 달로 계산돼 「지급완료」로 보이지만 실제로 안 나간 회차(엑셀 일정·이관)는 열린 달로 옮길 수만 있다
+			require(!"PAID".equals(s.get("STATUS")) || (!del && !m.isEmpty()), "지급완료 회차는 열린 지급 달로 옮기는 것만 할 수 있습니다.");
 			require(del || !a.isEmpty() || !m.isEmpty(), "금액이나 지급 달을 적어 주세요.");
 		}
 		require(m.isEmpty() || !payroll.closed(m), "마감된 달로는 정할 수 없습니다.");
