@@ -218,6 +218,9 @@
 	<insert id="insertPayAdj" parameterType="hashMap">
 		INSERT INTO TB_EEP_PAY_ADJ_R (PAY_YM, DEPLOY_SQ, KIND_CD, AMT, REASON, UPDT_EMPLY_ID, UPDT_DT) VALUES (#{YM}, #{DEPLOY_SQ}, #{KIND_CD}, #{AMT}, #{REASON}, #{UPDT_EMPLY_ID}, NOW())
 	</insert>
+	<update id="updatePayAdj" parameterType="hashMap">
+		UPDATE TB_EEP_PAY_ADJ_R SET AMT = #{AMT}, REASON = #{REASON}, UPDT_EMPLY_ID = #{UPDT_EMPLY_ID}, UPDT_DT = NOW() WHERE ADJ_SQ = #{ADJ_SQ}
+	</update>
 	<delete id="deletePayAdj" parameterType="hashMap">
 		DELETE FROM TB_EEP_PAY_ADJ_R WHERE ADJ_SQ = #{ADJ_SQ}
 	</delete>

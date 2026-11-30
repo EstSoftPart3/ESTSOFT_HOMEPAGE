@@ -112,16 +112,29 @@ function dpAdjPopup(o) {
 	var $amt = $('<input class="form-control dp-num" inputmode="numeric" placeholder="금액 (빼려면 앞에 -)">').attr('aria-label', nm + ' 조정 금액').css('max-width', 190);
 	var $why = $('<input class="form-control" maxlength="300" placeholder="사유 (예: 26.11 삼성 구내식당 식대 선결제분)">').attr('aria-label', nm + ' 조정 사유');
 	var $add = $('<button type="button" class="btn btn-primary text-nowrap">').text('＋ 추가');
+	// 줄의 「수정」을 누르면 아래 입력칸에 그 줄을 올려 고친다(editing = 고치는 줄). 「취소」로 추가 상태로 돌아간다
+	var editing = null, $cancel = $('<button type="button" class="btn btn-outline-secondary text-nowrap">').text('취소').hide();
+	function setEdit(j) {
+		editing = j;
+		$amt.val(j ? Number(j.AMT) : '');
+		$why.val(j ? j.REASON : '');
+		$add.text(j ? '수정 저장' : '＋ 추가');
+		$cancel.toggle(!!j);
+		$list.find('tr').removeClass('table-warning');
+		if (j) $list.find('tr[data-adj="' + j.ADJ_SQ + '"]').addClass('table-warning');
+	}
+	$cancel.on('click', function() { setEdit(null); $amt.trigger('focus'); });
 	function draw() {
 		hrPost('/admin/deploy/adjListData.do', { YM: o.ym, DEPLOY_SQ: o.deploySq, KIND: o.kind }, function(res) {
 			var $t = $('<table class="table table-sm cal-table mb-2">').append('<thead><tr><th class="dp-num">금액</th><th>사유</th><th>누가 · 언제</th><th></th></tr></thead>'), $b = $('<tbody>').appendTo($t), sum = 0;
 			res.result.forEach(function(j) {
 				sum += Number(j.AMT);
-				$b.append($('<tr>').append($('<td class="dp-num font-weight-bold">').toggleClass('text-danger', Number(j.AMT) < 0).text((Number(j.AMT) > 0 ? '+' : '') + dpWon(j.AMT)),
+				$b.append($('<tr>').attr('data-adj', j.ADJ_SQ).append($('<td class="dp-num font-weight-bold">').toggleClass('text-danger', Number(j.AMT) < 0).text((Number(j.AMT) > 0 ? '+' : '') + dpWon(j.AMT)),
 					$('<td>').text(j.REASON), $('<td class="small text-muted text-nowrap">').text([j.EMPLY_NM, j.UPDT_DT].filter(Boolean).join(' · ')),
-					$('<td>').append($('<button type="button" class="btn btn-sm btn-outline-danger py-0">').text('삭제').attr('aria-label', dpWon(j.AMT) + ' 조정 삭제').on('click', function() {
-						hrPost('/admin/deploy/deleteAdjData.do', { ADJ_SQ: j.ADJ_SQ }, function() { changed = true; draw(); });
-					}))));
+					$('<td class="text-nowrap">').append($('<button type="button" class="btn btn-sm btn-outline-primary py-0 mr-1">').text('수정').attr('aria-label', dpWon(j.AMT) + ' 조정 수정').on('click', function() { setEdit(j); $amt.trigger('focus'); }),
+						$('<button type="button" class="btn btn-sm btn-outline-danger py-0">').text('삭제').attr('aria-label', dpWon(j.AMT) + ' 조정 삭제').on('click', function() {
+							hrPost('/admin/deploy/deleteAdjData.do', { ADJ_SQ: j.ADJ_SQ }, function() { changed = true; setEdit(null); draw(); });
+						}))));
 			});
 			if (!res.result.length) $b.append($('<tr>').append($('<td colspan="4" class="text-muted py-3">').text('넣은 조정이 없습니다. 아래에 금액과 사유를 적고 ＋ 추가를 누르세요.')));
 			else $b.append($('<tr class="font-weight-bold" style="background:#f6f8fa">').append($('<td class="dp-num">').text((sum > 0 ? '+' : '') + dpWon(sum)), '<td colspan="3">조정 합계</td>'));
@@ -132,10 +145,12 @@ function dpAdjPopup(o) {
 		var v = String($amt.val()).replace(/[,\s원]/g, '');
 		if (!/^-?\d+$/.test(v) || !Number(v)) { $amt.trigger('focus'); return; }
 		if (!$.trim($why.val())) { $why.trigger('focus'); return; }
-		hrPost('/admin/deploy/saveAdjData.do', { YM: o.ym, DEPLOY_SQ: o.deploySq, KIND: o.kind, AMT: v, REASON: $.trim($why.val()) }, function() { changed = true; $amt.val(''); $why.val(''); draw(); $amt.trigger('focus'); });
+		var done = function() { changed = true; setEdit(null); draw(); $amt.trigger('focus'); };
+		if (editing) hrPost('/admin/deploy/updateAdjData.do', { ADJ_SQ: editing.ADJ_SQ, AMT: v, REASON: $.trim($why.val()) }, done);
+		else hrPost('/admin/deploy/saveAdjData.do', { YM: o.ym, DEPLOY_SQ: o.deploySq, KIND: o.kind, AMT: v, REASON: $.trim($why.val()) }, done);
 	});
 	$why.on('keydown', function(e) { if (e.key === 'Enter' && !e.originalEvent.isComposing) { e.preventDefault(); $add.trigger('click'); } });
-	var $box = $('<div>').append($('<div class="small text-muted mb-2">').text(o.ym + ' · ' + (o.hint || ''))).append($list).append($('<div class="d-flex" style="gap:6px">').append($amt, $why, $add));
+	var $box = $('<div>').append($('<div class="small text-muted mb-2">').text(o.ym + ' · ' + (o.hint || ''))).append($list).append($('<div class="d-flex" style="gap:6px">').append($amt, $why, $add, $cancel));
 	draw();
 	bootbox.dialog({ title: (o.who || '') + ' ' + nm + ' 조정', size: 'large', message: $box, buttons: { ok: { label: '닫기', className: 'btn-secondary' } } })
 		.on('shown.bs.modal', function() { $amt.trigger('focus'); }).on('hidden.bs.modal', function() { if (changed && o.done) o.done(); });

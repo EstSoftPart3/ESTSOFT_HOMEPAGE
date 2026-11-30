@@ -95,6 +95,36 @@ public class BoPayrollService {
 		adjHistory(d, kind, null, ym + " " + v + " (" + why + ")", loginId);
 	}
 
+	/** 조정 한 건의 금액·사유 고치기. 기본급 조정은 바뀐 차이만큼 직접 넣은 급여 기본에도 반영한다(shiftManualBase) */
+	public void updateAdj(Object adjSq, String amt, String reason, String loginId) {
+		List<Map<String, Object>> found = mapper.selectPayAdjs(one("ADJ_SQ", adjSq));
+		require(!found.isEmpty(), "조정을 찾지 못했습니다. 새로 고쳐 주세요.");
+		Map<String, Object> j = found.get(0);
+		String ym = str(j.get("PAY_YM")), kind = str(j.get("KIND_CD"));
+		require(!closed(ym), "마감된 달은 고칠 수 없습니다. 마감을 해제한 뒤 고쳐 주세요.");
+		String a = amt == null ? "" : amt.replaceAll("[,\\s원]", "");
+		require(a.matches("-?\\d{1,12}") && Long.parseLong(a) != 0, "금액은 0 이 아닌 숫자로 넣어 주세요(뺄 때는 앞에 -). 없애려면 삭제하세요.");
+		long v = Long.parseLong(a);
+		String why = reason == null ? "" : reason.trim();
+		require(!why.isEmpty(), "사유를 적어 주세요.");
+		require(why.length() <= 300, "사유는 300자까지 적을 수 있습니다.");
+		if (v == n(j.get("AMT")) && why.equals(str(j.get("REASON")))) {
+			return;
+		}
+		Map<String, Object> q = one("ADJ_SQ", adjSq);
+		q.put("AMT", v);
+		q.put("REASON", why);
+		q.put("UPDT_EMPLY_ID", loginId);
+		mapper.updatePayAdj(q);
+		Map<String, Object> d = mapper.selectDeployOne(one("DEPLOY_SQ", j.get("DEPLOY_SQ")));
+		if (d != null) {
+			if ("BASE".equals(kind) && v != n(j.get("AMT"))) {
+				shiftManualBase(ym, d.get("STAFF_SQ"), j.get("DEPLOY_SQ"), v - n(j.get("AMT")), loginId);
+			}
+			adjHistory(d, kind, ym + " " + j.get("AMT") + " (" + j.get("REASON") + ")", ym + " " + v + " (" + why + ")", loginId);
+		}
+	}
+
 	/** 조정 한 건 삭제 */
 	public void deleteAdj(Object adjSq, String loginId) {
 		List<Map<String, Object>> found = mapper.selectPayAdjs(one("ADJ_SQ", adjSq));
@@ -126,7 +156,7 @@ public class BoPayrollService {
 		h.put("FIELD", kind + "_ADJ");
 		h.put("BEFORE_VAL", before);
 		h.put("AFTER_VAL", after);
-		h.put("REASON", ("SALE".equals(kind) ? "실매출 조정" : "기본급 조정") + (after == null ? " 삭제" : " 추가"));
+		h.put("REASON", ("SALE".equals(kind) ? "실매출 조정" : "기본급 조정") + (after == null ? " 삭제" : before == null ? " 추가" : " 수정"));
 		h.put("EMPLY_ID", loginId);
 		mapper.insertDeployChange(h);
 	}
