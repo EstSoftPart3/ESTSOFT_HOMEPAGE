@@ -149,6 +149,40 @@ public class BoEquipmentController {
 		return call(() -> { service.closeAudit(auditSq); return "OK"; });
 	}
 
+	/** AGAIN=Y 면 제출 안 한 사람 모두에게 새 링크로 다시, 아니면 아직 안 받은 사람만 */
+	@RequestMapping(value = "/admin/equipment/sendAuditMailData.do", method = RequestMethod.POST)
+	public ModelAndView sendAuditMailData(@RequestParam("AUDIT_SQ") int auditSq, @RequestParam(value = "AGAIN", required = false) String again) {
+		return call(() -> service.sendAuditMails(auditSq, "Y".equals(again)));
+	}
+
+	// ── 전수조사 메일 링크: /admin 밖이라 로그인 없이 열린다. 토큰이 그 회차·그 사람 장비만 허락한다 ──
+
+	@RequestMapping(value = "/equipment/audit.do", method = RequestMethod.GET)
+	public ModelAndView auditLink(@RequestParam(value = "t", required = false) String token, javax.servlet.http.HttpServletResponse response) {
+		response.setHeader("Cache-Control", "no-store");
+		response.setHeader("Referrer-Policy", "no-referrer");
+		response.setHeader("X-Robots-Tag", "noindex");
+		ModelAndView mv = new ModelAndView("bo/equipment/audit_link");
+		mv.addObject("view", service.auditLinkView(token));
+		mv.addObject("token", token);
+		return mv;
+	}
+
+	/** ITEMS: [{EQP_SQ, RESULT_CD, NOTE}] JSON. 쉼표가 든 특이사항이 배열로 쪼개지지 않게 JSON 한 칸으로 받는다 */
+	@RequestMapping(value = "/equipment/auditLinkData.do", method = RequestMethod.POST)
+	public ModelAndView auditLinkData(@RequestParam("t") String token, @RequestParam("ITEMS") String items) {
+		return call(() -> {
+			List<Map<String, Object>> list;
+			try {
+				list = new org.codehaus.jackson.map.ObjectMapper().readValue(items, new org.codehaus.jackson.type.TypeReference<List<Map<String, Object>>>() { });
+			} catch (java.io.IOException e) {
+				throw new IllegalArgumentException("보낸 내용이 올바르지 않습니다.");
+			}
+			service.auditLinkSubmit(token, list);
+			return "OK";
+		});
+	}
+
 	// ── 대여증서 ──
 
 	@RequestMapping("/admin/equipment/certificate.do")

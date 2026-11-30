@@ -1,0 +1,21 @@
+-- 장비 전수조사 메일 링크 (2026-11-30, plans/equipment-audit-mail.html)
+-- 회차마다 대여자(직원카드)별 본인 전용 링크 1개. 토큰은 SHA-256 만 저장하고, 다시 보내면 새 토큰으로 바뀌어 예전 링크는 끝난다.
+-- 결과 값에 LOST(분실)가 추가된다: TB_EEP_EQP_AUDIT_D.RESULT_CD 는 varchar(10) 이라 구조 변경 없음.
+-- 되돌리기: DROP TABLE TB_EEP_EQP_AUDIT_LINK; DELETE FROM TB_EEP_MAIL_USE_M WHERE USE_CD = 'EQP_AUDIT';
+
+CREATE TABLE IF NOT EXISTS TB_EEP_EQP_AUDIT_LINK (
+	  AUDIT_SQ   int NOT NULL
+	, STAFF_SQ   int NOT NULL
+	, TOKEN_HASH char(64) NOT NULL COMMENT '링크 토큰의 SHA-256'
+	, MAIL_ADDR  varchar(200) NULL
+	, SEND_DT    datetime NULL COMMENT '마지막으로 보낸 때'
+	, SEND_CNT   int NOT NULL DEFAULT 0
+	, SUBMIT_DT  datetime NULL COMMENT '직원이 링크에서 제출한 때'
+	, PRIMARY KEY (AUDIT_SQ, STAFF_SQ)
+	, UNIQUE KEY UK_EQP_AUDIT_LINK_TOKEN (TOKEN_HASH)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='장비 전수조사 메일 링크·제출';
+
+INSERT IGNORE INTO TB_EEP_MAIL_USE_M (USE_CD, ACC_SQ, TO_LIST) VALUES ('EQP_AUDIT', 1, NULL);
+
+SELECT COUNT(*) FROM TB_EEP_EQP_AUDIT_LINK;
+SELECT USE_CD, ACC_SQ, FROM_NM FROM TB_EEP_MAIL_USE_M WHERE USE_CD = 'EQP_AUDIT';

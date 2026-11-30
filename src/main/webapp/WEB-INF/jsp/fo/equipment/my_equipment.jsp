@@ -66,7 +66,7 @@
     function answer(r) {
     	if (!r.RESULT_CD) return '';
     	var $w = $('<div class="d-flex gap-1 align-items-center flex-wrap">');
-    	if (r.RESULT_CD !== 'NONE') $w.append($('<span class="eq-state">').toggleClass('bad', r.RESULT_CD === 'BAD').attr('title', r.NOTE || '').text(r.RESULT_CD === 'OK' ? '이상 없음' : '문제 있음'));
+    	if (r.RESULT_CD !== 'NONE') $w.append($('<span class="eq-state">').toggleClass('bad', r.RESULT_CD !== 'OK').attr('title', r.NOTE || '').text({ OK: '이상 없음', BAD: '문제 있음', LOST: '분실' }[r.RESULT_CD] || r.RESULT_CD));
     	$w.append($('<button type="button" class="btn btn-sm btn-outline-primary">').text('이상 없음').on('click', function() { send(r, 'OK', ''); }));
     	$w.append($('<button type="button" class="btn btn-sm btn-outline-secondary">').text('문제 있음').on('click', function() {
     		bootbox.prompt({ title: r.EQP_NO + ' 문제 내용', inputType: 'textarea', locale: 'ko', callback: function(note) { if (note) send(r, 'BAD', note); } });

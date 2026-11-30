@@ -40,6 +40,8 @@
 								<span id="title">회차를 골라 주세요</span>
 								<span class="au-tools">
 									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="downloadCsv();">엑셀 내려받기</button>
+									<button type="button" class="btn btn-sm btn-primary au-open" id="btnMail" onclick="sendMail(false);" hidden><i class="fas fa-envelope"></i> 메일 보내기</button>
+									<button type="button" class="btn btn-sm btn-outline-primary au-open" id="btnRemind" onclick="sendMail(true);" hidden><i class="fas fa-envelope"></i> 미제출자 다시 보내기</button>
 									<button type="button" class="btn btn-sm btn-primary" id="btnClose" onclick="closeRound();" hidden>회차 마감</button>
 								</span>
 							</div>
@@ -62,6 +64,7 @@
 									<span>응답상태를</span>
 									<button type="button" class="btn btn-sm btn-outline-primary" data-result="OK">확인</button>
 									<button type="button" class="btn btn-sm btn-outline-danger" data-result="BAD">이상</button>
+									<button type="button" class="btn btn-sm btn-outline-dark" data-result="LOST">분실</button>
 									<button type="button" class="btn btn-sm btn-outline-secondary" data-result="NONE">미응답</button>
 									<span>으로</span>
 									<button type="button" class="btn btn-sm btn-link ml-auto" id="bulkClear">선택 해제</button>
@@ -73,7 +76,7 @@
 									<tbody id="body"></tbody>
 								</table>
 							</div>
-							<div class="small text-muted px-3 py-2">계정이 연결된 직원은 홈페이지의 내 장비에서 직접 응답합니다. 게스트와 보관 장비는 담당자가 수기로 확인해 입력합니다.</div>
+							<div class="small text-muted px-3 py-2">대여자는 「메일 보내기」로 받은 본인 링크(로그인 없이)나 홈페이지 내 장비에서 응답합니다. 메일 주소가 없는 사람과 보관 장비는 담당자가 수기로 확인해 입력합니다.</div>
 						</div>
 					</div>
 				</div>
@@ -83,8 +86,8 @@
 
 	<script>
 	var TYPE = hrCodeMap('EQP_TYPE');
-	var RESULT = { NONE: '미응답', OK: '확인', BAD: '이상' };
-	var rounds = [], current = null, rows = [], view = 'person', picked = {}, shown = { OK: true, NONE: true, BAD: true };
+	var RESULT = { NONE: '미응답', OK: '확인', BAD: '이상', LOST: '분실' };
+	var rounds = [], current = null, rows = [], view = 'person', picked = {}, shown = { OK: true, NONE: true, BAD: true, LOST: true };
 	// 전수조사 권한만 있어도 열리는 주소(/admin/equipment/*udit*)로 장비대장과 같은 장비 메모를 쓴다
 	var MEMO_API = hrMemoApi('/admin/equipment/', 'audit');
 
@@ -170,18 +173,53 @@
 		});
 	}
 
+	/** 메일 링크를 받을 대여자(직원카드가 있는 사람) 별 발송·제출 */
+	function people() {
+		var p = {};
+		rows.forEach(function(r) { if (r.STAFF_SQ) p[r.STAFF_SQ] = r; });
+		return Object.keys(p).map(function(k) { return p[k]; });
+	}
+
+	function sendMail(again) {
+		var list = people().filter(function(r) { return r.HAS_MAIL === 'Y' && !r.SUBMIT_DT && (again || !r.SEND_DT); });
+		if (!list.length) { bootbox.alert(again ? '제출하지 않은 사람 중 메일을 보낼 사람이 없습니다.' : '아직 메일을 받지 않은 사람이 없습니다. 「미제출자 다시 보내기」를 써 주세요.'); return; }
+		bootbox.confirm(list.length + '명에게 ' + current.AUDIT_YM + ' 전수조사 메일을 ' + (again ? '다시 ' : '') + '보낼까요?' + (again ? ' 새 링크로 보내 예전 메일의 링크는 끝납니다.' : ''), function(ok) {
+			if (!ok) return;
+			$('.au-open').prop('disabled', true);
+			var done = function() { $('.au-open').prop('disabled', false); };
+			hrPost('/admin/equipment/sendAuditMailData.do', { AUDIT_SQ: current.AUDIT_SQ, AGAIN: again ? 'Y' : 'N' }, function(res) {
+				done();
+				var r = res.result || {}, fail = r.FAIL || [];
+				var $m = $('<div>').append($('<p>').text(r.SENT + '명에게 보냈습니다.'));
+				if (fail.length) $m.append($('<p class="text-danger mb-1">').text('못 보낸 사람 ' + fail.length + '명')).append($('<ul class="small mb-0">').append(fail.map(function(f) { return $('<li>').text(f); })));
+				bootbox.alert({ message: $m });
+				loadDetail();
+			}, done);
+		});
+	}
+
+	/** 사람 칸 옆: 메일 발송·제출 상태 */
+	function mailPill(r) {
+		if (!r.STAFF_SQ) return null;
+		if (r.SUBMIT_DT) return $('<span class="eq-pill">').text('제출 ' + r.SUBMIT_DT);
+		if (r.SEND_DT) return $('<span class="eq-pill warn">').text('미제출 · 메일 ' + r.SEND_DT + (r.SEND_CNT > 1 ? ' (' + r.SEND_CNT + '번)' : ''));
+		if (r.HAS_MAIL === 'N') return $('<span class="eq-pill warn">').text('메일 주소 없음');
+		return null;
+	}
+
 	function render() {
 		if (!current) return;
-		var open = current.STATUS_CD === 'OPEN', n = { NONE: 0, OK: 0, BAD: 0 };
+		var open = current.STATUS_CD === 'OPEN', n = { NONE: 0, OK: 0, BAD: 0, LOST: 0 };
 		rows.forEach(function(r) { n[r.RESULT_CD]++; });
-		var done = rows.length ? Math.round((n.OK + n.BAD) * 100 / rows.length) : 0;
+		var done = rows.length ? Math.round((rows.length - n.NONE) * 100 / rows.length) : 0;
+		var ps = people(), sub = ps.filter(function(r) { return r.SUBMIT_DT; }).length, noMail = ps.filter(function(r) { return r.HAS_MAIL === 'N'; }).length;
 		$('#title').text(current.AUDIT_YM + ' 전수조사');
-		$('#summary').text('대상 ' + rows.length + '대 · 확인 ' + n.OK + ' · 이상 ' + n.BAD + ' · 미응답 ' + n.NONE);
+		$('#summary').text('대상 ' + rows.length + '대 · 확인 ' + n.OK + ' · 이상 ' + n.BAD + ' · 분실 ' + n.LOST + ' · 미응답 ' + n.NONE + ' · 제출 ' + sub + ' / ' + ps.length + '명' + (noMail ? ' · 메일 주소 없음 ' + noMail + '명' : ''));
 		$('#bar').css('width', done + '%');
 		$('#barWrap').attr('aria-label', '진행률 ' + done + '퍼센트');
-		$('#btnClose').prop('hidden', !open);
+		$('#btnClose, .au-open').prop('hidden', !open);
 		// 응답상태 칩(공통): 여러 개를 함께 켜고, 끌어서 순서를 바꾸면 장비별 보기가 그 순서로 묶인다
-		boChips('#auChks', [{ k: 'OK', name: '확인', n: n.OK }, { k: 'NONE', name: '미응답', n: n.NONE }, { k: 'BAD', name: '이상', n: n.BAD }], shown, render);
+		boChips('#auChks', [{ k: 'OK', name: '확인', n: n.OK }, { k: 'NONE', name: '미응답', n: n.NONE }, { k: 'BAD', name: '이상', n: n.BAD }, { k: 'LOST', name: '분실', n: n.LOST }], shown, render);
 		$('[data-view]').each(function() { $(this).attr('aria-pressed', $(this).data('view') === view); });
 		$('#chkHead').toggle(open);
 		var list = visible(), byPerson = view === 'person';
@@ -201,7 +239,10 @@
 				// 직원이면 이름을 눌러 인사카드를 새 탭에서 연다. 게스트·보관 장비는 글자만
 				$who.append(r.STAFF_SQ ? $('<a target="_blank" rel="noopener" class="au-link font-weight-bold">').attr({ href: '/admin/staff/openStaffList.do?STAFF_SQ=' + r.STAFF_SQ, title: '인사카드 열기' }).text(key) : $('<b>').text(key));
 				if (r.DEPT_NM) $who.append($('<span class="small text-muted">').text(' ' + r.DEPT_NM));
-				if (r.STATUS_CD === 'RENT' && r.GUEST_YN === 'Y') $who.append(' <span class="eq-pill warn">수기 확인</span>');
+				// 메일이 있으면 계정 없는 사람도 링크로 응답한다. 수기 확인은 메일도 계정도 없는 대여자만
+				if (r.STATUS_CD === 'RENT' && r.GUEST_YN === 'Y' && r.HAS_MAIL !== 'Y') $who.append(' <span class="eq-pill warn">수기 확인</span>');
+				var pill = mailPill(r);
+				if (pill) $who.append(' ', pill);
 			}
 			last = key;
 			var $chk = open ? $('<td class="au-chk-col">').append($('<input type="checkbox" class="au-chk">').val(r.EQP_SQ).prop('checked', !!picked[r.EQP_SQ]).attr('aria-label', r.EQP_NO + ' 선택')) : null;

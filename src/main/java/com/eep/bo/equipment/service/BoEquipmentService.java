@@ -24,6 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.eep.bo.batch.service.GoogleDriveApi;
 import com.eep.bo.my.DriveConfService;
 import com.eep.bo.staff.service.StaffDriveService;
+import com.eep.bo.system.service.MailConfService;
 import com.eep.mapper.BoEquipmentMapper;
 import com.eep.mapper.BoStaffMapper;
 
@@ -65,6 +66,8 @@ public class BoEquipmentService {
 	private StaffDriveService staffDrive;
 	@Autowired
 	private DriveConfService driveConf;
+	@Autowired
+	private MailConfService mailConf;
 
 	private TransactionTemplate tx;
 
@@ -307,7 +310,109 @@ public class BoEquipmentService {
 	}
 
 	private static void checkResult(String result, boolean allowNone) {
-		if (!"OK".equals(result) && !"BAD".equals(result) && !(allowNone && "NONE".equals(result))) throw new IllegalArgumentException("결과 값이 올바르지 않습니다.");
+		if (!"OK".equals(result) && !"BAD".equals(result) && !"LOST".equals(result) && !(allowNone && "NONE".equals(result))) throw new IllegalArgumentException("결과 값이 올바르지 않습니다.");
+	}
+
+	// ── 전수조사 메일 링크: 대여자마다 로그인 없이 그 사람 장비만 응답·제출하는 링크(연구일지 승인 메일과 같은 방식) ──
+
+	public static final String MAIL_AUDIT = "EQP_AUDIT";
+	private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
+
+	/** @param again true 면 제출 안 한 사람 모두(새 링크로 다시), false 면 아직 안 받은 사람만. @return SENT 보낸 수, FAIL 못 보낸 사람(이유) */
+	public Map<String, Object> sendAuditMails(int auditSq, boolean again) {
+		Map<String, Object> a = mapper.selectAuditOne(one("AUDIT_SQ", auditSq));
+		if (a == null || !"OPEN".equals(a.get("STATUS_CD"))) throw new IllegalArgumentException("진행 중인 회차만 메일을 보낼 수 있습니다.");
+		int sent = 0;
+		List<String> fail = new ArrayList<>();
+		for (Map<String, Object> t : mapper.selectAuditTargets(one("AUDIT_SQ", auditSq))) {
+			if (t.get("SUBMIT_DT") != null || (!again && t.get("SEND_DT") != null)) continue;
+			String who = str(t, "HOLDER_NM"), addr = str(t, "ADDR");
+			if (addr.isEmpty()) { fail.add(who + "(메일 주소 없음)"); continue; }
+			try {
+				byte[] raw = new byte[32];
+				RANDOM.nextBytes(raw);
+				String token = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+				Map<String, Object> p = one("AUDIT_SQ", auditSq);
+				p.put("STAFF_SQ", t.get("STAFF_SQ"));
+				p.put("TOKEN_HASH", com.eep.bo.lab.service.BoLabService.hash(token));
+				p.put("MAIL_ADDR", addr);
+				MailConfService.Mail m = mailConf.create(MAIL_AUDIT, false);
+				m.h.setTo(addr);
+				m.h.setSubject("[이에스티소프트] " + a.get("AUDIT_YM") + " 장비 전수조사 - 장비 확인 후 제출해 주세요");
+				m.h.setText(auditMailHtml(who, str(a, "AUDIT_YM"), str(t, "CNT"), com.eep.bo.lab.service.BoLabService.SITE + "/equipment/audit.do?t=" + token), true);
+				mapper.saveAuditLink(p); // 메일이 닿기 전에 링크가 살아 있어야 한다. 실패하면 발송일은 남기지 않는다
+				mailConf.send(m);
+				mapper.markAuditLinkSent(p);
+				sent++;
+			} catch (IllegalArgumentException e) {
+				fail.add(who + "(" + e.getMessage() + ")");
+			} catch (RuntimeException | javax.mail.MessagingException e) {
+				System.out.println("EQP_AUDIT_MAIL_ERROR staff=" + t.get("STAFF_SQ") + " " + e.getClass().getSimpleName());
+				fail.add(who + "(" + e.getClass().getSimpleName() + ")");
+			}
+		}
+		Map<String, Object> out = one("SENT", sent);
+		out.put("FAIL", fail);
+		return out;
+	}
+
+	static String auditMailHtml(String who, String ym, String cnt, String url) {
+		return "<div style=\"font-family:'Malgun Gothic',sans-serif;font-size:14px;line-height:1.7;color:#222\">"
+				+ esc(who) + " 님, 회사에서 빌려 간 장비 <b>" + esc(cnt) + "대</b>를 확인해 주세요.<br>장비마다 이상 여부를 고르고 제출하면 끝납니다.<br><br>"
+				+ "<a href=\"" + esc(url) + "\" style=\"display:inline-block;background:#0b6e8a;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:bold\">"
+				+ esc(ym) + " 장비 확인하러 가기</a><br><br>"
+				+ "<span style=\"color:#888;font-size:12px\">이 링크는 본인 전용이며 회차가 마감되면 쓸 수 없습니다. 메일을 다시 받으면 가장 최근 메일의 링크를 써 주세요.</span></div>";
+	}
+
+	private static String esc(String s) {
+		return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+	}
+
+	private Map<String, Object> auditLink(String token) {
+		return token == null || token.isEmpty() || token.length() > 100 ? null : mapper.selectAuditLink(one("TOKEN_HASH", com.eep.bo.lab.service.BoLabService.hash(token)));
+	}
+
+	/** 메일 링크 화면 내용. 쓸 수 없는 링크면 ERROR 만 담는다 */
+	public Map<String, Object> auditLinkView(String token) {
+		Map<String, Object> link = auditLink(token), out = new HashMap<>();
+		if (link == null) out.put("ERROR", "잘못된 링크이거나, 메일을 다시 받아 예전 링크가 끝났습니다. 가장 최근에 받은 메일의 링크를 열어 주세요.");
+		else if (!"OPEN".equals(link.get("STATUS_CD"))) out.put("ERROR", link.get("AUDIT_YM") + " 전수조사가 마감되었습니다.");
+		else {
+			out.put("ym", link.get("AUDIT_YM"));
+			out.put("name", link.get("STAFF_NM"));
+			out.put("submitted", link.get("SUBMIT_DT"));
+			out.put("rows", mapper.selectAuditLinkRows(link));
+			out.put("types", TYPES);
+		}
+		return out;
+	}
+
+	/** 링크에서 제출. 그 사람 장비 전부의 결과가 와야 하고, 문제 있음·분실은 특이사항이 있어야 한다 */
+	public void auditLinkSubmit(String token, List<Map<String, Object>> items) {
+		Map<String, Object> link = auditLink(token);
+		if (link == null || !"OPEN".equals(link.get("STATUS_CD"))) throw new IllegalArgumentException("제출할 수 없는 링크입니다. 회차가 마감되었거나 새 메일이 발송되었습니다.");
+		Set<String> mine = new HashSet<>(), got = new HashSet<>();
+		for (Map<String, Object> r : mapper.selectAuditLinkRows(link)) mine.add(str(r, "EQP_SQ"));
+		for (Map<String, Object> i : items) {
+			checkResult(str(i, "RESULT_CD"), false);
+			String note = str(i, "NOTE").trim();
+			if (!"OK".equals(i.get("RESULT_CD")) && note.isEmpty()) throw new IllegalArgumentException("문제 있음·분실을 고른 장비는 특이사항을 적어 주세요.");
+			if (note.length() > 1000) throw new IllegalArgumentException("특이사항은 1000자까지 적을 수 있습니다.");
+			got.add(str(i, "EQP_SQ"));
+		}
+		if (!got.equals(mine) || items.size() != mine.size()) throw new IllegalArgumentException("모든 장비의 상태를 골라 주세요. 목록이 바뀌었다면 새로고침해 주세요.");
+		tx.execute(status -> {
+			for (Map<String, Object> i : items) {
+				Map<String, Object> p = new HashMap<>(link);
+				p.put("EQP_SQ", i.get("EQP_SQ"));
+				p.put("RESULT_CD", i.get("RESULT_CD"));
+				p.put("NOTE", str(i, "NOTE").trim());
+				p.put("CHECK_EMPLY_ID", link.get("EMPLY_ID"));
+				if (mapper.updateAuditByLink(p) != 1) throw new IllegalArgumentException("회차가 마감되어 제출하지 못했습니다.");
+			}
+			mapper.submitAuditLink(link);
+			return null;
+		});
 	}
 
 	// ── 대여증서 ──
@@ -404,7 +509,7 @@ public class BoEquipmentService {
 
 	public void respond(Map<String, Object> param) {
 		checkResult(str(param, "RESULT_CD"), false);
-		if ("BAD".equals(param.get("RESULT_CD")) && str(param, "NOTE").trim().isEmpty()) throw new IllegalArgumentException("문제 내용을 입력해 주세요.");
+		if (!"OK".equals(param.get("RESULT_CD")) && str(param, "NOTE").trim().isEmpty()) throw new IllegalArgumentException("문제 내용을 입력해 주세요.");
 		if (mapper.updateAuditSelf(param) != 1) throw new IllegalArgumentException("지금 응답할 수 있는 장비가 아닙니다.");
 	}
 

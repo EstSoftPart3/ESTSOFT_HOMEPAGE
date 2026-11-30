@@ -46,6 +46,14 @@ public interface BoEquipmentMapper {
 	public int updateAuditResults(Map<String, Object> param);			//AUDIT_SQ, EQP_SQS[], RESULT_CD 일괄. 메모는 그대로, 진행 중 회차만
 	public int updateAuditSelf(Map<String, Object> param);				//본인 응답. 진행 중 회차의 본인 행만
 	public int closeAudit(Map<String, Object> param);
+	public Map<String, Object> selectAuditOne(Map<String, Object> param);		//AUDIT_SQ
+	public List<Map<String, Object>> selectAuditTargets(Map<String, Object> param);	//AUDIT_SQ 의 대여자별 대수·메일 주소·발송·제출
+	public int saveAuditLink(Map<String, Object> param);				//AUDIT_SQ, STAFF_SQ, TOKEN_HASH, MAIL_ADDR. 다시 보내면 토큰을 바꾼다
+	public int markAuditLinkSent(Map<String, Object> param);			//AUDIT_SQ, STAFF_SQ
+	public Map<String, Object> selectAuditLink(Map<String, Object> param);		//TOKEN_HASH
+	public List<Map<String, Object>> selectAuditLinkRows(Map<String, Object> param);	//AUDIT_SQ, STAFF_SQ 의 조사 장비
+	public int updateAuditByLink(Map<String, Object> param);			//링크 제출. 진행 중 회차의 그 사람 행만
+	public int submitAuditLink(Map<String, Object> param);				//AUDIT_SQ, STAFF_SQ
 	public int updateLastCheck(Map<String, Object> param);
 
 	public List<Map<String, Object>> selectGroupRents(Map<String, Object> param);

@@ -417,7 +417,7 @@ public class BoLabService {
 
 	// ── 승인 요청 메일: 지금 단계 결재자에게 로그인 없이 그 단계만 처리하는 링크를 보낸다 ──
 
-	static final String SITE = "https://www.estsw.co.kr";
+	public static final String SITE = "https://www.estsw.co.kr";
 	private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
 
 	/** 연구일지 화면의 '승인 요청 다시 보내기'. @return 받는 사람 */
@@ -470,7 +470,8 @@ public class BoLabService {
 		}
 	}
 
-	static String hash(String token) {
+	/** 메일 링크 토큰의 SHA-256(장비 전수조사 링크도 쓴다) */
+	public static String hash(String token) {
 		try {
 			byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 			StringBuilder b = new StringBuilder();
