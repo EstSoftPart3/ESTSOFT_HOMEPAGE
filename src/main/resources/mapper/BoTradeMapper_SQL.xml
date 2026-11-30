@@ -183,7 +183,7 @@
 		SELECT CASE WHEN L.SRC_CD = 'D' THEN CONCAT('D:', L.SRC_SQ) ELSE CONCAT('R:', COALESCE(T.REPEAT_SRC, T.TRADE_SQ)) END AS ID, L.INV_NO, L.SORT_NO
 		FROM TB_EEP_TRADE_LINE_R L
 		LEFT JOIN TB_EEP_TRADE_M T ON L.SRC_CD = 'M' AND T.TRADE_SQ = L.SRC_SQ
-		WHERE L.KIND_CD = #{KIND_CD} AND L.YM = #{PREV_YM} AND L.INV_NO IS NOT NULL
+		WHERE L.KIND_CD = #{KIND_CD} AND L.YM = #{PREV_YM} AND L.INV_NO > 0
 	</select>
 
 	<select id="selectIssueDt" parameterType="hashMap" resultType="string">
@@ -227,6 +227,6 @@
 
 	<update id="updateIssue" parameterType="hashMap">
 		UPDATE TB_EEP_TRADE_LINE_R SET ISSUE_DT = #{ISSUE_DT,jdbcType=VARCHAR}
-		WHERE KIND_CD = #{KIND_CD} AND YM = #{YM} AND SRC_CD = #{SRC_CD} AND SRC_SQ = #{SRC_SQ} AND INV_NO IS NOT NULL
+		WHERE KIND_CD = #{KIND_CD} AND YM = #{YM} AND SRC_CD = #{SRC_CD} AND SRC_SQ = #{SRC_SQ} AND INV_NO > 0
 	</update>
 </mapper>

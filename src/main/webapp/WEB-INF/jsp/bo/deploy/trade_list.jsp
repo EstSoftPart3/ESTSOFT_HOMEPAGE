@@ -90,12 +90,13 @@
 									<option value="">지금 순서 그대로</option><option value="ITEM_NM">품목 이름순</option><option value="STAFF_NM">성명순</option><option value="AMT">금액 큰 순</option><option value="START_DT">시작일순</option>
 								</select>
 								<label for="perInv" class="mb-0">한 장에</label>
-								<input type="number" id="perInv" class="form-control form-control-sm" style="width:70px" min="1" max="99" value="4"><span>행씩</span>								<span class="small text-muted">이 달에 묶은 적 없는 거래처는 전달 묶음대로 자동으로 묶고, 전달에 없던 새 건은 오른쪽에 모읍니다. 「다시 묶기」를 누르면 이 설정으로 새 건까지 묶습니다. 묶은 뒤에는 행을 끌거나 ▲▼, 「나누기」「위와 합치기」로 장마다 행 수를 바꿉니다. 바꾸면 바로 저장됩니다.</span>
+								<input type="number" id="perInv" class="form-control form-control-sm" style="width:70px" min="1" max="99" value="4"><span>행씩</span>
+								<button type="button" class="btn btn-sm btn-outline-danger" id="btnResetInv" onclick="resetInv();">초기화</button>								<span class="small text-muted">이 달에 묶은 적 없는 거래처는 전달 묶음대로 자동으로 묶고, 전달에 없던 건과 「초기화」로 푼 건은 오른쪽 대기 건에 모읍니다. 「다시 묶기」를 누르면 이 설정으로 대기 건까지 묶습니다. 묶은 뒤에는 행을 끌거나 ▲▼, 「나누기」「위와 합치기」로 장마다 행 수를 바꿉니다. 바꾸면 바로 저장됩니다.</span>
 							</div>
 							<div class="tr-split" id="invSplit">
 								<div class="tr-left"><div id="invBody"></div></div>
-								<div class="tr-grip" id="invGrip" role="separator" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="80" aria-label="계산서·새 건 폭 조절 (← → 키, 두 번 누르면 반반)" tabindex="0" title="끌어서 폭 조절 · 두 번 누르면 반반"></div>
-								<div class="tr-right" id="newBody" aria-label="새 건"></div>
+								<div class="tr-grip" id="invGrip" role="separator" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="80" aria-label="계산서·대기 건 폭 조절 (← → 키, 두 번 누르면 반반)" tabindex="0" title="끌어서 폭 조절 · 두 번 누르면 반반"></div>
+								<div class="tr-right" id="newBody" aria-label="대기 건"></div>
 							</div>
 						</div>
 					</div>
@@ -141,7 +142,9 @@
 					<button type="button" class="close" data-dismiss="modal" aria-label="닫기"><span aria-hidden="true">&times;</span></button>
 				</div>
 				<div class="modal-body">
-					<h6 class="font-weight-bold">우리 회사(공급자) 정보</h6>
+					<h6 class="font-weight-bold d-flex align-items-center flex-wrap" style="gap:6px;">우리 회사(공급자) 정보
+						<label for="licFile" class="btn btn-sm btn-outline-primary mb-0 ml-auto"><i class="fas fa-id-card"></i> 사업자등록증으로 채우기</label>
+						<input type="file" id="licFile" accept=".pdf,.jpg,.jpeg,.png" class="sr-only" onchange="readLicense(this);"></h6>
 					<div class="form-row">
 						<div class="form-group col-6"><label for="SUP_BIZ_NO">사업자번호</label><input id="SUP_BIZ_NO" class="form-control form-control-sm" inputmode="numeric" maxlength="12" placeholder="000-00-00000" required></div>
 						<div class="form-group col-6"><label for="SUP_NM">상호</label><input id="SUP_NM" class="form-control form-control-sm" maxlength="70" required></div>
@@ -375,14 +378,15 @@
 		var by = {};
 		lines.forEach(function(l) { (by[pKey(l)] = by[pKey(l)] || []).push(l); });
 		Object.keys(by).forEach(function(p) {
-			var saved = by[p].filter(has), fresh = by[p].filter(function(l) { return !has(l); }).sort(byKey('ITEM_NM'));
+			// WAIT = 초기화해 대기 건으로 둔 것(자동으로 다시 묶지 않는다)
+			var saved = by[p].filter(has), wait = by[p].filter(function(l) { return l.WAIT; }), fresh = by[p].filter(function(l) { return !has(l) && !l.WAIT; }).sort(byKey('ITEM_NM'));
 			var base = saved.length ? saved : fresh.filter(hasPrev), no = saved.length ? 'INV_NO' : 'PREV_INV', so = saved.length ? 'SORT_NO' : 'PREV_SORT', list = [], last = null;
 			pnm[p] = pName(by[p][0]);
-			if (!base.length) { inv[p] = chunk(fresh, perInv()); pend[p] = []; return; }
+			if (!base.length) { inv[p] = chunk(fresh, perInv()); pend[p] = wait; return; }
 			base.sort(function(a, b) { return a[no] - b[no] || a[so] - b[so]; });
 			base.forEach(function(l) { if (l[no] !== last) { list.push([]); last = l[no]; } list[list.length - 1].push(l); });
 			inv[p] = list;
-			pend[p] = fresh.filter(function(l) { return base.indexOf(l) < 0; });
+			pend[p] = wait.concat(fresh.filter(function(l) { return base.indexOf(l) < 0; }));
 		});
 	}
 
@@ -392,7 +396,7 @@
 		inv[p].forEach(function(g, i) { g.forEach(function(l, j) { items.push(l.KEY + ':' + (i + 1) + ':' + j); }); });
 		drawInv();
 		hrPost(BASE + 'layoutData.do', $.param({ YM: ymNow(), ITEM: items }, true), function() {
-			inv[p].forEach(function(g, i) { g.forEach(function(l, j) { l.INV_NO = i + 1; l.SORT_NO = j; }); });
+			inv[p].forEach(function(g, i) { g.forEach(function(l, j) { l.INV_NO = i + 1; l.SORT_NO = j; l.WAIT = false; }); });
 			if (msg) toast(msg);
 			if (then) then(); else draw();
 		}, load);
@@ -475,7 +479,7 @@
 			var unsaved = all.filter(function(l) { return !has(l); }), auto = unsaved.length && unsaved.every(hasPrev);
 			var $p = $('<div class="tr-partner">').appendTo($b);
 			$p.append($('<h5>').append($('<span>').text(pnm[p]),
-				$('<small>').text('계산서 ' + groups.length + '장 · ' + all.length + '행 · 공급가액 ' + dpWon(s) + ' · 발급 ' + done + '/' + groups.length + (pend[p].length ? ' · 새 건 ' + pend[p].length : '')),
+				$('<small>').text('계산서 ' + groups.length + '장 · ' + all.length + '행 · 공급가액 ' + dpWon(s) + ' · 발급 ' + done + '/' + groups.length + (pend[p].length ? ' · 대기 건 ' + pend[p].length : '')),
 				unsaved.length ? $('<span class="dp-pill warn">').text(auto ? '전달 기준 자동 묶음(저장 전)' : '자동 묶음(저장 전)') : '',
 				unsaved.length ? $('<button type="button" class="btn btn-sm btn-outline-primary tr-save">저장</button>').attr('aria-label', pnm[p] + ' 묶음 저장').click(function() { savePartner(p, '묶음을 저장했습니다'); }) : '',
 				// 어느 거래처에서 눌러도 지금 보이는 계산서 전체를 복사한다
@@ -491,13 +495,21 @@
 		drawNew();
 	}
 
-	// 오른쪽: 전달에 없던 새 건(거래처별). 끌어서 왼쪽 계산서에 놓거나 '→ 계산서 n' 을 고른다
+	// 오른쪽: 대기 건(전달에 없던 건 + 초기화한 건, 거래처별). 끌어서 왼쪽 계산서에 놓거나 '→ 계산서 n', 또는 체크해 「선택 묶기」
+	var waitSort = '', waitOn = {};
 	function drawNew() {
-		var $b = $('#newBody').empty().append('<h6>새 건 <small>전달 계산서에 없던 건 · 왼쪽 계산서로 끌어 놓으세요</small></h6>'), n = 0;
+		var $b = $('#newBody').empty(), n = 0;
+		var $sort = $('<select id="waitSort" class="form-control form-control-sm d-inline-block ml-2" style="width:auto" aria-label="대기 건 정렬">').append(
+			[['', '지금 순서'], ['ITEM_NM', '품목 이름순'], ['STAFF_NM', '성명순'], ['AMT', '금액 큰 순'], ['START_DT', '시작일순']].map(function(x) { return $('<option>').val(x[0]).text(x[1]); })).val(waitSort)
+			.on('change', function() { waitSort = this.value; drawNew(); });
+		$b.append($('<h6>').append('대기 건 ', $('<small>').text('체크해 「선택 묶기」 또는 왼쪽 계산서로 끌어 놓기'), $sort));
 		invKeys().forEach(function(p) {
 			if (!pend[p].length) return;
 			n += pend[p].length;
-			var $t = $('<tbody>');
+			if (waitSort) pend[p].sort(byKey(waitSort));
+			var $t = $('<tbody>'), on = pend[p].filter(function(l) { return waitOn[l.KEY]; });
+			var $all = $('<input type="checkbox" class="tr-wait-all">').prop('checked', on.length === pend[p].length).attr('aria-label', pnm[p] + ' 대기 건 전체 선택')
+				.on('change', function() { var c = this.checked; pend[p].forEach(function(l) { waitOn[l.KEY] = c; }); drawNew(); });
 			pend[p].forEach(function(l) {
 				var $sel = $('<select class="form-control form-control-sm">').attr('aria-label', l.ITEM_NM + ' 넣을 계산서').append('<option value="">계산서 고르기</option>');
 				inv[p].forEach(function(g, i) { if (!issued(g)) $sel.append($('<option>').val(i).text('→ 계산서 ' + (i + 1))); });
@@ -511,12 +523,34 @@
 				$r.on('mousedown touchstart', function(e) { if (!$(e.target).is('select, option')) $r.attr('draggable', 'true'); })
 					.on('dragstart', function(e) { drag = { p: p, l: l }; e.originalEvent.dataTransfer.setData('text/plain', l.KEY); $r.addClass('dragging'); })
 					.on('dragend', function() { drag = null; $r.removeClass('dragging').removeAttr('draggable'); $('.tr-inv .over, .tr-inv.over, .tr-new.over').removeClass('over'); });
-				$r.append($('<td class="tr-move"><span class="hdl" aria-hidden="true">&#8942;&#8942;</span></td>'), $('<td>').append(typePill(l)), $('<td class="item">').text(l.ITEM_NM),
+				var $ck = $('<input type="checkbox" class="tr-wait-chk">').prop('checked', !!waitOn[l.KEY]).attr('aria-label', l.ITEM_NM + ' 선택')
+					.on('change', function() { waitOn[l.KEY] = this.checked; $all.prop('checked', pend[p].every(function(x) { return waitOn[x.KEY]; })); });
+				$r.append($('<td>').append($ck), $('<td class="tr-move"><span class="hdl" aria-hidden="true">&#8942;&#8942;</span></td>'), $('<td>').append(typePill(l)), $('<td class="item">').text(l.ITEM_NM),
 					$('<td>').text(period(l)), $('<td class="dp-num">').text(dpWon(l.AMT)), $('<td>').append($sel)).appendTo($t);
 			});
-			$b.append($('<div class="mb-2">').append($('<b>').text(pnm[p] + ' · ' + pend[p].length + '건'), $('<table class="table table-sm mb-0">').append($t)));
+			var $pack = $('<button type="button" class="btn btn-sm btn-primary py-0 ml-2">선택 묶기</button>').attr('aria-label', pnm[p] + ' 체크한 대기 건을 새 계산서로').click(function() { packWait(p); });
+			$b.append($('<div class="mb-2">').append($('<label class="mb-1">').append($all, ' ', $('<b>').text(pnm[p] + ' · ' + pend[p].length + '건')), $pack, $('<table class="table table-sm mb-0">').append($t)));
 		});
-		if (!n) $b.append('<p class="text-muted small mb-0">새 건 없음</p>');
+		if (!n) $b.append('<p class="text-muted small mb-0">대기 건 없음</p>');
+	}
+
+	// 체크한 대기 건을 지금 보이는 순서대로 새 계산서 한 장으로
+	function packWait(p) {
+		var pick = pend[p].filter(function(l) { return waitOn[l.KEY]; });
+		if (!pick.length) { toast('묶을 건을 체크해 주세요'); return; }
+		pend[p] = pend[p].filter(function(l) { return pick.indexOf(l) < 0; });
+		inv[p].push(pick);
+		savePartner(p, pick.length + '건을 새 계산서로 묶었습니다');
+	}
+
+	// 초기화: 지금 탭(업체 하나 또는 전체)의 미발급 계산서를 풀어 대기 건으로(계산서 번호 0 = 대기, 전달 기준 자동 묶음도 안 함)
+	function resetInv() {
+		var items = [], n = 0, f = $('#fPartner').val();
+		invKeys().forEach(function(p) { inv[p].forEach(function(g) { if (issued(g)) return; n++; g.forEach(function(l) { items.push(l.KEY + ':0:0'); }); }); });
+		if (!items.length) { toast('풀 미발급 계산서가 없습니다'); return; }
+		bootbox.confirm($('<div>').text((f ? pnm[f] : '전체') + ' 미발급 계산서 ' + n + '장(' + items.length + '건)을 풀어 대기 건으로 옮길까요? 발급 완료 장은 그대로 둡니다.').html(), function(ok) {
+			if (ok) hrPost(BASE + 'layoutData.do', $.param({ YM: ymNow(), ITEM: items }, true), function() { toast(n + '장을 풀었습니다'); load(); });
+		});
 	}
 
 	// 계산서 | 새 건 폭(왼쪽 %): 손잡이 끌기·← → 키·두 번 누르면 반반, 이 브라우저에 저장
@@ -631,6 +665,23 @@
 		hrPost('/admin/trade/sale/supplierData.do', d, function() { toast('공급자 정보를 저장했습니다'); });
 	}
 
+	// 사업자등록증을 읽어 빈칸·기존 값을 채운다(저장은 「공급자 정보 저장」으로)
+	function readLicense(input) {
+		var f = input.files[0];
+		input.value = '';
+		if (!f) return;
+		var fd = new FormData();
+		fd.append('file', f);
+		toast('사업자등록증을 읽는 중입니다');
+		$.ajax({ url: '/admin/trade/sale/readLicenseData.do', type: 'POST', data: fd, processData: false, contentType: false }).done(function(res) {
+			if (res.error) { bootbox.alert(res.error); return; }
+			var v = res.result.fields || {}, map = { BIZ_NO: 'BIZ_NO', PARTNER_NM: 'NM', CEO_NM: 'CEO', ADDR: 'ADDR', BIZ_TYPE: 'TYPE', BIZ_ITEM: 'ITEM' }, n = 0;
+			Object.keys(map).forEach(function(k) { if (v[k]) { $('#SUP_' + map[k]).val(v[k]); n++; } });
+			if (res.result.warning) bootbox.alert(res.result.warning);
+			else toast(n ? n + '칸을 채웠습니다. 확인 후 「공급자 정보 저장」을 눌러 주세요' : '읽은 칸이 없습니다. 직접 입력해 주세요');
+		}).fail(function() { bootbox.alert('읽지 못했습니다.'); });
+	}
+
 	function uploadForm(input) {
 		var f = input.files[0];
 		input.value = '';
@@ -654,7 +705,7 @@
 	$('#pageTitle').text(INV_ONLY ? '세금계산서' : SALE ? '매출관리' : '매입관리');
 	if (INV_ONLY) $('#btnAdd, #keyword').hide();
 	$('#btnAddText').text(SALE ? '일반 건 등록' : '매입 건 등록');
-	$('#btnExcel').toggle(SALE).click(function() { if (ymNow()) location.href = BASE + 'excel.do?YM=' + encodeURIComponent(ymNow()); });
+	$('#btnExcel').toggle(SALE).click(function() { if (ymNow()) location.href = BASE + 'excel.do?YM=' + encodeURIComponent(ymNow()) + (INV_ONLY && $('#fPartner').val() ? '&P=' + encodeURIComponent($('#fPartner').val()) : ''); });
 	$('#PARTNER_SQ').on('change', function() { var typed = this.value === '__new'; $('#PARTNER_NM').toggle(typed).prop('required', typed); if (typed) $('#PARTNER_NM').focus(); });
 	try { if (localStorage.getItem('tradePerInv')) $('#perInv').val(localStorage.getItem('tradePerInv')); } catch (e) {}
 	$('#perInv').on('change', function() { try { localStorage.setItem('tradePerInv', perInv()); } catch (e) {} });

@@ -32,6 +32,8 @@ public class BoTradeController {
 	private BoTradeService service;
 	@Autowired
 	private SecretFilter secret;
+	@Autowired
+	private com.eep.bo.deploy.service.BoDeployService deployService;
 
 	@RequestMapping("/admin/trade/openSaleList.do")
 	public ModelAndView openSaleList() {
@@ -101,12 +103,15 @@ public class BoTradeController {
 
 	/** 그 달 엑셀. 화면과 같은 건(시크릿 직원 제외)을 계산서 엑셀 칸 배치로 내려 준다 */
 	@RequestMapping(value = "/admin/trade/{kind}/excel.do", method = RequestMethod.GET)
-	public void excel(@PathVariable("kind") String kind, @RequestParam("YM") String ym, HttpSession session, javax.servlet.http.HttpServletResponse res) throws java.io.IOException {
+	public void excel(@PathVariable("kind") String kind, @RequestParam("YM") String ym, @RequestParam(value = "P", defaultValue = "") String partner, HttpSession session, javax.servlet.http.HttpServletResponse res) throws java.io.IOException {
 		byte[] file;
 		String k;
 		try {
 			k = BoTradeService.kind(kind);
-			file = com.eep.bo.deploy.service.TradeExcel.build(k, ym, visible(k, ym, session));
+			List<Map<String, Object>> lines = new java.util.ArrayList<>(visible(k, ym, session));
+			// 세금계산서 업체 탭: 거래처 번호, 직접 입력 거래처는 'n:이름'(화면 pKey 와 같음)
+			if (!partner.isEmpty()) lines.removeIf(l -> !partner.equals(l.get("PARTNER_SQ") != null ? String.valueOf(l.get("PARTNER_SQ")) : "n:" + (l.get("PARTNER_NM") == null ? "" : l.get("PARTNER_NM"))));
+			file = com.eep.bo.deploy.service.TradeExcel.build(k, ym, lines);
 		} catch (IllegalArgumentException e) {
 			res.sendError(400);
 			return;
@@ -136,6 +141,12 @@ public class BoTradeController {
 			Upload.check(file, Upload.EXCEL);
 			return service.saveForm(file.getOriginalFilename(), file.getBytes(), loginId(session));
 		});
+	}
+
+	/** 공급자 정보: 사업자등록증을 읽어 칸 값만 돌려준다(저장은 화면에서 확인 후). 거래처 관리와 같은 읽기 */
+	@RequestMapping(value = "/admin/trade/sale/readLicenseData.do", method = RequestMethod.POST)
+	public ModelAndView readLicenseData(@RequestParam("file") MultipartFile file) {
+		return run(() -> { Upload u = Upload.of(file, Upload.DOCS); return deployService.readDoc(u.name, u.mime, u.data, "LICENSE"); });
 	}
 
 	@RequestMapping(value = "/admin/trade/sale/formResetData.do", method = RequestMethod.POST)

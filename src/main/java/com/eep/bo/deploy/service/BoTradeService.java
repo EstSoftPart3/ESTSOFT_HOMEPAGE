@@ -129,7 +129,10 @@ public class BoTradeService {
 		l.put("PARTNER_SQ", row.get("PARTNER_SQ"));
 		l.put("PARTNER_NM", row.get("PARTNER_NM"));
 		if (sv != null) {
-			l.put("INV_NO", sv.get("INV_NO"));
+			// 계산서 번호 0 = 초기화해 대기 건으로 둔 것: 묶음 없음으로 보이고 화면이 대기 건에 둔다
+			boolean wait = sv.get("INV_NO") != null && n(sv.get("INV_NO")) == 0;
+			l.put("INV_NO", wait ? null : sv.get("INV_NO"));
+			l.put("WAIT", wait);
 			l.put("SORT_NO", sv.get("SORT_NO"));
 			l.put("ISSUE_DT", sv.get("ISSUE_DT"));
 			l.put("AMT_FIXED", sv.get("AMT"));
@@ -216,6 +219,7 @@ public class BoTradeService {
 			String[] p = it.split(":");
 			if (p.length != 4 || !valid.contains(p[0] + ":" + p[1]) || !p[2].matches("\\d{1,4}") || !p[3].matches("\\d{1,4}")) throw new IllegalArgumentException("묶음을 다시 불러와 주세요.");
 			Map<String, Object> q = key(kind, ym, p[0] + ":" + p[1]);
+			if (Integer.parseInt(p[2]) == 0) notIssued(kind, ym, p[0], p[1]); // 초기화(대기 건)는 미발급만
 			q.put("INV_NO", Integer.parseInt(p[2]));
 			q.put("SORT_NO", Integer.parseInt(p[3]));
 			rows.add(q);
