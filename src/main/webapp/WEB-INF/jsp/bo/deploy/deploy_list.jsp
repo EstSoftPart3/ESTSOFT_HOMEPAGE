@@ -194,6 +194,7 @@
 							<li class="nav-item"><a class="nav-link" id="dTabMemoBtn" data-toggle="tab" href="#dTabMemo" role="tab" aria-controls="dTabMemo" aria-selected="false">메모 <b id="memoCnt"></b></a></li>
 							<li class="nav-item"><a class="nav-link" id="dTabPrjBtn" data-toggle="tab" href="#dTabPrj" role="tab" aria-controls="dTabPrj" aria-selected="false">프로젝트 이력 <b id="prjCnt"></b></a></li>
 							<li class="nav-item"><a class="nav-link" id="dTabRefBtn" data-toggle="tab" href="#dTabRef" role="tab" aria-controls="dTabRef" aria-selected="false">추천인</a></li>
+							<li class="nav-item"><a class="nav-link" id="dTabChgBtn" data-toggle="tab" href="#dTabChg" role="tab" aria-controls="dTabChg" aria-selected="false">수정이력 <b id="chgCnt"></b></a></li>
 							<li class="nav-item"><a class="nav-link" id="dTabVacBtn" data-toggle="tab" href="#dTabVac" role="tab" aria-controls="dTabVac" aria-selected="false">휴가 · 휴직 <b id="vacCnt"></b></a></li>
 						</ul>
 						<div class="tab-content pt-2">
@@ -218,6 +219,7 @@
 							<div class="tab-pane fade" id="dTabPay" role="tabpanel" aria-labelledby="dTabPayBtn"><div id="payHistBox"></div></div>
 							<div class="tab-pane fade" id="dTabMemo" role="tabpanel" aria-labelledby="dTabMemoBtn"><div id="memoBox"></div></div>
 							<div class="tab-pane fade" id="dTabPrj" role="tabpanel" aria-labelledby="dTabPrjBtn"><div id="prjBox"></div></div>
+							<div class="tab-pane fade" id="dTabChg" role="tabpanel" aria-labelledby="dTabChgBtn"><div id="chgBox"></div></div>
 							<div class="tab-pane fade" id="dTabRef" role="tabpanel" aria-labelledby="dTabRefBtn">
 								<table class="table table-sm cal-table mb-0" data-nofrz data-nopick>
 									<tbody><tr><th style="width:140px">추천인</th><td id="refBy"></td></tr><tr><th>추천인재 💰</th><td id="refPick"></td></tr></tbody>
@@ -966,8 +968,9 @@
 		return v;
 	}
 
-	function historyPopup(r) {
-		var $box = $('<div>');
+	// $into 가 있으면 그 칸(투입 상세 「수정이력」 탭)에 그리고, 없으면 팝업으로 연다
+	function historyPopup(r, $into) {
+		var $box = $into || $('<div>');
 		function draw(first) {
 			hrPost('/admin/deploy/changeListData.do', { STAFF_SQ: r.STAFF_SQ }, function(res) {
 				var $t = $('<table class="table table-sm cal-table mb-0">').append('<thead><tr><th>일시</th><th>누가</th><th>칸</th><th>전 → 후</th><th>사유</th><th></th></tr></thead>');
@@ -987,7 +990,7 @@
 				});
 				if (!res.result.length) boEmpty($b, '수정이력이 없습니다.');
 				$box.empty().append($('<div class="table-responsive" style="max-height:60vh">').append($t));
-				if (first) dpInfo(r.STAFF_NM + ' 투입 수정이력', $box);
+				if (first && !$into) dpInfo(r.STAFF_NM + ' 투입 수정이력', $box);
 			});
 		}
 		draw(true);
@@ -1167,13 +1170,15 @@
 		$('#prjCnt').text(prjCount(sq) || '');
 		$('#ctrCnt').text('');
 		$('#ctrLink').attr('href', '/admin/staff/openStaffList.do?STAFF_SQ=' + sq);
-		$('#ctrBody, #ctrChips, #payHistBox, #memoBox, #prjBox').empty();
+		$('#ctrBody, #ctrChips, #payHistBox, #memoBox, #prjBox, #chgBox').empty();
+		$('#chgCnt').text(Number(counts(data.chgCounts)[sq] || 0) || '');
 		refByCell($('#refBy').empty(), sq, r.STAFF_NM);
 		refPickCell($('#refPick').empty(), sq, r.STAFF_NM);
 		var once = {};
 		function lazy(btn, fn) { $(btn).off('shown.bs.tab.dt').on('shown.bs.tab.dt', function() { if (!once[btn]) { once[btn] = 1; fn(); } }); }
 		lazy('#dTabCtrBtn', function() { contractTab(r, deps); });
 		lazy('#dTabPayBtn', function() { payYearTab(sq, moment().format('YYYY'), String(s.JOIN_DT || r.JOIN_DT || r.START_DT || '').substring(0, 4)); });
+		lazy('#dTabChgBtn', function() { historyPopup(r, $('#chgBox')); });
 		lazy('#dTabMemoBtn', function() { hrMemoFeed($('#memoBox'), MEMO_API, { STAFF_SQ: sq }, load); });
 		lazy('#dTabPrjBtn', function() { prjLoad(sq).then(function(items) { $('#prjBox').empty().append(prjView(sq, items)); }); });
 		$('#dTabRefBtn').off('shown.bs.tab.dt').on('shown.bs.tab.dt', function() { refByCell($('#refBy').empty(), sq, r.STAFF_NM); refPickCell($('#refPick').empty(), sq, r.STAFF_NM); });
