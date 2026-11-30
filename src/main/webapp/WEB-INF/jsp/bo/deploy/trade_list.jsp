@@ -38,7 +38,7 @@
 	/* 세금계산서: 왼쪽 계산서 | 손잡이 | 오른쪽 새 건. 폭은 --trw */
 	.tr-split { display: flex; align-items: flex-start; }
 	.tr-split > .tr-left { flex: 0 0 var(--trw, 50%); min-width: 0; }
-	.tr-split > .tr-right { flex: 1 1 0; min-width: 0; position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow: auto; border: 1px solid #ced4da; border-radius: 8px; padding: 8px; background: #fbfcfd; }
+	.tr-split > .tr-right { flex: 1 1 0; min-width: 0; position: sticky; top: calc(var(--trh, 0px) + 8px); max-height: calc(100vh - var(--trh, 0px) - 16px); overflow: auto; border: 1px solid #ced4da; border-radius: 8px; padding: 8px; background: #fbfcfd; }
 	.tr-grip { flex: 0 0 12px; align-self: stretch; cursor: col-resize; position: relative; }
 	.tr-grip::after { content: ''; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: #ced4da; }
 	.tr-grip:hover::after, .tr-grip:focus::after { background: #0b6e8a; width: 3px; }
@@ -269,8 +269,8 @@
 	function shownGroups() { var out = []; invKeys().forEach(function(p) { inv[p].forEach(function(g) { if (g.length) out.push(g[0].KEY); }); }); return out; }
 	function allFolded() { var k = shownGroups(); return k.length > 0 && k.every(function(x) { return folded[x]; }); }
 	function foldAll() { var on = !allFolded(); shownGroups().forEach(function(x) { folded[x] = on; }); drawInv(); }
-	// 노란 줄: 일할 계산했거나 전달과 달라진(변동) 건
-	function marked(l) { return partial(l) || !!(l.CHG && l.CHG.length); }
+	// 노란 줄: 일할 계산했거나 전달과 달라진(변동)·새로 들어온(신규) 건
+	function marked(l) { return partial(l) || !!l.NEW || !!(l.CHG && l.CHG.length); }
 	function load(keepTab) {
 		hrPost(BASE + 'listData.do', { YM: ymNow() }, function(res) {
 			lines = res.result.lines;
@@ -800,6 +800,10 @@
 	$('#PARTNER_SQ').on('change', function() { var typed = this.value === '__new'; $('#PARTNER_NM').toggle(typed).prop('required', typed); if (typed) $('#PARTNER_NM').focus(); });
 	try { if (localStorage.getItem('tradePerInv')) $('#perInv').val(localStorage.getItem('tradePerInv')); } catch (e) {}
 	$('#perInv').on('change', function() { try { localStorage.setItem('tradePerInv', perInv()); } catch (e) {} });
+	// 대기 건이 고정된 상단 메뉴줄 바로 아래 붙게 메뉴줄 높이를 넘긴다(팝업 안에선 메뉴줄 없음 → 0)
+	function setHdr() { document.getElementById('invSplit').style.setProperty('--trh', ($('.main-header:visible').outerHeight() || 0) + 'px'); }
+	setHdr();
+	$(window).on('resize', setHdr);
 	var splitW = 50;
 	try { splitW = Number(localStorage.getItem('tradeInvSplit')) || 50; } catch (e) {}
 	setSplit(splitW);
