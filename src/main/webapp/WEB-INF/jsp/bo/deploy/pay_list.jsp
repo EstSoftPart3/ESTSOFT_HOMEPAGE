@@ -602,7 +602,7 @@
 			$('<td data-c="PRJ">').text(d.PRJ_NM || '').append(d.DEPLOY_SQ ? dpInfoBtn(r.STAFF_NM + ' 투입 정보', function() { deployInfo(r, d); }) : ''),
 			$('<td data-c="PERIOD">').text(d.DEPLOY_SQ ? period(d) : ''),
 			$('<td class="pl-prob" data-c="PROB">').append(prob && prob.inMonth ? [$('<span class="full">').text(prob.from.format('YY/MM/DD') + '~' + prob.to.format('YY/MM/DD')), $('<span class="dot">').attr('title', '수습 ' + prob.from.format('YY/MM/DD') + '~' + prob.to.format('YY/MM/DD')).text('●')] : ''),
-			saleCell(d)];
+			saleCell(d, r)];
 	}
 
 	// 다른 계약 줄의 칸들(성명 뒤부터): 계약 단가·지급계·실지급만, 수당·공제·손익 칸은 비운다
@@ -664,10 +664,21 @@
 	}
 
 	// 매출단가: 투입현황과 같은 모양(dpSaleFill). 급여의 건별 매출단가는 이미 직접계약을 뺀 값이고 일할 금액은 저장된 실매출
-	function saleCell(d) {
-		var $td = $('<td class="dp-num pl-sale" data-c="SALE_PRICE">'), net = Number(d.SALE_PRICE || 0);
-		if (!net && !Number(d.CLIENT_DIRECT_AMT)) return $td;
-		return dpSaleFill($td, d, net, Number(d.WORK_DAYS || 0), Number(d.TOTAL_DAYS || 0), Number(d.REAL_SALE || 0));
+	// 실매출 조정(투입현황 실매출 칸과 같은 조정): 조정이 있으면 아래에 「조정 → 실매출」, 칸 옆 ± 로 조정 창(금액·사유 여러 건, 수정·삭제). 마감 달은 표시만
+	function saleCell(d, r) {
+		var $td = $('<td class="dp-num pl-sale" data-c="SALE_PRICE">'), net = Number(d.SALE_PRICE || 0), adj = Number(d.SALE_ADJ || 0);
+		if (!net && !Number(d.CLIENT_DIRECT_AMT) && !adj) return $td;
+		// 일할 금액은 조정 전 값으로 보이고(올리면 계산식이 맞게), 조정은 아래 줄에
+		dpSaleFill($td, d, net, Number(d.WORK_DAYS || 0), Number(d.TOTAL_DAYS || 0), Number(d.REAL_SALE || 0) - adj);
+		if (r && !monthClosed && d.DEPLOY_SQ) {
+			$td.append($('<button type="button" class="dp-adj-btn">').text('±').attr({ title: '실매출 조정(사유와 함께 더하거나 빼기, 여러 건)', 'aria-label': r.STAFF_NM + ' 실매출 조정' }).on('click', function(e) {
+				e.stopPropagation();
+				dpAdjPopup({ ym: ym, deploySq: d.DEPLOY_SQ, kind: 'SALE', who: r.STAFF_NM + ' · ' + (d.PRJ_NM || ''), hint: '계산 실매출 ' + dpWon(Number(d.REAL_SALE || 0) - adj) + ' 에 조정 합계를 더한 값이 영업이익·매출 현황에 쓰입니다.',
+					done: function() { load(function() { if (detailRow) refreshDetail(); }); } });
+			}));
+		}
+		if (adj) $td.append($('<div class="dp-adj">').text((adj > 0 ? '+' : '') + dpWon(adj) + ' 조정 → 실매출 ' + dpWon(d.REAL_SALE)).attr('title', '실매출 조정 · ' + (d.SALE_ADJ_REASON || '')));
+		return $td;
 	}
 
 	// 다른 계약: 정규·수습 직원에게 함께 걸린 기타·외부 계약(매입처에 주는 돈). 우리 급여·급여명세서에 들어가지 않는다
