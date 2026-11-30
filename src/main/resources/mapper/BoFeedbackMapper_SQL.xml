@@ -90,4 +90,31 @@
 	<select id="selectLatestUpdate" resultType="java.lang.Integer">
 		SELECT MAX(UPD_SQ) FROM TB_EEP_UPDATE_H
 	</select>
+
+	<!-- 화면 수정 이력(sql/edit_log.sql) -->
+	<insert id="insertEditLog" parameterType="hashMap">
+		INSERT INTO TB_EEP_EDIT_LOG_H (SCREEN_URL, SCREEN_NM, EMPLY_ID, EMPLY_NM, ACT_NM, TARGET_NM, DIFF_TXT)
+		VALUES (#{url}, #{screen}, #{id}, #{name}, #{act}, #{target}, #{diff})
+	</insert>
+
+	<delete id="deleteOldEditLog">
+		DELETE FROM TB_EEP_EDIT_LOG_H WHERE REG_DT &lt; DATE_SUB(NOW(), INTERVAL 1 YEAR)
+	</delete>
+
+	<select id="selectEditDay" parameterType="hashMap" resultType="hashMap">
+		SELECT DATE_FORMAT(REG_DT, '%H:%i') AS TM, EMPLY_NM, ACT_NM, TARGET_NM, DIFF_TXT, (EMPLY_ID = #{ME}) AS MINE
+		FROM TB_EEP_EDIT_LOG_H
+		WHERE SCREEN_URL = #{URL} AND REG_DT &gt;= #{DAY} AND REG_DT &lt; DATE_ADD(#{DAY}, INTERVAL 1 DAY)
+		ORDER BY REG_DT DESC, EDIT_SQ DESC
+		LIMIT 500
+	</select>
+
+	<!-- 월별: 날짜·사람별 건수(화면에서 날짜로 묶는다) -->
+	<select id="selectEditMonth" parameterType="hashMap" resultType="hashMap">
+		SELECT DATE_FORMAT(REG_DT, '%Y-%m-%d') AS DAY, EMPLY_NM, COUNT(*) AS CNT
+		FROM TB_EEP_EDIT_LOG_H
+		WHERE SCREEN_URL = #{URL} AND REG_DT &gt;= #{FROM} AND REG_DT &lt; DATE_ADD(#{FROM}, INTERVAL 1 MONTH)
+		GROUP BY DATE_FORMAT(REG_DT, '%Y-%m-%d'), EMPLY_NM
+		ORDER BY DAY DESC, CNT DESC
+	</select>
 </mapper>

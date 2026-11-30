@@ -18,4 +18,8 @@ public interface BoFeedbackMapper {
 	public int updateUpdateKind(Map<String, Object> param);						//UPD_SQ, KIND_CD, MAJOR_YN (sql/update_kind.sql)
 	public Map<String, Object> selectUpdate(Map<String, Object> param);			//UPD_SQ → 피드백 요청자·진행자 포함
 	public Integer selectLatestUpdate();
+	public int insertEditLog(Map<String, Object> param);						//url, screen, id, name, act, target, diff (sql/edit_log.sql)
+	public int deleteOldEditLog();												//1년 지난 수정 이력
+	public List<Map<String, Object>> selectEditDay(Map<String, Object> param);	//URL, DAY(yyyy-MM-dd), ME
+	public List<Map<String, Object>> selectEditMonth(Map<String, Object> param);	//URL, FROM(yyyy-MM-01)
 }

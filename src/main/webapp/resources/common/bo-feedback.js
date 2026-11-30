@@ -202,6 +202,15 @@
 		var hold = false, $x = $t.on('mouseenter', function () { hold = true; }).on('mouseleave', function () { hold = false; });
 		(function wait(n) { setTimeout(function () { if (hold) wait(2000); else $x.fadeOut(400, function () { $x.remove(); }); }, n); })(8000);
 	}
+	// 지금 보는 탭의 창(「🕘 수정 이력」 버튼·팝업은 그 화면 안에 있다)
+	function viewWin() {
+		var on = document.querySelector('#boTabs .bo-tab.on'), t = on && on.tab;
+		try { return t && !t.self && t.frame ? t.frame.contentWindow : window; } catch (e) { return window; }
+	}
+	function openHistory() { var w = viewWin(); if (w.BO_EDIT && w.BO_EDIT.history) w.BO_EDIT.history(); }
+	function paintHistCount(n) {
+		try { var b = viewWin().document.querySelector('.bo-edit-hist .cnt'); if (b) b.textContent = n ? String(n) : ''; } catch (e) {}
+	}
 	var editSeen = {};
 	function noticeEdits(view, edits) {
 		var max = edits.reduce(function (m, e) { return Math.max(m, e.at); }, 0);
@@ -229,7 +238,8 @@
 				$pop.append($('<div class="r">').toggleClass('busy', !!u.busy).append($('<span class="c">').text(String(u.name).charAt(0)), $('<b>').text(u.name),
 					$('<span class="s">').text((u.busy ? '작업 중: ' : '') + u.screen)));
 			});
-			if (edits.length) $pop.append($('<div class="h">').text('이 화면 최근 수정 (오늘 ' + edits.length + '건)'), edits.map(editRow));
+			if (edits.length) $pop.append($('<div class="h">').text('이 화면 최근 수정 (오늘 ' + edits.length + '건)'), edits.map(editRow),
+				$('<button type="button" class="bo-edit-all">→ 전체 수정 이력 보기</button>').on('click', openHistory));
 			$w.append($pop);
 		}
 		if (!list.length && edits.length) $w.attr('title', '');
@@ -247,7 +257,9 @@
 		if (!rows.length) rows = [$('<div class="bo-sheet-row">').append($('<span class="t">').text('지금 접속한 다른 관리자가 없습니다'))[0]];
 		if (whoEdits.length) rows = rows.concat($('<div class="bo-sheet-row bo-edit-h">').text('이 화면 최근 수정 (오늘 ' + whoEdits.length + '건)')[0],
 			whoEdits.map(function (e) { return $('<div class="bo-sheet-row">').append(editRow(e))[0]; }));
-		window.boSheet('지금 접속 중 ' + whoList.length + '명', rows);
+		var sheet, all = $('<button type="button" class="t">').text('🕘 전체 수정 이력 보기').on('click', function () { sheet.close(); openHistory(); });
+		rows.push($('<div class="bo-sheet-row">').append(all)[0]);
+		sheet = window.boSheet('지금 접속 중 ' + whoList.length + '명', rows);
 	}
 	// 휴대폰 ⋯ 메뉴: 상단 바에서 숨긴 피드백·홈페이지/관리자 전환
 	function openMore() {
@@ -268,7 +280,7 @@
 				var r = res && res.result;
 				if (!r) return;
 				paintWho(r.list || [], r.edits);
-				if (r.edits) noticeEdits(st.VIEW_URL, r.edits);
+				if (r.edits) { noticeEdits(st.VIEW_URL, r.edits); paintHistCount(r.edits.length); }
 			});
 		}
 		// 2초마다 살펴 팝업을 열고 닫거나 탭을 바꾸면 바로, 아니면 30초(같은 화면에 다른 사람이 있으면 5초)마다 보낸다

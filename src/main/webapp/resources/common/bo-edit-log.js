@@ -134,4 +134,82 @@
 			if (!o.boEdit.TARGET) o.boEdit.TARGET = o.boEdit.SCREEN_NM;
 			$.ajax({ url: '/admin/feedback/editData.do', type: 'POST', data: o.boEdit, global: false });
 		});
+
+	// ── 「🕘 수정 이력」 팝업: 이 화면의 지난 기록을 일별·월별로(DB, 1년). 버튼은 화면 제목 옆, 투입현황은 「컬럼 순서 초기화」 옆 ──
+	var WD = ['일', '월', '화', '수', '목', '금', '토'];
+	function ymd(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+	function dayNm(s) { var d = new Date(s + 'T00:00:00'); return (d.getMonth() + 1) + '/' + d.getDate() + ' (' + WD[d.getDay()] + ')'; }
+	function el(tag, cls, text) { var x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; }
+	api.history = function () {
+		var mode = 'day', day = ymd(new Date()), ym = day.slice(0, 7), rows = [], who = '', act = '';
+		var box = el('div', 'bo-hist'), bar = el('div', 'bo-hist-bar'), body = el('div', 'bo-hist-body');
+		box.append(bar, body);
+		function btn(text, on, fn, cls) { var b = el('button', 'btn btn-sm ' + (cls || (on ? 'btn-primary' : 'btn-outline-primary')), text); b.type = 'button'; b.onclick = fn; return b; }
+		function sel(label, list, val, fn) {
+			var s = el('select', 'form-control form-control-sm'); s.style.width = 'auto'; s.setAttribute('aria-label', label);
+			[['', '전체 ' + label]].concat(list.map(function (x) { return [x, x]; })).forEach(function (o) { var op = el('option', '', o[1]); op.value = o[0]; s.appendChild(op); });
+			s.value = val; s.onchange = function () { fn(s.value); draw(); }; return s;
+		}
+		function move(n) {
+			if (mode === 'day') { var d = new Date(day + 'T00:00:00'); d.setDate(d.getDate() + n); day = ymd(d); }
+			else { var m = new Date(ym + '-01T00:00:00'); m.setMonth(m.getMonth() + n); ym = ymd(m).slice(0, 7); }
+			load();
+		}
+		function draw() {
+			bar.innerHTML = '';
+			var seg = el('div', 'btn-group'); seg.setAttribute('role', 'group');
+			seg.append(btn('일별', mode === 'day', function () { mode = 'day'; load(); }), btn('월별', mode === 'month', function () { mode = 'month'; ym = day.slice(0, 7); load(); }));
+			var nav = el('span', 'bo-hist-nav');
+			var prev = btn('‹', false, function () { move(-1); }, 'btn-light'), next = btn('›', false, function () { move(1); }, 'btn-light');
+			prev.setAttribute('aria-label', mode === 'day' ? '전날' : '전달'); next.setAttribute('aria-label', mode === 'day' ? '다음날' : '다음 달');
+			nav.append(prev, el('b', '', mode === 'day' ? day + ' (' + WD[new Date(day + 'T00:00:00').getDay()] + ')' : ym), next);
+			bar.append(seg, nav);
+			body.innerHTML = '';
+			if (mode === 'month') {
+				if (!rows.length) { body.appendChild(el('p', 'bo-hist-empty', '이 달에는 수정 기록이 없습니다.')); return; }
+				var by = {}, order = [];
+				rows.forEach(function (r) { if (!by[r.DAY]) { by[r.DAY] = []; order.push(r.DAY); } by[r.DAY].push(r); });
+				var t = el('table', 'table table-sm table-hover mb-0'), tb = el('tbody');
+				t.innerHTML = '<thead><tr><th>날짜</th><th>건수</th><th>누가</th></tr></thead>';
+				order.forEach(function (d) {
+					var tr = el('tr'), sum = by[d].reduce(function (s, r) { return s + Number(r.CNT); }, 0);
+					tr.append(el('td', '', dayNm(d)), el('td', '', String(sum)), el('td', '', by[d].map(function (r) { return (r.EMPLY_NM || '?') + ' ' + r.CNT; }).join(' · ')));
+					tr.style.cursor = 'pointer'; tr.tabIndex = 0; tr.title = '눌러서 그날 기록 보기';
+					tr.onclick = tr.onkeydown = function (e) { if (e.type === 'keydown' && e.key !== 'Enter') return; mode = 'day'; day = d; load(); };
+					tb.appendChild(tr);
+				});
+				t.appendChild(tb); body.appendChild(t);
+				return;
+			}
+			var names = [], acts = [];
+			rows.forEach(function (r) { if (names.indexOf(r.EMPLY_NM) < 0) names.push(r.EMPLY_NM); if (acts.indexOf(r.ACT_NM) < 0) acts.push(r.ACT_NM); });
+			bar.append(sel('사람', names, who, function (v) { who = v; }), sel('동작', acts, act, function (v) { act = v; }));
+			var list = rows.filter(function (r) { return (!who || r.EMPLY_NM === who) && (!act || r.ACT_NM === act); });
+			body.appendChild(el('div', 'bo-hist-day', dayNm(day) + ' · ' + list.length + '건'));
+			if (!list.length) body.appendChild(el('p', 'bo-hist-empty', '이 날에는 수정 기록이 없습니다.'));
+			list.forEach(function (r) {
+				var ev = el('div', 'bo-hist-ev');
+				ev.append(el('span', 'tm', r.TM), el('b', '', r.MINE == 1 ? '나' : r.EMPLY_NM), el('span', '', (r.ACT_NM || '') + ' · ' + (r.TARGET_NM || '')));
+				String(r.DIFF_TXT || '').split('\n').filter(Boolean).forEach(function (l) { ev.appendChild(el('div', 'd', l)); });
+				body.appendChild(ev);
+			});
+		}
+		function load() {
+			$.ajax({ url: '/admin/feedback/editHistoryData.do', type: 'POST', global: false, data: mode === 'day' ? { SCREEN_URL: location.pathname, DAY: day } : { SCREEN_URL: location.pathname, YM: ym } })
+				.done(function (res) { if (res.error) { body.textContent = res.error; return; } rows = res.result || []; who = act = ''; draw(); })
+				.fail(function () { body.textContent = '불러오지 못했습니다. 다시 로그인한 뒤 시도해 주세요.'; });
+		}
+		bootbox.dialog({ title: '🕘 ' + screen() + ' 수정 이력', message: box, size: 'large', onEscape: true, backdrop: true });
+		draw(); load();
+	};
+	$(function () {
+		if (location.pathname.indexOf('/admin/') !== 0 || !document.querySelector('.content-wrapper') || document.documentElement.classList.contains('in-pop')) return;
+		var reset = document.getElementById('btnResetCols'), title = document.querySelector('.card-title.bTitle');
+		if (!reset && !title) return;
+		var b = el('button', 'btn btn-sm btn-outline-primary bo-edit-hist', '🕘 수정 이력');
+		b.type = 'button'; b.title = '이 화면을 누가 언제 무엇을 바꿨는지 일별·월별로 봅니다';
+		b.appendChild(el('span', 'cnt')); b.onclick = api.history;
+		if (reset) { b.classList.add('mr-1'); reset.parentNode.insertBefore(b, reset); }
+		else { b.classList.add('ml-2'); title.parentNode.insertBefore(b, title.nextSibling); }
+	});
 })();

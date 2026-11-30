@@ -289,7 +289,41 @@ public class BoFeedbackController {
 					list.removeLast();
 				}
 			}
+			// 「🕘 수정 이력」용 DB 기록. 실패해도 저장한 사람 화면엔 영향 없게(메모리 기록은 남음)
+			try {
+				Map<String, Object> row = new HashMap<>(e);
+				row.put("url", url);
+				mapper.insertEditLog(row);
+				String today = (String) e.get("day");
+				if (!today.equals(purgedDay)) {
+					purgedDay = today;
+					mapper.deleteOldEditLog();
+				}
+			} catch (Exception x) {
+				System.out.println("EDIT_LOG_ERROR " + x.getClass().getSimpleName() + " " + x.getMessage());
+			}
 			return null;
+		});
+	}
+
+	private static volatile String purgedDay = "";
+
+	/** 「🕘 수정 이력」 팝업: DAY(yyyy-MM-dd) 면 그날 기록, YM(yyyy-MM) 이면 날짜·사람별 건수. 그 화면을 열 수 있는 사람만 */
+	@RequestMapping(value = "/admin/feedback/editHistoryData.do", method = RequestMethod.POST)
+	public ModelAndView editHistoryData(@RequestParam Map<String, Object> p, HttpSession session) {
+		return run(() -> {
+			String id = loginId(session), url = str(p, "SCREEN_URL"), day = str(p, "DAY"), ym = str(p, "YM");
+			require(url.startsWith("/admin/") && systemService.access(id).allows(url), "권한이 없는 화면입니다.");
+			Map<String, Object> q = new HashMap<>();
+			q.put("URL", url);
+			if (ym.matches("\\d{4}-\\d{2}")) {
+				q.put("FROM", ym + "-01");
+				return mapper.selectEditMonth(q);
+			}
+			require(day.matches("\\d{4}-\\d{2}-\\d{2}"), "날짜를 확인해 주세요.");
+			q.put("DAY", day);
+			q.put("ME", id);
+			return mapper.selectEditDay(q);
 		});
 	}
 
