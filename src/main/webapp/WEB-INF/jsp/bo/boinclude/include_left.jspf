@@ -146,7 +146,7 @@
       /* 안 본 피드백 상태가 있으면 ⋯ 에 노란 점 */
       .main-header #fbBtn:has(.fb-dot:not([hidden])) ~ .bo-more::after { content: ''; position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: #e0a800; }
       .main-header .bo-who { margin-right: 2px; }
-      .main-header .bo-who > .fa-user-friends, .main-header .bo-who-chip { display: none; }
+      .main-header .bo-who > .fa-user-friends, .main-header .bo-who-chip, .main-header .bo-who-pop { display: none !important; }
       .main-header .bo-who-n { display: inline-flex; align-items: center; height: 34px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(17,17,17,.12); background: #fff; color: #0b6e8a; font-size: 13px; font-weight: 700; white-space: nowrap; }
       .main-header .bo-who-n.busy { border-color: #c82333; color: #a32020; background: #fdeaea; }
       .bo-tabs .bo-tab-pick { flex: 0 1 auto; min-width: 0; max-width: 100%; height: 34px; padding: 0 12px; border: 1px solid #0b6e8a; border-radius: 8px; background: #eef9fc; color: #0b6e8a; font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

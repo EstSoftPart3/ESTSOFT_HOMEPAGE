@@ -178,9 +178,18 @@
 		$w.attr('title', list.length ? '' : '지금 접속한 다른 관리자가 없습니다');
 		list.slice(0, 8).forEach(function (u) {
 			var tip = u.name + ' · ' + (u.busy ? '작업 중: ' : '') + u.screen;
-			$w.append($('<span class="bo-who-chip" tabindex="0" role="img">').toggleClass('busy', !!u.busy).text(String(u.name).charAt(0)).attr({ title: tip, 'aria-label': tip }));
+			$w.append($('<span class="bo-who-chip" tabindex="0" role="img">').toggleClass('busy', !!u.busy).text(String(u.name).charAt(0)).attr('aria-label', tip));
 		});
-		if (list.length > 8) $w.append($('<span class="bo-who-chip more" tabindex="0" role="img">').text('+' + (list.length - 8)).attr('title', list.slice(8).map(function (u) { return u.name; }).join(', ')));
+		if (list.length > 8) $w.append($('<span class="bo-who-chip more" tabindex="0" role="img">').text('+' + (list.length - 8)).attr('aria-label', '외 ' + (list.length - 8) + '명'));
+		// 영역에 마우스를 올리거나 칩에 포커스가 오면 펼쳐지는 전체 목록(CSS :hover·:focus-within). 휴대폰은 숫자 칩 → 시트
+		if (list.length) {
+			var $pop = $('<div class="bo-who-pop" role="tooltip">').append($('<div class="h">').text('지금 접속 중 ' + list.length + '명'));
+			list.forEach(function (u) {
+				$pop.append($('<div class="r">').toggleClass('busy', !!u.busy).append($('<span class="c">').text(String(u.name).charAt(0)), $('<b>').text(u.name),
+					$('<span class="s">').text((u.busy ? '작업 중: ' : '') + u.screen)));
+			});
+			$w.append($pop);
+		}
 		// 휴대폰(767px 이하)에서만 보이는 숫자 칩 하나. 칩·툴팁 대신 누르면 목록(데스크톱은 CSS 로 숨김)
 		whoList = list;
 		$w.append($('<button type="button" class="bo-who-n" aria-haspopup="dialog">').toggleClass('busy', list.some(function (u) { return u.busy; }))
