@@ -180,6 +180,10 @@
 		<!-- 실매출 = 일할 매출 + 그 달 실매출 조정(TB_EEP_SALE_ADJ_R, 사유와 함께 더하거나 뺀 금액) -->
 		SELECT P.PAY_YM, P.DEPLOY_SQ, P.STAFF_SQ, P.WORK_DAYS, P.TOTAL_DAYS, P.SALE_PRICE, P.COST_PRICE, P.REAL_SALE + IFNULL(A.AMT, 0) AS REAL_SALE, A.AMT AS SALE_ADJ, A.REASON AS SALE_ADJ_REASON
 			, P.BASE_AMT, D.CLIENT_NM, D.PRJ_NM, D.START_DT, D.EMP_TYPE_CD AS DEPLOY_TYPE, D.CLIENT_DIRECT_CD, D.CLIENT_DIRECT_AMT
+			<!-- 계약별 급여 줄(업체 몫 줄의 수당·공제·정산. 본인 계약 줄은 급여 행 값) -->
+			, P.MEAL_AMT, P.RESEARCH_AMT, P.DRIVE_AMT, P.CHILD_AMT, P.BONUS_AMT, P.FUEL_AMT
+			, P.NP_AMT, P.HI_AMT, P.LTC_AMT, P.EI_AMT, P.ACC_AMT, P.IT_AMT, P.LIT_AMT
+			, P.NP_SETTLE, P.HI_SETTLE, P.EI_SETTLE, P.LTC_SETTLE, P.IT_SETTLE, P.LIT_SETTLE, P.MUTUAL_AMT, P.ETC_DED
 			, D.END_DT, D.PROB_END_DT, D.WORK_AREA, D.GRADE_CD, D.MEMO, D.OFFICE_YN, S1.PARTNER_NM AS SALE_PARTNER_NM, S2.PARTNER_NM AS BUY_PARTNER_NM
 		FROM TB_EEP_PAYROLL_D P
 		LEFT JOIN TB_EEP_SALE_ADJ_R A ON A.PAY_YM = P.PAY_YM AND A.DEPLOY_SQ = P.DEPLOY_SQ
@@ -239,6 +243,15 @@
 	<update id="updatePayrollField" parameterType="hashMap">
 		UPDATE TB_EEP_PAYROLL_M SET ${FIELD} = #{VALUE}, MANUAL_FIELDS = #{MANUAL_FIELDS}, UPDT_EMPLY_ID = #{UPDT_EMPLY_ID}, UPDT_DT = NOW()
 		WHERE PAY_YM = #{YM} AND STAFF_SQ = #{STAFF_SQ}
+	</update>
+
+	<!-- 계약별 급여 줄(업체 몫) 한 칸. FIELD 는 서비스가 정해진 칸 이름인지 확인한 값 -->
+	<update id="updatePayrollDetailField" parameterType="hashMap">
+		UPDATE TB_EEP_PAYROLL_D SET ${FIELD} = #{VALUE} WHERE PAY_YM = #{YM} AND DEPLOY_SQ = #{DEPLOY_SQ} AND STAFF_SQ = #{STAFF_SQ}
+	</update>
+
+	<update id="updatePayrollManual" parameterType="hashMap">
+		UPDATE TB_EEP_PAYROLL_M SET MANUAL_FIELDS = #{MANUAL_FIELDS}, UPDT_EMPLY_ID = #{UPDT_EMPLY_ID}, UPDT_DT = NOW() WHERE PAY_YM = #{YM} AND STAFF_SQ = #{STAFF_SQ}
 	</update>
 
 	<update id="updatePayrollDeductions" parameterType="hashMap">

@@ -119,8 +119,8 @@ public class PayCalcCheck {
 		same(row.get("PAY_TOTAL"), 4700000L, "지급계");
 		same(row.get("DED_TOTAL"), 600450L, "공제계");
 		same(row.get("NET"), 4099550L, "실지급");
-		same(row.get("COMPANY"), 382450L, "회사부담 = 4대보험 회사분(퇴직금은 영업이익에서 빼지 않음)");
-		same(row.get("PROFIT"), 1917550L, "영업이익");
+		same(row.get("COMPANY"), 382450L, "회사부담 = 4대보험 회사분");
+		same(row.get("PROFIT"), 1917550L - 470000L, "영업이익(11/26 부터 퇴직금 적립 = 지급 1/10 을 뺌)");
 		same(BoPayrollService.flags(row).get(0).get("K"), "상여", "확인 사항 키워드");
 		row.put("LEDGER_PAY", 4900000L);
 		same(BoPayrollService.flags(row).get(1).get("D").toString().split("\n")[2], "차이 +200,000", "대장차 설명");
@@ -137,7 +137,17 @@ public class PayCalcCheck {
 		same(row.get("PAY_TOTAL"), 4700000L, "기타 계약 몫은 지급계에 안 들어감");
 		same(row.get("COMPANY"), 382450L, "기타 계약 몫은 회사부담에 안 들어감");
 		same(row.get("BUY"), 600000L, "외부 매입");
-		same(row.get("PROFIT"), 1917550L - 600000L, "영업이익에서 외부 매입을 뺌");
+		same(row.get("PROFIT"), 1917550L - 470000L - 600000L, "영업이익에서 외부 매입을 뺌");
+		// 계약별 급여 줄: 업체 몫 줄의 수당은 기타에 더해지고, 그 줄 공제는 그 줄 실지급에서만 빠진다(본인 급여는 그대로)
+		split.put("BONUS_AMT", 50000L);
+		split.put("ETC_DED", 20000L);
+		BoPayrollService.derive(rows, ds);
+		same(row.get("BUY"), 650000L, "업체 몫 줄 수당은 기타에 더함");
+		same(split.get("PAY_TOTAL") + "/" + split.get("DED_TOTAL") + "/" + split.get("NET"), "650000/20000/630000", "업체 몫 줄 지급계·공제계·실지급");
+		same(row.get("PAY_TOTAL"), 4700000L, "본인 지급계는 그대로");
+		same(d.get("LINE"), false, "본인 계약 줄은 급여 행을 쓴다");
+		split.remove("BONUS_AMT");
+		split.remove("ETC_DED");
 		// 고용보험알바(본인 계약) + P4H(기타) + MCS(수수료): 업체 몫은 기타·수수료로 따로
 		d.put("DEPLOY_TYPE", "EMP_INS");
 		Map<String, Object> fee = new HashMap<>(split);
@@ -452,7 +462,7 @@ public class PayCalcCheck {
 		same(by.get("2").get(0).get("WHY"), "만근 미달: 2026-05 근무 21/31일", "만근 미달 이유");
 		same(BonusCalc.sumFor(by.get("1"), "2026-10"), 100000L, "추천 계약 시 → 추천인 익월");
 		same(BonusCalc.sumFor(by.get("1"), "2027-01"), 200000L, "추천 3개월 근속");
-		same(by.get("1").get(1).get("LABEL"), "인재추천 계약 (가나다)", "추천 항목 이름");
+		same(by.get("1").get(1).get("LABEL"), "인재추천 1개월 (가나다)", "추천 항목 이름(계약 시 회차는 화면 용어대로 1개월)");
 		bonuses.get(0).put("USE_YN", "N");
 		same(BonusCalc.byRecipient(BonusCalc.plans(bonuses, applies, deploys)).get("1").size(), 2, "사용 끈 항목은 빠짐");
 		try {

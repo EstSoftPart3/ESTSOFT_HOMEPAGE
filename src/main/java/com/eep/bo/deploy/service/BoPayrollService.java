@@ -792,11 +792,24 @@ public class BoPayrollService {
 				if (PayCalc.isSalaried(dt)) {
 					salaried = true;
 				}
-				if (hasOwn && !dt.isEmpty() && !PayCalc.isOwn(dt)) {
+				// 계약별 급여 줄: 본인 계약과 함께 있는 업체 몫 계약은 그 줄의 기본·수당·공제·정산을 따로 가진다(LINE=true). 줄 지급계가 기타·수수료로 나간다
+				boolean line = hasOwn && !dt.isEmpty() && !PayCalc.isOwn(dt);
+				d.put("LINE", line);
+				if (line) {
+					long lp = 0, ld = 0;
+					for (String f : PAY_FIELDS) {
+						lp += n(d.get(f));
+					}
+					for (String f : DED_FIELDS) {
+						ld += n(d.get(f));
+					}
+					d.put("PAY_TOTAL", lp);
+					d.put("DED_TOTAL", ld);
+					d.put("NET", lp - ld);
 					if (PayCalc.isFee(dt)) {
-						fee += n(d.get("BASE_AMT"));
+						fee += lp;
 					} else {
-						buy += n(d.get("BASE_AMT"));
+						buy += lp;
 					}
 				}
 			}
@@ -927,6 +940,18 @@ public class BoPayrollService {
 		require(!found.isEmpty(), "급여 행을 찾지 못했습니다. 새로 고쳐 주세요.");
 		Map<String, Object> cur = found.get(0);
 		Set<String> manual = manual(cur);
+		// 계약별 급여 줄: DEPLOY_SQ 를 보냈고 그 건이 본인 계약과 함께 있는 업체 몫 계약이면 그 줄(PAYROLL_D)에 저장한다. 아니면 지금처럼 급여 행
+		if (!str(p.get("DEPLOY_SQ")).isEmpty() && !"MEMO".equals(field)) {
+			List<Map<String, Object>> ds = mapper.selectPayrollDetails(q);
+			boolean hasOwn = ds.stream().anyMatch(d -> PayCalc.isOwn(str(d.get("DEPLOY_TYPE"))));
+			Map<String, Object> d = ds.stream().filter(x -> str(x.get("DEPLOY_SQ")).equals(str(p.get("DEPLOY_SQ")))).findFirst().orElse(null);
+			require(d != null, "그 달 투입 건을 찾지 못했습니다. 새로 고쳐 주세요.");
+			String dt = str(d.get("DEPLOY_TYPE"));
+			if (hasOwn && !dt.isEmpty() && !PayCalc.isOwn(dt)) {
+				saveLineField(ym, cur, d, field, raw, manual, loginId);
+				return;
+			}
+		}
 		Object value;
 		if ("MEMO".equals(field)) {
 			value = raw;
@@ -948,6 +973,31 @@ public class BoPayrollService {
 		if (!"MEMO".equals(field)) {
 			change(ym, p.get("STAFF_SQ"), field, cur.get(field), value, raw.isEmpty() && AUTO_FIELDS.contains(field) ? "자동으로 되돌림" : null, loginId);
 		}
+	}
+
+	/**
+	 * 업체 몫 계약 줄의 한 칸. 기본은 값을 넣으면 그 건을 수기로 고정(급여 행 MANUAL_FIELDS 의 D+투입번호), 빈칸이면 고정을 풀어 다음 계산 때 계약단가 일할로 돌아간다.
+	 * 이력은 급여 수정이력에 LINE_칸이름 으로 남긴다(사유에 그 계약 이름). 되돌리기는 칸을 다시 고치는 것으로 한다
+	 */
+	private void saveLineField(String ym, Map<String, Object> cur, Map<String, Object> d, String field, String raw, Set<String> manual, String loginId) {
+		Map<String, Object> q = one("YM", ym);
+		q.put("STAFF_SQ", cur.get("STAFF_SQ"));
+		q.put("DEPLOY_SQ", d.get("DEPLOY_SQ"));
+		String pin = "D" + d.get("DEPLOY_SQ");
+		boolean base = "BASE_AMT".equals(field), unpin = base && raw.isEmpty();
+		long value = unpin ? n(d.get(field)) : BoDeployService.money(raw.isEmpty() ? "0" : raw);
+		require(DED_FIELDS.contains(field) || value >= 0, "지급 금액은 0 이상이어야 합니다.");
+		if (!unpin) {
+			q.put("FIELD", field);
+			q.put("VALUE", value);
+			require(mapper.updatePayrollDetailField(q) == 1, "그 달 투입 건을 찾지 못했습니다. 새로 고쳐 주세요.");
+		}
+		if (base && (unpin ? manual.remove(pin) : manual.add(pin))) {
+			q.put("MANUAL_FIELDS", String.join(",", manual));
+			q.put("UPDT_EMPLY_ID", loginId);
+			mapper.updatePayrollManual(q);
+		}
+		change(ym, cur.get("STAFF_SQ"), "LINE_" + field, d.get(field), value, "계약 줄: " + label(d) + (unpin ? " · 자동으로 되돌림" : ""), loginId);
 	}
 
 	public void setClosed(String ym, boolean close, String reason, String loginId) {

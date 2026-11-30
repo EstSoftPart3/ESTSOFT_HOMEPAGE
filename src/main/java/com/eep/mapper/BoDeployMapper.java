@@ -65,6 +65,8 @@ public interface BoDeployMapper {
 	public int deleteEmptyPayroll(Map<String, Object> param);					//YM, KEEP(유지할 STAFF_SQ) 외 입력 없는 행
 	public int updatePayrollField(Map<String, Object> param);					//YM, STAFF_SQ, FIELD(서비스의 허용 목록), VALUE, MANUAL_FIELDS
 	public int updatePayrollDeductions(Map<String, Object> param);				//대장의 공제 칸과 LEDGER_PAY
+	public int updatePayrollDetailField(Map<String, Object> param);				//계약별 급여 줄 한 칸: YM, DEPLOY_SQ, STAFF_SQ, FIELD(허용 목록), VALUE
+	public int updatePayrollManual(Map<String, Object> param);					//YM, STAFF_SQ, MANUAL_FIELDS
 	public int insertPayrollChange(Map<String, Object> param);
 	public List<Map<String, Object>> selectStaffAcks(Map<String, Object> param);	//STAFF_SQ 의 상여 제외(✕) 달
 	public List<Map<String, Object>> selectBonusList();							//상여 조건 + 켠 사람 수

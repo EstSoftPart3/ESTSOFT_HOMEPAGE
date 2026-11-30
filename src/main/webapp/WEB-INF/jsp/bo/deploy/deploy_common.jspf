@@ -10,6 +10,11 @@
 	/* 배지 모양·색은 include_top 공통. 여기는 줄 사이 여백만 */
 	.dp-pill { margin: 1px 3px 1px 0; }
 	.dp-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+	/* 정산 칸 태그: 정산 종류와 금액. ＋ 로 추가, 눌러 고치기 */
+	.dp-stl { border: 1px solid #f0c9a0; background: #fff6ec; color: #8a4b08; border-radius: 10px; padding: 0 7px; margin: 1px 0 1px 3px; font-size: 11.5px; line-height: 18px; white-space: nowrap; }
+	.dp-stl b { font-variant-numeric: tabular-nums; } .dp-stl:disabled { opacity: 1; cursor: default; }
+	.dp-stl-add { border: 1px dashed #b9c2ca; background: none; color: #8a949c; border-radius: 10px; padding: 0 6px; margin-left: 3px; font-size: 11px; line-height: 18px; }
+	.dp-stl-add:hover, .dp-stl-add:focus, .dp-stl:hover:not(:disabled) { border-color: #0b6e8a; color: #0b6e8a; }
 	.dp-name { background: none; border: 0; padding: 0; color: #0b6e8a; font-weight: 600; text-decoration: underline; cursor: pointer; }
 	.dp-mute { color: #8a949c; }
 	.dp-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 14px; }
@@ -64,6 +69,37 @@
 var DP_PAY = [['BASE_AMT', '기본'], ['MEAL_AMT', '식대'], ['RESEARCH_AMT', '연구비'], ['DRIVE_AMT', '운전보조금'], ['CHILD_AMT', '자녀보육'], ['BONUS_AMT', '상여'], ['FUEL_AMT', '유류비']];
 var DP_DED = [['NP_AMT', '국민연금'], ['HI_AMT', '건강보험'], ['LTC_AMT', '장기요양'], ['EI_AMT', '고용보험'], ['ACC_AMT', '산재보험'], ['IT_AMT', '소득세'], ['LIT_AMT', '지방소득세'],
 	['NP_SETTLE', '국민연금 정산'], ['HI_SETTLE', '건강보험 정산'], ['EI_SETTLE', '고용보험 정산'], ['LTC_SETTLE', '장기요양 정산'], ['IT_SETTLE', '소득세 정산'], ['LIT_SETTLE', '지방소득세 정산'], ['MUTUAL_AMT', '상조회비'], ['ETC_DED', '기타공제']];
+
+// 정산 칸(투입현황·급여관리 공통): 0 이 아닌 정산마다 태그(종류 금액), ＋ 로 종류·금액을 골라 추가, 태그를 누르면 고치기·지우기.
+// o = 급여 행 또는 계약 줄, key = 저장 키({ YM, STAFF_SQ } 에 계약 줄이면 DEPLOY_SQ), locked = 마감 달(보기만), saved = 저장 뒤 다시 그리기
+var DP_SETTLE = [['NP_SETTLE', '국민연금'], ['HI_SETTLE', '건강보험'], ['EI_SETTLE', '고용보험'], ['LTC_SETTLE', '장기요양'], ['IT_SETTLE', '소득세'], ['LIT_SETTLE', '지방소득세']];
+function dpSettleSum(o) { return DP_SETTLE.reduce(function(s, x) { return s + Number(o[x[0]] || 0); }, 0); }
+function dpSettleCell($td, o, key, who, locked, saved) {
+	DP_SETTLE.forEach(function(s) {
+		var v = Number(o[s[0]] || 0);
+		if (!v) return;
+		var $t = $('<button type="button" class="dp-stl">').append($('<span>').text(s[1] + ' '), $('<b>').text(dpWon(v))).attr('aria-label', who + ' ' + s[1] + ' 정산 ' + dpWon(v) + '원' + (locked ? '' : ' 고치기'));
+		if (locked) $t.prop('disabled', true); else $t.on('click', function(e) { e.stopPropagation(); dpSettleEdit(o, key, who, s, saved); });
+		$td.append($t);
+	});
+	if (!locked && DP_SETTLE.some(function(s) { return !Number(o[s[0]] || 0); })) {
+		$td.append($('<button type="button" class="dp-stl-add">').text('＋').attr({ title: '정산 추가', 'aria-label': who + ' 정산 추가' }).on('click', function(e) { e.stopPropagation(); dpSettleEdit(o, key, who, null, saved); }));
+	}
+	return $td.attr('title', '정산 합계 ' + dpWon(dpSettleSum(o)));
+}
+function dpSettleEdit(o, key, who, s, saved) {
+	var $kind = $('<select class="form-control">').attr('aria-label', '정산 종류'), $amt = $('<input class="form-control text-right" inputmode="numeric" placeholder="금액 (돌려주는 정산은 앞에 -)">').attr('aria-label', '정산 금액');
+	(s ? [s] : DP_SETTLE.filter(function(x) { return !Number(o[x[0]] || 0); })).forEach(function(x) { $kind.append($('<option>').val(x[0]).text(x[1] + ' 정산')); });
+	if (s) { $kind.prop('disabled', true); $amt.val(Number(o[s[0]]).toLocaleString('ko-KR')); }
+	function send(v) { hrPost('/admin/pay/saveFieldData.do', $.extend({ FIELD: $kind.val(), VALUE: String(v) }, key), function() { bootbox.hideAll(); saved(); }); }
+	bootbox.dialog({ title: who + ' 정산 ' + (s ? '고치기' : '추가'), message: $('<div>').append($('<label class="small mb-1">').text('종류'), $kind, $('<label class="small mb-1 mt-2">').text('금액'), $amt), buttons: {
+		del: { label: '지우기', className: 'btn-outline-danger' + (s ? '' : ' d-none'), callback: function() { send(0); return false; } },
+		cancel: { label: '닫기', className: 'btn-secondary' },
+		ok: { label: '저장', className: 'btn-primary', callback: function() {
+			var v = String($amt.val()).replace(/[^0-9-]/g, '');
+			if (!Number(v)) { bootbox.alert('금액을 넣어 주세요. 지우려면 「지우기」를 누르세요.'); return false; }
+			send(v); return false; } } } }).on('shown.bs.modal', function() { $amt.trigger('focus'); });
+}
 
 // 상여 조건 글자. STEPS = "개월:조건:금액,..."
 // 상여 기준일·조건 이름은 공통코드 BONUS_BASE·BONUS_COND (hr_script 의 hrCodeMap)

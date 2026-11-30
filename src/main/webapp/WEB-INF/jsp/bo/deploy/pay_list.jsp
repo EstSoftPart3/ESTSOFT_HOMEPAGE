@@ -219,7 +219,7 @@
 	};
 	var PARAMS = [];
 	var LABEL = { CLOSE: '마감', REOPEN: '마감 해제', MEMO: '메모', BONUS: '상여 적용', BONUS_EXCLUDE: '상여 제외' };
-	DP_PAY.concat(DP_DED).forEach(function(d) { LABEL[d[0]] = d[1]; });
+	DP_PAY.concat(DP_DED).forEach(function(d) { LABEL[d[0]] = d[1]; LABEL['LINE_' + d[0]] = d[1] + ' (다른 계약 줄)'; });
 	var ym = moment().format('YYYY-MM'), rows = [], monthClosed = false, shown = {}, checked = {}, sortKey = 'STAFF_NM', sortDir = 1, detailTab = 0, detailRow = null;
 	CHIPS.forEach(function(c) { checked[c[0]] = true; });
 	// 관리자 홈 바로가기: ?ym=YYYY-MM 그 달, &flag=1 확인 필요 칩만 켠 상태
@@ -315,7 +315,7 @@
 		if (vk) v[vk] += Number(r.PAY_TOTAL || 0);
 		r.DETAILS.forEach(function(d) {
 			if (!isOther(r, d) || otherShown(r, d)) return;
-			var amt = Number(d.BASE_AMT || 0), sale = Number(d.REAL_SALE || 0);
+			var amt = lineAmt(d), sale = Number(d.REAL_SALE || 0);
 			v.sale -= sale; if (isFeeT(typeOf(d))) v.fee -= amt; else v.buy -= amt;
 			if (!r.OFFICE) v.profit -= sale - amt;
 		});
@@ -334,7 +334,7 @@
 			}
 			r.DETAILS.forEach(function(d) {
 				if (!isOther(r, d) || !otherShown(r, d)) return;
-				var amt = Number(d.BASE_AMT || 0);
+				var amt = lineAmt(d);
 				k.sale += Number(d.REAL_SALE || 0);
 				if (isFeeT(typeOf(d))) k.fee += amt; else k.buy += amt;
 				if (!r.OFFICE) k.profit += Number(d.REAL_SALE || 0) - amt;
@@ -509,7 +509,7 @@
 			$tr.append((vk ? $('<td class="dp-num">').text(dpWon((cs[0] || {}).COST_PRICE)).append(' <small class="text-muted">계약</small>').attr('title', '투입 건 계약 단가 · 그 달 업체에 실제로 준 돈은 ' + (vk === 'fee' ? '수수료' : '기타') + ' 칸') : own.length > 1 ? $('<td class="dp-num">').text(dpWon((cs[0] || {}).BASE_AMT)).prepend(baseHowBtn(r)) : cell(r, 'BASE_AMT', '')).attr('data-c', 'BASE_AMT'));
 			ALLOW.forEach(function(a) { $tr.append(rs(cell(r, a[0], 'x-allow'))); });
 			$tr.append(rs(vk ? vendorDash('c-allow') : $('<td class="dp-num c-allow font-weight-bold pl-calc">').text(dpWon(r.PAY_TOTAL))));
-			DED.forEach(function(a) { $tr.append(rs(a[0] === '_SETTLE' ? $('<td class="dp-num x-ded pl-calc">').text(dpWon(SETTLES.reduce(function(s, k) { return s + Number(r[k] || 0); }, 0))).attr('title', '정산 합계 · 칸별 정산은 성명을 눌러 상세에서 고칩니다') : cell(r, a[0], 'x-ded'))); });
+			DED.forEach(function(a) { $tr.append(rs(a[0] === '_SETTLE' ? dpSettleCell($('<td class="dp-num x-ded">'), r, { YM: ym, STAFF_SQ: r.STAFF_SQ }, r.STAFF_NM, monthClosed, function() { load(function() { if (detailRow) refreshDetail(); }); }) : cell(r, a[0], 'x-ded'))); });
 			$tr.append(rs(vk ? vendorDash('c-ded') : $('<td class="dp-num c-ded font-weight-bold pl-calc">').text(dpWon(r.DED_TOTAL)))).append(rs(vk ? vendorDash() : $('<td class="dp-num font-weight-bold pl-calc">').text(dpWon(r.NET))))
 				.append(rs($('<td class="dp-num pl-calc">').text(r.DELTA_PCT === undefined ? '' : (r.DELTA_PCT > 0 ? '+' : '') + r.DELTA_PCT + '%').toggleClass('text-danger', Math.abs(r.DELTA_PCT || 0) >= 10)))
 				.append(rs($('<td class="pl-stub">')))
@@ -627,13 +627,25 @@
 		return $td;
 	}
 
+	// 다른 계약 줄(업체 몫)의 지급계. 서버가 그 줄 기본+수당을 PAY_TOTAL 로 붙인다
+	function lineAmt(d) { return Number((d.PAY_TOTAL === undefined ? d.BASE_AMT : d.PAY_TOTAL) || 0); }
+	// 다른 계약 줄의 한 칸: 급여는 계약마다 한 줄이라 이 줄의 기본·수당·공제도 눌러 고친다(투입 건을 붙여 저장 → 그 계약 줄에 남음). 마감 달은 보기만
+	function lineCell(r, d, f, cls) {
+		var $td = $('<td class="dp-num">').addClass(cls);
+		if (monthClosed) return $td.text(dpWon(d[f] || 0));
+		return hrEditable($td, { url: '/admin/pay/saveFieldData.do', key: { YM: ym, STAFF_SQ: r.STAFF_SQ, DEPLOY_SQ: d.DEPLOY_SQ }, field: f, label: r.STAFF_NM + ' ' + (d.PRJ_NM || '다른 계약') + ' ' + (LABEL[f] || f),
+			show: function() { return dpWon(d[f] || 0); }, value: function() { return d[f] || 0; }, saved: function() { load(function() { if (detailRow) refreshDetail(); }); } });
+	}
 	function otherCells(r, d) {
-		var out = contractCells(r, d, false), amt = dpWon(d.BASE_AMT);
-		out.push($('<td class="dp-num" data-c="BASE_AMT">').text(amt).attr('title', '다른 계약 · 매입처에 주는 돈(우리 급여 아님, 급여명세서 없음)'));
-		ALLOW.forEach(function() { out.push($('<td class="x-allow">')); });
-		out.push($('<td class="dp-num c-allow font-weight-bold">').text(amt));
-		DED.forEach(function() { out.push($('<td class="x-ded">')); });
-		out.push($('<td class="c-ded">'), $('<td class="dp-num font-weight-bold">').text(amt), $('<td>'), $('<td class="pl-stub">'));
+		var out = contractCells(r, d, false), pay = lineAmt(d), ded = Number(d.DED_TOTAL || 0);
+		out.push(lineCell(r, d, 'BASE_AMT', '').attr({ 'data-c': 'BASE_AMT', title: '다른 계약 · 매입처에 주는 돈(우리 급여 아님, 급여명세서 없음). 비우고 저장하면 계약단가 일할로 돌아갑니다' }));
+		ALLOW.forEach(function(a) { out.push(lineCell(r, d, a[0], 'x-allow')); });
+		out.push($('<td class="dp-num c-allow font-weight-bold">').text(dpWon(pay)));
+		DED.forEach(function(a) {
+			out.push(a[0] === '_SETTLE' ? dpSettleCell($('<td class="dp-num x-ded">'), d, { YM: ym, STAFF_SQ: r.STAFF_SQ, DEPLOY_SQ: d.DEPLOY_SQ }, r.STAFF_NM + ' ' + (d.PRJ_NM || '다른 계약'), monthClosed, function() { load(function() { if (detailRow) refreshDetail(); }); })
+				: lineCell(r, d, a[0], 'x-ded'));
+		});
+		out.push($('<td class="dp-num c-ded font-weight-bold">').text(dpWon(ded)), $('<td class="dp-num font-weight-bold">').text(dpWon(pay - ded)), $('<td>'), $('<td class="pl-stub">'));
 		for (var i = 0; i < 5; i++) out.push($('<td class="x-pl">'));
 		out.push($('<td class="pl-profit">'), $('<td class="rf-by-td">'), $('<td class="rf-pick-td">'), $('<td>'), $('<td>'), $('<td>'));
 		return out;
@@ -756,7 +768,7 @@
 		cs.forEach(function(d) { if (!isOther(r, d)) ownBase += Number(d.BASE_AMT || 0); });
 		var extra = Number(r.PAY_TOTAL || 0) - ownBase; // 식대·수당·상여(첫 급여 줄에 붙인다)
 		cs.forEach(function(d) {
-			var t = typeOf(d) || r.EMP_TYPE_CD, k = isOther(r, d) ? (isFeeT(t) ? 'FEE' : 'ETC') : 'PAY', nm = TYPE_NM[t] || t || '', amt = Number(d.BASE_AMT || 0), how = d.HOW || dpWon(amt);
+			var t = typeOf(d) || r.EMP_TYPE_CD, k = isOther(r, d) ? (isFeeT(t) ? 'FEE' : 'ETC') : 'PAY', nm = TYPE_NM[t] || t || '', amt = k === 'PAY' ? Number(d.BASE_AMT || 0) : lineAmt(d), how = (d.HOW || dpWon(amt)) + (k !== 'PAY' && amt !== Number(d.BASE_AMT || 0) ? ' + 줄 수당 ' + dpWon(amt - Number(d.BASE_AMT || 0)) : '');
 			var vendor = (/\(([^)]+)\)/.exec(nm) || [])[1] || d.BUY_PARTNER_NM || nm;
 			if (k === 'PAY' && first) { if (extra) { how += ' + 식대·수당 ' + dpWon(extra); amt += extra; } first = false; }
 			out.push({ k: k, name: nm, to: k === 'PAY' ? '이에스티 → 본인' : '이에스티 → ' + vendor, amt: amt, how: how + (k === 'PAY' ? ' · 급여명세서 있음' : ' · 급여명세서 없음') });
