@@ -414,10 +414,15 @@
 		var shown = part ? (vis || []).filter(function(x) { return m.by[x.DEPLOY_SQ]; }) : [];
 		if (shown.length > 1) m = { NET: shown.reduce(function(s, x) { return s + m.by[x.DEPLOY_SQ].NET; }, 0), PROFIT: shown.reduce(function(s, x) { return s + m.by[x.DEPLOY_SQ].PROFIT; }, 0) };
 		else if (part) m = {};
+		// 본인 계약도 있는 사람의 업체 몫 줄(P4H 칩만 켠 때 등): 본인 급여·공제가 아니라 그 건 업체 몫만 보인다
+		var vend = !!(part && top && PAY_OWN.indexOf(top.EMP_TYPE_CD) < 0);
 		return payCols().map(function(c) {
 			var k = c[0], f = k.substring(2), $td = $('<td class="dp-pay">').attr('data-c', k).addClass(c[2] || '');
 			if (!r) return $td;
 			if (part && (k === 'P_NET' || k === 'P_PROFIT')) return partCell($td, part[f], m[f]);
+			if (vend && (k === 'P_BASE_AMT' || k === 'P_PAY_TOTAL')) return $td.addClass('dp-num').text(dpWon(part.NET)).attr('title', '업체 몫(업체가 지급) · 본인 급여·공제는 본인 계약 줄에');
+			if (vend && k === 'P_DAYS') { var dd = (r.DETAILS || []).filter(function(x) { return String(x.DEPLOY_SQ) === String(top.DEPLOY_SQ); })[0]; return $td.addClass('dp-num').text(dd && Number(dd.WORK_DAYS) ? dd.WORK_DAYS + '일' : ''); }
+			if (vend && !/^P_(TOG|FLAG|LINK)$/.test(k)) return $td;
 			if (k === 'P_TOG') return $td.append($('<a class="pl-btn" target="_blank" rel="noopener">').attr({ href: payUrl(sq), 'aria-label': r.STAFF_NM + ' 급여 상세(새 탭)', title: '급여 상세' }).text('💰'));
 			if (k === 'P_DAYS') { var d = r.DETAILS.filter(function(x) { return PAY_OWN.indexOf(x.DEPLOY_TYPE) >= 0; }).reduce(function(s, x) { return s + Number(x.WORK_DAYS || 0); }, 0); return $td.addClass('dp-num').text(d ? d + '일' : '대기'); }
 			if (k === 'P_DELTA') return $td.addClass('dp-num').text(r.DELTA_PCT === undefined ? '' : (r.DELTA_PCT > 0 ? '+' : '') + r.DELTA_PCT + '%').toggleClass('text-danger', Math.abs(r.DELTA_PCT || 0) >= 10);
@@ -740,8 +745,20 @@
 		payCols().forEach(function(c) {
 			var f = c[0].substring(2);
 			if (c[0] === 'P_NET' || c[0] === 'P_PROFIT') return put(c[0], dpWon(partSum(f)));
-			if (/^P_(?!DAYS|FLAG|LINK|TOG|DELTA)/.test(c[0])) put(c[0], dpWon(f === '_SETTLE' ? ['NP_SETTLE', 'HI_SETTLE', 'EI_SETTLE', 'LTC_SETTLE', 'IT_SETTLE', 'LIT_SETTLE'].reduce(function(t, k) { return t + sum(ps, k); }, 0) : sum(ps, f)));
+			if (/^P_(?!DAYS|FLAG|LINK|TOG|DELTA)/.test(c[0])) put(c[0], dpWon(paySum(f)));
 		});
+		// 급여 칸 합계: 사람마다 한 번. 본인 계약 줄이 안 보이고 업체 몫 줄만 보이는 사람은 그 줄 업체 몫만(본인 급여·공제는 빼고)
+		function paySum(f) {
+			return groups.reduce(function(s, g) {
+				var sq = g.top.STAFF_SQ, r = pay.by[sq], m = payParts(sq);
+				if (!r) return s;
+				var vis = rows.filter(function(x) { return x.STAFF_SQ === sq; });
+				if (m && vis.length && !vis.some(function(x) { return PAY_OWN.indexOf(x.EMP_TYPE_CD) >= 0; })) {
+					return s + (f === 'BASE_AMT' || f === 'PAY_TOTAL' ? vis.reduce(function(t, x) { return t + (m.by[x.DEPLOY_SQ] ? m.by[x.DEPLOY_SQ].NET : 0); }, 0) : 0);
+				}
+				return s + (f === '_SETTLE' ? ['NP_SETTLE', 'HI_SETTLE', 'EI_SETTLE', 'LTC_SETTLE', 'IT_SETTLE', 'LIT_SETTLE'].reduce(function(t, k) { return t + Number(r[k] || 0); }, 0) : Number(r[f] || 0));
+			}, 0);
+		}
 	}
 
 	// 목록은 높이 제한 없이 모든 줄을 펼친다(페이지가 스크롤). 예전에 손잡이로 정해 둔 높이는 지운다
