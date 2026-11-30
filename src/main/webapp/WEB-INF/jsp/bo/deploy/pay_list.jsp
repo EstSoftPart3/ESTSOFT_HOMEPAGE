@@ -251,8 +251,11 @@
 		$('#kpiToggle').on('click', function() { kpiOpen = !kpiOpen; try { localStorage.setItem('payKpi', kpiOpen ? 'on' : 'off'); } catch (e) {} paintKpi(); fitScroll(); });
 		paintKpi();
 		// 매출·매입 현황의 팝업에서 열 때: ?open=직원번호(상세) · &tab=3 메모 · &tab=4 수정이력 · ?import=1(공제 불러오기)
+		// 한 번만 쓰고 주소에서 지운다: 위 화면 탭(bo-tabs)이 주소를 기억해 메뉴로 다시 들어와도 팝업이 또 뜨던 문제
+		var q = location.search, clean = q.replace(/([?&])(open|tab|import)=[^&]*/g, '$1').replace(/[?&]+$/, '').replace(/\?&+/, '?').replace(/&{2,}/g, '&');
+		if (clean !== q) { history.replaceState(null, '', location.pathname + clean + location.hash); window.dispatchEvent(new HashChangeEvent('hashchange')); }
 		load(function() {
-			var q = location.search, o = /[?&]open=(\d+)\b/.exec(q), t = /[?&]tab=(\d)\b/.exec(q), r = o && rows.filter(function(x) { return x.STAFF_SQ === +o[1]; })[0];
+			var o = /[?&]open=(\d+)\b/.exec(q), t = /[?&]tab=(\d)\b/.exec(q), r = o && rows.filter(function(x) { return x.STAFF_SQ === +o[1]; })[0];
 			if (r) { openDetail(r); if (t) { detailTab = +t[1]; renderDetail(); } } else if (/[?&]import=1\b/.test(q)) $('#btnImport').click();
 		});
 		loadParams();
