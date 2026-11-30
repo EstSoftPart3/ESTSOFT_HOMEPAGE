@@ -188,7 +188,12 @@
 					<div class="modal-body">
 						<ul class="nav nav-tabs dp-dtabs" role="tablist">
 							<li class="nav-item"><a class="nav-link active" id="dTabInfoBtn" data-toggle="tab" href="#dTabInfo" role="tab" aria-controls="dTabInfo" aria-selected="true">투입정보</a></li>
-							<li class="nav-item"><a class="nav-link" id="dTabHistBtn" data-toggle="tab" href="#dTabHist" role="tab" aria-controls="dTabHist" aria-selected="false">계약이력 <b id="histCnt"></b></a></li>
+							<li class="nav-item"><a class="nav-link" id="dTabHistBtn" data-toggle="tab" href="#dTabHist" role="tab" aria-controls="dTabHist" aria-selected="false">투입이력 <b id="histCnt"></b></a></li>
+							<li class="nav-item"><a class="nav-link" id="dTabCtrBtn" data-toggle="tab" href="#dTabCtr" role="tab" aria-controls="dTabCtr" aria-selected="false">계약이력 <b id="ctrCnt"></b></a></li>
+							<li class="nav-item dp-pay-only"><a class="nav-link" id="dTabPayBtn" data-toggle="tab" href="#dTabPay" role="tab" aria-controls="dTabPay" aria-selected="false">급여이력</a></li>
+							<li class="nav-item"><a class="nav-link" id="dTabMemoBtn" data-toggle="tab" href="#dTabMemo" role="tab" aria-controls="dTabMemo" aria-selected="false">메모 <b id="memoCnt"></b></a></li>
+							<li class="nav-item"><a class="nav-link" id="dTabPrjBtn" data-toggle="tab" href="#dTabPrj" role="tab" aria-controls="dTabPrj" aria-selected="false">프로젝트 이력 <b id="prjCnt"></b></a></li>
+							<li class="nav-item"><a class="nav-link" id="dTabRefBtn" data-toggle="tab" href="#dTabRef" role="tab" aria-controls="dTabRef" aria-selected="false">추천인</a></li>
 							<li class="nav-item"><a class="nav-link" id="dTabVacBtn" data-toggle="tab" href="#dTabVac" role="tab" aria-controls="dTabVac" aria-selected="false">휴가 · 휴직 <b id="vacCnt"></b></a></li>
 						</ul>
 						<div class="tab-content pt-2">
@@ -196,12 +201,28 @@
 								<div class="form-row" id="detailFields"></div>
 							</div>
 							<div class="tab-pane fade" id="dTabHist" role="tabpanel" aria-labelledby="dTabHistBtn">
-								<div class="d-flex flex-wrap align-items-center mb-2" id="histChips" style="gap:6px"></div>
 								<table class="table table-sm cal-table mb-0" data-nofrz data-nopick>
-									<thead><tr><th>기간</th><th>형태</th><th>매출처</th><th>매입처</th><th>고객사 · 프로젝트</th><th>지역</th><th>등급</th><th class="dp-num dp-pay-only">매출단가</th><th class="dp-num dp-pay-only">계약단가</th><th></th></tr></thead>
+									<thead><tr><th>기간</th><th>형태</th><th>고객사 · 프로젝트</th><th>지역</th><th>등급</th><th></th></tr></thead>
 									<tbody id="histBody"></tbody>
 								</table>
-								<div class="small text-muted mt-1">우리와 계약한 투입 건 전체예요. 고객사 직접계약 건은 「고객사 직계약」 칩으로 따로 모아요. 줄을 누르면 그 건의 투입정보로 바뀝니다.<span class="dp-pay-only"> 기간 옆 ⓘ 는 월별 단가·급여.</span></div>
+								<div class="small text-muted mt-1">이 사람이 거쳐 온 투입 건이에요. 줄을 누르면 그 건의 투입정보로 바뀝니다.<span class="dp-pay-only"> 기간 옆 ⓘ 는 그 건의 월별 단가·급여.</span></div>
+							</div>
+							<div class="tab-pane fade" id="dTabCtr" role="tabpanel" aria-labelledby="dTabCtrBtn">
+								<div class="d-flex flex-wrap align-items-center mb-2" id="ctrChips" style="gap:6px"></div>
+								<table class="table table-sm cal-table mb-0" data-nofrz data-nopick>
+									<thead><tr><th>기간</th><th>구분</th><th>형태</th><th>내용</th><th class="dp-num dp-pay-only">금액</th><th>메모</th></tr></thead>
+									<tbody id="ctrBody"></tbody>
+								</table>
+								<div class="small text-muted mt-1">인사카드의 우리 계약(정규·수습·특고 등)과, 따로 맺은 P4H·외부·고객사 직접계약 건을 함께 보여요. 칩으로 골라 봅니다. 계약 고치기는 <a id="ctrLink" target="_blank" rel="noopener">인사카드 계약</a>에서.</div>
+							</div>
+							<div class="tab-pane fade" id="dTabPay" role="tabpanel" aria-labelledby="dTabPayBtn"><div id="payHistBox"></div></div>
+							<div class="tab-pane fade" id="dTabMemo" role="tabpanel" aria-labelledby="dTabMemoBtn"><div id="memoBox"></div></div>
+							<div class="tab-pane fade" id="dTabPrj" role="tabpanel" aria-labelledby="dTabPrjBtn"><div id="prjBox"></div></div>
+							<div class="tab-pane fade" id="dTabRef" role="tabpanel" aria-labelledby="dTabRefBtn">
+								<table class="table table-sm cal-table mb-0" data-nofrz data-nopick>
+									<tbody><tr><th style="width:140px">추천인</th><td id="refBy"></td></tr><tr><th>추천인재 💰</th><td id="refPick"></td></tr></tbody>
+								</table>
+								<div class="small text-muted mt-1">추천인 = 이 사람을 추천한 사람, 추천인재 = 이 사람이 추천한 사람(추천비는 이 사람이 받음). 이름을 누르면 회차별 지급, ＋ 로 넣어요.</div>
 							</div>
 							<div class="tab-pane fade" id="dTabVac" role="tabpanel" aria-labelledby="dTabVacBtn">
 								<table class="table table-sm cal-table mb-0" data-nofrz data-nopick>
@@ -1112,32 +1133,19 @@
 		$('#dOffice').prop('checked', isOffice(r.STAFF_SQ));
 		var st = isActive(r) ? ['진행 중', 'o'] : moment(r.START_DT).isAfter(today) ? ['투입 예정', 'w'] : ['지난 건', ''];
 		$('#detailState').attr('class', 'dp-st ml-2 ' + st[1]).text(st[0] + ' · ' + r.START_DT + ' ~ ' + (r.END_DT || '미정'));
-		// 계약이력: 이 사람과 계약한 투입 건 전체. 칩은 형태별, 고객사 직접계약 건은 「고객사 직계약」 칩으로 따로
-		var deps = data.all.filter(function(x) { return x.STAFF_SQ === r.STAFF_SQ; }).slice().reverse();
-		function kindOfHist(x) { return Number(x.CLIENT_DIRECT_AMT) > 0 || x.CLIENT_DIRECT_CD ? '_DIRECT' : x.EMP_TYPE_CD || '_NONE'; }
-		var kinds = [], histChk = {};
-		deps.forEach(function(x) { var k = kindOfHist(x); if (kinds.indexOf(k) < 0) { kinds.push(k); histChk[k] = true; } });
-		function paintHist() {
-			boChips('#histChips', kinds.map(function(k) {
-				return { k: k, name: k === '_DIRECT' ? '고객사 직계약' : k === '_NONE' ? '코드 없음' : typeName(k), n: deps.filter(function(x) { return kindOfHist(x) === k; }).length, cls: k === '_DIRECT' ? 'dp-chip-st' : '' };
-			}), histChk, paintHist);
-			var $hb = $('#histBody').empty(), shown = deps.filter(function(x) { return histChk[kindOfHist(x)]; });
-			shown.forEach(function(x) {
-				var $tr = $('<tr class="dp-hist" tabindex="0">').toggleClass('font-weight-bold cur', x.DEPLOY_SQ === r.DEPLOY_SQ)
-					.append($('<td>').text(x.START_DT + ' ~ ' + (x.END_DT || '미정')).append(data.canPay ? dpInfoBtn('단가·급여 이력', function() { payHistory(x); }) : ''))
-					.append($('<td>').text(typeName(x.EMP_TYPE_CD)).append(kindOfHist(x) === '_DIRECT' ? $('<span class="dp-st w ml-1">').text('직계약') : ''))
-					.append($('<td>').text(x.SALE_PARTNER_NM || '')).append($('<td>').text(x.BUY_PARTNER_NM || ''))
-					.append($('<td>').text([x.CLIENT_NM, x.PRJ_NM].filter(Boolean).join(' · '))).append($('<td>').text(x.WORK_AREA || '')).append($('<td>').text(x.GRADE_CD || ''));
-				if (data.canPay) $tr.append($('<td class="dp-num">').text(dpWon(Number(x.SALE_PRICE || 0) - Number(x.CLIENT_DIRECT_AMT || 0)))).append($('<td class="dp-num">').text(dpWon(Number(x.COST_PRICE || 0))));
-				$tr.append($('<td>').append(x.OFFICE_YN === 'Y' ? $('<span class="dp-st o">').text('내근') : ''))
-					.on('click', function() { openDetail(x); });
-				$hb.append($tr);
-			});
-			if (!shown.length) boEmpty($hb, deps.length ? '고른 칩에 해당하는 계약이 없습니다.' : '계약 이력이 없습니다.');
-		}
-		paintHist();
-		$('#dTabInfoBtn').tab('show');
+		var deps = data.all.filter(function(x) { return x.STAFF_SQ === r.STAFF_SQ; }).slice().reverse(), $hb = $('#histBody').empty();
+		deps.forEach(function(x) {
+			var $tr = $('<tr class="dp-hist" tabindex="0">').toggleClass('font-weight-bold cur', x.DEPLOY_SQ === r.DEPLOY_SQ)
+				.append($('<td>').text(x.START_DT + ' ~ ' + (x.END_DT || '미정')).append(data.canPay ? dpInfoBtn('단가·급여 이력', function() { payHistory(x); }) : ''))
+				.append($('<td>').text(typeName(x.EMP_TYPE_CD)))
+				.append($('<td>').text([x.CLIENT_NM, x.PRJ_NM].filter(Boolean).join(' · '))).append($('<td>').text(x.WORK_AREA || '')).append($('<td>').text(x.GRADE_CD || ''))
+				.append($('<td>').append(x.OFFICE_YN === 'Y' ? $('<span class="dp-st o">').text('내근') : ''))
+				.on('click', function() { openDetail(x); });
+			$hb.append($tr);
+		});
 		$('#histCnt').text(deps.length);
+		detailTabs(r, deps);
+		$('#dTabInfoBtn').tab('show');
 		var vacs = vacsOf(r.STAFF_SQ).slice().sort(function(a, b) { return b.START_DT.localeCompare(a.START_DT); }), $vb = $('#vacBody').empty();
 		if (!vacs.length) boEmpty($vb, '등록된 휴가·휴직이 없습니다.');
 		vacs.forEach(function(v) {
@@ -1150,6 +1158,90 @@
 		$('#vacCnt').text(vacs.length);
 		$('#vacLink').attr('href', '/admin/staff/openStaffList.do?STAFF_SQ=' + r.STAFF_SQ);
 		$('#detailModal').modal('show');
+	}
+
+	// ── 투입 상세 아래 탭: 계약이력·급여이력·메모·프로젝트 이력·추천인. 무거운 탭은 처음 열 때 읽는다 ──
+	function detailTabs(r, deps) {
+		var sq = r.STAFF_SQ, s = staffOf(sq);
+		$('#memoCnt').text(Number(counts(data.memoCounts)[sq] || 0) || '');
+		$('#prjCnt').text(prjCount(sq) || '');
+		$('#ctrCnt').text('');
+		$('#ctrLink').attr('href', '/admin/staff/openStaffList.do?STAFF_SQ=' + sq);
+		$('#ctrBody, #ctrChips, #payHistBox, #memoBox, #prjBox').empty();
+		refByCell($('#refBy').empty(), sq, r.STAFF_NM);
+		refPickCell($('#refPick').empty(), sq, r.STAFF_NM);
+		var once = {};
+		function lazy(btn, fn) { $(btn).off('shown.bs.tab.dt').on('shown.bs.tab.dt', function() { if (!once[btn]) { once[btn] = 1; fn(); } }); }
+		lazy('#dTabCtrBtn', function() { contractTab(r, deps); });
+		lazy('#dTabPayBtn', function() { payYearTab(sq, moment().format('YYYY'), String(s.JOIN_DT || r.JOIN_DT || r.START_DT || '').substring(0, 4)); });
+		lazy('#dTabMemoBtn', function() { hrMemoFeed($('#memoBox'), MEMO_API, { STAFF_SQ: sq }, load); });
+		lazy('#dTabPrjBtn', function() { prjLoad(sq).then(function(items) { $('#prjBox').empty().append(prjView(sq, items)); }); });
+		$('#dTabRefBtn').off('shown.bs.tab.dt').on('shown.bs.tab.dt', function() { refByCell($('#refBy').empty(), sq, r.STAFF_NM); refPickCell($('#refPick').empty(), sq, r.STAFF_NM); });
+	}
+
+	// 계약이력: 인사카드 계약 + 인사카드에 없는 P4H·외부 투입 건 + 고객사 직접계약 건. 칩으로 골라 본다
+	var CTR_SIDE = ['ETC_P4H', 'EXTERNAL_MCS', 'EXTERNAL_ETC'];
+	function contractTab(r, deps) {
+		$.post('/admin/staff/contractData.do', { STAFF_SQ: r.STAFF_SQ }).done(function(res) {
+			var cs = (res && (res.list || res.result)) || [], rows = [];
+			cs.forEach(function(c) {
+				var last = (c.CHANGES || [])[0], amt = last && last.MONTH_AMT != null ? last.MONTH_AMT : c.MONTH_AMT;
+				rows.push({ k: c.EMP_TYPE_CD || '_NONE', from: c.START_DT, to: c.END_DT, src: '계약', type: typeName(c.EMP_TYPE_CD),
+					desc: [c.PROB_END_DT ? '수습 ~' + c.PROB_END_DT : '', (c.CHANGES || []).length ? '변경 ' + c.CHANGES.length + '번' : '', c.BONUS_NOTE || '', c.SETTLE_YN === 'Y' ? '재입사 퇴직금 정산' : ''].filter(Boolean).join(' · '),
+					amt: amt == null ? null : '월 ' + dpWon(amt), memo: c.MEMO || '' });
+			});
+			var mine = cs.map(function(c) { return c.EMP_TYPE_CD; });
+			deps.forEach(function(x) {
+				var direct = Number(x.CLIENT_DIRECT_AMT) > 0 || !!x.CLIENT_DIRECT_CD;
+				if (direct) rows.push({ k: '_DIRECT', from: x.START_DT, to: x.END_DT, src: '투입 건', type: hrCodeName('HR_CLIENT_DIRECT', x.CLIENT_DIRECT_CD) || '고객사 직접계약',
+					desc: [x.CLIENT_NM, x.PRJ_NM].filter(Boolean).join(' · '), amt: dpWon(x.CLIENT_DIRECT_AMT), memo: '', x: x });
+				if (CTR_SIDE.indexOf(x.EMP_TYPE_CD) >= 0 && mine.indexOf(x.EMP_TYPE_CD) < 0) rows.push({ k: x.EMP_TYPE_CD, from: x.START_DT, to: x.END_DT, src: '투입 건', type: typeName(x.EMP_TYPE_CD),
+					desc: [x.BUY_PARTNER_NM, x.CLIENT_NM, x.PRJ_NM].filter(Boolean).join(' · '), amt: dpWon(x.COST_PRICE), memo: '', x: x });
+			});
+			rows.sort(function(a, b) { return String(b.from).localeCompare(String(a.from)); });
+			var kinds = [], chk = {};
+			rows.forEach(function(o) { if (kinds.indexOf(o.k) < 0) { kinds.push(o.k); chk[o.k] = true; } });
+			$('#ctrCnt').text(rows.length);
+			(function paint() {
+				boChips('#ctrChips', kinds.map(function(k) {
+					return { k: k, name: k === '_DIRECT' ? '고객사 직계약' : k === '_NONE' ? '코드 없음' : typeName(k), n: rows.filter(function(o) { return o.k === k; }).length, cls: k === '_DIRECT' ? 'dp-chip-st' : '' };
+				}), chk, paint);
+				var $b = $('#ctrBody').empty(), shown = rows.filter(function(o) { return chk[o.k]; });
+				shown.forEach(function(o) {
+					var $tr = $('<tr>').append($('<td>').text(o.from + ' ~ ' + (o.to || '미정'))).append($('<td>').append($('<span class="dp-st">').addClass(o.src === '계약' ? 'o' : 'w').text(o.src)))
+						.append($('<td>').text(o.type)).append($('<td>').text(o.desc));
+					if (data.canPay) $tr.append($('<td class="dp-num">').text(o.amt || '—'));
+					$tr.append($('<td>').text(o.memo));
+					if (o.x) $tr.addClass('dp-hist').attr('tabindex', 0).on('click', function() { openDetail(o.x); });
+					$b.append($tr);
+				});
+				if (!shown.length) boEmpty($b, rows.length ? '고른 칩에 해당하는 계약이 없습니다.' : '계약 이력이 없습니다. 인사카드 계약에서 넣을 수 있습니다.');
+			})();
+		}).fail(function() { boEmpty($('#ctrBody').empty(), '계약을 읽지 못했습니다(인사카드 권한이 필요할 수 있어요).'); });
+	}
+
+	// 급여이력: 연도별 월 지급·공제·실지급·회사부담·영업이익
+	function payYearTab(sq, year, from) {
+		var $box = $('#payHistBox').empty(), y = Number(year), min = Number(from) || y;
+		var $nav = $('<div class="d-flex align-items-center mb-2" style="gap:6px">').appendTo($box);
+		$nav.append($('<button type="button" class="btn btn-sm btn-outline-secondary" aria-label="이전 해">◀</button>').prop('disabled', y <= min).on('click', function() { payYearTab(sq, y - 1, from); }))
+			.append($('<b>').text(y + '년')).append($('<button type="button" class="btn btn-sm btn-outline-secondary" aria-label="다음 해">▶</button>').prop('disabled', y >= Number(moment().format('YYYY'))).on('click', function() { payYearTab(sq, y + 1, from); }));
+		hrPost('/admin/pay/staffYearData.do', { STAFF_SQ: sq, YEAR: String(y) }, function(res) {
+			var ms = (res.result || []).slice().sort(function(a, b) { return String(b.PAY_YM).localeCompare(String(a.PAY_YM)); });
+			var cols = [['PAY_YM', '월'], ['REAL_SALE', '실매출'], ['PAY_TOTAL', '지급계'], ['DED_TOTAL', '공제계'], ['NET', '실지급'], ['COMPANY', '회사부담'], ['PROFIT', '영업이익']];
+			var $t = $('<table class="table table-sm cal-table mb-0" data-nofrz data-nopick>').append($('<thead>').append($('<tr>').append(cols.map(function(c) { return $('<th>').toggleClass('dp-num', c[0] !== 'PAY_YM').text(c[1]); }))));
+			var $b = $('<tbody>').appendTo($t), tot = {};
+			ms.forEach(function(m) {
+				$b.append($('<tr>').append(cols.map(function(c) {
+					if (c[0] === 'PAY_YM') return $('<td>').text(m.PAY_YM);
+					tot[c[0]] = (tot[c[0]] || 0) + Number(m[c[0]] || 0);
+					return $('<td class="dp-num">').toggleClass('text-danger', c[0] === 'PROFIT' && m.PROFIT < 0).text(dpWon(m[c[0]] || 0));
+				})));
+			});
+			if (!ms.length) boEmpty($b, y + '년 급여 기록이 없습니다.');
+			else $b.append($('<tr class="font-weight-bold" style="background:#f6f8fa">').append(cols.map(function(c) { return c[0] === 'PAY_YM' ? $('<td>').text('합계') : $('<td class="dp-num">').text(dpWon(tot[c[0]])); })));
+			$box.append($('<div class="table-responsive">').append($t));
+		});
 	}
 
 	// 투입 건 하나의 월별 단가·급여 이력 표
@@ -1523,14 +1615,18 @@
 		return $b;
 	}
 
+	// 왼쪽 요약(기술·환경), 오른쪽 이력 목록. 좁은 화면이면 위아래로 쌓는다(팝업·투입 상세 탭 공통)
+	function prjView(sq, items) {
+		var $box = $('<div class="d-flex flex-wrap" style="gap:18px">');
+		var $l = $('<div class="prj-side" style="flex:0 0 340px;max-width:100%">').appendTo($box), $r = $('<div style="flex:1 1 480px;min-width:0;overflow-x:auto">').appendTo($box);
+		if (items.length) scStack($l, items); else $l.remove();
+		scTable($r, items, { empty: '프로젝트 이력이 없습니다. 직원관리 인사카드의 수행이력 탭에서 입력할 수 있습니다.' });
+		$r.append($('<div class="small mt-2">').append($('<a target="_blank" rel="noopener">').attr('href', '/admin/staff/openStaffList.do?STAFF_SQ=' + sq).text('인사카드에서 수행이력 고치기')));
+		return $box;
+	}
 	function prjPopup(sq, name) {
 		prjLoad(sq).then(function(items) {
-			// 왼쪽 요약(기술·환경), 오른쪽 이력 목록. 좁은 화면이면 위아래로 쌓는다
-			var $box = $('<div class="d-flex flex-wrap" style="gap:18px">');
-			var $l = $('<div class="prj-side" style="flex:0 0 340px;max-width:100%">').appendTo($box), $r = $('<div style="flex:1 1 480px;min-width:0;overflow-x:auto">').appendTo($box);
-			if (items.length) scStack($l, items); else $l.remove();
-			scTable($r, items, { empty: '프로젝트 이력이 없습니다. 직원관리 인사카드의 수행이력 탭에서 입력할 수 있습니다.' });
-			$r.append($('<div class="small mt-2">').append($('<a target="_blank" rel="noopener">').attr('href', '/admin/staff/openStaffList.do?STAFF_SQ=' + sq).text('인사카드에서 수행이력 고치기')));
+			var $box = prjView(sq, items);
 			$('#dpInfo .modal-dialog').addClass('prj-wide');
 			$('#dpInfo').one('hidden.bs.modal', function() { $(this).find('.modal-dialog').removeClass('prj-wide'); });
 			dpInfo(name + ' · 프로젝트 이력 ' + items.length + '건' + (career(items) ? ' · ' + career(items) : ''), $box);
