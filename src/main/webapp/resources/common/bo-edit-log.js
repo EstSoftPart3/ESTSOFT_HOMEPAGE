@@ -204,12 +204,13 @@
 	};
 	$(function () {
 		if (location.pathname.indexOf('/admin/') !== 0 || !document.querySelector('.content-wrapper') || document.documentElement.classList.contains('in-pop')) return;
-		var reset = document.getElementById('btnResetCols'), title = document.querySelector('.card-title.bTitle');
-		if (!reset && !title) return;
-		var b = el('button', 'btn btn-sm btn-outline-primary bo-edit-hist', '🕘 수정 이력');
-		b.type = 'button'; b.title = '이 화면을 누가 언제 무엇을 바꿨는지 일별·월별로 봅니다';
-		b.appendChild(el('span', 'cnt')); b.onclick = api.history;
-		if (reset) { b.classList.add('mr-1'); reset.parentNode.insertBefore(b, reset); }
-		else { b.classList.add('ml-2'); title.parentNode.insertBefore(b, title.nextSibling); }
+		// 모든 화면 같은 자리: 화면 제목 바로 오른쪽. 제목 줄이 없는 화면(홈 등)은 넣지 않는다
+		var title = document.querySelector('.card-title.bTitle');
+		if (!title) return;
+		var b = el('button', 'btn btn-sm btn-outline-primary bo-edit-hist');
+		b.type = 'button'; b.title = '이 화면을 누가 언제 무엇을 바꿨는지 일별·월별로 봅니다'; b.setAttribute('aria-label', '🕘 수정 이력');
+		b.append(el('span', '', '🕘'), el('span', 'lbl', ' 수정 이력'), el('span', 'cnt'));
+		b.onclick = api.history;
+		title.parentNode.insertBefore(b, title.nextSibling);
 	});
 })();
