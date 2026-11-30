@@ -569,6 +569,17 @@ public class BoDeployController {
 		});
 	}
 
+	/** 회차 조정: MONTHS = 회차 또는 NEW(추가), AMT·YM(비면 기본), REASON 필수, DEL=Y 면 조정 지움 */
+	@RequestMapping(value = { "/admin/deploy/referralAdjData.do", "/admin/pay/referralAdjData.do", "/admin/staff/referralAdjData.do" }, method = RequestMethod.POST)
+	public ModelAndView referralAdjData(@RequestParam("STAFF_SQ") int staffSq, @RequestParam("MONTHS") String months, @RequestParam(value = "AMT", required = false) String amt,
+			@RequestParam(value = "YM", required = false) String ym, @RequestParam(value = "REASON", required = false) String reason, @RequestParam(value = "DEL", required = false) String del, HttpSession session) {
+		return run(() -> {
+			secret.view(loginId(session)).guard(staffSq);
+			bonusService.adjust(staffSq, months, amt, ym, reason, "Y".equals(del), loginId(session));
+			return "OK";
+		});
+	}
+
 	// ── 도움 ──
 
 	private boolean canPay(String loginId) {

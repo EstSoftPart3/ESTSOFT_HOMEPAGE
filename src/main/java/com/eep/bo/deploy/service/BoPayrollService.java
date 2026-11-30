@@ -273,7 +273,7 @@ public class BoPayrollService {
 	}
 
 	private List<Map<String, Object>> plans(List<Map<String, Object>> deploys) {
-		return BonusCalc.plans(mapper.selectBonusList(), mapper.selectBonusApplies(), deploys, mapper.selectBonusStops(), LocalDate.now());
+		return BonusCalc.plans(mapper.selectBonusList(), mapper.selectBonusApplies(), deploys, mapper.selectBonusStops(), mapper.selectBonusAdjs(), LocalDate.now());
 	}
 
 	public void payDate(String ym, String date, String loginId) {

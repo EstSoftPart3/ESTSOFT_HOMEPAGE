@@ -38,6 +38,19 @@ public class BonusCalcCheck {
 		same(p.get("2:6").get("WHY"), "퇴직", "퇴사로 못 채움");
 		same(p.get("2:6").get("YM"), "", "못 채우면 지급월 없음");
 		same(p.get("1:0").get("RECIPIENT_SQ"), 9, "받는 사람은 추천인");
+		// 회차 조정: 2의 6개월(퇴직으로 못 채움)을 금액·달 지정, 추가 회차 하나
+		List<Map<String, Object>> adjs = Arrays.asList(map("BONUS_SQ", 6, "STAFF_SQ", 2, "MONTHS", 6, "AMT", 50000L, "YM", "2027-03", "REASON", "메모"),
+				map("BONUS_SQ", 6, "STAFF_SQ", 2, "MONTHS", 200, "AMT", 70000L, "YM", "2027-06", "REASON", "나머지"));
+		Map<String, Map<String, Object>> q = new HashMap<>();
+		for (Map<String, Object> x : BonusCalc.plans(bonuses, applies, deploys, stops, adjs, LocalDate.parse("2026-11-30"))) {
+			q.put(x.get("PERSON_SQ") + ":" + x.get("MONTHS"), x);
+		}
+		same(q.get("2:6").get("AMT"), 50000, "조정 금액");
+		same(q.get("2:6").get("YM"), "2027-03", "조정 지급 달");
+		same(q.get("2:6").get("OK"), true, "지급 달을 정하면 지급");
+		same(q.get("2:200").get("STEP"), "추가 1", "추가 회차 이름");
+		same(BonusCalc.sumFor(Arrays.asList(q.get("2:200")), "2027-06"), 70000, "추가 회차 금액");
+		same(q.get("1:12").get("OK"), false, "조정 없는 중지는 그대로");
 		System.out.println("BonusCalcCheck OK");
 	}
 

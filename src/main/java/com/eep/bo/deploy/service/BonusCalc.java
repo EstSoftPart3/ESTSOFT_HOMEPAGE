@@ -55,9 +55,22 @@ public final class BonusCalc {
 	 */
 	public static List<Map<String, Object>> plans(List<Map<String, Object>> bonuses, List<Map<String, Object>> applies, List<Map<String, Object>> deploys,
 			List<Map<String, Object>> stops, LocalDate today) {
+		return plans(bonuses, applies, deploys, stops, new ArrayList<>(), today);
+	}
+
+	/**
+	 * adjs = 회차 조정(BONUS_SQ, STAFF_SQ, MONTHS, AMT, YM, REASON). 그 회차의 금액·지급 달을 바꾸고(지급 달을 정하면 조건과 상관없이 그 달에 지급),
+	 * 기본 단계에 없는 MONTHS 는 추가 회차로 만든다. 조정한 회차는 ADJ=true, ADJ_REASON.
+	 */
+	public static List<Map<String, Object>> plans(List<Map<String, Object>> bonuses, List<Map<String, Object>> applies, List<Map<String, Object>> deploys,
+			List<Map<String, Object>> stops, List<Map<String, Object>> adjs, LocalDate today) {
 		Map<String, Map<String, Object>> stopBy = new HashMap<>();
 		for (Map<String, Object> s : stops) {
 			stopBy.put(s.get("BONUS_SQ") + ":" + s.get("STAFF_SQ") + ":" + s.get("MONTHS"), s);
+		}
+		Map<String, Map<String, Map<String, Object>>> adjBy = new HashMap<>();
+		for (Map<String, Object> j : adjs) {
+			adjBy.computeIfAbsent(j.get("BONUS_SQ") + ":" + j.get("STAFF_SQ"), k -> new LinkedHashMap<>()).put(str(j.get("MONTHS")), j);
 		}
 		Map<String, List<Map<String, Object>>> byStaff = new HashMap<>();
 		for (Map<String, Object> d : deploys) {
@@ -80,13 +93,30 @@ public final class BonusCalc {
 				continue;
 			}
 			List<Map<String, Object>> steps = steps(str(b.get("STEPS")));
+			Map<String, Map<String, Object>> adj = adjBy.getOrDefault(b.get("BONUS_SQ") + ":" + a.get("STAFF_SQ"), new HashMap<>());
+			List<String> base0 = new ArrayList<>();
+			steps.forEach(s -> base0.add(str(s.get("MONTHS"))));
+			for (Map<String, Object> j : adj.values()) {
+				if (!base0.contains(str(j.get("MONTHS")))) { // 추가 회차: 조건 없이 정한 달에 정한 금액
+					Map<String, Object> s = new HashMap<>();
+					s.put("MONTHS", Integer.parseInt(str(j.get("MONTHS"))));
+					s.put("COND", "ADD");
+					s.put("AMT", j.get("AMT") == null ? 0L : BoPayrollService.n(j.get("AMT")));
+					steps.add(s);
+				}
+			}
+			int added = 0;
 			for (Map<String, Object> s : steps) {
 				int months = (Integer) s.get("MONTHS");
 				String cond = str(s.get("COND"));
 				Map<String, Object> m = new HashMap<>();
+				Map<String, Object> j = adj.get(String.valueOf(months));
 				LocalDate achieve;
 				String why;
-				if ("CUM".equals(cond)) {
+				if ("ADD".equals(cond)) {
+					achieve = null;
+					why = null;
+				} else if ("CUM".equals(cond)) {
 					int target = (int) java.time.temporal.ChronoUnit.DAYS.between(base, base.plusMonths(months));
 					achieve = cumAchieve(base, target, ds);
 					why = achieve != null ? null : PayCalc.date(ds.get(0).get("LEAVE_DT")) != null ? "퇴직" : "투입 종료";
@@ -105,9 +135,20 @@ public final class BonusCalc {
 					m.put("STOP_DT", stop.get("REG_DT"));
 				}
 				long amt = "Y".equals(b.get("PER_AMT_YN")) && a.get("AMT") != null ? BoPayrollService.n(a.get("AMT")) : (Long) s.get("AMT");
+				String ym = achieve == null ? "" : YearMonth.from(achieve).plusMonths(1).toString();
+				if (j != null) {
+					if (j.get("AMT") != null) amt = BoPayrollService.n(j.get("AMT"));
+					if (!str(j.get("YM")).isEmpty()) {
+						ym = str(j.get("YM"));
+						if (stop == null) why = null; // 지급 달을 정하면 조건과 상관없이 그 달에 준다
+					}
+					m.put("ADJ", true);
+					m.put("ADJ_REASON", j.get("REASON"));
+					m.put("ADJ_BY", j.get("EMPLY_NM"));
+				}
 				m.put("BONUS_SQ", b.get("BONUS_SQ"));
 				// 인재추천의 계약 시 회차는 화면 용어대로 「1개월」(투입 익월 지급)
-				String step = months == 0 ? (referral ? "1개월" : "계약") : months + "개월";
+				String step = "ADD".equals(cond) ? "추가 " + (++added) : months == 0 ? (referral ? "1개월" : "계약") : months + "개월";
 				m.put("STEP", step);
 				m.put("REFERRAL", referral);
 				m.put("LABEL", str(b.get("BONUS_NM")) + (steps.size() > 1 ? " " + step : "")
@@ -118,7 +159,7 @@ public final class BonusCalc {
 				m.put("COND", s.get("COND"));
 				m.put("BASE_DT", base.toString());
 				m.put("ACHIEVE_DT", achieve == null ? "" : achieve.toString());
-				m.put("YM", achieve == null ? "" : YearMonth.from(achieve).plusMonths(1).toString());
+				m.put("YM", ym);
 				m.put("AMT", amt);
 				m.put("OK", why == null);
 				m.put("WHY", why);

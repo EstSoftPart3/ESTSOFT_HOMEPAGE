@@ -244,6 +244,50 @@ public class BoBonusService {
 		}
 	}
 
+	/**
+	 * 회차 조정: months 회차의 금액(amt)·지급 달(ym)을 바꾼다. months 가 NEW 면 추가 회차(금액·지급 달 필수). del 이면 조정을 지운다(추가 회차는 없어진다).
+	 * 사유 필수. 지급완료(마감)된 회차와 마감된 달로는 바꾸지 않는다. 받는 사람 급여 이력에 남긴다
+	 */
+	@SuppressWarnings("unchecked")
+	public void adjust(Object staffSq, String months, String amt, String ym, String reason, boolean del, String loginId) {
+		Map<String, Object> item = referralItem();
+		require(item != null, "상여관리에 사용 중인 「인재추천」 항목이 없습니다.");
+		String why = str(reason).trim(), a = str(amt).replace(",", "").trim(), m = str(ym).trim();
+		require(!why.isEmpty(), "사유를 적어 주세요.");
+		require(why.length() <= 200, "사유는 200자까지 적을 수 있습니다.");
+		require(a.isEmpty() || a.matches("\\d{1,9}"), "금액은 숫자로 적어 주세요.");
+		require(m.isEmpty() || m.matches("\\d{4}-(0[1-9]|1[0-2])"), "지급 달이 올바르지 않습니다.");
+		Map<String, Object> link = ((List<Map<String, Object>>) referrals().get("links")).stream().filter(l -> str(l.get("STAFF_SQ")).equals(str(staffSq))).findFirst().orElse(null);
+		require(link != null && link.get("REFERRER_SQ") != null, "추천인이 있는 연결만 조정할 수 있습니다.");
+		List<Map<String, Object>> steps = (List<Map<String, Object>>) link.get("steps");
+		int mo;
+		if ("NEW".equals(months)) {
+			require(!a.isEmpty() && !m.isEmpty(), "추가 회차는 금액과 지급 달을 모두 적어 주세요.");
+			mo = 200;
+			for (Map<String, Object> s : steps) mo = Math.max(mo, Integer.parseInt(str(s.get("MONTHS"))) + 1);
+		} else {
+			mo = Integer.parseInt(str(months));
+			String key = String.valueOf(mo);
+			Map<String, Object> s = steps.stream().filter(x -> str(x.get("MONTHS")).equals(key)).findFirst().orElse(null);
+			require(s != null, "회차를 찾지 못했습니다.");
+			require(!"PAID".equals(s.get("STATUS")), "이미 지급된 회차는 바꿀 수 없습니다.");
+			require(del || !a.isEmpty() || !m.isEmpty(), "금액이나 지급 달을 적어 주세요.");
+		}
+		require(m.isEmpty() || !payroll.closed(m), "마감된 달로는 정할 수 없습니다.");
+		Map<String, Object> q = new HashMap<>();
+		q.put("BONUS_SQ", item.get("BONUS_SQ"));
+		q.put("STAFF_SQ", link.get("STAFF_SQ"));
+		q.put("MONTHS", mo);
+		q.put("AMT", a.isEmpty() ? null : Long.parseLong(a));
+		q.put("YM", m.isEmpty() ? null : m);
+		q.put("REASON", why);
+		q.put("EMPLY_ID", loginId);
+		if (del) mapper.deleteBonusAdj(q);
+		else mapper.saveBonusAdj(q);
+		payroll.change(YearMonth.now().toString(), link.get("REFERRER_SQ"), "BONUS", null, null,
+				"인재추천 " + link.get("STAFF_NM") + " 회차 " + (del ? "조정 지움" : "조정" + (a.isEmpty() ? "" : " " + a + "원") + (m.isEmpty() ? "" : " " + m + " 지급")) + ": " + why, loginId);
+	}
+
 	private String staffName(String sq) {
 		return mapper.selectReferralStaff().stream().filter(s -> str(s.get("STAFF_SQ")).equals(sq)).map(s -> str(s.get("STAFF_NM"))).findFirst().orElse("#" + sq);
 	}

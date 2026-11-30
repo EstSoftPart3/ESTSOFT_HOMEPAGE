@@ -50,8 +50,8 @@ function refState(s) {
 	switch (s.STATUS) {
 		case 'PAID': return ['rf-ok', refYm(s.YM) + ' ' + pay + ' 지급완료'];
 		case 'NOW': return [s.OUT ? 'rf-out' : 'rf-next', refYm(s.YM) + ' ' + pay + ' (이번 달)'];
-		case 'NEXT': return [s.OUT ? 'rf-out' : 'rf-next', '~' + refDt(s.ACHIEVE_DT) + ' → ' + refYm(s.YM) + ' ' + pay];
-		case 'LATER': return ['rf-mut', '~' + refDt(s.ACHIEVE_DT) + ' → ' + refYm(s.YM) + ' ' + pay];
+		case 'NEXT': return [s.OUT ? 'rf-out' : 'rf-next', (s.ACHIEVE_DT && !s.ADJ ? '~' + refDt(s.ACHIEVE_DT) + ' → ' : '') + refYm(s.YM) + ' ' + pay];
+		case 'LATER': return ['rf-mut', (s.ACHIEVE_DT && !s.ADJ ? '~' + refDt(s.ACHIEVE_DT) + ' → ' : '') + refYm(s.YM) + ' ' + pay];
 		case 'STOP': return ['rf-bad', '중지 · ' + (s.STOP_REASON || '')];
 		default:
 			var left = s.TARGET ? Math.max(0, Number(s.TARGET) - Number(s.WORKED || 0)) : 0;
@@ -126,21 +126,46 @@ function refPick(title, self, done, self2) {
 function refPopup(l) {
 	var $t = $('<table class="table table-sm cal-table rf-step mb-2">').append('<thead><tr><th>회차</th><th class="dp-num">금액</th><th>지급</th><th>상태</th><th></th></tr></thead>'), $b = $('<tbody>').appendTo($t);
 	l.steps.forEach(function(s) {
-		var st = refState(s), $act = $('<td>');
+		var st = refState(s), $act = $('<td class="text-nowrap">');
 		if (s.STATUS === 'STOP') $act.append($('<button type="button" class="btn btn-sm btn-outline-success py-0">').text('지급').on('click', function() { refStop(l, s.STEP, s.MONTHS, false); }));
 		else if (s.STATUS !== 'PAID' && s.STATUS !== 'MISS') $act.append($('<button type="button" class="btn btn-sm btn-outline-danger py-0">').text(s.OUT ? '삭제' : '지급중지').on('click', function() { refStop(l, s.STEP, s.MONTHS, true); }));
-		$b.append($('<tr>').toggleClass('table-danger', s.STATUS === 'STOP').append($('<td>').text(s.STEP), $('<td class="dp-num">').text(dpWon(s.AMT)), $('<td>').text(s.YM ? refYm(s.YM) + (s.OUT ? ' 외부기타' : '') : '—'), $('<td>').addClass(st[0]).text(st[1]), $act));
+		if (s.STATUS !== 'PAID' && l.REFERRER_SQ) $act.append(' ').append($('<button type="button" class="btn btn-sm btn-outline-primary py-0">').text('조정').on('click', function() { refAdj(l, s); }));
+		$b.append($('<tr>').toggleClass('table-danger', s.STATUS === 'STOP').append($('<td>').text(s.STEP),
+			$('<td class="dp-num">').text(dpWon(s.AMT)).append(s.ADJ ? $('<div class="small text-primary">').text('조정 · ' + (s.ADJ_REASON || '')) : ''),
+			$('<td>').text(s.YM ? refYm(s.YM) + (s.OUT ? ' 외부기타' : '') : '—'), $('<td>').addClass(st[0]).text(st[1]), $act));
 	});
 	if (!l.steps.length) $b.append($('<tr>').append($('<td colspan="5" class="text-muted">').text(l.REFERRER_SQ ? '투입 기록이 없어 회차를 셀 수 없습니다.' : '추천인을 넣으면 회차가 생깁니다.')));
 	var sm = refSums(l), $m = $('<div>').append(
 		$('<div class="mb-2 small text-muted">').text('추천인 ' + (l.REFERRER_NM || '미지정') + (l.REFERRER_LEFT ? ' (퇴사 · 외부기타로 지급)' : '') + ' · 받음 ' + dpWon(sm.got) + ' · 남음 ' + dpWon(sm.rest) + (l.SET_BY ? ' · ' + l.SET_BY + ' ' + (l.SET_DT || '') + ' 지정' : '')), $t);
 	bootbox.dialog({ title: (l.REFERRER_NM || '추천인 미지정') + ' → ' + l.STAFF_NM + ' · 인재추천', size: 'large', message: $m, buttons: {
+		add: { label: '＋ 회차 추가', className: 'btn-outline-primary' + (l.REFERRER_SQ ? '' : ' d-none'), callback: function() { refAdj(l, null); return false; } },
 		all: { label: '남은 회차 모두 중지', className: 'btn-outline-danger' + (l.steps.some(function(s) { return s.STATUS !== 'PAID' && s.STATUS !== 'STOP' && s.STATUS !== 'MISS'; }) ? '' : ' d-none'), callback: function() { refStop(l, '남은 회차 모두', 'ALL', true); return false; } },
 		del: { label: '추천인 지우기', className: 'btn-outline-secondary' + (l.REFERRER_SQ ? '' : ' d-none'), callback: function() {
 			bootbox.confirm(l.STAFF_NM + '의 추천인(' + l.REFERRER_NM + ')을 지울까요? 이미 나간 추천비는 그대로이고, 앞으로 회차는 생기지 않습니다.', function(ok) { if (ok) refSave(l.STAFF_SQ, ''); });
 			return false; } },
 		chg: { label: l.REFERRER_SQ ? '추천인 바꾸기' : '추천인 넣기', className: 'btn-outline-primary', callback: function() { refPick(l.STAFF_NM + ' 추천인', l.STAFF_SQ, function(p) { refSave(l.STAFF_SQ, p.STAFF_SQ); }); return false; } },
 		ok: { label: '닫기', className: 'btn-secondary' } } });
+}
+// 회차 조정 창: 금액·지급 달(비우면 기본)·사유(필수). s 가 없으면 추가 회차. 조정한 회차는 「조정 지우기」로 기본으로 되돌린다(추가 회차는 없어진다)
+function refAdj(l, s) {
+	var $amt = $('<input class="form-control text-right" inputmode="numeric" placeholder="비우면 기본 금액">').val(s && s.ADJ ? Number(s.AMT).toLocaleString('ko-KR') : '');
+	var $ym = $('<input type="month" class="form-control">').val(s && s.ADJ ? s.YM : ''), $why = $('<input class="form-control" maxlength="200" placeholder="예: 메모대로 1회 10만, 12월 지급">').val(s && s.ADJ ? s.ADJ_REASON || '' : '');
+	if (!s) $amt.attr('placeholder', '금액');
+	var $m = $('<div>').append($('<div class="small text-muted mb-2">').text(s ? s.STEP + ' · 지금 ' + dpWon(s.AMT) + ' · ' + (s.YM ? refYm(s.YM) + ' 지급' : '지급 달 없음') : '기본 회차 말고 따로 줄 금액과 달을 넣어요.'),
+		$('<label class="small mb-1">').text('금액'), $amt, $('<label class="small mb-1 mt-2">').text('지급 달(그 달 급여 상여 칸에 들어가요)'), $ym, $('<label class="small mb-1 mt-2">').text('사유(필수)'), $why);
+	function send(del) {
+		hrPost(REF.base + '/referralAdjData.do', { STAFF_SQ: l.STAFF_SQ, MONTHS: s ? s.MONTHS : 'NEW', AMT: String($amt.val()).replace(/[^0-9]/g, ''), YM: $ym.val() || '', REASON: $.trim($why.val()) || (del ? '조정 지움' : ''), DEL: del ? 'Y' : '' }, function() {
+			bootbox.hideAll();
+			refLoad(REF.base, REF.redraw);
+			if (REF.afterStop) REF.afterStop();
+		});
+	}
+	bootbox.dialog({ title: l.STAFF_NM + ' 인재추천 ' + (s ? s.STEP + ' 조정' : '회차 추가'), message: $m, buttons: {
+		del: { label: s && s.MONTHS >= 200 ? '이 회차 지우기' : '조정 지우기', className: 'btn-outline-danger' + (s && s.ADJ ? '' : ' d-none'), callback: function() { send(true); return false; } },
+		cancel: { label: '닫기', className: 'btn-secondary' },
+		ok: { label: '저장', className: 'btn-primary', callback: function() {
+			if (!$.trim($why.val())) { bootbox.alert('사유를 적어 주세요.'); return false; }
+			send(false); return false; } } } });
 }
 function refStop(l, label, months, stop) {
 	function send(why) {
