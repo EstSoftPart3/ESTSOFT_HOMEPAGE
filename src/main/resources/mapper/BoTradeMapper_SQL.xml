@@ -110,6 +110,17 @@
 		ON DUPLICATE KEY UPDATE CONF_VAL = VALUES(CONF_VAL), UPDT_DT = NOW()
 	</insert>
 
+	<!-- 전달 금액·단가(변동 표시용): 투입 건은 급여 상세(실매출 + 조정), 일반 건은 같은 반복 뿌리 -->
+	<select id="selectPrevDeployAmt" parameterType="hashMap" resultType="hashMap">
+		SELECT P.DEPLOY_SQ, P.STAFF_SQ, D.PRJ_NM, P.SALE_PRICE, P.REAL_SALE + IFNULL(A.AMT, 0) AS AMT, P.WORK_DAYS, P.TOTAL_DAYS
+		FROM TB_EEP_PAYROLL_D P LEFT JOIN TB_EEP_SALE_ADJ_R A ON A.PAY_YM = P.PAY_YM AND A.DEPLOY_SQ = P.DEPLOY_SQ
+		JOIN TB_EEP_DEPLOY_R D ON D.DEPLOY_SQ = P.DEPLOY_SQ AND D.SALE_PARTNER_SQ IS NOT NULL
+		WHERE P.PAY_YM = #{PREV_YM} AND P.REAL_SALE + IFNULL(A.AMT, 0) &lt;&gt; 0
+	</select>
+	<select id="selectPrevTradeAmt" parameterType="hashMap" resultType="hashMap">
+		SELECT COALESCE(REPEAT_SRC, TRADE_SQ) AS ROOT_SQ, SUM(AMT) AS AMT, MAX(ITEM_NM) AS ITEM_NM FROM TB_EEP_TRADE_M WHERE KIND_CD = #{KIND_CD} AND YM = #{PREV_YM} GROUP BY COALESCE(REPEAT_SRC, TRADE_SQ)
+	</select>
+
 	<!-- 세금계산서 업체 탭 순서(모두 같은 순서): 거래처 키를 | 로 이어 둔다 -->
 	<select id="selectTabOrder" resultType="string">
 		SELECT CONF_VAL FROM TB_EEP_CAL_CONF_M WHERE CONF_KEY = 'INVOICE.TAB_ORDER'

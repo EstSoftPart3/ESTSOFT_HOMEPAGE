@@ -29,8 +29,9 @@
 	.tr-cut { background: none; border: 1px dashed #adb5bd; border-radius: 4px; color: #495057; font-size: 11px; padding: 0 6px; }
 	.tr-new { border: 1px dashed #adb5bd; border-radius: 8px; padding: 8px; text-align: center; color: #6c757d; font-size: 12.5px; }
 	.tr-cp { background: none; border: 0; padding: 0 3px; margin-left: 2px; color: #8a949c; font-size: 12px; line-height: 1; min-width: 20px; min-height: 20px; }
-	.tr-part { background: #fff3b0 !important; } /* 일할 계산한 기간·금액 */
+	tr.tr-part > td { background: #fff3b0 !important; } /* 일할 계산한 줄 */
 	.tr-newtag { background: #0b6efd; color: #fff; margin-right: 4px; }
+	.tr-chgtag { background: #fd7e14; color: #fff; margin-right: 4px; }
 	.cate-tab[draggable] { cursor: grab; }
 	.tr-cp:hover, .tr-cp:focus { color: #0b6e8a; outline: 2px solid #16d5ff; border-radius: 3px; }
 	/* 세금계산서: 왼쪽 계산서 | 손잡이 | 오른쪽 새 건. 폭은 --trw */
@@ -239,8 +240,16 @@
 	}
 	function sum(list) { return list.reduce(function(a, l) { return a + Number(l.AMT || 0); }, 0); }
 	function issued(g) { return g.length > 0 && g.every(function(l) { return !!l.ISSUE_DT; }); }
-	// 그 달에 새로 들어온 건은 구분 앞에 '신규'(화면만)
-	function typePill(l) { return [l.NEW ? $('<span class="dp-pill tr-newtag">신규</span>') : '', $('<span class="dp-pill">').addClass(l.SRC_CD === 'D' ? 'rent' : '').text(l.TYPE_NM)]; }
+	// 그 달에 새로 들어온 건은 '신규', 전달과 달라진 건은 '품목·단가·날짜·금액 변동'(화면만, 엑셀엔 안 씀). 마우스를 올리면 전달 값
+	var CHG_NM = { ITEM: '품목', UNIT: '단가', DATE: '날짜', AMT: '금액' };
+	function chgTip(l, c) {
+		return '전달 ' + (c === 'ITEM' ? l.PREV_ITEM : c === 'UNIT' ? dpWon(l.PREV_UNIT) + ' → ' + dpWon(l.MONTHLY) : c === 'DATE' ? l.PREV_DAYS : dpWon(l.PREV_AMT) + ' → ' + dpWon(l.AMT));
+	}
+	function typePill(l) {
+		var out = [l.NEW ? $('<span class="dp-pill tr-newtag">신규</span>') : ''];
+		(l.CHG || []).forEach(function(c) { out.push($('<span class="dp-pill tr-chgtag">').text(CHG_NM[c] + ' 변동').attr('title', chgTip(l, c))); });
+		return out.concat($('<span class="dp-pill">').addClass(l.SRC_CD === 'D' ? 'rent' : '').text(l.TYPE_NM));
+	}
 	// 기간이 그 달 1일~말일이 아니면 일할 계산
 	function partial(l) {
 		if (!l.START_DT || !l.END_DT) return false;
@@ -255,6 +264,7 @@
 	}
 
 	// ── 불러오기 ──
+	var firstOpen = true;
 	function load(keepTab) {
 		hrPost(BASE + 'listData.do', { YM: ymNow() }, function(res) {
 			lines = res.result.lines;
@@ -268,6 +278,13 @@
 			});
 			$('#fPartner').val(seen[cur] ? cur : '');
 			buildInv();
+			// 처음 열 때 지난달이 모두 발급 완료면 다음 달(미발급)을 연다. 이번 달보다 뒤로는 안 감
+			if (firstOpen && INV_ONLY) {
+				firstOpen = false;
+				// 발급 완료 = 묶은 계산서가 있고 모두 발급(묶지 않은 대기 건은 보지 않음)
+				var grouped = lines.filter(has);
+				if (grouped.length && grouped.every(function(l) { return !!l.ISSUE_DT; }) && ymNow() < moment().format('YYYY-MM')) { moveMonth(1); return; }
+			}
 			draw();
 		});
 	}
@@ -567,7 +584,7 @@
 				var $ck = $('<input type="checkbox" class="tr-wait-chk">').prop('checked', !!waitOn[l.KEY]).attr('aria-label', l.ITEM_NM + ' 선택')
 					.on('change', function() { waitOn[l.KEY] = this.checked; $all.prop('checked', pend[p].every(function(x) { return waitOn[x.KEY]; })); });
 				$r.append($('<td>').append($ck), $('<td class="tr-move"><span class="hdl" aria-hidden="true">&#8942;&#8942;</span></td>'), $('<td>').append(typePill(l)), $('<td class="item">').text(l.ITEM_NM),
-					$('<td>').toggleClass('tr-part', partial(l)).text(period(l)), $('<td class="dp-num">').toggleClass('tr-part', partial(l)).text(dpWon(l.AMT)), $('<td>').append($sel)).appendTo($t);
+					$('<td>').text(period(l)), $('<td class="dp-num">').text(dpWon(l.AMT)), $('<td>').append($sel)).toggleClass('tr-part', partial(l)).appendTo($t);
 			});
 			var $pack = $('<button type="button" class="btn btn-sm btn-primary py-0 ml-2">선택 묶기</button>').attr('aria-label', pnm[p] + ' 체크한 대기 건을 새 계산서로').click(function() { packWait(p); });
 			$b.append($('<div class="mb-2">').append($('<label class="mb-1">').append($all, ' ', $('<b>').text(pnm[p] + ' · ' + pend[p].length + '건')), $pack, $('<table class="table table-sm mb-0">').append($t)));
@@ -622,7 +639,7 @@
 		$h.append($('<button type="button" class="btn btn-sm py-0">').addClass(lock ? 'btn-outline-secondary' : 'btn-primary').text(lock ? '발급 취소' : '발급 완료').click(function() { setIssue(p, g, !lock); }));
 		var $t = $('<tbody>');
 		g.forEach(function(l, j) {
-			var $r = $('<tr>').attr('data-key', l.KEY), $mv = $('<td class="tr-move">');
+			var $r = $('<tr>').attr('data-key', l.KEY).toggleClass('tr-part', partial(l)), $mv = $('<td class="tr-move">');
 			if (!lock) {
 				var $hdl = $('<button type="button" class="hdl" title="끌어서 옮기기" tabindex="-1" aria-hidden="true">&#8942;&#8942;</button>').on('mousedown touchstart', function() { $r.attr('draggable', 'true'); });
 				$mv.append($hdl, $('<button type="button" class="up">&#9650;</button>').attr('aria-label', l.ITEM_NM + ' 위로').click(function() { moveBy(p, l, -1); }),
@@ -632,8 +649,8 @@
 					.on('dragover', function(e) { if (drag && drag.p === p) { e.preventDefault(); $('.tr-inv tr.over').removeClass('over'); $r.addClass('over'); } })
 					.on('drop', function(e) { e.preventDefault(); e.stopPropagation(); dropTo(p, g, j); });
 			}
-			$r.append($mv, $('<td>').append(typePill(l)), $('<td class="item">').text(l.ITEM_NM).append(cp(l.ITEM_NM, '품목')), $('<td>').toggleClass('tr-part', partial(l)).text(period(l)).append(period(l) ? cp(period(l), '기간') : ''),
-				$('<td class="dp-num">').toggleClass('tr-part', partial(l)).text(dpWon(l.AMT)).append(cp(l.AMT, '공급가액')),
+			$r.append($mv, $('<td>').append(typePill(l)), $('<td class="item">').text(l.ITEM_NM).append(cp(l.ITEM_NM, '품목')), $('<td>').text(period(l)).append(period(l) ? cp(period(l), '기간') : ''),
+				$('<td class="dp-num">').text(dpWon(l.AMT)).append(cp(l.AMT, '공급가액')),
 				$('<td>').append(!lock && j > 0 ? $('<button type="button" class="tr-cut">나누기</button>').attr({ title: '이 행부터 새 계산서로', 'aria-label': l.ITEM_NM + ' 부터 새 계산서로 나누기' }).click(function() {
 					inv[p].splice(i, 1, g.slice(0, j), g.slice(j));
 					savePartner(p, '계산서를 나눴습니다');

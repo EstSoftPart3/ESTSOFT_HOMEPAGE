@@ -71,6 +71,16 @@ public class BoTradeService {
 		q.put("PREV_YM", m.minusMonths(1).toString());
 		Map<String, Map<String, Object>> prev = new HashMap<>();
 		for (Map<String, Object> l : mapper.selectPrevLayout(q)) prev.put(s(l.get("ID")), l);
+		// 전달 금액·단가(화면 '변동' 꼬리표만, 엑셀엔 안 씀). 매출만
+		Map<String, Map<String, Object>> prevAmt = new HashMap<>(), prevTrade = new HashMap<>(), prevStaff = new HashMap<>();
+		if ("SALE".equals(kind)) {
+			for (Map<String, Object> r : mapper.selectPrevDeployAmt(q)) {
+				prevAmt.put(s(r.get("DEPLOY_SQ")), r);
+				Map<String, Object> o = prevStaff.get(s(r.get("STAFF_SQ")));
+				if (o == null || n(r.get("AMT")) > n(o.get("AMT"))) prevStaff.put(s(r.get("STAFF_SQ")), r); // 그 사람의 전달 대표 건(금액 큰 것)
+			}
+			for (Map<String, Object> r : mapper.selectPrevTradeAmt(q)) prevTrade.put(s(r.get("ROOT_SQ")), r);
+		}
 		List<Map<String, Object>> out = new ArrayList<>();
 		int total = m.lengthOfMonth();
 		for (Map<String, Object> d : mapper.selectDeployLines(q)) {
@@ -99,6 +109,20 @@ public class BoTradeService {
 			l.put("AMT", l.get("AMT_FIXED") == null ? calc : n(l.get("AMT_FIXED")));
 			l.put("HOW", closed ? (fixed != null ? "마감한 달의 급여관리 금액" : "마감한 달 급여관리에 없는 건(0)") : "월 " + monthly + " ÷ " + total + "일 × " + days + "일" + (adj != 0 ? " + 실매출 조정 " + adj : ""));
 			prev(l, prev.get("D:" + d.get("DEPLOY_SQ")));
+			// 변동: 같은 투입 건의 전달, 없으면 같은 사람의 전달 건(프로젝트를 옮긴 경우 → 신규 아님)
+			Map<String, Object> pa = prevAmt.get(s(d.get("DEPLOY_SQ")));
+			boolean sameDeploy = pa != null;
+			if (pa == null) pa = prevStaff.get(s(d.get("STAFF_SQ")));
+			if (pa != null) {
+				l.put("NEW", false);
+				List<String> chg = new ArrayList<>();
+				if (!sameDeploy && !s(pa.get("PRJ_NM")).equals(s(d.get("PRJ_NM")))) chg.add("ITEM");
+				if (n(pa.get("SALE_PRICE")) != monthly) chg.add("UNIT");
+				boolean prevFull = n(pa.get("WORK_DAYS")) >= n(pa.get("TOTAL_DAYS")), curFull = days >= total;
+				if (prevFull != curFull || (!curFull && n(pa.get("WORK_DAYS")) != days)) chg.add("DATE");
+				if (n(pa.get("AMT")) != n(l.get("AMT"))) chg.add("AMT");
+				change(l, chg, s(pa.get("PRJ_NM")) + "-" + s(d.get("STAFF_NM")), n(pa.get("SALE_PRICE")), n(pa.get("WORK_DAYS")) + "/" + n(pa.get("TOTAL_DAYS")) + "일", n(pa.get("AMT")));
+			}
 			out.add(l);
 		}
 		for (Map<String, Object> t : mapper.selectTrades(q)) {
@@ -111,9 +135,26 @@ public class BoTradeService {
 			l.put("REPEAT_UNTIL", t.get("REPEAT_UNTIL"));
 			l.put("NEW", s(t.get("ROOT_SQ")).equals(s(t.get("TRADE_SQ")))); // 이 달에 처음 등록(반복으로 복사된 건 아님)
 			prev(l, prev.get("R:" + t.get("ROOT_SQ")));
+			Map<String, Object> pt = prevTrade.get(s(t.get("ROOT_SQ")));
+			if (pt != null && !Boolean.TRUE.equals(l.get("NEW"))) {
+				List<String> chg = new ArrayList<>();
+				if (!s(pt.get("ITEM_NM")).equals(s(l.get("ITEM_NM")))) chg.add("ITEM");
+				if (n(pt.get("AMT")) != n(l.get("AMT"))) chg.add("AMT");
+				change(l, chg, s(pt.get("ITEM_NM")), null, null, n(pt.get("AMT")));
+			}
 			out.add(l);
 		}
 		return out;
+	}
+
+	/** 변동 꼬리표(화면만): ITEM 품목명·UNIT 단가·DATE 근무 기간·AMT 금액이 전달과 다름. 전달 값은 꼬리표 설명용 */
+	private static void change(Map<String, Object> l, List<String> chg, String prevItem, Long prevUnit, String prevDays, long prevAmt) {
+		if (chg.isEmpty()) return;
+		l.put("CHG", chg);
+		l.put("PREV_ITEM", prevItem);
+		l.put("PREV_UNIT", prevUnit);
+		l.put("PREV_DAYS", prevDays);
+		l.put("PREV_AMT", prevAmt);
 	}
 
 	private static void prev(Map<String, Object> l, Map<String, Object> p) {
