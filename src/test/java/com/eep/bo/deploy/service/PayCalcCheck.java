@@ -47,6 +47,21 @@ public class PayCalcCheck {
 		r = PayCalc.salaried("PROBATION", 2166000, "2026-10", LocalDate.parse("2026-07-20"), LocalDate.parse("2026-10-19"), LocalDate.parse("2026-10-31"));
 		same(r[0], 1966000L, "안승지 10월 기본");
 		same(r[1], 200000L, "안승지 10월 식대");
+		// 정규 공제 자동(26.10 급여대장 값)
+		same(SalaryTax.incomeTax(2160000, 1, 0), 24660L, "간이세액 216만 가족1(송화진 10월)");
+		same(SalaryTax.incomeTax(1966000, 1, 0), 18420L, "간이세액 196.6만 가족1(박형빈 10월)");
+		same(SalaryTax.incomeTax(4500000, 1, 0), 262840L, "간이세액 450만 가족1(홍충기 10월)");
+		same(SalaryTax.incomeTax(500000, 1, 0), 0L, "77만 미만 0");
+		same(SalaryTax.incomeTax(10000000, 1, 0) > 0 && SalaryTax.incomeTax(12000000, 1, 0) > SalaryTax.incomeTax(10000000, 1, 0), true, "1천만 초과 식");
+		same(java.util.Arrays.toString(PayCalc.regIns(2160000)), "[102600, 77650, 10200]", "연금·건강·요양 216만");
+		same(java.util.Arrays.toString(PayCalc.regIns(3134000)), "[148860, 112660, 14800]", "연금·건강·요양 313.4만");
+		same(PayCalc.regEi(2466000), 22190L, "고용 246.6만 × 0.9%");
+		Map<String, Object> m1 = new HashMap<>(), m2 = new HashMap<>(), m3 = new HashMap<>();
+		m1.put("NP_AMT", 205200L); m1.put("HI_AMT", 155300L); m1.put("LTC_AMT", 20400L);
+		m2.put("NP_AMT", 102600L); m2.put("HI_AMT", 77650L); m2.put("LTC_AMT", 10200L);
+		m3.putAll(m2);
+		same(java.util.Arrays.toString(BoPayrollService.carriedIns(java.util.Arrays.asList(m1, m2, m3))), "[102600, 77650, 10200]", "지난 3달 중 많이 나온 값(소급 달 무시)");
+		same(BoPayrollService.carriedIns(new java.util.ArrayList<>()), null, "지난 달 없음");
 		// 월별 단가: 박미선 10월 1,100,000, 11월부터 1,300,000
 		Map<String, Object> dp = new HashMap<>(), pr = new HashMap<>();
 		dp.put("SALE_PRICE", 4300000L); dp.put("COST_PRICE", 1100000L);

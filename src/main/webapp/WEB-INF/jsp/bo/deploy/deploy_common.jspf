@@ -194,9 +194,22 @@ function dpBonusWhen(i, ym) {
 var DP_SP_DED = ['EI_AMT', 'ACC_AMT', 'IT_AMT', 'LIT_AMT'], DP_LEDGER_DED = ['NP_AMT', 'HI_AMT', 'LTC_AMT'].concat(DP_SP_DED);
 function dpDedSrcTag(r, f) {
 	if (String(r.MANUAL_FIELDS || '').split(',').indexOf(f) >= 0) return null;
-	if (r.DED_SRC === 'AUTO' && DP_SP_DED.indexOf(f) >= 0) return $('<span class="pl-src auto">').text('🧮').attr('title', '자동 계산\n' + (r.DED_HOW || ''));
+	if (r.DED_SRC === 'AUTO' && (r.DED_AUTO || DP_SP_DED).indexOf(f) >= 0) {
+		var $t = $('<span class="pl-src auto">').text('🧮').attr('title', '자동 계산\n' + (r.DED_HOW || ''));
+		// 정규 소득세: 🧮 를 누르면 공제대상가족·자녀 수(간이세액표)
+		if (f === 'IT_AMT' && r.TAX_FAM !== undefined) $t.css('cursor', 'pointer').on('click', function(e) { e.stopPropagation(); dpTaxFamily(r); });
+		return $t;
+	}
 	if (r.DED_SRC === 'FILE' && DP_LEDGER_DED.indexOf(f) >= 0 && Number(r[f])) return $('<span class="pl-src file">').text('📄').attr('title', '대장·투입현황에서 넣은 값(자동 계산 아님)');
 	return null;
+}
+// 소득세 공제대상가족 수(본인 포함)·8~20세 자녀 수 고치기 → 다시 계산(화면의 load)
+function dpTaxFamily(r) {
+	var $f = $('<input type="number" min="1" max="11" class="form-control">').val(r.TAX_FAM), $c = $('<input type="number" min="0" max="10" class="form-control">').val(r.TAX_CHILD);
+	bootbox.dialog({ title: r.STAFF_NM + ' 소득세 · 간이세액표', message: $('<div>').append($('<label class="small mb-1">').text('공제대상가족 수(본인·배우자 포함)'), $f, $('<label class="small mb-1 mt-2">').text('8세 이상 20세 이하 자녀 수'), $c),
+		buttons: { cancel: { label: '취소', className: 'btn-outline-secondary' }, ok: { label: '저장', className: 'btn-primary', callback: function() {
+			hrPost('/admin/pay/saveTaxFamilyData.do', { STAFF_SQ: r.STAFF_SQ, FAMILY_CNT: $f.val(), CHILD_CNT: $c.val() }, function() { if (typeof load === 'function') load(); });
+		} } } });
 }
 function dpBonusManual(r) { return String(r.MANUAL_FIELDS || '').split(',').indexOf('BONUS_AMT') >= 0; }
 function dpBonusCell($td, r, ym, who, locked, saved) {

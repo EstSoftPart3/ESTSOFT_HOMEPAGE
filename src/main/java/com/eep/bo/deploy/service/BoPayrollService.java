@@ -1,5 +1,6 @@
 package com.eep.bo.deploy.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -34,6 +35,25 @@ public class BoPayrollService {
 	/** 공제가 있어야 하는 고용형태. 기타계약·외부업체·사업자프리는 공제가 없는 것이 정상이다 */
 	/** 특고 자동 공제 칸(PayCalc.specialDed 순서) */
 	static final List<String> SP_DED = Arrays.asList("EI_AMT", "ACC_AMT", "IT_AMT", "LIT_AMT");
+	/** 정규·수습 자동 공제 칸(sync 의 값 순서) */
+	static final List<String> REG_DED = Arrays.asList("NP_AMT", "HI_AMT", "LTC_AMT", "EI_AMT", "IT_AMT", "LIT_AMT");
+
+	/** 지난 달들(가까운 달부터)의 { 연금, 건강, 요양 } 중 가장 많이 나온 값(같으면 가까운 달). 0 이 아닌 값이 없으면 null */
+	static long[] carriedIns(List<Map<String, Object>> past) {
+		Map<String, Integer> cnt = new LinkedHashMap<>();
+		Map<String, long[]> val = new HashMap<>();
+		for (Map<String, Object> r : past) {
+			long[] v = { n(r.get("NP_AMT")), n(r.get("HI_AMT")), n(r.get("LTC_AMT")) };
+			if (v[0] + v[1] <= 0) continue;
+			String k = v[0] + "/" + v[1] + "/" + v[2];
+			cnt.merge(k, 1, Integer::sum);
+			val.putIfAbsent(k, v);
+		}
+		String best = null;
+		for (Map.Entry<String, Integer> e : cnt.entrySet()) if (best == null || e.getValue() > cnt.get(best)) best = e.getKey();
+		return best == null ? null : val.get(best);
+	}
+
 	/** 특고 공제 자동 계산을 시작한 달(12/1 사용자). 그 전 달 공제는 투입현황·대장에서 넣은 값 그대로(📄) */
 	static final String SP_AUTO_FROM = "2026-11";
 	private static final Set<String> NEED_DED =new HashSet<>(Arrays.asList("REGULAR", "PROBATION", "SPECIAL", "EMP_INS"));
@@ -61,6 +81,9 @@ public class BoPayrollService {
 
 	@Autowired
 	private DeployPriceService prices;
+
+	@Autowired
+	private PayTaxInfoService taxInfo;
 
 	/** 상여 줄 넣기·고치기(사람이 넣는 상여, 여러 건). 급여 수정이력에 남긴다 */
 	public long saveBonusItem(Map<String, Object> p, String loginId) {
@@ -296,6 +319,17 @@ public class BoPayrollService {
 			raw.forEach(r -> { if (bySq.containsKey(String.valueOf(r.get("STAFF_SQ")))) r.put("UNPAID", bySq.get(String.valueOf(r.get("STAFF_SQ")))); });
 		}
 		List<Map<String, Object>> rows = derive(raw, mapper.selectPayrollDetails(one("YM", ym)));
+		// 정규 자동 공제 근거(🧮 말풍선)와 소득세 가족·자녀 수
+		Map<String, int[]> ti = taxInfo.all();
+		rows.stream().filter(r -> REG_DED.equals(r.get("DED_AUTO"))).forEach(r -> {
+			int[] t = ti.getOrDefault(String.valueOf(r.get("STAFF_SQ")), new int[] { 1, 0 });
+			long tax = n(r.get("BASE_AMT")) + n(r.get("BONUS_AMT"));
+			r.put("TAX_FAM", t[0]);
+			r.put("TAX_CHILD", t[1]);
+			r.put("DED_HOW", "과세 급여(기본+상여) " + won(tax) + "\n소득세 = 간이세액표(가족 " + t[0] + "명 · 8~20세 자녀 " + t[1] + "명) " + won(SalaryTax.incomeTax(tax, t[0], t[1]))
+					+ " · 지방소득세 10%\n고용 = 과세 급여 × " + BigDecimal.valueOf(PayCalc.REG_EI_R, 3).stripTrailingZeros().toPlainString() + "%"
+					+ "\n연금·건강·요양 = 지난 3달에 가장 많이 나온 값(신고 보수 기준, 새 입사는 기본 × 요율)\n(10원 미만 버림 · 소득세 칸의 🧮 를 누르면 가족·자녀 수 고침)");
+		});
 		Map<Object, Map<String, Object>> prev = new HashMap<>();
 		derive(mapper.selectPayrollRows(one("YM", YearMonth.parse(ym).minusMonths(1).toString())), new ArrayList<>()).forEach(r -> prev.put(r.get("STAFF_SQ"), r));
 		Map<String, List<Map<String, Object>>> plans = BonusCalc.byRecipient(bonusPlans());
@@ -760,6 +794,13 @@ public class BoPayrollService {
 		vacations.unpaid(ym).forEach((k, v) -> unpaid.put(String.valueOf(k), v));
 		Map<Object, Map<String, Object>> existing = new HashMap<>();
 		mapper.selectPayrollRows(one("YM", ym)).forEach(r -> existing.put(r.get("STAFF_SQ"), r));
+		// 정규 공제 자동용: 지난 3달 급여 줄(가까운 달부터)과 사람별 가족·자녀 수
+		Map<String, List<Map<String, Object>>> hist = new HashMap<>();
+		Map<String, int[]> taxInfos = new HashMap<>();
+		if (ym.compareTo(SP_AUTO_FROM) >= 0) {
+			for (int i = 1; i <= 3; i++) mapper.selectPayrollRows(one("YM", m.minusMonths(i).toString())).forEach(r -> hist.computeIfAbsent(String.valueOf(r.get("STAFF_SQ")), k -> new ArrayList<>()).add(r));
+			taxInfos.putAll(taxInfo.all());
+		}
 		// 사람이 고친 건별 기본(급여 줄 MANUAL_FIELDS 의 D+투입번호)은 다시 계산해도 그 값을 둔다(P4H 실제 지급액 등)
 		Map<String, Long> oldDetail = new HashMap<>();
 		// 건별 기본은 조정 전 값(BASE_RAW)으로 다룬다. 기본급 조정(사유와 함께 넣은 +/−)은 건별 줄에는 읽을 때, 급여 기본에는 아래에서 더한다
@@ -933,6 +974,31 @@ public class BoPayrollService {
 					diff |= cur == null ? v != 0 : v != n(cur.get(f));
 				}
 				if (diff) mapper.updatePayrollSpecialDed(q);
+			} else if (PayCalc.isSalaried(type) && ym.compareTo(SP_AUTO_FROM) >= 0 && (cur == null || cur.get("LEDGER_PAY") == null)) {
+				// 정규·수습 공제 자동(12/1): 연금·건강·요양 = 지난 3달에 가장 많이 나온 값(신고 보수 기준, 0 만 있으면 가입 안 함), 없으면(새 입사) 기본 × 요율
+				// 고용 = 과세 급여(기본+상여) × 0.9% (지난달 고용 0 인 임원은 0), 소득세 = 간이세액표(가족·자녀 수), 지방 = 소득세 10%
+				String sk = String.valueOf(staff.get("STAFF_SQ"));
+				List<Map<String, Object>> past = hist.getOrDefault(sk, new ArrayList<>());
+				long taxable = n(auto.get("BASE_AMT")) + n(auto.get("BONUS_AMT"));
+				long[] ins = carriedIns(past);
+				LocalDate join = PayCalc.date(staff.get("JOIN_DT"));
+				if (ins == null) ins = join != null && !YearMonth.from(join).isBefore(m.minusMonths(3)) ? PayCalc.regIns(n(auto.get("BASE_AMT"))) : new long[3];
+				Map<String, Object> p1 = past.isEmpty() ? null : past.get(0);
+				long ei = p1 != null && n(p1.get("EI_AMT")) == 0 && n(p1.get("NP_AMT")) + n(p1.get("HI_AMT")) > 0 ? 0 : PayCalc.regEi(taxable);
+				int[] ti = taxInfos.getOrDefault(sk, new int[] { 1, 0 });
+				long it = SalaryTax.incomeTax(taxable, ti[0], ti[1]);
+				long[] v = { ins[0], ins[1], ins[2], ei, it, it / 10 / 10 * 10 };
+				Set<String> manual = cur == null ? new HashSet<>() : manual(cur);
+				Map<String, Object> q = one("YM", ym);
+				q.put("STAFF_SQ", staff.get("STAFF_SQ"));
+				boolean diff = false;
+				for (int i = 0; i < REG_DED.size(); i++) {
+					String f = REG_DED.get(i);
+					long x = manual.contains(f) ? n(cur.get(f)) : v[i];
+					q.put(f, x);
+					diff |= cur == null ? x != 0 : x != n(cur.get(f));
+				}
+				if (diff) mapper.updatePayrollRegDed(q);
 			}
 			keepStaff.add(staff.get("STAFF_SQ"));
 		}
@@ -1123,8 +1189,10 @@ public class BoPayrollService {
 			Map<String, Object> latest = ds.isEmpty() ? null : ds.get(ds.size() - 1);
 			r.put("DETAILS", ds);
 			// 공제 출처: 대장을 넣은 줄 = FILE(📄), 특고 자동 = AUTO(🧮). 수기 칸은 MANUAL_FIELDS 로 화면이 가린다
-			boolean spAuto = "SPECIAL".equals(type) && r.get("LEDGER_PAY") == null && str(r.get("PAY_YM")).compareTo(SP_AUTO_FROM) >= 0;
-			r.put("DED_SRC", spAuto ? "AUTO" : r.get("LEDGER_PAY") != null || (ded != 0 && str(r.get("PAY_YM")).compareTo(SP_AUTO_FROM) < 0) ? "FILE" : "");
+			boolean autoMonth = r.get("LEDGER_PAY") == null && str(r.get("PAY_YM")).compareTo(SP_AUTO_FROM) >= 0;
+			boolean spAuto = "SPECIAL".equals(type) && autoMonth, regAuto = PayCalc.isSalaried(type) && autoMonth;
+			r.put("DED_SRC", spAuto || regAuto ? "AUTO" : r.get("LEDGER_PAY") != null || (ded != 0 && str(r.get("PAY_YM")).compareTo(SP_AUTO_FROM) < 0) ? "FILE" : "");
+			if (spAuto || regAuto) r.put("DED_AUTO", spAuto ? SP_DED : REG_DED);
 			if (spAuto) r.put("DED_HOW", PayCalc.specialDedHow(pay));
 			r.put("PAY_TOTAL", pay);
 			r.put("DED_TOTAL", ded);
@@ -1257,7 +1325,8 @@ public class BoPayrollService {
 		Map<String, Object> cur = found.get(0);
 		Set<String> manual = manual(cur);
 		// 자동 칸(지급 칸 + 특고 공제 4칸): 값을 넣으면 수기로 고정, 빈 값이면 자동으로 되돌림
-		boolean autoLike = AUTO_FIELDS.contains(field) || ("SPECIAL".equals(cur.get("EMP_TYPE_CD")) && SP_DED.contains(field));
+		boolean autoLike = AUTO_FIELDS.contains(field) || ("SPECIAL".equals(cur.get("EMP_TYPE_CD")) && SP_DED.contains(field))
+				|| (PayCalc.isSalaried(str(cur.get("EMP_TYPE_CD"))) && REG_DED.contains(field));
 		// 계약별 급여 줄: DEPLOY_SQ 를 보냈고 그 건이 본인 계약과 함께 있는 업체 몫 계약이면 그 줄(PAYROLL_D)에 저장한다. 아니면 지금처럼 급여 행
 		List<Map<String, Object>> ds = "MEMO".equals(field) ? new ArrayList<>() : mapper.selectPayrollDetails(q);
 		// 기본급은 직접 고치지 않는다(11/30 결정): 사유와 함께 넣는 기본급 조정으로만. 빈 값(자동으로 되돌리기)과 투입 건이 없는 급여 줄(조정을 걸 건이 없음)만 받는다

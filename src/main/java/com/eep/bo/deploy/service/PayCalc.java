@@ -24,7 +24,11 @@ public final class PayCalc {
 	static final Object[][] PARAMS = { { "PROBATION_PAY", "수습급여(월)", 0L, 20000000L }, { "MEAL", "식대(월)", 0L, 1000000L }, { "PRORATE_UNIT", "일할 버림 단위(원)", 1L, 10000L },
 			{ "SP_COST_BP", "특고 필요경비율(0.01%, 2090 = 20.9%)", 0L, 10000L }, { "SP_EI_BP", "특고 고용보험 본인 요율(0.01%, 80 = 0.8%)", 0L, 1000L },
 			{ "SP_ACC_BP", "특고 산재보험 본인 요율(0.01%, 28 = 0.28%)", 0L, 1000L }, { "SP_EI_MIN", "특고 고용보험 제외(보수가 이 금액 미만이면 0)", 0L, 10000000L },
-			{ "SP_EI_FLOOR", "특고 고용보험 보수 하한", 0L, 10000000L } };
+			{ "SP_EI_FLOOR", "특고 고용보험 보수 하한", 0L, 10000000L },
+			{ "REG_NP_R", "정규 국민연금 본인 요율(0.001%, 4750 = 4.75%)", 0L, 20000L }, { "REG_HI_R", "정규 건강보험 본인 요율(0.001%, 3595 = 3.595%)", 0L, 20000L },
+			{ "REG_LTC_R", "정규 장기요양 본인 요율(보수 대비 0.0001%, 4724 = 0.4724%)", 0L, 200000L }, { "REG_EI_R", "정규 고용보험 본인 요율(0.001%, 900 = 0.9%)", 0L, 20000L } };
+	// 정규·수습 4대보험 본인 요율(0.001% 단위, 26.10 급여대장: 연금 2,160,000 → 102,600 · 건강 77,650 · 요양 10,200 · 고용 과세급여 × 0.9%)
+	static volatile long REG_NP_R = 4750L, REG_HI_R = 3595L, REG_LTC_R = 4724L, REG_EI_R = 900L;
 
 	static void setParam(String k, long v) {
 		switch (k) {
@@ -36,6 +40,10 @@ public final class PayCalc {
 			case "SP_ACC_BP": SP_ACC_BP = v; break;
 			case "SP_EI_MIN": SP_EI_MIN = v; break;
 			case "SP_EI_FLOOR": SP_EI_FLOOR = v; break;
+			case "REG_NP_R": REG_NP_R = v; break;
+			case "REG_HI_R": REG_HI_R = v; break;
+			case "REG_LTC_R": REG_LTC_R = v; break;
+			case "REG_EI_R": REG_EI_R = v; break;
 			default: break;
 		}
 	}
@@ -49,8 +57,22 @@ public final class PayCalc {
 			case "SP_ACC_BP": return SP_ACC_BP;
 			case "SP_EI_MIN": return SP_EI_MIN;
 			case "SP_EI_FLOOR": return SP_EI_FLOOR;
+			case "REG_NP_R": return REG_NP_R;
+			case "REG_HI_R": return REG_HI_R;
+			case "REG_LTC_R": return REG_LTC_R;
+			case "REG_EI_R": return REG_EI_R;
 			default: return PRORATE_UNIT;
 		}
+	}
+
+	/** 정규·수습 { 국민연금, 건강, 장기요양 } — 신고 보수(base) 기준, 10원 미만 버림 */
+	public static long[] regIns(long base) {
+		return new long[] { base * REG_NP_R / 100000 / 10 * 10, base * REG_HI_R / 100000 / 10 * 10, base * REG_LTC_R / 1000000 / 10 * 10 };
+	}
+
+	/** 정규·수습 고용보험 본인 몫: 과세 급여 × 요율, 10원 미만 버림 */
+	public static long regEi(long taxable) {
+		return taxable * REG_EI_R / 100000 / 10 * 10;
 	}
 
 	/** 특고 공제 { 고용, 산재, 소득세, 지방소득세 }. 모두 10원 미만 버림. 고용은 보수가 제외 기준 미만이면 0, 하한 미만이면 하한으로 */
