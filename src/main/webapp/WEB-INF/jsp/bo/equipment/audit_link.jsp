@@ -32,6 +32,7 @@ body { margin: 0; background: #eef1f4; color: #212529; font: 15px/1.6 "Malgun Go
 .opts button[aria-pressed="true"].BAD { background: #b02a37; border-color: #b02a37; color: #fff; }
 .opts button[aria-pressed="true"].LOST { background: #343a40; border-color: #343a40; color: #fff; }
 textarea { width: 100%; min-height: 60px; margin-top: 8px; font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid #adb5bd; border-radius: 6px; }
+.warn { background: #fff3cd; color: #664d03; border-radius: 6px; padding: 8px 10px; font-size: 13px; margin-bottom: 8px; }
 .info { background: #e7f1fb; color: #0a4a78; border-radius: 6px; padding: 8px 10px; font-size: 13px; margin-bottom: 4px; }
 .note { color: #6c757d; font-size: 12px; margin-top: 12px; }
 .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid #dee2e6; padding: 10px 16px; }
@@ -65,6 +66,7 @@ textarea { width: 100%; min-height: 60px; margin-top: 8px; font: inherit; font-s
 	top.appendChild(el('b', null, view.ym + ' 장비 확인'));
 	app.appendChild(top);
 	var card = el('div', 'card'); app.appendChild(card);
+	if (view.test) card.appendChild(el('div', 'warn', '시험 화면입니다. 제출해도 저장되지 않습니다.'));
 	card.appendChild(el('div', null, (view.name || '') + ' 님이 빌려 간 장비 ' + rows.length + '대입니다. 장비마다 상태를 고르고 제출해 주세요.'));
 	if (view.submitted) card.appendChild(el('div', 'info', view.submitted + ' 에 제출했습니다. 마감 전까지 고쳐서 다시 제출할 수 있습니다.'));
 
@@ -115,6 +117,7 @@ textarea { width: 100%; min-height: 60px; margin-top: 8px; font: inherit; font-s
 			.then(function(r) { return r.json(); })
 			.then(function(res) {
 				if (res.error) { alert(res.error); paint(); return; }
+				if (res.result === 'TEST') { message('시험 제출 완료', '입력은 모두 맞습니다. 시험 링크라 저장하지 않았습니다.'); return; }
 				message('제출했습니다', view.ym + ' 전수조사 · ' + rows.length + '대' + (bad ? ' (문제 있음·분실 ' + bad + '대)' : '') + '. 마감 전까지 이 링크로 다시 고칠 수 있습니다.');
 			})
 			.catch(function() { alert('제출하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'); paint(); });

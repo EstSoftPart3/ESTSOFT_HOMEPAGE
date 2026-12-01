@@ -329,17 +329,12 @@ public class BoEquipmentService {
 			String who = str(t, "HOLDER_NM"), addr = str(t, "ADDR");
 			if (addr.isEmpty()) { fail.add(who + "(메일 주소 없음)"); continue; }
 			try {
-				byte[] raw = new byte[32];
-				RANDOM.nextBytes(raw);
-				String token = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+				String token = newToken();
 				Map<String, Object> p = one("AUDIT_SQ", auditSq);
 				p.put("STAFF_SQ", t.get("STAFF_SQ"));
 				p.put("TOKEN_HASH", com.eep.bo.lab.service.BoLabService.hash(token));
 				p.put("MAIL_ADDR", addr);
-				MailConfService.Mail m = mailConf.create(MAIL_AUDIT, false);
-				m.h.setTo(addr);
-				m.h.setSubject("[이에스티소프트] " + a.get("AUDIT_YM") + " 장비 전수조사 - 장비 확인 후 제출해 주세요");
-				m.h.setText(auditMailHtml(who, str(a, "AUDIT_YM"), str(t, "CNT"), com.eep.bo.lab.service.BoLabService.SITE + "/equipment/audit.do?t=" + token), true);
+				MailConfService.Mail m = auditMail(a, t, addr, token, "");
 				mapper.saveAuditLink(p); // 메일이 닿기 전에 링크가 살아 있어야 한다. 실패하면 발송일은 남기지 않는다
 				mailConf.send(m);
 				mapper.markAuditLinkSent(p);
@@ -356,6 +351,41 @@ public class BoEquipmentService {
 		return out;
 	}
 
+	private MailConfService.Mail auditMail(Map<String, Object> audit, Map<String, Object> target, String addr, String token, String prefix) throws javax.mail.MessagingException {
+		MailConfService.Mail m = mailConf.create(MAIL_AUDIT, false);
+		m.h.setTo(addr);
+		m.h.setSubject(prefix + "[이에스티소프트] " + audit.get("AUDIT_YM") + " 장비 전수조사 - 장비 확인 후 제출해 주세요");
+		m.h.setText(auditMailHtml(str(target, "HOLDER_NM"), str(audit, "AUDIT_YM"), str(target, "CNT"), com.eep.bo.lab.service.BoLabService.SITE + "/equipment/audit.do?t=" + token), true);
+		return m;
+	}
+
+	private static String newToken() {
+		byte[] raw = new byte[32];
+		RANDOM.nextBytes(raw);
+		return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+	}
+
+	// shortcut: 시험 링크는 메모리에만 둬서 서버 재시작(배포) 때 끝난다. 여러 서버로 늘리면 표로 옮긴다
+	private final Map<String, Object[]> tests = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final long TEST_MILLIS = 24L * 60 * 60 * 1000;
+
+	/** 고른 대여자에게 갈 메일을 로그인한 관리자 메일로 [시험] 보낸다. 실제 링크·발송·제출 기록은 그대로. @return 받은 주소 */
+	public String sendAuditTest(int auditSq, int staffSq, String loginId) throws javax.mail.MessagingException {
+		Map<String, Object> a = mapper.selectAuditOne(one("AUDIT_SQ", auditSq));
+		if (a == null || !"OPEN".equals(a.get("STATUS_CD"))) throw new IllegalArgumentException("진행 중인 회차만 시험할 수 있습니다.");
+		Map<String, Object> target = null;
+		for (Map<String, Object> t : mapper.selectAuditTargets(one("AUDIT_SQ", auditSq))) if (str(t, "STAFF_SQ").equals(String.valueOf(staffSq))) target = t;
+		if (target == null) throw new IllegalArgumentException("이 회차의 대여자가 아닙니다.");
+		String addr = mapper.selectLoginMail(one("EMPLY_ID", loginId));
+		if (addr == null || addr.isEmpty()) throw new IllegalArgumentException("내 계정에 메일 주소가 없습니다. 계정 관리나 인사카드에서 메일을 넣어 주세요.");
+		String token = newToken();
+		long now = System.currentTimeMillis();
+		tests.values().removeIf(v -> (long) v[2] < now);
+		tests.put(com.eep.bo.lab.service.BoLabService.hash(token), new Object[] { auditSq, staffSq, now + TEST_MILLIS });
+		mailConf.send(auditMail(a, target, addr, token, "[시험] "));
+		return addr;
+	}
+
 	static String auditMailHtml(String who, String ym, String cnt, String url) {
 		return "<div style=\"font-family:'Malgun Gothic',sans-serif;font-size:14px;line-height:1.7;color:#222\">"
 				+ esc(who) + " 님, 회사에서 빌려 간 장비 <b>" + esc(cnt) + "대</b>를 확인해 주세요.<br>장비마다 이상 여부를 고르고 제출하면 끝납니다.<br><br>"
@@ -368,8 +398,19 @@ public class BoEquipmentService {
 		return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
 	}
 
+	/** 실제 링크, 없으면 하루 안의 시험 링크(TEST=Y, 그 사람 이름·회차 상태는 지금 값) */
 	private Map<String, Object> auditLink(String token) {
-		return token == null || token.isEmpty() || token.length() > 100 ? null : mapper.selectAuditLink(one("TOKEN_HASH", com.eep.bo.lab.service.BoLabService.hash(token)));
+		if (token == null || token.isEmpty() || token.length() > 100) return null;
+		String hash = com.eep.bo.lab.service.BoLabService.hash(token);
+		Map<String, Object> link = mapper.selectAuditLink(one("TOKEN_HASH", hash));
+		Object[] t = tests.get(hash);
+		if (link != null || t == null || (long) t[2] < System.currentTimeMillis()) return link;
+		Map<String, Object> a = mapper.selectAuditOne(one("AUDIT_SQ", t[0]));
+		if (a == null) return null;
+		a.put("STAFF_SQ", t[1]);
+		for (Map<String, Object> x : mapper.selectAuditTargets(one("AUDIT_SQ", t[0]))) if (str(x, "STAFF_SQ").equals(String.valueOf(t[1]))) a.put("STAFF_NM", x.get("HOLDER_NM"));
+		a.put("TEST", "Y");
+		return a;
 	}
 
 	/** 메일 링크 화면 내용. 쓸 수 없는 링크면 ERROR 만 담는다 */
@@ -383,12 +424,13 @@ public class BoEquipmentService {
 			out.put("submitted", link.get("SUBMIT_DT"));
 			out.put("rows", mapper.selectAuditLinkRows(link));
 			out.put("types", TYPES);
+			out.put("test", "Y".equals(link.get("TEST")));
 		}
 		return out;
 	}
 
 	/** 링크에서 제출. 그 사람 장비 전부의 결과가 와야 하고, 문제 있음·분실은 특이사항이 있어야 한다 */
-	public void auditLinkSubmit(String token, List<Map<String, Object>> items) {
+	public String auditLinkSubmit(String token, List<Map<String, Object>> items) {
 		Map<String, Object> link = auditLink(token);
 		if (link == null || !"OPEN".equals(link.get("STATUS_CD"))) throw new IllegalArgumentException("제출할 수 없는 링크입니다. 회차가 마감되었거나 새 메일이 발송되었습니다.");
 		Set<String> mine = new HashSet<>(), got = new HashSet<>();
@@ -401,6 +443,7 @@ public class BoEquipmentService {
 			got.add(str(i, "EQP_SQ"));
 		}
 		if (!got.equals(mine) || items.size() != mine.size()) throw new IllegalArgumentException("모든 장비의 상태를 골라 주세요. 목록이 바뀌었다면 새로고침해 주세요.");
+		if ("Y".equals(link.get("TEST"))) return "TEST"; // 시험 링크는 검사까지만 하고 저장하지 않는다
 		tx.execute(status -> {
 			for (Map<String, Object> i : items) {
 				Map<String, Object> p = new HashMap<>(link);
@@ -413,6 +456,7 @@ public class BoEquipmentService {
 			mapper.submitAuditLink(link);
 			return null;
 		});
+		return "OK";
 	}
 
 	// ── 대여증서 ──

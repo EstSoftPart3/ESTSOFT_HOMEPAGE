@@ -252,6 +252,10 @@
 		WHERE d.AUDIT_SQ = #{AUDIT_SQ} AND d.STAFF_SQ = #{STAFF_SQ} AND d.EQP_SQ = #{EQP_SQ} AND m.STATUS_CD = 'OPEN'
 	</update>
 
+	<select id="selectLoginMail" parameterType="hashMap" resultType="string">
+		SELECT <include refid="auditMail"/> FROM TB_EEP_EMPLY_M se LEFT JOIN TB_EEP_HR_STAFF_M s ON s.EMPLY_ID = se.EMPLY_ID WHERE se.EMPLY_ID = #{EMPLY_ID} LIMIT 1
+	</select>
+
 	<update id="submitAuditLink" parameterType="hashMap">
 		UPDATE TB_EEP_EQP_AUDIT_LINK SET SUBMIT_DT = NOW() WHERE AUDIT_SQ = #{AUDIT_SQ} AND STAFF_SQ = #{STAFF_SQ}
 	</update>

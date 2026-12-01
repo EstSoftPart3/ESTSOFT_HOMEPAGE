@@ -42,6 +42,7 @@
 									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="downloadCsv();">엑셀 내려받기</button>
 									<button type="button" class="btn btn-sm btn-primary au-open" id="btnMail" onclick="sendMail(false);" hidden><i class="fas fa-envelope"></i> 메일 보내기</button>
 									<button type="button" class="btn btn-sm btn-outline-primary au-open" id="btnRemind" onclick="sendMail(true);" hidden><i class="fas fa-envelope"></i> 미제출자 다시 보내기</button>
+									<button type="button" class="btn btn-sm btn-outline-secondary au-open" id="btnTest" onclick="sendTest();" hidden><i class="fas fa-envelope"></i> 나에게 시험 보내기</button>
 									<button type="button" class="btn btn-sm btn-primary" id="btnClose" onclick="closeRound();" hidden>회차 마감</button>
 								</span>
 							</div>
@@ -195,6 +196,26 @@
 				bootbox.alert({ message: $m });
 				loadDetail();
 			}, done);
+		});
+	}
+
+	/** 고른 대여자에게 갈 메일을 내 메일로 [시험]. 시험 링크는 제출해도 저장되지 않는다 */
+	function sendTest() {
+		var cnt = {};
+		rows.forEach(function(r) { if (r.STAFF_SQ) cnt[r.STAFF_SQ] = (cnt[r.STAFF_SQ] || 0) + 1; });
+		var ps = people();
+		if (!ps.length) { bootbox.alert('이 회차에 대여자가 없습니다.'); return; }
+		bootbox.prompt({
+			title: '나에게 시험 보내기',
+			message: '<p class="mb-2">누구에게 가는 메일을 시험할까요? 로그인한 내 계정 메일로 보냅니다. 시험 링크는 하루 동안 열리고, 제출해도 저장되지 않습니다.</p>',
+			inputType: 'select', locale: 'ko',
+			inputOptions: ps.map(function(r) { return { text: r.HOLDER_NM + ' · ' + cnt[r.STAFF_SQ] + '대', value: String(r.STAFF_SQ) }; }),
+			callback: function(sq) {
+				if (!sq) return;
+				$('.au-open').prop('disabled', true);
+				var done = function() { $('.au-open').prop('disabled', false); };
+				hrPost('/admin/equipment/sendAuditTestData.do', { AUDIT_SQ: current.AUDIT_SQ, STAFF_SQ: sq }, function(res) { done(); bootbox.alert($('<div>').text(res.result + ' 로 시험 메일을 보냈습니다.')); }, done);
+			}
 		});
 	}
 

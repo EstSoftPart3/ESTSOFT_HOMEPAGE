@@ -155,6 +155,12 @@ public class BoEquipmentController {
 		return call(() -> service.sendAuditMails(auditSq, "Y".equals(again)));
 	}
 
+	/** 고른 대여자에게 갈 메일을 내 메일로 [시험]. 실제 기록은 바뀌지 않는다 */
+	@RequestMapping(value = "/admin/equipment/sendAuditTestData.do", method = RequestMethod.POST)
+	public ModelAndView sendAuditTestData(@RequestParam("AUDIT_SQ") int auditSq, @RequestParam("STAFF_SQ") int staffSq, HttpSession session) {
+		return call(() -> service.sendAuditTest(auditSq, staffSq, loginId(session)));
+	}
+
 	// ── 전수조사 메일 링크: /admin 밖이라 로그인 없이 열린다. 토큰이 그 회차·그 사람 장비만 허락한다 ──
 
 	@RequestMapping(value = "/equipment/audit.do", method = RequestMethod.GET)
@@ -178,8 +184,7 @@ public class BoEquipmentController {
 			} catch (java.io.IOException e) {
 				throw new IllegalArgumentException("보낸 내용이 올바르지 않습니다.");
 			}
-			service.auditLinkSubmit(token, list);
-			return "OK";
+			return service.auditLinkSubmit(token, list);
 		});
 	}
 

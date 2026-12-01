@@ -54,6 +54,7 @@ public interface BoEquipmentMapper {
 	public List<Map<String, Object>> selectAuditLinkRows(Map<String, Object> param);	//AUDIT_SQ, STAFF_SQ 의 조사 장비
 	public int updateAuditByLink(Map<String, Object> param);			//링크 제출. 진행 중 회차의 그 사람 행만
 	public int submitAuditLink(Map<String, Object> param);				//AUDIT_SQ, STAFF_SQ
+	public String selectLoginMail(Map<String, Object> param);			//EMPLY_ID 의 메일(전수조사 시험 발송)
 	public int updateLastCheck(Map<String, Object> param);
 
 	public List<Map<String, Object>> selectGroupRents(Map<String, Object> param);
