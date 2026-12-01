@@ -788,7 +788,9 @@ public class BoPayrollService {
 					b = 0; // 고정급은 한 달에 한 번만
 				}
 				// 무급휴가: 이 투입 기간과 겹치는 날만큼 (계약단가 ÷ 월 일수) × 일수를 뺀다(달력일, 반차 0.5일)
-				int unpaidHalf = com.eep.bo.staff.service.StaffVacationService.unpaidHalfDays(unpaid.get(String.valueOf(staff.get("STAFF_SQ"))), PayCalc.date(d.get("START_DT")), PayCalc.date(d.get("END_DT")), ym);
+				// 투입 건이 없는 달(대기, 근무일 0)은 그 달 전체를 본다: 대기 중 무급휴직이면 그만큼 빠짐
+				int unpaidHalf = com.eep.bo.staff.service.StaffVacationService.unpaidHalfDays(unpaid.get(String.valueOf(staff.get("STAFF_SQ"))),
+						days == 0 ? m.atDay(1) : PayCalc.date(d.get("START_DT")), days == 0 ? null : PayCalc.date(d.get("END_DT")), ym);
 				if (unpaidHalf > 0 && b > 0) {
 					long cut = PayCalc.unpaidCut(cost, unpaidHalf, total);
 					// 월 급여에는 식대·수당도 들어 있어 기본보다 많이 빼야 하면(한 달 내내 무급 등) 남는 몫은 식대·수당에서 뺀다(아래)
@@ -955,7 +957,8 @@ public class BoPayrollService {
 			// 마감 전 달의 무급휴가 차감(sync 와 같은 식). 아래 식은 차감 전 금액으로 맞춰 보고 끝에 차감을 붙인다
 			@SuppressWarnings("unchecked")
 			List<Map<String, Object>> un = (List<Map<String, Object>>) r.get("UNPAID");
-			int half = ym.isEmpty() || total == 0 ? 0 : com.eep.bo.staff.service.StaffVacationService.unpaidHalfDays(un, PayCalc.date(d.get("START_DT")), PayCalc.date(d.get("END_DT")), ym);
+			int half = ym.isEmpty() || total == 0 ? 0 : com.eep.bo.staff.service.StaffVacationService.unpaidHalfDays(un,
+					days == 0 ? YearMonth.parse(ym).atDay(1) : PayCalc.date(d.get("START_DT")), days == 0 ? null : PayCalc.date(d.get("END_DT")), ym);
 			long cut = half > 0 && b > 0 ? PayCalc.unpaidCut(cost, half, total) : 0;
 			String tail = cut > 0 ? " − 무급휴가 " + (half % 2 == 0 ? String.valueOf(half / 2) : half / 2 + ".5") + "일 " + won(cut) + " = " + won(b) : "";
 			b += cut;
@@ -964,7 +967,7 @@ public class BoPayrollService {
 				how = won(b);
 			} else if (!PayCalc.isSalaried(t)) {
 				how = PayCalc.prorate(cost, days, total) == b ? PayCalc.prorateHow(cost, days, total) : won(b) + " (저장된 값)";
-			} else if (b == 0 && days > 0) {
+			} else if (b == 0 && (days > 0 || half > 0)) {
 				how = half > 0 ? "0 (무급 " + (half % 2 == 0 ? String.valueOf(half / 2) : half / 2 + ".5") + "일 — 식대·수당도 그만큼 빠짐)" : "0 (고정급은 한 달에 한 건만 셉니다)";
 			} else if (cover > 0 && cover < total && !probSplit(t, r.get("JOIN_DT"), d.get("PROB_END_DT"), YearMonth.parse(ym))) {
 				// 근무일수 일할(sync 와 같은 식). 수당은 급여 줄 값(계약 구성이면 이미 같은 비율로 나뉜 값)을 뺀다
