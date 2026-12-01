@@ -223,6 +223,23 @@ public class PayCalcCheck {
 		List<String> how = BoPayrollService.baseHow(hr, java.util.Collections.singletonList(hd));
 		same(how.get(0), "개발2 · 6/30일 : (계약단가 4,700,000 ÷ 30일) × 6일 = 940,000", "건별 계산 글");
 		same(how.get(1), "직접 입력 900,000 (자동 계산이면 940,000)", "수기 글");
+		// 계약단가 = 기본 + 수당 전체: 정규 계약단가 3,000,000, 식대 200,000, 연구·운전·자녀 각 200,000 → 기본 2,200,000
+		Map<String, Object> ar = new HashMap<>(), ad = new HashMap<>();
+		ar.put("PAY_YM", "2026-11");
+		ar.put("EMP_TYPE_CD", "REGULAR");
+		ar.put("JOIN_DT", "2025-10-13");
+		ar.put("RESEARCH_AMT", 200000L);
+		ar.put("DRIVE_AMT", 200000L);
+		ar.put("CHILD_AMT", 200000L);
+		ad.put("DEPLOY_TYPE", "REGULAR");
+		ad.put("PRJ_NM", "내부영업");
+		ad.put("COST_PRICE", 3000000L);
+		ad.put("WORK_DAYS", 30);
+		ad.put("TOTAL_DAYS", 30);
+		ad.put("BASE_AMT", 2200000L);
+		same(BoPayrollService.fixedAllow(ar), 600000L, "고정 수당 합");
+		same(BoPayrollService.baseHow(ar, java.util.Collections.singletonList(ad)).get(0),
+				"내부영업 · 만근 : 계약단가 3,000,000 − 식대 200,000 = 2,800,000 − 수당(연구비·운전보조·자녀보육·유류비) 600,000 = 2,200,000", "수당까지 뺀 기본 글");
 		secret();
 		payslip();
 		ledger();

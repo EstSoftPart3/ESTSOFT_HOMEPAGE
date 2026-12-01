@@ -84,6 +84,13 @@
 	/* 투입 상세: 단가 상자, 지금 건 줄, 탭 */
 	#detailFields .dp-money { background: #f8fafc; border: 1px solid #e5e9ee; border-radius: 6px; padding: 6px 4px 0; }
 	#histBody tr.cur td { background: #f3f8ff; }
+	/* 계약이력의 연봉·급여 변경 줄 */
+	#ctrBody tr.dp-chg td { background: #fafcff; border-top-style: dashed; font-size: 12.5px; }
+	#ctrBody .dp-chg-dt { color: #5f6b75; padding-left: 18px; white-space: nowrap; }
+	.dp-chg-reason { display: inline-block; background: #e8f3ff; color: #0b5cad; border-radius: 9px; padding: 0 8px; margin-right: 6px; font-weight: 700; font-size: 11.5px; }
+	.dp-chg-amt { margin-right: 6px; font-variant-numeric: tabular-nums; }
+	.dp-chg-diff { color: #0a7f3f; font-weight: 700; margin-right: 6px; font-size: 11.5px; } .dp-chg-diff.down { color: #c0392b; }
+	.dp-chg-ann { color: #8a949c; font-size: 11.5px; }
 	.dp-dtabs .nav-link { font-weight: 700; color: #555; padding: 6px 12px; } .dp-dtabs .nav-link b { background: #eef1f4; border-radius: 9px; padding: 0 6px; margin-left: 3px; font-size: 11px; }
 	.dp-office-sw .custom-control-label { color: #2f4a6d; }
 	.dp-chip-sep { width: 1px; height: 22px; background: #c9d1db; margin: 0 4px; }
@@ -1232,11 +1239,19 @@
 	function contractTab(r, deps) {
 		$.post('/admin/staff/contractData.do', { STAFF_SQ: r.STAFF_SQ }).done(function(res) {
 			var cs = (res && (res.list || res.result)) || [], rows = [];
+			// 계약 한 줄 + 그 아래에 연봉·급여 변경 줄(적용일 순, 전 → 후 금액과 차이). 계약 줄 금액은 시작 금액 → 지금 금액
 			cs.forEach(function(c) {
-				var last = (c.CHANGES || [])[0], amt = last && last.MONTH_AMT != null ? last.MONTH_AMT : c.MONTH_AMT;
+				var chs = (c.CHANGES || []).slice().sort(function(a, b) { return String(a.APPLY_DT).localeCompare(String(b.APPLY_DT)); });
+				var last = chs[chs.length - 1], now = last && last.MONTH_AMT != null ? last.MONTH_AMT : c.MONTH_AMT;
+				var kids = [], prev = c.MONTH_AMT;
+				chs.forEach(function(g) {
+					var cur = g.MONTH_AMT, diff = cur != null && prev != null ? Number(cur) - Number(prev) : null;
+					kids.push({ change: true, from: g.APPLY_DT, reason: g.REASON || '변경', before: prev, after: cur, diff: diff, annual: g.ANNUAL_AMT, note: [g.BONUS_NOTE, g.MEMO].filter(Boolean).join(' · ') });
+					if (cur != null) prev = cur;
+				});
 				rows.push({ k: c.EMP_TYPE_CD || '_NONE', from: c.START_DT, to: c.END_DT, src: '계약', type: typeName(c.EMP_TYPE_CD),
-					desc: [c.PROB_END_DT ? '수습 ~' + c.PROB_END_DT : '', (c.CHANGES || []).length ? '변경 ' + c.CHANGES.length + '번' : '', c.BONUS_NOTE || '', c.SETTLE_YN === 'Y' ? '재입사 퇴직금 정산' : ''].filter(Boolean).join(' · '),
-					amt: amt == null ? null : '월 ' + dpWon(amt), memo: c.MEMO || '' });
+					desc: [c.PROB_END_DT ? '수습 ~' + c.PROB_END_DT : '', data.canPay && c.ANNUAL_AMT ? '시작 연 ' + dpWon(c.ANNUAL_AMT) : '', c.BONUS_NOTE || '', c.SETTLE_YN === 'Y' ? '재입사 퇴직금 정산' : ''].filter(Boolean).join(' · '),
+					amt: now == null ? null : (chs.length && c.MONTH_AMT != null && Number(c.MONTH_AMT) !== Number(now) ? '월 ' + dpWon(c.MONTH_AMT) + ' → ' + dpWon(now) : '월 ' + dpWon(now)), memo: c.MEMO || '', kids: kids.reverse() });
 			});
 			var mine = cs.map(function(c) { return c.EMP_TYPE_CD; });
 			deps.forEach(function(x) {
@@ -1250,6 +1265,16 @@
 			var kinds = [], chk = {};
 			rows.forEach(function(o) { if (kinds.indexOf(o.k) < 0) { kinds.push(o.k); chk[o.k] = true; } });
 			$('#ctrCnt').text(rows.length);
+			// 변경 줄: 계약 줄 아래 들여 쓴 한 줄(사유 꼬리표, 월 급여 전 → 후와 차이, 연봉)
+			function changeRow(g) {
+				var up = g.diff > 0, $d = $('<td>').append($('<span class="dp-chg-reason">').text(g.reason));
+				if (data.canPay && g.before != null && g.after != null) $d.append($('<span class="dp-chg-amt">').text('월 ' + dpWon(g.before) + ' → ' + dpWon(g.after)));
+				if (data.canPay && g.diff) $d.append($('<span class="dp-chg-diff">').toggleClass('down', !up).text((up ? '▲ ' : '▼ ') + dpWon(Math.abs(g.diff))));
+				if (data.canPay && g.annual) $d.append($('<span class="dp-chg-ann">').text('연 ' + dpWon(g.annual)));
+				var $tr = $('<tr class="dp-chg">').append($('<td class="dp-chg-dt">').text('└ ' + g.from + '부터'), $('<td>').append($('<span class="dp-st">').text('변경')), $('<td>'), $d);
+				if (data.canPay) $tr.append($('<td class="dp-num">').text(g.after == null ? '—' : '월 ' + dpWon(g.after)));
+				return $tr.append($('<td class="small text-muted">').text(g.note));
+			}
 			(function paint() {
 				boChips('#ctrChips', kinds.map(function(k) {
 					return { k: k, name: k === '_DIRECT' ? '고객사 직계약' : k === '_NONE' ? '코드 없음' : typeName(k), n: rows.filter(function(o) { return o.k === k; }).length, cls: k === '_DIRECT' ? 'dp-chip-st' : '' };
@@ -1262,6 +1287,7 @@
 					$tr.append($('<td>').text(o.memo));
 					if (o.x) $tr.addClass('dp-hist').attr('tabindex', 0).on('click', function() { openDetail(o.x); });
 					$b.append($tr);
+					(o.kids || []).forEach(function(g) { $b.append(changeRow(g)); });
 				});
 				if (!shown.length) boEmpty($b, rows.length ? '고른 칩에 해당하는 계약이 없습니다.' : '계약 이력이 없습니다. 인사카드 계약에서 넣을 수 있습니다.');
 			})();

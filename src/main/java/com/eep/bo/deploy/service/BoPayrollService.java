@@ -759,6 +759,8 @@ public class BoPayrollService {
 						b = PayCalc.leaveMonth(n(d.get("COST_PRICE")), days, total);
 						meal = 0;
 					}
+					// 계약단가 = 기본 + 수당 전체(12/1 사용자 기준): 그 달 급여 줄에 넣어 둔 고정 수당(연구비·운전보조·자녀보육·유류비)도 기본에서 뺀다. 상여는 계약단가 밖
+					b = Math.max(0, b - fixedAllow(existing.get(staff.get("STAFF_SQ"))));
 				} else {
 					b = 0; // 고정급은 한 달에 한 번만
 				}
@@ -852,6 +854,11 @@ public class BoPayrollService {
 		mapper.deleteEmptyPayroll(q);
 	}
 
+	/** 계약단가 안에 든 고정 수당(연구비·운전보조·자녀보육·유류비). 식대는 PayCalc 가 따로 뺀다 */
+	static long fixedAllow(Map<String, Object> r) {
+		return r == null ? 0 : n(r.get("RESEARCH_AMT")) + n(r.get("DRIVE_AMT")) + n(r.get("CHILD_AMT")) + n(r.get("FUEL_AMT"));
+	}
+
 	/** 그 달 급여 형태의 기준 건. 정규·수습 건, 없으면 본인 계약 건(특고·사업자·알바), 그것도 없으면 마지막 건(목록은 투입일 순) */
 	static Map<String, Object> pickPrimary(List<Map<String, Object>> overlap) {
 		for (boolean salariedOnly : new boolean[] { true, false }) {
@@ -905,7 +912,10 @@ public class BoPayrollService {
 				LocalDate end = PayCalc.date(d.get("END_DT"));
 				LocalDate lastDay = end != null && YearMonth.from(end).equals(m) ? end : m.atEndOfMonth();
 				String s = PayCalc.salariedHow(t, cost, ym, PayCalc.date(r.get("JOIN_DT")), PayCalc.date(d.get("PROB_END_DT")), lastDay);
-				how = s.contains("= " + won(b)) ? s : won(b) + " (저장된 값)";
+				// 계약단가 안의 고정 수당(연구비·운전보조·자녀보육·유류비)을 뺀 값이 기본(sync 와 같은 식)
+				long fa = fixedAllow(r);
+				how = fa > 0 && s.contains("= " + won(b + fa)) ? s + " − 수당(연구비·운전보조·자녀보육·유류비) " + won(fa) + " = " + won(b)
+						: s.contains("= " + won(b)) ? s : won(b) + " (저장된 값)";
 			}
 			if (cut > 0) how = how.endsWith("(저장된 값)") ? won(b - cut) + " (저장된 값)" : how + tail;
 			if (adj != 0) how += " " + (adj > 0 ? "+" : "−") + " 조정 " + won(Math.abs(adj)) + (str(d.get("BASE_ADJ_REASON")).isEmpty() ? "" : "(" + d.get("BASE_ADJ_REASON") + ")") + " = " + won(n(d.get("BASE_AMT")));
