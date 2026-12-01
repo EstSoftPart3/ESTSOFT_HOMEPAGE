@@ -155,6 +155,12 @@ public class BoEquipmentController {
 		return call(() -> service.sendAuditMails(auditSq, "Y".equals(again)));
 	}
 
+	/** 시험 메일을 받을 내 메일 주소(보내기 전 확인 창에 보인다) */
+	@RequestMapping(value = "/admin/equipment/auditTestMailData.do", method = RequestMethod.POST)
+	public ModelAndView auditTestMailData(HttpSession session) {
+		return call(() -> service.loginMail(loginId(session)));
+	}
+
 	/** 고른 대여자에게 갈 메일을 내 메일로 [시험]. 실제 기록은 바뀌지 않는다 */
 	@RequestMapping(value = "/admin/equipment/sendAuditTestData.do", method = RequestMethod.POST)
 	public ModelAndView sendAuditTestData(@RequestParam("AUDIT_SQ") int auditSq, @RequestParam("STAFF_SQ") int staffSq, HttpSession session) {

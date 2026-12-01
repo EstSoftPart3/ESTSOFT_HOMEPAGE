@@ -184,7 +184,11 @@
 	function sendMail(again) {
 		var list = people().filter(function(r) { return r.HAS_MAIL === 'Y' && !r.SUBMIT_DT && (again || !r.SEND_DT); });
 		if (!list.length) { bootbox.alert(again ? '제출하지 않은 사람 중 메일을 보낼 사람이 없습니다.' : '아직 메일을 받지 않은 사람이 없습니다. 「미제출자 다시 보내기」를 써 주세요.'); return; }
-		bootbox.confirm(list.length + '명에게 ' + current.AUDIT_YM + ' 전수조사 메일을 ' + (again ? '다시 ' : '') + '보낼까요?' + (again ? ' 새 링크로 보내 예전 메일의 링크는 끝납니다.' : ''), function(ok) {
+		// 받는 사람(이름 · 주소)을 보여 주고 확인받는다
+		var $to = $('<ol class="small mb-0 pl-4" style="max-height:260px;overflow:auto">').append(list.map(function(r) { return $('<li>').text(r.HOLDER_NM + ' · ' + r.MAIL_ADDR); }));
+		var $msg = $('<div>').append($('<p class="mb-2">').text(list.length + '명에게 ' + current.AUDIT_YM + ' 전수조사 메일을 ' + (again ? '다시 ' : '') + '보낼까요?' + (again ? ' 새 링크로 보내 예전 메일의 링크는 끝납니다.' : '')))
+			.append($('<b class="small">').text('받는 사람')).append($to);
+		bootbox.confirm({ title: again ? '미제출자 다시 보내기' : '메일 보내기', message: $msg, locale: 'ko' }, function(ok) {
 			if (!ok) return;
 			$('.au-open').prop('disabled', true);
 			var done = function() { $('.au-open').prop('disabled', false); };
@@ -205,11 +209,17 @@
 		rows.forEach(function(r) { if (r.STAFF_SQ) cnt[r.STAFF_SQ] = (cnt[r.STAFF_SQ] || 0) + 1; });
 		var ps = people();
 		if (!ps.length) { bootbox.alert('이 회차에 대여자가 없습니다.'); return; }
+		hrPost('/admin/equipment/auditTestMailData.do', {}, function(res) { pickTest(ps, cnt, res.result); });
+	}
+
+	function pickTest(ps, cnt, me) {
 		bootbox.prompt({
 			title: '나에게 시험 보내기',
-			message: '<p class="mb-2">누구에게 가는 메일을 시험할까요? 로그인한 내 계정 메일로 보냅니다. 시험 링크는 하루 동안 열리고, 제출해도 저장되지 않습니다.</p>',
+			message: $('<div class="mb-2">').append($('<div>').append('받는 사람: ', $('<b>').text(me)))
+				.append($('<div class="small text-muted">').text('고른 사람에게 갈 메일을 위 주소로 [시험] 보냅니다. 시험 링크는 하루 동안 열리고, 제출해도 저장되지 않습니다.'))
+				.append($('<div class="mt-2">').text('누구에게 가는 메일을 시험할까요?')),
 			inputType: 'select', locale: 'ko',
-			inputOptions: ps.map(function(r) { return { text: r.HOLDER_NM + ' · ' + cnt[r.STAFF_SQ] + '대', value: String(r.STAFF_SQ) }; }),
+			inputOptions: ps.map(function(r) { return { text: r.HOLDER_NM + ' · ' + cnt[r.STAFF_SQ] + '대 · 원래 받는 곳 ' + (r.MAIL_ADDR || '메일 없음'), value: String(r.STAFF_SQ) }; }),
 			callback: function(sq) {
 				if (!sq) return;
 				$('.au-open').prop('disabled', true);

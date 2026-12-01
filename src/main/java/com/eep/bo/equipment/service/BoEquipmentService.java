@@ -369,6 +369,13 @@ public class BoEquipmentService {
 	private final Map<String, Object[]> tests = new java.util.concurrent.ConcurrentHashMap<>();
 	private static final long TEST_MILLIS = 24L * 60 * 60 * 1000;
 
+	/** 시험 메일을 받을 로그인한 관리자 메일(인사카드 개인 → 회사 → 계정 메일) */
+	public String loginMail(String loginId) {
+		String addr = mapper.selectLoginMail(one("EMPLY_ID", loginId));
+		if (addr == null || addr.isEmpty()) throw new IllegalArgumentException("내 계정에 메일 주소가 없습니다. 계정 관리나 인사카드에서 메일을 넣어 주세요.");
+		return addr;
+	}
+
 	/** 고른 대여자에게 갈 메일을 로그인한 관리자 메일로 [시험] 보낸다. 실제 링크·발송·제출 기록은 그대로. @return 받은 주소 */
 	public String sendAuditTest(int auditSq, int staffSq, String loginId) throws javax.mail.MessagingException {
 		Map<String, Object> a = mapper.selectAuditOne(one("AUDIT_SQ", auditSq));
@@ -376,8 +383,7 @@ public class BoEquipmentService {
 		Map<String, Object> target = null;
 		for (Map<String, Object> t : mapper.selectAuditTargets(one("AUDIT_SQ", auditSq))) if (str(t, "STAFF_SQ").equals(String.valueOf(staffSq))) target = t;
 		if (target == null) throw new IllegalArgumentException("이 회차의 대여자가 아닙니다.");
-		String addr = mapper.selectLoginMail(one("EMPLY_ID", loginId));
-		if (addr == null || addr.isEmpty()) throw new IllegalArgumentException("내 계정에 메일 주소가 없습니다. 계정 관리나 인사카드에서 메일을 넣어 주세요.");
+		String addr = loginMail(loginId);
 		String token = newToken();
 		long now = System.currentTimeMillis();
 		tests.values().removeIf(v -> (long) v[2] < now);
