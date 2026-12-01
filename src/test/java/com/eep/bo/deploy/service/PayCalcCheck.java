@@ -35,11 +35,11 @@ public class PayCalcCheck {
 		// 수습 첫 달: 입사일부터 일할
 		r = PayCalc.salaried("PROBATION", 3000000, "2026-09", LocalDate.parse("2026-09-14"), null, LocalDate.parse("2026-09-30"));
 		same(r[0], 2160000L * 17 / 30, "수습 첫 달");
-		// 수습해제 달: 해제 전날까지 수습급여, 이후 계약단가 일할, 식대도 일할
+		// 수습해제 달(12/1 사용자 규칙): 해제 전날까지 수습급여 일할(식대 없음), 이후 (월 급여 − 식대) 일할 + 식대 일할
 		r = PayCalc.salaried("PROBATION", 3000000, "2026-12", LocalDate.parse("2026-09-14"), LocalDate.parse("2026-12-14"), LocalDate.parse("2026-12-31"));
-		same(r[0], 2160000L * 13 / 31 + 3000000L * 18 / 31, "수습해제 달 기본");
+		same(r[0], 2160000L * 13 / 31 + 2800000L * 18 / 31, "수습해제 달 기본");
 		same(r[1], 200000L * 18 / 31, "수습해제 달 식대");
-		// 해제가 지난 수습은 정규로 계산
+		// 송화진 11월: 해제일 11/30 → 수습 29일, 정규 1일 (2,166,000 − 200,000)`r`n		r = PayCalc.salaried("PROBATION", 2166000, "2026-11", LocalDate.parse("2026-09-01"), LocalDate.parse("2026-11-30"), LocalDate.parse("2026-11-30"));`r`n		same(r[0], 2160000L * 29 / 30 + 1966000L * 1 / 30, "송화진 11월 기본");`r`n		same(r[1], 200000L * 1 / 30, "송화진 11월 식대");`r`n		// 해제가 지난 수습은 정규로 계산
 		r = PayCalc.salaried("PROBATION", 3000000, "2027-01", LocalDate.parse("2026-09-14"), LocalDate.parse("2026-12-14"), LocalDate.parse("2027-01-31"));
 		same(r[0], 2800000L, "해제 지난 수습");
 		// 법정 퇴직금: 노무 대행 명세서 3건의 숫자(이름 없음)와 같게 나와야 한다

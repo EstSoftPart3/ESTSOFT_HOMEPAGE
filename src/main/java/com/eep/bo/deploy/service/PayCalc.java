@@ -110,7 +110,7 @@ public final class PayCalc {
 		long span = join == null ? Long.MAX_VALUE : ChronoUnit.DAYS.between(join, lastDay) + 1;
 		long base;
 		if (span > total) {
-			base = probationDays > 0 ? PROBATION_PAY * probationDays / total + cost * (total - probationDays) / total : PROBATION_PAY;
+			base = probationDays > 0 ? PROBATION_PAY * probationDays / total + (cost - MEAL) * (total - probationDays) / total : PROBATION_PAY; // 12/1 사용자 규칙: 정규 일수는 식대 뺀 기본(월 급여 − 식대)으로 일할, 식대는 따로 일할
 		} else {
 			base = PROBATION_PAY * span / total;
 		}
@@ -128,7 +128,7 @@ public final class PayCalc {
 		int probationDays = release != null && YearMonth.from(release).equals(m) ? release.getDayOfMonth() - 1 : 0;
 		long span = join == null ? Long.MAX_VALUE : ChronoUnit.DAYS.between(join, lastDay) + 1;
 		if (span > total && probationDays > 0) {
-			return "수습급여 " + won(PROBATION_PAY) + " × " + probationDays + "/" + total + "일 + 월 급여 " + won(cost) + " × " + (total - probationDays) + "/" + total + "일 = " + won(base) + " (수습해제 달)";
+			return "수습급여 " + won(PROBATION_PAY) + " × " + probationDays + "/" + total + "일 + (월 급여 " + won(cost) + " − 식대 " + won(MEAL) + ") × " + (total - probationDays) + "/" + total + "일 = " + won(base) + " (수습해제 달, 식대는 정규 일수만큼 따로)";
 		}
 		if (span > total) {
 			return "수습급여 " + won(PROBATION_PAY) + " = " + won(base);
