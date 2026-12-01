@@ -1423,7 +1423,9 @@
 				if (v == null) v = 0;
 				if (basis === 'A') { na = unit === 'P' ? Math.floor(curAnnual * (1 + v / 100) / 10) * 10 : curAnnual + v; nm = Math.floor(na / 12 / 10) * 10; }
 				else { nm = unit === 'P' ? Math.floor(curMonth * (1 + v / 100) / 10) * 10 : curMonth + v; na = nm * 12; }
-				var al = allowSum(), ok = nm > 0 && al.sum <= nm;
+				// 새로 넣을 때는 금액이나 수당이 바뀌어야 저장(같은 값 줄이 쌓이지 않게)
+				var al = allowSum(), same = !ed && nm === curMonth && SAL_ALLOW.every(function(a, j) { return (num(inputs[a[0]].val()) || 0) === (cur.al[j] || 0); });
+				var ok = nm > 0 && al.sum <= nm && !same;
 				next = { month: nm, annual: na, ok: ok };
 				var dm = nm - curMonth, da = na - curAnnual;
 				function diff(d) { return d ? $('<span class="ml-1">').addClass(d > 0 ? 'dp-up' : 'dp-dn').text((d > 0 ? '▲ ' : '▼ ') + dpWon(Math.abs(d))) : ''; }
