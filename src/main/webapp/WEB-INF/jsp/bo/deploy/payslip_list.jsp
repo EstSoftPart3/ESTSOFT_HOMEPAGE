@@ -51,10 +51,10 @@
 					<div class="cal-panel" data-page="tax" hidden>
 						<div class="ps-note" id="taxNote" hidden></div>
 						<div class="ps-bar">
-							<span id="taxRange"></span>
+							<span class="dp-pill" id="taxSent"></span> <span id="taxRange"></span>
 							<div class="ml-auto d-flex" style="gap:6px">
 								<button type="button" class="btn btn-sm btn-outline-secondary" id="btnTaxXl">⬇ 엑셀 내려받기</button>
-								<button type="button" class="btn btn-sm btn-primary" id="btnTaxSend">📧 세무서로 보내기</button>
+								<button type="button" class="btn btn-sm btn-primary" id="btnTaxSend">👁 미리보기 후 보내기</button>
 							</div>
 						</div>
 						<div class="ps-two px-3 pb-3">
@@ -66,9 +66,16 @@
 								</div>
 								<div class="ps-form" style="grid-template-columns:80px 1fr">
 									<label>받는 주소</label><div><span id="tTo"></span> <span class="small text-muted">· 시스템관리 › 메일 설정에서 바꿉니다</span></div>
+									<label for="tCc">참조</label><div class="d-flex flex-wrap align-items-center" style="gap:8px"><input id="tCc" class="form-control form-control-sm" style="flex:1 1 220px" maxlength="1000" placeholder="쉼표로 여러 주소 (비워도 됩니다)">
+										<label class="mb-0"><input type="checkbox" id="tCcSelf"> 보내는 사람 본인 넣기</label></div>
 									<label for="tSubject">제목 *</label><input id="tSubject" class="form-control form-control-sm" maxlength="300">
 									<label>넣을 값</label><div id="tVars"></div>
 									<label for="tBody">내용 *</label><textarea id="tBody" class="form-control form-control-sm" rows="8"></textarea>
+									<label for="tNote" id="tNoteLabel">특이사항</label><div>
+										<textarea id="tNote" class="form-control form-control-sm" rows="5" maxlength="5000" placeholder="한 줄에 하나씩. 메일의 {특이사항} 자리에 번호를 매겨 들어갑니다"></textarea>
+										<div class="d-flex flex-wrap align-items-center mt-1" style="gap:8px"><button type="button" class="btn btn-sm btn-outline-secondary py-0" id="btnNoteAuto">자동 후보로 다시 채우기</button>
+											<span class="small text-muted" id="tNoteHint"></span></div>
+									</div>
 								</div>
 								<div class="small text-muted mt-2" id="tAccount"></div>
 							</div>
@@ -118,6 +125,38 @@
 					<span class="small text-muted mr-auto" id="sendProgress" aria-live="polite"></span>
 					<button type="button" class="btn btn-sm btn-outline-secondary" data-dismiss="modal" id="sendClose">취소</button>
 					<button type="button" class="btn btn-sm btn-primary" id="sendGo"></button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="modal fade" id="taxModal" tabindex="-1" role="dialog" aria-labelledby="taxTitle" aria-hidden="true">
+		<div class="modal-dialog modal-xl" role="document">
+			<div class="modal-content">
+				<div class="modal-header"><h5 class="modal-title" id="taxTitle"></h5><button type="button" class="close" data-dismiss="modal" aria-label="닫기"><span aria-hidden="true">&times;</span></button></div>
+				<div class="modal-body">
+					<div class="ps-note mx-0" id="taxWhy" hidden></div>
+					<div class="ps-two" style="grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)">
+						<div>
+							<div class="ps-form" style="grid-template-columns:64px 1fr" id="taxInfo"></div>
+							<div class="ps-form mt-3" style="grid-template-columns:64px 1fr">
+								<label for="taxTestTo">시험 발송</label>
+								<div class="d-flex" style="gap:6px"><input type="email" id="taxTestTo" class="form-control form-control-sm" placeholder="받아 볼 메일 주소">
+									<button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="btnTaxTest">✉ 시험 발송</button></div>
+							</div>
+							<div class="small text-muted mt-1">시험 발송은 적은 주소로만 같은 메일(제목 앞 [시험], 첨부 포함)을 보내고, 세무서·참조로는 가지 않으며 보낸 기록에도 남지 않습니다. 마감 전에도 됩니다.</div>
+						</div>
+						<div class="ps-mail">
+							<div class="h"><div><b>제목</b><span id="taxPvSubject"></span></div></div>
+							<iframe id="taxPvBody" sandbox title="세무서로 보낼 메일 미리보기" style="height:46vh"></iframe>
+							<div class="ps-att">📎 <a href="#" id="taxPvFile" target="_blank" rel="noopener"></a></div>
+						</div>
+					</div>
+				</div>
+				<div class="modal-footer">
+					<span class="small text-muted mr-auto">보이는 그대로 나갑니다. 고치려면 닫고 문구·특이사항을 바꾼 뒤 다시 여세요.</span>
+					<button type="button" class="btn btn-sm btn-outline-secondary" data-dismiss="modal">닫기</button>
+					<button type="button" class="btn btn-sm btn-primary" id="btnTaxGo">📧 세무서로 보내기</button>
 				</div>
 			</div>
 		</div>
@@ -184,8 +223,8 @@
 	TYPES.concat(SENT).forEach(function(c) { checked[c[0]] = true; });
 
 	$(function() {
-		$('#ym').val(ym).on('change', function() { if (this.value) { ym = this.value; picked = {}; load(); } });
-		$('#prevYm, #nextYm').on('click', function() { ym = moment(ym + '-01').add(this.id === 'prevYm' ? -1 : 1, 'months').format('YYYY-MM'); $('#ym').val(ym); picked = {}; load(); });
+		$('#ym').val(ym).on('change', function() { if (this.value) { ym = this.value; picked = {}; load(); if (page === 'tax') loadTax(); } });
+		$('#prevYm, #nextYm').on('click', function() { ym = moment(ym + '-01').add(this.id === 'prevYm' ? -1 : 1, 'months').format('YYYY-MM'); $('#ym').val(ym); picked = {}; load(); if (page === 'tax') loadTax(); });
 		$('#psHead').on('change', '#pickAll', function() { var on = this.checked; shown().forEach(function(r) { if (on) picked[r.STAFF_SQ] = true; else delete picked[r.STAFF_SQ]; }); render(); });
 		$('#psBody').on('change', 'input.ps-chk', function() { if (this.checked) picked[this.value] = true; else delete picked[this.value]; paintBar(); });
 		$('#btnMail').on('click', openSend);
@@ -206,7 +245,16 @@
 		$('#pageTabs').on('click', '.cate-tab', function() { showPage($(this).attr('data-tab')); });
 		$('#btnTaxXl').on('click', function() { window.open('/admin/payslip/taxExcel.do?YM=' + ym, '_blank'); });
 		$('#btnTaxSave').on('click', saveTax);
-		$('#btnTaxSend').on('click', sendTax);
+		$('#btnTaxSend').on('click', openTax);
+		$('#btnTaxGo').on('click', function() { sendTax(''); });
+		$('#btnTaxTest').on('click', function() {
+			var to = $.trim($('#taxTestTo').val());
+			if (!to) { bootbox.alert('시험으로 받아 볼 메일 주소를 적어 주세요.'); return; }
+			sendTax(to);
+		});
+		$('#btnNoteAuto').on('click', function() { if (taxConf && taxConf.preview) { $('#tNote').val(taxConf.preview.AUTO_NOTE); paintNoteHint(); } });
+		$('#tNote').on('input', paintNoteHint);
+		$('#taxLogs').on('click', '.tax-again', function() { ym = $(this).attr('data-ym'); $('#ym').val(ym); load(); loadTax(openTax); });
 		$('#btnTaxDefault').on('click', function() { $('#tSubject').val(taxConf.DEFAULT_SUBJECT); $('#tBody').val(htmlText(taxConf.DEFAULT_BODY)); $('#tSaved').text('저장을 눌러야 반영됩니다'); });
 		showPage((function() { try { return localStorage.getItem('payslipPage'); } catch (e) { return null; } })() === 'tax' ? 'tax' : 'slip');
 		load();
@@ -225,10 +273,28 @@
 		if (key === 'tax') loadTax();
 	}
 
-	function loadTax() {
+	// 특이사항은 달마다 따로. 손대지 않았으면 저장하지 않아, 저장 전에는 자동 후보가 계속 새로 채워진다
+	var noteLoaded = '';
+	function paintNoteHint() {
+		var pv = taxConf && taxConf.preview, dirty = $('#tNote').val() !== noteLoaded;
+		$('#tNoteHint').text(dirty ? '저장을 눌러야 반영됩니다' : pv && pv.NOTE !== pv.AUTO_NOTE ? '직접 고친 내용입니다' : '자동 후보(무급 휴가·출산휴가·휴직, 수습 종료, 기본급 변경)');
+	}
+
+	function loadTax(after) {
 		paintTaxRange();
-		hrPost('/admin/payslip/taxConfData.do', {}, function(res) {
+		var want = ym;
+		hrPost('/admin/payslip/taxConfData.do', { YM: want }, function(res) {
+			if (want !== ym) return; // 달을 빨리 넘기면 늦게 온 답은 버린다
 			taxConf = res.result;
+			var pv = taxConf.preview;
+			$('#tCc').val(taxConf.CC || '');
+			$('#tCcSelf').prop('checked', taxConf.CC_SELF === 'Y');
+			$('#tNoteLabel').text(Number(ym.substring(5)) + '월 특이사항');
+			$('#tNote').val(noteLoaded = pv.NOTE || '');
+			paintNoteHint();
+			var last = taxConf.logs.filter(function(x) { return x.PAY_YM === ym; })[0];
+			$('#taxSent').attr('class', 'dp-pill ' + (!last ? (pv.CLOSED ? 'warn' : '') : last.RESULT === 'OK' ? 'ok' : 'bad'))
+				.text(!last ? (pv.CLOSED ? '마감됨 · 세무서 미발송' : '작성중 · 미발송') : (last.RESULT === 'OK' ? '📧 보냄 ' : '📧 실패 ') + last.REG_DT);
 			$('#tTo').text(taxConf.TO_ADDR || '없음 (메일 설정에서 넣어 주세요)');
 			$('#tAccount').text('보내는 계정: ' + (taxConf.ACC_NM || '') + ' <' + (taxConf.FROM_ADDR || '') + '> · 답장·숨은 참조도 그 계정 설정을 씁니다(시스템관리 › 메일 설정).');
 			$('#tSubject').val(taxConf.SUBJECT);
@@ -238,19 +304,21 @@
 			var $l = $('#taxLogs').empty();
 			taxConf.logs.forEach(function(x) {
 				$l.append($('<tr>').append($('<td>').text(x.REG_DT)).append($('<td>').text(x.EMPLY_NM || '')).append($('<td>').text(dpYmLabel(x.PAY_YM))).append($('<td>').text(x.TO_ADDR || ''))
-					.append($('<td>').append($('<span class="dp-pill">').addClass(x.RESULT === 'OK' ? 'ok' : 'bad').text(x.RESULT === 'OK' ? '보냄' : '실패')).append(x.ERROR_MSG ? document.createTextNode(' ' + x.ERROR_MSG) : '')));
+					.append($('<td>').append($('<span class="dp-pill">').addClass(x.RESULT === 'OK' ? 'ok' : 'bad').text(x.RESULT === 'OK' ? '보냄' : '실패')).append(x.ERROR_MSG ? document.createTextNode(' ' + x.ERROR_MSG + ' ') : '')
+						.append(x.RESULT === 'OK' ? '' : $('<button type="button" class="btn btn-sm btn-outline-secondary py-0 tax-again">↻ 다시 보내기</button>').attr('data-ym', x.PAY_YM))));
 			});
 			if (!taxConf.logs.length) boEmpty($l, '보낸 적이 없습니다.');
 			paintTaxRange();
+			if (typeof after === 'function') after();
 		});
 	}
 
 	function paintTaxRange() {
 		var y = ym.substring(0, 4), m = Number(ym.substring(5));
 		$('#taxRange').empty().append($('<b>').text(y + '년 1월 ~ ' + m + '월')).append(document.createTextNode(' · 달마다 시트(최근 달이 앞) · 전월과 달라진 칸은 노란색, 신규·퇴사·기본급 변경·수습 종료는 기타 칸에 적습니다'));
-		var note = !monthClosed ? dpYmLabel(ym) + '은 아직 작성중이라 보낼 수 없습니다(내려받기는 지금 값으로 됩니다).' : taxConf && !taxConf.ready ? '보내는 계정의 연결 확인이 안 됐습니다. 시스템관리 › 메일 설정에서 연결 확인을 해 주세요.' : taxConf && !taxConf.TO_ADDR ? '받는 주소가 없습니다. 시스템관리 › 메일 설정의 「세무서 급여 자료」에서 넣어 주세요.' : '';
+		var note = !monthClosed ? dpYmLabel(ym) + '은 아직 작성중이라 보낼 수 없습니다(내려받기·미리보기·시험 발송은 지금 값으로 됩니다).' : taxConf && !taxConf.ready ? '보내는 계정의 연결 확인이 안 됐습니다. 시스템관리 › 메일 설정에서 연결 확인을 해 주세요.' : taxConf && !taxConf.TO_ADDR ? '받는 주소가 없습니다. 시스템관리 › 메일 설정의 「세무서 급여 자료」에서 넣어 주세요.' : '';
 		$('#taxNote').prop('hidden', !note).text(note);
-		$('#btnTaxSend').prop('disabled', !monthClosed || !(taxConf && taxConf.ready && taxConf.TO_ADDR));
+		$('#btnTaxSend').prop('disabled', !taxConf); // 미리보기는 언제든. 보낼 수 있는지는 미리보기 창에서 막는다
 	}
 
 	// 내용 칸은 글로 고치고, 저장할 때 HTML 로 바꾼다
@@ -267,22 +335,51 @@
 	}
 
 	function saveTax(after, fail) {
-		hrPost('/admin/payslip/saveTaxConfData.do', { SUBJECT: $('#tSubject').val(), BODY: textHtml($('#tBody').val()) }, function() {
+		var p = { SUBJECT: $('#tSubject').val(), BODY: textHtml($('#tBody').val()), CC: $('#tCc').val(), CC_SELF: $('#tCcSelf').prop('checked') ? 'Y' : 'N' };
+		if ($('#tNote').val() !== noteLoaded) { p.YM = ym; p.NOTE = $('#tNote').val(); }
+		hrPost('/admin/payslip/saveTaxConfData.do', p, function() {
 			if (typeof after === 'function') after(); else { loadTax(); bootbox.alert('저장했습니다.'); }
 		}, typeof fail === 'function' ? fail : undefined);
 	}
 
-	function sendTax() {
-		var to = (taxConf.TO_ADDR || '').split(', ').filter(Boolean);
-		bootbox.confirm({ title: dpYmLabel(ym) + ' 세무서 자료 보내기', message: $('<div>').append($('<div>').text('받는 곳: ' + to.join(', '))).append($('<div>').text('첨부: ' + ym.substring(0, 4) + '년 1월~' + Number(ym.substring(5)) + '월 급여 엑셀 (주민번호 전체가 들어 있습니다)')).append('<div class="small text-muted mt-1">지금 화면의 문구를 저장한 뒤 보냅니다.</div>').html(),
-			callback: function(ok) {
-				if (!ok) return;
-				var $b = $('#btnTaxSend').prop('disabled', true).text('보내는 중…');
-				function done() { $b.text('📧 세무서로 보내기'); loadTax(); }
-				saveTax(function() {
-					hrPost('/admin/payslip/sendTaxData.do', { YM: ym }, function(res) { done(); bootbox.alert(res.result + ' 로 보냈습니다.'); }, done);
-				}, done);
-			} });
+	// 미리보기 창: 지금 화면의 문구·참조·특이사항을 저장한 뒤, 실제로 나갈 메일을 그대로 보여 준다
+	function openTax() {
+		saveTax(function() {
+			loadTax(function() {
+				var pv = taxConf.preview, n = (pv.COUNT_REG || 0) + (pv.COUNT_FREE || 0) + (pv.COUNT_ALBA || 0), $i = $('#taxInfo').empty();
+				function row(k, $v) { $i.append($('<label>').text(k)).append($('<div>').append($v)); }
+				$('#taxTitle').text(dpYmLabel(ym) + ' 세무서 자료 · 미리보기');
+				row('받는 곳', pv.TO ? document.createTextNode(pv.TO) : $('<span class="dp-pill bad">').text('없음'));
+				row('참조', document.createTextNode(pv.CC || '없음'));
+				row('대상', $('<span>').append($('<b>').text(n + '줄')).append(document.createTextNode(' (정규 ' + (pv.COUNT_REG || 0) + ' · 프리랜서 ' + (pv.COUNT_FREE || 0) + ' · 알바 ' + (pv.COUNT_ALBA || 0) + ')'))
+					.append(pv.EXCLUDED.length ? $('<div class="small text-muted">').text('업체 몫만 있어 빠진 사람 ' + pv.EXCLUDED.length + '명: ' + pv.EXCLUDED.join(', ')) : ''));
+				row('입·퇴사', document.createTextNode('입사 ' + pv.IN_CNT + '명 · 퇴사 ' + pv.OUT_CNT + '명'));
+				row('첨부', $('<span>').text(ym.substring(0, 4) + '년 1월~' + Number(ym.substring(5)) + '월 시트 · 주민번호 전체 포함(본문 표는 뒷자리 가림)'));
+				$('#taxPvSubject').text(pv.SUBJECT);
+				$('#taxPvFile').text(pv.FILE).attr('href', '/admin/payslip/taxExcel.do?YM=' + ym);
+				// 스크립트가 돌지 않는 틀 안에서만 그린다
+				$('#taxPvBody').attr('srcdoc', '<!doctype html><meta charset="utf-8"><body style="font:13px/1.6 \'Malgun Gothic\',sans-serif;margin:14px;color:#15191d">' + pv.BODY + '</body>');
+				var why = !pv.CLOSED ? dpYmLabel(ym) + '은 아직 작성중이라 세무서로는 보낼 수 없습니다. 급여관리에서 마감한 뒤 보내세요(시험 발송은 됩니다).' : !taxConf.ready ? '보내는 계정의 연결 확인이 안 됐습니다. 시스템관리 › 메일 설정에서 연결 확인을 해 주세요.' : !pv.TO ? '받는 주소가 없습니다. 시스템관리 › 메일 설정의 「세무서 급여 자료」에서 넣어 주세요.' : pv.SENT ? '이 달은 이미 보냈습니다. 다시 보내면 제목 앞에 [정정] 이 붙습니다.' : '';
+				$('#taxWhy').prop('hidden', !why).text(why);
+				$('#btnTaxGo').prop('disabled', !pv.CLOSED || !taxConf.ready || !pv.TO).text(pv.SENT ? '📧 다시 보내기(정정)' : '📧 세무서로 보내기');
+				$('#btnTaxTest').prop('disabled', !taxConf.ready);
+				$('#taxModal').modal('show');
+			});
+		});
+	}
+
+	// testTo 가 있으면 그 주소로만 시험 발송
+	function sendTax(testTo) {
+		var $b = $(testTo ? '#btnTaxTest' : '#btnTaxGo'), label = $b.text();
+		$b.prop('disabled', true).text('보내는 중…');
+		function done() { $b.prop('disabled', false).text(label); }
+		hrPost('/admin/payslip/sendTaxData.do', { YM: ym, TEST_TO: testTo }, function(res) {
+			done();
+			if (testTo) { bootbox.alert(res.result + ' 로 시험 메일을 보냈습니다.'); return; }
+			$('#taxModal').modal('hide');
+			loadTax();
+			bootbox.alert(res.result + ' 로 보냈습니다.');
+		}, function() { done(); if (!testTo) loadTax(); });
 	}
 
 	function chipOf(type) { var c = TYPES.filter(function(c) { return c[2].indexOf(type) >= 0; })[0]; return c ? c[0] : 'BIZ'; }

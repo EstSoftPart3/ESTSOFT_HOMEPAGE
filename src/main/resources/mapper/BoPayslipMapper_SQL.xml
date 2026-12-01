@@ -15,6 +15,13 @@
 		SELECT SUMMARY AS TO_ADDR, SUBJECT, BODY, DATE_FORMAT(REG_DT, '%Y-%m-%d %H:%i') AS REG_DT FROM TB_EEP_PAYSLIP_CONF_H WHERE KIND_CD = 'TAX' ORDER BY HIST_SQ DESC LIMIT 1
 	</select>
 
+	<!-- 세무서 자료의 참조(TAXCC: SUMMARY = 본인 넣기 Y/N, BODY = 주소들)·달별 특이사항(TAXNOTE: SUMMARY = 달, BODY = 내용). 마지막 줄이 지금 값 -->
+	<select id="selectTaxExtra" parameterType="hashMap" resultType="hashMap">
+		SELECT SUMMARY, IFNULL(BODY, '') AS BODY FROM TB_EEP_PAYSLIP_CONF_H WHERE KIND_CD = #{KIND_CD}
+		<if test="SUMMARY != null">AND SUMMARY = #{SUMMARY}</if>
+		ORDER BY HIST_SQ DESC LIMIT 1
+	</select>
+
 	<select id="selectTaxLogs" resultType="hashMap">
 		SELECT L.PAY_YM, L.TO_ADDR, L.RESULT, L.ERROR_MSG, DATE_FORMAT(L.REG_DT, '%Y-%m-%d %H:%i') AS REG_DT
 			, (SELECT E.EMPLY_NM FROM TB_EEP_EMPLY_M E WHERE E.EMPLY_ID = L.EMPLY_ID LIMIT 1) AS EMPLY_NM
@@ -41,7 +48,7 @@
 	<select id="selectConfHist" resultType="hashMap">
 		SELECT H.HIST_SQ, H.KIND_CD, H.SUMMARY, DATE_FORMAT(H.REG_DT, '%Y-%m-%d %H:%i') AS REG_DT, H.EMPLY_ID
 			, (SELECT E.EMPLY_NM FROM TB_EEP_EMPLY_M E WHERE E.EMPLY_ID = H.EMPLY_ID LIMIT 1) AS EMPLY_NM
-		FROM TB_EEP_PAYSLIP_CONF_H H WHERE H.KIND_CD &lt;&gt; 'TAX' ORDER BY H.HIST_SQ DESC LIMIT 50
+		FROM TB_EEP_PAYSLIP_CONF_H H WHERE H.KIND_CD NOT LIKE 'TAX%' ORDER BY H.HIST_SQ DESC LIMIT 50
 	</select>
 
 	<select id="selectConfHistOne" parameterType="hashMap" resultType="hashMap">

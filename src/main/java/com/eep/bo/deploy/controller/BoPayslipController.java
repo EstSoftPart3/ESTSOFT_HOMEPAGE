@@ -143,23 +143,34 @@ public class BoPayslipController {
 	}
 
 	@RequestMapping(value = "/admin/payslip/taxConfData.do", method = RequestMethod.POST)
-	public ModelAndView taxConfData() {
-		return run(() -> service.taxConf());
+	public ModelAndView taxConfData(@RequestParam(value = "YM", required = false) String ym, HttpSession session) {
+		return run(() -> {
+			Map<String, Object> out = service.taxConf();
+			if (ym != null) {
+				// 그 달에 실제로 나갈 메일 미리보기. 시크릿 직원은 시크릿 계정에게만 들어간다
+				out.put("preview", service.taxPreview(ym, loginId(session), secret.view(loginId(session))::hides));
+			}
+			return out;
+		});
 	}
 
+	/** NOTE 는 YM 달의 특이사항. 안 보내면 그대로 둔다 */
 	@RequestMapping(value = "/admin/payslip/saveTaxConfData.do", method = RequestMethod.POST)
-	public ModelAndView saveTaxConfData(@RequestParam("SUBJECT") String subject, @RequestParam("BODY") String body, HttpSession session) {
+	public ModelAndView saveTaxConfData(@RequestParam("SUBJECT") String subject, @RequestParam("BODY") String body, @RequestParam(value = "CC", defaultValue = "") String cc,
+			@RequestParam(value = "CC_SELF", defaultValue = "Y") String ccSelf, @RequestParam(value = "YM", required = false) String ym, @RequestParam(value = "NOTE", required = false) String note,
+			HttpSession session) {
 		return run(() -> {
-			service.saveTaxConf(subject, body, loginId(session));
+			service.saveTaxConf(subject, body, cc, "Y".equals(ccSelf), ym, ym == null ? null : note, loginId(session));
 			return "OK";
 		});
 	}
 
+	/** TEST_TO 가 있으면 그 주소로만 시험 발송 */
 	@RequestMapping(value = "/admin/payslip/sendTaxData.do", method = RequestMethod.POST)
-	public ModelAndView sendTaxData(@RequestParam("YM") String ym, HttpServletRequest request, HttpSession session) {
+	public ModelAndView sendTaxData(@RequestParam("YM") String ym, @RequestParam(value = "TEST_TO", defaultValue = "") String testTo, HttpServletRequest request, HttpSession session) {
 		return run(() -> {
 			SecretFilter.View v = secret.view(loginId(session));
-			return service.sendTax(ym, baseUrl(request), loginId(session), v::hides);
+			return service.sendTax(ym, testTo, baseUrl(request), loginId(session), v::hides);
 		});
 	}
 

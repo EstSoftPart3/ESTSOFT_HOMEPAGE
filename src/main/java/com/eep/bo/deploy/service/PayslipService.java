@@ -63,6 +63,9 @@ public class PayslipService {
 	@Autowired
 	private ServletContext servletContext;
 
+	@Autowired
+	private com.eep.bo.staff.service.StaffVacationService vacation;
+
 	// ── 목록·명세서 ──
 
 	/** 급여관리와 같은 사람 목록 + 명세서를 보낼 수 있는지(생년월일·메일) + 마지막 발송 */
@@ -398,20 +401,21 @@ public class PayslipService {
 
 	// ── 세무서 자료: 그해 1월~고른 달 급여 엑셀(달마다 시트)을 정해 둔 주소로 보낸다 ──
 
-	static final List<String> TAX_VARS = Arrays.asList("귀속월", "회사명", "담당자 연락처");
+	/** 뒤 3개는 그 달 자료로 만드는 덩어리(표·목록)라 값이 아니라 HTML 로 들어간다 */
+	private static final String[] TAX_BLOCKS = { "입사자 표", "퇴사자 표", "특이사항" };
+	static final List<String> TAX_VARS = Arrays.asList("귀속월", "회사명", "담당자 연락처", TAX_BLOCKS[0], TAX_BLOCKS[1], TAX_BLOCKS[2]);
 	static final String TAX_SUBJECT = "[이에스티소프트] {귀속월} 급여 자료";
-	static final String TAX_BODY = "<p>안녕하세요. {회사명} 입니다.</p>"
-			+ "<p>{귀속월} 급여 자료를 첨부해 드립니다.<br>그해 1월부터 {귀속월}까지 달마다 시트로 담았고, 전월과 달라진 칸은 노란색으로 표시했습니다.</p>"
-			+ "<p>문의: 경영지원팀 {담당자 연락처}</p>";
+	static final String TAX_BODY = "<p>안녕하세요. {회사명} 입니다.<br>{귀속월} 급여자료 전달드립니다.</p>"
+			+ "<p>{입사자 표}</p><p>{퇴사자 표}</p><p>{특이사항}</p>"
+			+ "<p>첨부 엑셀은 그해 1월부터 {귀속월}까지 달마다 시트로 담았고, 전월과 달라진 칸은 노란색으로 표시했습니다.</p>"
+			+ "<p>감사합니다.<br>문의: 경영지원팀 {담당자 연락처}</p>";
 
 	public static String taxFileName(String ym) {
 		return "이에스티_" + ym.substring(0, 4) + "년_급여관리_" + Integer.parseInt(ym.substring(5)) + "월.xlsx";
 	}
 
-	/** hide: 이 사람을 빼야 하는지(시크릿 직원을 시크릿이 아닌 계정이 받을 때) */
-	@SuppressWarnings("unchecked")
-	public byte[] taxExcel(String ym, java.util.function.Predicate<Object> hide) throws IOException {
-		java.time.YearMonth end = java.time.YearMonth.parse(ym), m = end.withMonth(1);
+	/** 직원별 주민번호(복호화된 전체)·입퇴사일 */
+	private Map<String, Map<String, Object>> taxStaff() {
 		Map<String, Map<String, Object>> staff = staffInfo();
 		staff.values().forEach(s -> {
 			String rrn = str(s.remove("RRN_ENC"));
@@ -421,6 +425,14 @@ public class PayslipService {
 				s.put("RRN", "");
 			}
 		});
+		return staff;
+	}
+
+	/** hide: 이 사람을 빼야 하는지(시크릿 직원을 시크릿이 아닌 계정이 받을 때) */
+	@SuppressWarnings("unchecked")
+	public byte[] taxExcel(String ym, java.util.function.Predicate<Object> hide) throws IOException {
+		java.time.YearMonth end = java.time.YearMonth.parse(ym), m = end.withMonth(1);
+		Map<String, Map<String, Object>> staff = taxStaff();
 		List<TaxExcel.Line> prev = taxLines(m.minusMonths(1).toString(), staff, hide);
 		List<Map<String, Object>> months = new ArrayList<>();
 		for (; !m.isAfter(end); m = m.plusMonths(1)) {
@@ -443,9 +455,177 @@ public class PayslipService {
 		return TaxExcel.lines(ym, rows, staff);
 	}
 
+	// 달별 특이사항·참조는 설정 이력 표에 줄을 쌓고 마지막 줄을 지금 값으로 쓴다(TAX 문구와 같은 방식, 표를 새로 만들지 않는다)
+	private Map<String, Object> taxExtra(String kind, String summary) {
+		Map<String, Object> q = new HashMap<>();
+		q.put("KIND_CD", kind);
+		q.put("SUMMARY", summary);
+		return mapper.selectTaxExtra(q);
+	}
+
+	/** 참조: { CC 주소들, CC_SELF 보내는 사람 본인도 넣을지(기본 Y) } */
+	private Map<String, Object> taxCc() {
+		Map<String, Object> r = taxExtra("TAXCC", null), out = new HashMap<>();
+		out.put("CC", r == null ? "" : str(r.get("BODY")));
+		out.put("CC_SELF", r == null ? "Y" : str(r.get("SUMMARY")));
+		return out;
+	}
+
+	private static String md(String date) {
+		java.time.LocalDate d = java.time.LocalDate.parse(date);
+		return d.getMonthValue() + "/" + d.getDayOfMonth();
+	}
+
+	/** 특이사항 자동 후보: 그 달에 걸친 무급 휴가·출산휴가·휴직, 수습 종료, 기본급 변경. 한 줄에 하나 */
+	private String autoNote(java.time.YearMonth m, List<TaxExcel.Line> lines, java.util.Set<String> people) {
+		Map<String, String> typeNm = new HashMap<>();
+		for (String[] t : com.eep.bo.staff.service.StaffVacationService.TYPES) {
+			typeNm.put(t[0], t[1]);
+		}
+		List<String> out = new ArrayList<>();
+		for (Map<String, Object> v : vacation.range(m.atDay(1).toString(), m.atEndOfMonth().toString())) {
+			String cd = str(v.get("VAC_CD"));
+			boolean unpaid = "N".equals(str(v.get("PAID_YN")));
+			if (!people.contains(str(v.get("STAFF_SQ"))) || !(unpaid || Arrays.asList("MATERNITY", "PARENTAL", "LEAVE").contains(cd))) {
+				continue;
+			}
+			String end = str(v.get("END_DT"));
+			out.add(str(v.get("STAFF_NM")) + " " + typeNm.getOrDefault(cd, "휴가") + (unpaid ? "(무급) " : " ") + md(str(v.get("START_DT"))) + "~" + (end.isEmpty() ? "" : md(end)));
+		}
+		for (TaxExcel.Line l : lines) {
+			for (String n : l.notes) {
+				if (!n.equals("신규") && !n.startsWith("퇴사")) {
+					out.add(l.v[1] + " " + n);
+				}
+			}
+		}
+		return String.join("\n", out);
+	}
+
+	/** 본문은 전달·캡쳐되기 쉬워 뒷자리를 가린다. 전체 번호는 첨부 엑셀에만 있다 */
+	static String maskRrn(String rrn) {
+		String d = rrn.replaceAll("\\D", "");
+		return d.length() < 7 ? "" : d.substring(0, 6) + "-" + d.charAt(6) + "******";
+	}
+
+	private static String td(Object v, String style) {
+		String s = str(v);
+		return "<td style=\"border:1px solid #000;padding:2px 12px;text-align:center;min-width:56px;" + style + "\">" + (s.isEmpty() ? "&nbsp;" : esc(s)) + "</td>";
+	}
+
+	/** 입사자(노랑)·퇴사자(빨강) 표: 이름·주민번호·형태·입사일·퇴사일. 정규직 표와 계약직 표를 나눈다. 없으면 빈 값 */
+	static String peopleTable(String title, List<TaxExcel.Line> ls, boolean in) {
+		String hi = in ? "background:#ffff00" : "background:#ff0000;color:#ffffff";
+		StringBuilder sb = new StringBuilder();
+		for (boolean reg : new boolean[] { true, false }) {
+			StringBuilder rows = new StringBuilder();
+			for (TaxExcel.Line l : ls) {
+				if (TaxExcel.REG.equals(l.sec) == reg) {
+					rows.append("<tr>").append(td(l.v[1], hi)).append(td(maskRrn(str(l.v[2])), in ? hi : "")).append(td(l.v[3], "")).append(td(l.v[4], in ? hi : "")).append(td(l.v[TaxExcel.LEAVE], in ? "" : hi)).append("</tr>");
+				}
+			}
+			if (rows.length() > 0) {
+				sb.append("<table style=\"border-collapse:collapse;margin:4px 0 10px;font-size:13px\">").append(rows).append("</table>");
+			}
+		}
+		return sb.length() == 0 ? "" : "<div>* " + title + "</div>" + sb;
+	}
+
+	/** 특이사항: 빈 줄을 빼고 번호를 매긴다(직접 적은 번호는 떼고 다시 매김) */
+	static String noteHtml(String note) {
+		StringBuilder sb = new StringBuilder();
+		int n = 0;
+		for (String line : note.split("\\r?\\n")) {
+			String t = line.trim().replaceFirst("^\\d+[.)]\\s*", "");
+			if (!t.isEmpty()) {
+				sb.append(++n).append(". ").append(esc(t)).append("<br>");
+			}
+		}
+		return n == 0 ? "" : "<div>* 특이사항</div><div>" + sb + "</div>";
+	}
+
+	/**
+	 * 보내기 전 미리보기 = 실제로 나갈 메일 그대로(받는 곳·참조·제목·본문·첨부 이름)와 대상 인원.
+	 * 입사자 = 전월 자료에 없던 사람, 퇴사자 = 그 달 퇴사일이 있는 사람(엑셀 기타 칸의 신규·퇴사와 같은 기준).
+	 */
+	@SuppressWarnings("unchecked")
+	public Map<String, Object> taxPreview(String ym, String loginId, java.util.function.Predicate<Object> hide) {
+		java.time.YearMonth m = java.time.YearMonth.parse(ym);
+		Map<String, Map<String, Object>> staff = taxStaff();
+		List<Map<String, Object>> rows = new ArrayList<>((List<Map<String, Object>>) payroll.month(ym).get("rows"));
+		rows.removeIf(r -> hide.test(r.get("STAFF_SQ")));
+		List<TaxExcel.Line> lines = TaxExcel.lines(ym, rows, staff), prev = taxLines(m.minusMonths(1).toString(), staff, hide), in = new ArrayList<>(), left = new ArrayList<>();
+		TaxExcel.compare(lines, prev);
+		java.util.Set<String> before = new java.util.HashSet<>(), people = new java.util.LinkedHashSet<>(), seenIn = new java.util.HashSet<>(), seenOut = new java.util.HashSet<>();
+		prev.forEach(l -> before.add(l.key.substring(l.key.lastIndexOf('/') + 1)));
+		Map<String, Object> out = new HashMap<>();
+		for (TaxExcel.Line l : lines) {
+			String sq = l.key.substring(l.key.lastIndexOf('/') + 1);
+			people.add(sq);
+			out.merge(TaxExcel.REG.equals(l.sec) ? "COUNT_REG" : TaxExcel.ALBA.equals(l.sec) ? "COUNT_ALBA" : "COUNT_FREE", 1, (a, b) -> (Integer) a + 1);
+			if (!before.contains(sq) && seenIn.add(sq)) {
+				in.add(l);
+			}
+			if (l.v[TaxExcel.LEAVE] != null && seenOut.add(sq)) {
+				left.add(l);
+			}
+		}
+		// 업체 몫만 있는 사람(P4H·외부 단독)은 이에스티 급여가 아니라 자료에서 빠진다
+		List<String> excluded = new ArrayList<>();
+		for (Map<String, Object> r : rows) {
+			if (!people.contains(str(r.get("STAFF_SQ"))) && !Boolean.TRUE.equals(r.get("REF_ONLY"))) {
+				excluded.add(str(r.get("STAFF_NM")));
+			}
+		}
+		Map<String, Object> savedNote = taxExtra("TAXNOTE", ym), conf = conf(MailConfService.TAX), tax = mapper.selectTaxConf(), cc = taxCc();
+		String auto = autoNote(m, lines, people), note = savedNote == null ? auto : str(savedNote.get("BODY"));
+		Map<String, String> v = new LinkedHashMap<>();
+		v.put("귀속월", ym.substring(0, 4) + "년 " + m.getMonthValue() + "월");
+		v.put("회사명", COMPANY);
+		v.put("담당자 연락처", str(conf.get("CONTACT")));
+		String body = fill(tax == null || str(tax.get("BODY")).isEmpty() ? TAX_BODY : str(tax.get("BODY")), v, true);
+		String[] blocks = { peopleTable("입사자", in, true), peopleTable("퇴사자", left, false), noteHtml(note) };
+		boolean placed = false;
+		for (int i = 0; i < blocks.length; i++) {
+			String ph = "{" + TAX_BLOCKS[i] + "}";
+			placed |= body.contains(ph);
+			body = body.replace("<p>" + ph + "</p>", blocks[i]).replace(ph, blocks[i]);
+		}
+		if (!placed) {
+			body += String.join("", blocks); // 예전에 저장한 문구에는 자리가 없다: 끝에 붙인다
+		}
+		boolean sent = mapper.selectTaxLogs().stream().anyMatch(l -> ym.equals(str(l.get("PAY_YM"))) && "OK".equals(l.get("RESULT")));
+		String to = String.join(", ", mailConf.to(MailConfService.TAX));
+		// 참조: 정해 둔 주소 + (켜 두면) 보내는 사람 본인. 받는 주소와 겹치면 뺀다
+		java.util.Set<String> ccs = new java.util.LinkedHashSet<>();
+		for (String a : str(cc.get("CC")).split("\\s*,\\s*")) {
+			ccs.add(a.trim());
+		}
+		if ("Y".equals(cc.get("CC_SELF"))) {
+			Map<String, Object> q = new HashMap<>();
+			q.put("EMPLY_ID", loginId);
+			ccs.add(str(mapper.selectEmplyEmail(q)).trim());
+		}
+		ccs.removeIf(a -> !EMAIL.matcher(a).matches() || Arrays.asList(to.split(", ")).contains(a));
+		out.put("TO", to);
+		out.put("CC", String.join(", ", ccs));
+		out.put("SUBJECT", (sent ? "[정정] " : "") + fill(tax == null || str(tax.get("SUBJECT")).isEmpty() ? TAX_SUBJECT : str(tax.get("SUBJECT")), v, false));
+		out.put("BODY", body);
+		out.put("FILE", taxFileName(ym));
+		out.put("IN_CNT", in.size());
+		out.put("OUT_CNT", left.size());
+		out.put("EXCLUDED", excluded);
+		out.put("NOTE", note);
+		out.put("AUTO_NOTE", auto);
+		out.put("CLOSED", payroll.closed(ym));
+		out.put("SENT", sent);
+		return out;
+	}
+
 	public Map<String, Object> taxConf() {
 		Map<String, Object> c = mapper.selectTaxConf(), out = new HashMap<>();
 		c = c == null ? new HashMap<>() : c;
+		out.putAll(taxCc());
 		Map<String, Object> mail = mailConf.accountInfo(MailConfService.TAX);
 		out.put("TO_ADDR", String.join(", ", mailConf.to(MailConfService.TAX))); // 받는 주소는 메일 설정에서 정한다
 		out.put("ACC_NM", mail.get("ACC_NM"));
@@ -463,9 +643,21 @@ public class PayslipService {
 		return out;
 	}
 
-	/** 문구만 저장한다. 이력 SUMMARY 에는 저장할 때의 받는 주소를 남긴다(받는 주소는 메일 설정) */
-	public void saveTaxConf(String subject, String body, String loginId) {
+	/**
+	 * 문구·참조와 그 달 특이사항(note 가 null 이면 그대로 둔다)을 저장한다. 받는 주소는 메일 설정에서 정하고, 이력 SUMMARY 에 저장할 때의 받는 주소를 남긴다.
+	 */
+	public void saveTaxConf(String subject, String body, String cc, boolean ccSelf, String ym, String note, String loginId) {
 		String to = String.join(", ", mailConf.to(MailConfService.TAX)), s = str(subject).trim(), b = clean(str(body));
+		List<String> ccs = new ArrayList<>();
+		for (String a : str(cc).split("[,;\\s]+")) {
+			if (!a.isEmpty()) {
+				require(EMAIL.matcher(a).matches(), "참조 주소를 확인해 주세요: " + a);
+				ccs.add(a);
+			}
+		}
+		String ccText = String.join(", ", ccs), self = ccSelf ? "Y" : "N";
+		require(ccText.length() <= 1000, "참조 주소가 너무 많습니다.");
+		require(note == null || note.length() <= 5000, "특이사항은 5000자까지 적을 수 있습니다.");
 		require(!s.isEmpty() && s.length() <= 300, "제목을 1~300자로 입력해 주세요.");
 		require(!b.replaceAll("(?s)<[^>]*>|&nbsp;|\\s", "").isEmpty() && b.length() <= 200000, "메일 내용을 입력해 주세요.");
 		for (String text : new String[] { s, b }) {
@@ -475,29 +667,49 @@ public class PayslipService {
 			}
 		}
 		hist("TAX", to.isEmpty() ? "-" : to, s, b, loginId);
+		Map<String, Object> now = taxCc();
+		if (!ccText.equals(now.get("CC")) || !self.equals(now.get("CC_SELF"))) {
+			hist("TAXCC", self, "", ccText, loginId);
+		}
+		if (note != null) {
+			java.time.YearMonth.parse(ym);
+			hist("TAXNOTE", ym, "", note.trim(), loginId);
+		}
 	}
 
-	/** 마감된 달만. 결과는 발송 이력(CHANNEL TAX)에 남기고, 실패하면 이유를 오류로 돌려준다 */
-	public String sendTax(String ym, String baseUrl, String loginId, java.util.function.Predicate<Object> hide) throws IOException {
-		require(payroll.closed(ym), "마감된 달만 보낼 수 있습니다. 급여관리에서 먼저 마감해 주세요(내려받기는 언제든 됩니다).");
-		Map<String, Object> conf = conf(MailConfService.TAX), tax = mapper.selectTaxConf();
-		require("Y".equals(conf.get("VERIFIED_YN")), NOT_VERIFIED);
-		String to = String.join(", ", mailConf.to(MailConfService.TAX)), error = null;
+	/**
+	 * 미리보기와 같은 메일을 보낸다. 마감된 달만. 결과는 발송 이력(CHANNEL TAX)에 남기고, 실패하면 이유를 오류로 돌려준다.
+	 * testTo 가 있으면 시험 발송: 그 주소로만(참조 없이, 제목 앞 [시험]) 보내고 마감 전이어도 되며 이력에 남기지 않는다.
+	 */
+	public String sendTax(String ym, String testTo, String baseUrl, String loginId, java.util.function.Predicate<Object> hide) throws IOException {
+		boolean test = !str(testTo).trim().isEmpty();
+		require(test || payroll.closed(ym), "마감된 달만 보낼 수 있습니다. 급여관리에서 먼저 마감해 주세요(내려받기·시험 발송은 언제든 됩니다).");
+		require("Y".equals(conf(MailConfService.TAX).get("VERIFIED_YN")), NOT_VERIFIED);
+		Map<String, Object> pv = taxPreview(ym, loginId, hide);
+		String to = test ? testTo.trim() : str(pv.get("TO")), cc = test ? "" : str(pv.get("CC")), error = null;
+		require(!test || EMAIL.matcher(to).matches(), "시험으로 받을 메일 주소를 확인해 주세요.");
 		require(!to.isEmpty(), "받는 주소가 없습니다. 시스템관리 › 메일 설정의 '세무서 급여 자료'에서 넣어 주세요.");
-		conf.put("SUBJECT", tax == null || str(tax.get("SUBJECT")).isEmpty() ? TAX_SUBJECT : tax.get("SUBJECT"));
-		conf.put("BODY", tax == null || str(tax.get("BODY")).isEmpty() ? TAX_BODY : tax.get("BODY"));
-		Map<String, String> v = new LinkedHashMap<>();
-		v.put("귀속월", ym.substring(0, 4) + "년 " + Integer.parseInt(ym.substring(5)) + "월");
-		v.put("회사명", COMPANY);
-		v.put("담당자 연락처", str(conf.get("CONTACT")));
 		byte[] xlsx = taxExcel(ym, hide);
 		try {
-			mail(MailConfService.TAX, conf, to, v, taxFileName(ym), xlsx, baseUrl);
+			MailConfService.Mail m = mailConf.create(MailConfService.TAX, true);
+			m.h.setTo(to.split("\\s*,\\s*"));
+			if (!cc.isEmpty()) {
+				m.h.setCc(cc.split("\\s*,\\s*"));
+			}
+			m.h.setSubject((test ? "[시험] " : "") + pv.get("SUBJECT"));
+			m.h.setText(str(pv.get("BODY")).replaceAll("(?i)(src|href)=\"/(?!/)", "$1=\"" + Matcher.quoteReplacement(baseUrl) + "/"), true);
+			m.h.addAttachment(taxFileName(ym), new ByteArrayResource(xlsx));
+			mailConf.send(m);
 		} catch (IllegalArgumentException e) {
 			error = e.getMessage();
 		} catch (Exception e) {
 			error = reason(e);
 		}
+		if (test) {
+			require(error == null, error);
+			return to;
+		}
+		to += cc.isEmpty() ? "" : " (참조 " + cc + ")";
 		Map<String, Object> log = new HashMap<>();
 		log.put("YM", ym);
 		log.put("STAFF_SQ", 0);
