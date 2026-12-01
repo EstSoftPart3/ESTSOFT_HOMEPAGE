@@ -1,4 +1,5 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
+<%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_head.jspf"%>
 <style>
@@ -131,6 +132,10 @@
 	@media (max-width: 700px) { .dp-rz-allow { grid-template-columns: 1fr 1fr; } .dp-rz-card { grid-template-columns: 1fr; } }
 	.dp-dtabs .nav-link { font-weight: 700; color: #555; padding: 6px 12px; } .dp-dtabs .nav-link b { background: #eef1f4; border-radius: 9px; padding: 0 6px; margin-left: 3px; font-size: 11px; }
 	.dp-office-sw .custom-control-label { color: #2f4a6d; }
+	/* 급여 모드(급여관리): 투입 전용 탭·추가·타임라인·프로젝트 필터는 숨긴다. 급여 상세 팝업은 투명 틀로 위에 */
+	.pay-mode #views, .pay-mode #btnAdd, .pay-mode .dp-filter, .pay-mode .flt-tool .btn-group { display: none !important; }
+	.dp-pop { position: fixed; top: 0; left: 0; width: 100%; height: 100%; border: 0; z-index: 1060; background: transparent; }
+	.dp-pop-wait { position: fixed; top: 45%; left: 50%; transform: translateX(-50%); z-index: 1061; background: #111; color: #fff; border-radius: 8px; padding: 8px 16px; font-size: 13px; }
 	.dp-chip-sep { width: 1px; height: 22px; background: #c9d1db; margin: 0 4px; }
 	.pl-chip.dp-chip-st { border-color: #8aa2c0; }
 	.dp-st { display: inline-block; border-radius: 8px; padding: 0 7px; font-size: 11px; font-weight: 700; margin-left: 4px; }
@@ -167,16 +172,30 @@
 
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_open.jspf"%>
 				<div class="card-header d-flex align-items-center dp-headbar">
-					<h3 class="card-title bTitle"><b>투입현황</b></h3>
+					<h3 class="card-title bTitle"><b>${payMode ? '급여관리' : '투입현황'}</b></h3>
 					<div class="ml-auto d-flex align-items-center" style="gap:6px" id="ymBox">
-						<label class="mb-0 small text-muted" for="ym">기준월</label>
+						<label class="mb-0 small text-muted" for="ym">${payMode ? '급여 월' : '기준월'}</label>
 						<button type="button" class="btn btn-sm btn-outline-secondary" id="prevYm" aria-label="이전 달">◀</button>
 						<input type="month" id="ym" class="form-control form-control-sm" style="width:150px">
 						<button type="button" class="btn btn-sm btn-outline-secondary" id="nextYm" aria-label="다음 달">▶</button>
 					</div>
+					<c:if test="${payMode}">
+					<%-- 급여 모드(급여관리): 지급일자·마감·공제 불러오기 --%>
+					<div class="d-flex align-items-center flex-wrap ml-2" style="gap:6px">
+						<label class="mb-0 small text-muted" for="payDt">지급일자</label>
+						<input type="date" id="payDt" class="form-control form-control-sm" style="width:150px">
+						<span class="dp-pill" id="payStatus"></span>
+						<button type="button" class="btn btn-sm btn-outline-secondary" id="btnImport">공제 불러오기</button>
+						<button type="button" class="btn btn-sm btn-primary" id="btnClose"></button>
+					</div>
+					</c:if>
 					<button type="button" class="btn btn-sm btn-primary ml-2" id="btnAdd"><i class="fas fa-plus"></i> 추가</button>
 				</div>
 				<div class="card-body">
+					<c:if test="${payMode}">
+					<button type="button" class="btn btn-link p-0 mb-1" id="kpiToggle" aria-controls="kpis" style="font-size:12px;font-weight:700;color:#5f6b75"></button>
+					<div class="dp-kpis" id="kpis"></div>
+					</c:if>
 					<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 체크 칩·검색·도구, 2줄 상태 탭, 3줄 시크릿·드롭다운. dp-act 는 투입 현황 탭에서만 --%>
 					<div class="bo-flt">
 						<div class="flt-row">
@@ -308,15 +327,29 @@
 	var COLS = [['STAFF_NM', '성명'], ['EMP_TYPE_CD', '형태'], ['SALE_PARTNER_NM', '매출처'], ['BUY_PARTNER_NM', '매입처'], ['PRJ_NM', '프로젝트'], ['GRADE_CD', '등급'], ['JOIN_DT', '입사일'], ['START_DT', '투입일'],
 		['END_DT', '철수일'], ['REMAIN', '남은 기간'], ['SALE_PRICE', '매출단가', true], ['REAL_SALE', '실매출', true], ['COST_PRICE', '계약단가', true], ['MEMOS', '메모'], ['HIST', '이력'], ['REF_BY', '추천인'], ['REF_PICK', '추천인재 💰'], ['HOME_AREA', '거주지역'], ['WORK_AREA', '근무지역'],
 		['CLIENT_NM', '고객사'], ['TENURE', '근속'], ['PRJ', '프로젝트 이력']];
+	// 급여 모드(급여관리 메뉴): 같은 화면·같은 기능에서 프로젝트 칸만 빼고 급여 칸을 늘 펼친다. 투입 전용 탭·추가·타임라인은 없다
+	var PAY_MODE = ${payMode eq true};
+	var PAY_HIDE = ['SALE_PARTNER_NM', 'BUY_PARTNER_NM', 'PRJ_NM', 'GRADE_CD', 'START_DT', 'END_DT', 'REMAIN', 'HOME_AREA', 'WORK_AREA', 'CLIENT_NM', 'PRJ'];
 	var data = null, order = [], view = 'table', drag = null, page = 'ACTIVE', prjCache = {};
 	// 관리자 홈 바로가기: ?page=IDLE(대기 현황) · ENDING(철수 임박)
 	var pageParam = /[?&]page=(IDLE|ENDING|FUTURE|OFFICE|REST)\b/.exec(location.search);
-	if (pageParam) page = pageParam[1];
+	if (pageParam && !PAY_MODE) page = pageParam[1];
 	// 기준월과 체크 칩(급여관리와 같은 구분). [키, 이름, 고용형태들]
 	var ym = moment().format('YYYY-MM'), sortKey = 'JOIN_DT', sortDir = 1;
+	// 급여 모드: ?ym=YYYY-MM 그 달로. ?open=직원(급여 상세)·tab·import 는 한 번 쓰고 주소에서 지운다(화면 탭이 주소를 기억해 팝업이 또 뜨지 않게)
+	var payQuery = '';
+	if (PAY_MODE) {
+		var ymParam = /[?&]ym=(\d{4}-\d{2})\b/.exec(location.search);
+		if (ymParam) ym = ymParam[1];
+		payQuery = location.search;
+		var cleanQ = payQuery.replace(/([?&])(open|tab|import)=[^&]*/g, '$1').replace(/[?&]+$/, '').replace(/\?&+/, '?').replace(/&{2,}/g, '&');
+		if (cleanQ !== payQuery) { history.replaceState(null, '', location.pathname + cleanQ + location.hash); window.dispatchEvent(new HashChangeEvent('hashchange')); }
+	}
 	// 고용형태 공통코드(HR_EMP_TYPE) 순서·이름대로 칩 하나씩. 코드에 없는 형태는 '코드 없음'
 	var CHIPS = hrAllCodes('HR_EMP_TYPE').map(function(c) { return [c.CD, c.NM, [c.CD]]; }).concat([['_NONE', '코드 없음', []]]), checked = {};
 	CHIPS.forEach(function(c) { checked[c[0]] = true; });
+	// 급여 모드는 급여 받는 사람이 다 보이게 내근직·휴직중·대기중도 켠 채 시작
+	if (PAY_MODE) checked._OFFICE = checked._REST = checked._IDLE = true;
 	// 순정: 고용형태 칩은 모두 켬, 내근직·휴직중·대기중·투입예정 칩은 모두 끔. 바꾼 상태는 「보기」 저장으로 남긴다(새로고침하면 고른 보기대로)
 	try { localStorage.removeItem('dpAway'); } catch (e) {}
 	function chipOf(type) { var c = CHIPS.filter(function(c) { return c[2].indexOf(type) >= 0; })[0]; return c ? c[0] : '_NONE'; }
@@ -332,10 +365,17 @@
 	$(function() {
 		// 매출·매입 현황의 팝업에서 열 때: ?open=투입번호(상세) · ?add=1(투입 추가) · ?view=timeline
 		load(function() {
+			if (PAY_MODE) {
+				// 매출·매입 현황 등에서 열 때: ?open=직원번호(급여 상세) · &tab=3 메모 · &tab=4 수정이력 · ?import=1(공제 불러오기)
+				var po = /[?&]open=(\d+)\b/.exec(payQuery), pt = /[?&]tab=(\d)\b/.exec(payQuery);
+				if (po) payPop(+po[1], pt ? +pt[1] : 0); else if (/[?&]import=1\b/.test(payQuery)) payPop(0, 0, true);
+				return;
+			}
 			var q = location.search, o = /[?&]open=(\d+)\b/.exec(q), x = o && data.all.filter(function(d) { return d.DEPLOY_SQ === +o[1]; })[0];
 			if (/[?&]view=timeline\b/.test(q)) $('[data-view=timeline]').click();
 			if (x) openDetail(x); else if (/[?&]add=1\b/.test(q)) $('#btnAdd').click();
 		});
+		if (PAY_MODE) payModeInit();
 		refLoad('/admin/deploy', function() { if (data) render(); });
 		$('#views').on('click', 'button', function() { page = $(this).attr('data-page'); render(); });
 		// 시크릿은 들어올 때·새로고침 때 늘 꺼진 채 시작(브라우저가 체크 상태를 되살려도 끈다)
@@ -353,10 +393,8 @@
 		hrPost('/admin/deploy/deployListData.do', {}, function(res) {
 			data = res.data;
 			hrSetCodes(data.codes);
-			var saved = (data.columns || []).filter(function(k) { return visibleCols().some(function(c) { return c[0] === k; }); });
-			// 저장된 순서에 없는 새 칸은 기본 순서에서 바로 앞 칸 뒤에 끼운다
-			order = saved.slice();
-			defaultOrder().forEach(function(k, i, all) { if (order.indexOf(k) < 0) order.splice(i ? order.indexOf(all[i - 1]) + 1 : 0, 0, k); });
+			// 급여 모드의 칸 순서는 따로 저장한다(급여 달 자료와 같이 온다, loadPay)
+			applyOrder(PAY_MODE ? payColumns || [] : data.columns || []);
 			$('.dp-pay-only').toggle(!!data.canPay);
 			if (window.dpCurDetail) $('#dTabRaiseLi').toggle(!!data.canPay && PAY_SAL(dpCurDetail.EMP_TYPE_CD));
 			arrangeTabs(data.detailTabs || []);
@@ -372,8 +410,14 @@
 	}
 
 	// ── 급여 칸 묶음: 기준월 급여(급여관리와 같은 데이터·같은 시크릿 규칙)를 사람 단위로 표 오른쪽에 붙인다. 급여 권한이 있을 때만 ──
-	var pay = { by: {}, closed: false }, payOpen = false, payBand = {};
+	var pay = { by: {}, closed: false }, payOpen = false, payBand = {}, payColumns = null;
 	try { payOpen = localStorage.getItem('dpPay') === 'on'; } catch (e) {}
+	if (PAY_MODE) payOpen = true;
+	// 저장된 칸 순서를 지금 보이는 칸에 맞춘다. 저장에 없는 새 칸은 기본 순서에서 바로 앞 칸 뒤에 끼운다
+	function applyOrder(list) {
+		order = list.filter(function(k) { return visibleCols().some(function(c) { return c[0] === k; }); });
+		defaultOrder().forEach(function(k, i, all) { if (order.indexOf(k) < 0) order.splice(i ? order.indexOf(all[i - 1]) + 1 : 0, 0, k); });
+	}
 	// 급여관리와 같은 칸. 정산은 합계만(칸별 정산은 급여 상세에서)
 	var PAY_ALLOW = [['MEAL_AMT', '식대'], ['RESEARCH_AMT', '연구비'], ['DRIVE_AMT', '운전보조'], ['CHILD_AMT', '자녀보육'], ['BONUS_AMT', '상여'], ['FUEL_AMT', '유류비']];
 	var PAY_DED = [['NP_AMT', '국민연금'], ['HI_AMT', '건강보험'], ['LTC_AMT', '장기요양'], ['EI_AMT', '고용보험'], ['ACC_AMT', '산재'], ['IT_AMT', '소득세'], ['LIT_AMT', '지방소득세'], ['_SETTLE', '정산'], ['MUTUAL_AMT', '상조회비'], ['ETC_DED', '기타공제']];
@@ -386,9 +430,60 @@
 			if (want !== ym) return; // 그사이 달을 또 바꿨으면 나중 응답이 그린다
 			pay = { by: {}, closed: !!res.result.closed };
 			res.result.rows.forEach(function(r) { pay.by[r.STAFF_SQ] = r; });
+			if (PAY_MODE) {
+				if (!payColumns) { payColumns = res.result.columns || []; applyOrder(payColumns); }
+				payHead(res.result);
+			}
 			done();
 		}, function() { pay = { by: {}, closed: false }; done(); });
 	}
+	// ── 급여 모드(급여관리) 전용: 지급일자·마감·공제 불러오기·합계 카드·급여 상세 팝업 ──
+	function payModeInit() {
+		$('body').addClass('pay-mode');
+		$('#keyword').attr('placeholder', '성명');
+		$('#payDt').on('change', function() { if (this.value) hrPost('/admin/pay/payDateData.do', { YM: ym, PAY_DT: this.value }, function() {}); });
+		$('#btnClose').on('click', function() {
+			if (!pay.closed) return bootbox.confirm(dpYmLabel(ym) + ' 급여를 마감할까요? 마감하면 금액을 고칠 수 없습니다.', function(ok) { if (ok) hrPost('/admin/pay/closeData.do', { YM: ym, CLOSE: true }, function() { loadPay(render); }); });
+			bootbox.prompt({ title: dpYmLabel(ym) + ' 마감 해제 — 해제 사유 (이력에 남습니다)', inputType: 'textarea', callback: function(why) {
+				if (why === null) return;
+				if (!$.trim(why)) { bootbox.alert('해제 사유를 적어 주세요.'); return false; }
+				hrPost('/admin/pay/closeData.do', { YM: ym, CLOSE: false, REASON: why }, function() { loadPay(render); });
+			} });
+		});
+		$('#btnImport').on('click', function() { payPop(0, 0, true); });
+		// 메모·이력 버튼(예전에는 급여관리를 새 탭으로 열던 링크)은 이 화면 위 급여 상세 팝업으로
+		$(document).on('click', '#dpBody a.pl-btn[href*="openPayList.do"]', function(e) {
+			var o = /[?&]open=(\d+)/.exec(this.getAttribute('href')), t = /[?&]tab=(\d)/.exec(this.getAttribute('href'));
+			if (o) { e.preventDefault(); payPop(+o[1], t ? +t[1] : 0); }
+		});
+		// 위쪽 합계 카드 접기. 이 브라우저에만 기억한다
+		var kpiOpen = true;
+		try { kpiOpen = localStorage.getItem('payKpi') !== 'off'; } catch (e) {}
+		function paintKpi() { $('#kpis').toggle(kpiOpen); $('#kpiToggle').attr('aria-expanded', kpiOpen).text(kpiOpen ? '합계 ▾ 접기' : '합계 ▸ 펼치기'); }
+		$('#kpiToggle').on('click', function() { kpiOpen = !kpiOpen; try { localStorage.setItem('payKpi', kpiOpen ? 'on' : 'off'); } catch (e) {} paintKpi(); });
+		paintKpi();
+	}
+	// 그 달 마감 상태·지급일자
+	function payHead(res) {
+		$('#payDt').val(res.PAY_DT || '');
+		$('#payStatus').text(pay.closed ? '마감' : '작성중').attr('class', 'dp-pill ' + (pay.closed ? 'ok' : 'warn'));
+		$('#btnClose').text(pay.closed ? '마감 해제' : '마감');
+		$('#btnImport').prop('disabled', pay.closed);
+	}
+	// 급여 상세 팝업(이번 달 명세·월별 내역·상여·메모·수정이력)·공제 불러오기: 예전 급여관리 화면의 팝업만 이 화면 위에 띄운다(홈·모집 관리와 같은 ?embed=1&popup=1 틀). 닫으면 급여를 다시 읽는다
+	function payPop(sq, tab, imp) {
+		var $wait = $('<div class="dp-pop-wait" role="status">불러오는 중…</div>').appendTo('body');
+		var $f = $('<iframe class="dp-pop" title="급여 상세">').attr('src', '/admin/pay/openPayDetail.do?ym=' + ym + (imp ? '&import=1' : '&open=' + sq + (tab ? '&tab=' + tab : '')) + '&embed=1&popup=1').appendTo('body');
+		function done() { $(window).off('message.paypop'); $f.remove(); $wait.remove(); }
+		$(window).off('message.paypop').on('message.paypop', function(m) {
+			var d = m.originalEvent.data;
+			if (!d || !d.boPopup || m.originalEvent.source !== $f[0].contentWindow) return;
+			if (d.boPopup === 'open') { $wait.remove(); $f[0].focus(); }
+			else if (d.boPopup === 'close') { done(); loadPay(render); }
+			else if (d.boPopup === 'empty') { done(); bootbox.alert('급여 상세를 열 수 없어요(그 달 급여가 없거나 볼 수 없는 사람).'); }
+		});
+	}
+
 	// [칸 키, 머리글, 칸 색, 머리글 띠(수당·공제·손익 펼치기)]
 	function payCols() {
 		if (!data.canPay) return [];
@@ -417,7 +512,7 @@
 	// 버튼은 한 번 만들어 계속 쓴다(누른 뒤에도 포커스가 그대로 남게)
 	var $payTog = $();
 	function placeTog(n) {
-		if (!data.canPay || page !== 'ACTIVE' || view !== 'table') return $payTog.detach();
+		if (PAY_MODE || !data.canPay || page !== 'ACTIVE' || view !== 'table') return $payTog.detach();
 		if (!$payTog.length) $payTog = payTogBtn().attr('id', 'payTog');
 		else $payTog.attr('aria-expanded', payOpen).text(togText());
 		var $bar = $('#mainScroll').prevAll('.frz-bar').first();
@@ -589,7 +684,7 @@
 		}));
 	}
 
-	function visibleCols() { return COLS.filter(function(c) { return !c[2] || data.canPay; }); }
+	function visibleCols() { return COLS.filter(function(c) { return (!c[2] || data.canPay) && !(PAY_MODE && PAY_HIDE.indexOf(c[0]) >= 0); }); }
 	function defaultOrder() { return visibleCols().map(function(c) { return c[0]; }); }
 	function colLabel(k) { var c = COLS.filter(function(x) { return x[0] === k; })[0]; return c[1] + (c[2] ? ' 🔒' : ''); }
 	function staffLabel(s) { return s.STAFF_NM + (s.JOIN_DT ? ' (' + s.JOIN_DT + ')' : ''); }
@@ -677,6 +772,16 @@
 		});
 		// 투입예정: 기준월에 투입이 없고 다음 달에 시작하는 사람(합계에는 넣지 않는다)
 		if (checked._FUTURE) futureNew().forEach(function(x) { if (!by[x.STAFF_SQ]) { by[x.STAFF_SQ] = [x]; groups.push({ top: x, rows: [x], leaves: [], kind: 'FUTURE' }); } });
+		// 급여 모드: 그 달 급여 줄은 있는데 걸친 투입 건이 없는 사람(추천비만 받는 사람 등)도 한 줄. 내근·휴직·대기는 위 칩이 정한다
+		if (PAY_MODE) {
+			var idleSq = {}; idleInMonth().forEach(function(o) { idleSq[o.s.STAFF_SQ] = 1; });
+			Object.keys(pay.by).forEach(function(k) {
+				var p = pay.by[k];
+				if (by[p.STAFF_SQ] || kindOf(p.STAFF_SQ) || idleSq[p.STAFF_SQ] || !showSecret(p) || (!anyChip && !checked[chipOf(p.EMP_TYPE_CD)])) return;
+				var r = { STAFF_SQ: p.STAFF_SQ, STAFF_NM: p.STAFF_NM, SECRET: p.SECRET, JOIN_DT: p.JOIN_DT, EMP_TYPE_CD: p.EMP_TYPE_CD, PSEUDO: true, STATE: '', START_DT: '', END_DT: '' };
+				groups.push({ top: r, rows: [r], leaves: [], kind: 'PAYONLY' });
+			});
+		}
 		return groups.filter(function(g) { return g.kind ? matches(g.top, kw, true) : g.rows.some(function(x) { return matches(x, kw, anyChip); }); });
 	}
 	// 기준월에 걸친 투입이 없고 다음 달에 시작하는 투입 건(사람마다 첫 건)
@@ -885,6 +990,9 @@
 			if (c[0] === 'P_NET' || c[0] === 'P_PROFIT') return put(c[0], dpWon(partSum(f)));
 			if (/^P_(?!DAYS|FLAG|LINK|TOG|DELTA)/.test(c[0])) put(c[0], dpWon(paySum(f)));
 		});
+		// 급여 모드 위 합계 카드: 표 합계 줄과 같은 값(지금 보이는 줄 기준)
+		if (PAY_MODE) $('#kpis').empty().append([['지급 합계', paySum('PAY_TOTAL')], ['공제 합계', paySum('DED_TOTAL')], ['실지급 합계', partSum('NET')], ['기타 합계', paySum('BUY')], ['수수료 합계', paySum('FEE')], ['영업이익', partSum('PROFIT')],
+			['확인 필요', ps.filter(function(r) { return (r.FLAGS || []).length; }).length, 'bad']].map(function(k) { return $('<div class="dp-kpi">').addClass(k[2] || '').append($('<span>').text(k[0])).append($('<b>').text(dpWon(k[1]))); }));
 		// 급여 칸 합계 = 보이는 줄의 칸을 더한 값. 본인 계약 줄이 보이면 그 사람 급여, 업체 몫 계약 줄이 보이면 그 줄 값을 더한다(계약마다 한 줄)
 		function paySum(f) {
 			var lineField = f === 'BASE_AMT' || f === 'PAY_TOTAL' || f === 'DED_TOTAL' || f === '_SETTLE' || PAY_ALLOW.concat(PAY_DED).some(function(a) { return a[0] === f; });
@@ -1005,7 +1113,9 @@
 			else if (r.PSEUDO && (EDIT[c[0]] || c[0] === 'REAL_SALE')) $td.text(''); // 대기중 사람: 그 달 투입 건이 없으니 고칠 칸도 없다
 			else if (c[0] === 'REAL_SALE') realSaleCell($td, r);
 			else if (c[0] === 'REMAIN' && child) $td.append($('<span class="dp-pill">').addClass(rm.tone).text(rm.text)).append(dpInfoBtn(r.STAFF_NM + ' 투입 상세', function() { openDetail(r); }));
-			else if (c[0] === 'STAFF_NM') $td.append(dupArrow(g)).append(r.SECRET ? $('<span title="시크릿">').text('🔒 ') : '').append(r.PSEUDO ? $('<span class="font-weight-bold">').text(r.STAFF_NM) : $('<button type="button" class="dp-name">').text(r.STAFF_NM).on('click', function() { openDetail(r); }));
+			// 급여 모드에서 성명을 누르면 급여 상세(명세·월별 내역·상여·메모·수정이력), 투입현황에서는 투입 상세
+			else if (c[0] === 'STAFF_NM') $td.append(dupArrow(g)).append(r.SECRET ? $('<span title="시크릿">').text('🔒 ') : '').append(PAY_MODE && pay.by[r.STAFF_SQ] ? $('<button type="button" class="dp-name">').text(r.STAFF_NM).on('click', function() { payPop(r.STAFF_SQ); })
+				: r.PSEUDO ? $('<span class="font-weight-bold">').text(r.STAFF_NM) : $('<button type="button" class="dp-name">').text(r.STAFF_NM).on('click', function() { openDetail(r); }));
 			else if (c[0] === 'MEMOS') $td.append(countBtn('💬', counts(data.memoCounts)[r.STAFF_SQ], r.STAFF_NM + ' 메모', function() { memoPopup(r); }));
 			else if (c[0] === 'HIST') $td.append(countBtn('✎', counts(data.chgCounts)[r.STAFF_SQ], r.STAFF_NM + ' 수정이력', function() { historyPopup(r); }));
 			else if (c[0] === 'REF_BY') refByCell($td, r.STAFF_SQ, r.STAFF_NM);
@@ -1020,6 +1130,11 @@
 			else if (c[0] === 'PRJ') $td.append(prjBtn(r.STAFF_SQ, r.STAFF_NM));
 			else if (c[0] === 'CLIENT_NM' && r.STATE === 'WAIT') $td.addClass('dp-mute').text('—');
 			else $td.text(v || '');
+			// 급여 모드는 프로젝트 칸이 없어 휴직중·대기중·내근·🏖 표시를 형태 칸 뒤에 붙인다
+			if (PAY_MODE && c[0] === 'EMP_TYPE_CD' && !child) {
+				if (g.kind === 'REST' || g.kind === 'IDLE') statusCell($td.append(' '), g, r);
+				leaveMarks($td, g);
+			}
 			if (c[0] === 'PRJ_NM' && !child) leaveMarks($td, g);
 			if (c[0] === 'PRJ_NM' && g.kind === 'FUTURE') $td.append($('<span class="dp-st w ml-1">').text(moment(r.START_DT).format('M/D') + ' 투입예정'));
 			// 기준월에 투입하면 투입일 노랑, 기준월에 철수하면 철수일 빨강
@@ -1208,7 +1323,7 @@
 	}
 	function arrangeAll() { $('#dpHead tr, #dpBody tr').each(function() { arrange($(this)); }); }
 
-	function saveOrder(val) { $.post('/admin/deploy/saveColumnsData.do', { ORDER: val }); }
+	function saveOrder(val) { if (PAY_MODE) payColumns = val ? val.split(',') : []; $.post(PAY_MODE ? '/admin/pay/saveColumnsData.do' : '/admin/deploy/saveColumnsData.do', { ORDER: val }); }
 
 	// 투입 칸은 한 칸씩(순서는 계정에), 급여 칸은 어느 칸을 끌어도 묶음째로(자리는 이 브라우저에) 옮긴다
 	function move(from, to, after) {

@@ -355,6 +355,13 @@ public class BoDeployController {
 
 	@RequestMapping(PAY_PAGE)
 	public ModelAndView openPayList() {
+		// 급여관리 = 투입현황 화면의 급여 모드(같은 표·같은 기능, 프로젝트 칸만 빼고 급여 칸을 늘 펼침)
+		return new ModelAndView("bo/deploy/deploy_list").addObject("payMode", true);
+	}
+
+	/** 예전 급여관리 화면. 급여 모드가 급여 상세 팝업·공제 불러오기를 이 화면 위 팝업(?embed=1&popup=1)으로 띄운다 */
+	@RequestMapping("/admin/pay/openPayDetail.do")
+	public ModelAndView openPayDetail() {
 		return new ModelAndView("bo/deploy/pay_list");
 	}
 
