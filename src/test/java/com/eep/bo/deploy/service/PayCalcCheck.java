@@ -35,11 +35,23 @@ public class PayCalcCheck {
 		// 수습 첫 달: 입사일부터 일할
 		r = PayCalc.salaried("PROBATION", 3000000, "2026-09", LocalDate.parse("2026-09-14"), null, LocalDate.parse("2026-09-30"));
 		same(r[0], 2160000L * 17 / 30, "수습 첫 달");
-		// 수습해제 달(12/1 사용자 규칙): 해제 전날까지 수습급여 일할(식대 없음), 이후 (월 급여 − 식대) 일할 + 식대 일할
+		// 수습해제 달(12/1 사용자 규칙 바뀜): 일할 없이 그 달부터 정규 급여
 		r = PayCalc.salaried("PROBATION", 3000000, "2026-12", LocalDate.parse("2026-09-14"), LocalDate.parse("2026-12-13"), LocalDate.parse("2026-12-31"));
-		same(r[0], 2160000L * 13 / 31 + 2800000L * 18 / 31, "수습해제 달 기본");
-		same(r[1], 200000L * 18 / 31, "수습해제 달 식대");
-		// 송화진 11월: 9/1 입사, 수습 마지막 날 11/30 → 11월은 모두 수습(216만, 식대 없음)`r`n		r = PayCalc.salaried("PROBATION", 2166000, "2026-11", LocalDate.parse("2026-09-01"), LocalDate.parse("2026-11-30"), LocalDate.parse("2026-11-30"));`r`n		same(r[0], 2160000L, "송화진 11월 기본");`r`n		same(r[1], 0L, "송화진 11월 식대");`r`n		// 안승지 10월: 7/20 입사, 수습 마지막 날 10/19 → 수습 19일, 정규 12일`r`n		r = PayCalc.salaried("PROBATION", 2166000, "2026-10", LocalDate.parse("2026-07-20"), LocalDate.parse("2026-10-19"), LocalDate.parse("2026-10-31"));`r`n		same(r[0], 2160000L * 19 / 31 + 1966000L * 12 / 31, "안승지 10월 기본");`r`n		same(r[1], 200000L * 12 / 31, "안승지 10월 식대");`r`n		// 해제가 지난 수습은 정규로 계산
+		same(r[0], 2800000L, "수습해제 달 기본");
+		same(r[1], 200000L, "수습해제 달 식대");
+		// 송화진 11월: 수습 마지막 날 11/30 → 11월은 수습(216만, 식대 없음)
+		r = PayCalc.salaried("PROBATION", 2166000, "2026-11", LocalDate.parse("2026-09-01"), LocalDate.parse("2026-11-30"), LocalDate.parse("2026-11-30"));
+		same(r[0], 2160000L, "송화진 11월 기본");
+		same(r[1], 0L, "송화진 11월 식대");
+		// 안승지 10월: 수습 마지막 날 10/19 → 10월은 정규 196.6만 + 식대 20만
+		r = PayCalc.salaried("PROBATION", 2166000, "2026-10", LocalDate.parse("2026-07-20"), LocalDate.parse("2026-10-19"), LocalDate.parse("2026-10-31"));
+		same(r[0], 1966000L, "안승지 10월 기본");
+		same(r[1], 200000L, "안승지 10월 식대");
+		// 「수습해제」 버튼(12월에 누름 = 11/30 저장) → 12월부터 정규, 11월은 수습
+		same(PayCalc.released(LocalDate.parse("2026-11-30"), java.time.YearMonth.parse("2026-12")), true, "버튼 누른 달 정규");
+		same(PayCalc.released(LocalDate.parse("2026-11-30"), java.time.YearMonth.parse("2026-11")), false, "버튼 전 달 수습");
+		same(PayCalc.released(null, java.time.YearMonth.parse("2026-12")), false, "해제일 없으면 수습");
+		// 해제가 지난 수습은 정규로 계산
 		r = PayCalc.salaried("PROBATION", 3000000, "2027-01", LocalDate.parse("2026-09-14"), LocalDate.parse("2026-12-13"), LocalDate.parse("2027-01-31"));
 		same(r[0], 2800000L, "해제 지난 수습");
 		// 법정 퇴직금: 노무 대행 명세서 3건의 숫자(이름 없음)와 같게 나와야 한다
@@ -565,6 +577,7 @@ public class PayCalcCheck {
 		same(PayCalc.leaveMonth(5000000, 13, 31), 2096774L, "5,000,000 × 13/31 (엑셀 오민형 10월)");
 		same(BoPayrollService.probSplit("PROBATION", "2026-10-13", null, java.time.YearMonth.parse("2026-10")), true, "수습 입사 달은 수습 식");
 		same(BoPayrollService.probSplit("REGULAR", "2026-10-13", null, java.time.YearMonth.parse("2026-10")), false, "정규는 근무일수 일할");
+		same(BoPayrollService.probSplit("PROBATION", "2026-09-01", "2026-10-19", java.time.YearMonth.parse("2026-10")), false, "수습해제 달은 수습 식 아님(정규, 근무일수 일할만)");
 	}
 
 	/** 인사카드 계약의 그 달 월 급여·구성(이슬이: 시작 6,000,000, 26.08 6,600,000 연구·자녀·식대 20만) */

@@ -816,7 +816,7 @@ public class BoPayrollService {
 					b = bm[0];
 					meal = bm[1];
 					// 계약에 식대를 정해 두었으면 그 식대(정규 만근 갈래만: 수습 달은 수습급여 식이 따로 센다)
-					if (cpKnown && cp[1] >= 0 && (PayCalc.REGULAR.equals(type) || (release != null && release.isBefore(m.atDay(1))))) { // release = 수습 마지막 날
+					if (cpKnown && cp[1] >= 0 && (PayCalc.REGULAR.equals(type) || PayCalc.released(release, m))) {
 						b += meal - cp[1];
 						meal = cp[1];
 					}
@@ -956,12 +956,11 @@ public class BoPayrollService {
 		return n;
 	}
 
-	/** 수습 입사 달·수습해제 달: PayCalc.salaried 가 이미 날짜로 나눠 세므로 근무일수 일할을 또 하지 않는다 */
+	/** 수습 입사 달(아직 수습): PayCalc.salaried 가 이미 입사일로 나눠 세므로 근무일수 일할을 또 하지 않는다. 수습해제 달은 일할 없이 정규(12/1 사용자) */
 	static boolean probSplit(String type, Object join, Object release, YearMonth m) {
-		if (!PayCalc.PROBATION.equals(type)) return false;
-		LocalDate j = PayCalc.date(join), r = PayCalc.date(release);
-		if (r != null) r = r.plusDays(1); // 수습 마지막 날 → 해제 첫날
-		return (j != null && YearMonth.from(j).equals(m)) || (r != null && YearMonth.from(r).equals(m));
+		if (!PayCalc.PROBATION.equals(type) || PayCalc.released(PayCalc.date(release), m)) return false;
+		LocalDate j = PayCalc.date(join);
+		return j != null && YearMonth.from(j).equals(m);
 	}
 
 	/** 계약단가 안에 든 고정 수당(연구비·운전보조·자녀보육·유류비). 식대는 PayCalc 가 따로 뺀다 */

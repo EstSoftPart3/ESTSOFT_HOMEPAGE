@@ -929,20 +929,34 @@
 		var j = moment(r.JOIN_DT, 'YYYY-MM-DD', true);
 		return j.isValid() ? j.add(3, 'months').subtract(1, 'day') : null;
 	}
-	// 기준월에 아직 수습이면 수습, 수습이 끝났으면 정규로 본다(칩·형태 칸). 수습 건만 해당
+	// 기준월이 수습해제 달 이후면 정규(급여 계산 PayCalc.released 와 같게: 수습해제일 칸 다음 날이 든 달부터, 일할 없이). 칸이 비면 「수습해제」 버튼 전까지 수습
+	function probReleased(x) {
+		return !!x.PROB_END_DT && moment(x.PROB_END_DT, 'YYYY-MM-DD').add(1, 'day').format('YYYY-MM') <= ym;
+	}
 	function effType(x) {
 		if (!x || x.EMP_TYPE_CD !== 'PROBATION') return x ? x.EMP_TYPE_CD : '';
-		var l = probLast(x);
-		return l && l.isBefore(moment(ym + '-01')) ? 'REGULAR' : 'PROBATION';
+		return probReleased(x) ? 'REGULAR' : 'PROBATION';
 	}
-	// 정규·수습은 '정규', 수습 중이면 '정규(수습 ~26/10/19)'. tone: 기준월에 해제 = 빨강, 한 달 안 해제 = 노랑
+	// 수습 중이면 '정규(수습 ~26/10/19)'(칸이 비면 입사 + 만 3개월 예정일). tone: 예정 해제 달이 기준월이거나 지남 = 빨강, 한 달 안 = 노랑
 	function probInfo(r) {
-		var t = r.EMP_TYPE_CD;
-		if (t !== 'REGULAR' && t !== 'PROBATION') return null;
+		if (r.EMP_TYPE_CD !== 'PROBATION' || probReleased(r)) return null;
 		var l = probLast(r);
-		if (!l || l.isBefore(moment(ym + '-01'))) return null;
-		var rel = l.clone().add(1, 'day'), tone = rel.format('YYYY-MM') === ym ? 'red' : !rel.isAfter(moment().add(1, 'month')) ? 'yel' : '';
+		if (!l) return { text: '수습', tone: '', rel: null };
+		var rel = l.clone().add(1, 'day'), tone = rel.format('YYYY-MM') <= ym ? 'red' : !rel.isAfter(moment().add(1, 'month')) ? 'yel' : '';
 		return { text: '수습 ~' + l.format('YY/MM/DD'), tone: tone, rel: rel };
+	}
+	// 「수습해제」: 기준월부터 정규 급여(수습해제일 칸 = 전달 말일)
+	function probReleaseBtn(r) {
+		if (typeof pay !== 'undefined' && pay && pay.closed) return null;
+		var last = moment(ym + '-01').subtract(1, 'day').format('YYYY-MM-DD');
+		return $('<button type="button" class="btn btn-outline-primary btn-sm py-0 px-1 ml-1" style="font-size:11px;line-height:1.4">').text('수습해제')
+			.attr({ title: ym.replace('-', '년 ') + '월부터 정규 급여(일할 없음)', 'aria-label': r.STAFF_NM + ' 수습해제' })
+			.on('click', function(e) {
+				e.stopPropagation();
+				bootbox.confirm(r.STAFF_NM + ' — ' + ym.replace('-', '년 ') + '월부터 수습을 풀고 정규 급여로 계산할까요?<br><small class="text-muted">수습해제일 칸에 ' + last + '(수습 마지막 날)이 들어갑니다. 이 달은 일할 없이 정규 급여입니다.</small>', function(ok) {
+					if (ok) hrPost('/admin/deploy/saveFieldData.do', { DEPLOY_SQ: r.DEPLOY_SQ, FIELD: 'PROB_END_DT', VALUE: last }, function() { load(); });
+				});
+			});
 	}
 	function typeLabel(r) {
 		var t = r.EMP_TYPE_CD;
@@ -955,7 +969,7 @@
 		var p = probInfo(r);
 		$c.empty();
 		if (!p) return $c.text(typeLabel(r));
-		return $c.append(document.createTextNode(typeName('REGULAR')), $('<span class="dp-prob">').addClass(p.tone).attr('title', p.rel.format('YYYY-MM-DD') + '부터 수습 해제').text('(' + p.text + ')'));
+		return $c.append(document.createTextNode(typeName('REGULAR')), $('<span class="dp-prob">').addClass(p.tone).attr('title', p.rel ? p.rel.format('YYYY-MM-DD') + ' 수습 만 3개월 — 「수습해제」를 눌러야 정규 급여' : '').text('(' + p.text + ')'), probReleaseBtn(r));
 	}
 
 	function viewRow(r, g, child) {

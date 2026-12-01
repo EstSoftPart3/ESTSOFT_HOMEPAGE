@@ -101,21 +101,19 @@ public final class PayCalc {
 
 	/** 정규·수습의 { 기본, 식대 }. lastDay 는 그 달의 마지막 근무일(철수일 또는 말일) */
 	public static long[] salaried(String type, long cost, String ym, LocalDate join, LocalDate release, LocalDate lastDay) {
-		release = release == null ? null : release.plusDays(1); // 받는 값은 수습 마지막 날(만 3개월, 12/1 사용자 규칙: 7/20 입사 → 10/19 까지), 안에서는 해제 첫날로 쓴다
 		YearMonth m = YearMonth.parse(ym);
 		int total = m.lengthOfMonth();
-		if (REGULAR.equals(type) || (release != null && !release.isAfter(m.atDay(1)))) {
+		if (REGULAR.equals(type) || released(release, m)) {
 			return new long[] { cost - MEAL, MEAL };
 		}
-		int probationDays = release != null && YearMonth.from(release).equals(m) ? release.getDayOfMonth() - 1 : 0;
+		// 수습 달은 수습급여(식대 없음). 일할은 입사 첫 달 근무일수만(12/1 사용자: 수습이냐 아니냐로만)
 		long span = join == null ? Long.MAX_VALUE : ChronoUnit.DAYS.between(join, lastDay) + 1;
-		long base;
-		if (span > total) {
-			base = probationDays > 0 ? PROBATION_PAY * probationDays / total + (cost - MEAL) * (total - probationDays) / total : PROBATION_PAY; // 12/1 사용자 규칙: 정규 일수는 식대 뺀 기본(월 급여 − 식대)으로 일할, 식대는 따로 일할
-		} else {
-			base = PROBATION_PAY * span / total;
-		}
-		return new long[] { base, probationDays > 0 ? MEAL * (total - probationDays) / total : 0 };
+		return new long[] { span > total ? PROBATION_PAY : PROBATION_PAY * span / total, 0 };
+	}
+
+	/** 그 달이 수습 해제(정규 급여) 달인지. probLast = 수습해제일 칸(수습 마지막 날). 해제 첫날이 든 달부터 일할 없이 정규 — 「수습해제」 버튼은 전달 말일을 넣는다 */
+	public static boolean released(LocalDate probLast, YearMonth m) {
+		return probLast != null && !YearMonth.from(probLast.plusDays(1)).isAfter(m);
 	}
 
 	/** salaried() 의 기본을 어떻게 셌는지 글로. 갈래는 salaried() 와 같다 */
@@ -123,15 +121,10 @@ public final class PayCalc {
 		YearMonth m = YearMonth.parse(ym);
 		int total = m.lengthOfMonth();
 		long base = salaried(type, cost, ym, join, release, lastDay)[0];
-		release = release == null ? null : release.plusDays(1); // salaried 와 같게 해제 첫날로
-		if (REGULAR.equals(type) || (release != null && !release.isAfter(m.atDay(1)))) {
+		if (REGULAR.equals(type) || released(release, m)) {
 			return "월 급여 " + won(cost) + " − 식대 " + won(MEAL) + " = " + won(base);
 		}
-		int probationDays = release != null && YearMonth.from(release).equals(m) ? release.getDayOfMonth() - 1 : 0;
 		long span = join == null ? Long.MAX_VALUE : ChronoUnit.DAYS.between(join, lastDay) + 1;
-		if (span > total && probationDays > 0) {
-			return "수습급여 " + won(PROBATION_PAY) + " × " + probationDays + "/" + total + "일 + (월 급여 " + won(cost) + " − 식대 " + won(MEAL) + ") × " + (total - probationDays) + "/" + total + "일 = " + won(base) + " (수습해제 달, 식대는 정규 일수만큼 따로)";
-		}
 		if (span > total) {
 			return "수습급여 " + won(PROBATION_PAY) + " = " + won(base);
 		}
