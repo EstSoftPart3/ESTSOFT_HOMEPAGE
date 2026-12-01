@@ -4,7 +4,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -75,7 +74,11 @@ public final class P4hExcel {
 			String a = from == null ? "" : yymm(from.toString()), b = to == null ? "" : yymm(to.toString());
 			out.add(new Object[] { r.get("STAFF_NM"), s.get("RRN"), amt, a.equals(b) ? a : a + "~" + b, s.get("ACCOUNT"), from });
 		}
-		out.sort(Comparator.comparing((Object[] o) -> o[5] == null ? LocalDate.MAX : (LocalDate) o[5]).thenComparing(o -> String.valueOf(o[0])));
+		// Comparator.comparing(인터페이스 정적 메서드)은 쓰지 않는다: 운영 Spring 의 클래스 스캔(ASM 4)이 못 읽어 기동이 실패한다
+		out.sort((x, y) -> {
+			LocalDate p = x[5] == null ? LocalDate.MAX : (LocalDate) x[5], q = y[5] == null ? LocalDate.MAX : (LocalDate) y[5];
+			return p.equals(q) ? String.valueOf(x[0]).compareTo(String.valueOf(y[0])) : p.compareTo(q);
+		});
 		return out;
 	}
 
