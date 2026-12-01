@@ -66,6 +66,9 @@ public class PayslipService {
 	@Autowired
 	private com.eep.bo.staff.service.StaffVacationService vacation;
 
+	@Autowired
+	private SecretFilter secret;
+
 	// ── 목록·명세서 ──
 
 	/** 급여관리와 같은 사람 목록 + 명세서를 보낼 수 있는지(생년월일·메일) + 마지막 발송 */
@@ -450,11 +453,88 @@ public class PayslipService {
 		return TaxExcel.build(months);
 	}
 
+	/** 그 달 급여 행에서 가릴 사람을 빼고, 시크릿 직원에 표시를 한다(엑셀에서 맨 위로 올린다) */
 	@SuppressWarnings("unchecked")
-	private List<TaxExcel.Line> taxLines(String ym, Map<String, Map<String, Object>> staff, java.util.function.Predicate<Object> hide) {
+	private List<Map<String, Object>> taxRows(String ym, java.util.function.Predicate<Object> hide) {
 		List<Map<String, Object>> rows = new ArrayList<>((List<Map<String, Object>>) payroll.month(ym).get("rows"));
 		rows.removeIf(r -> hide.test(r.get("STAFF_SQ")));
-		return TaxExcel.lines(ym, rows, staff);
+		java.util.Set<String> secrets = secret.secretStaff();
+		rows.forEach(r -> {
+			if (secrets.contains(str(r.get("STAFF_SQ")))) {
+				r.put("SECRET", true);
+			}
+		});
+		return rows;
+	}
+
+	private List<TaxExcel.Line> taxLines(String ym, Map<String, Map<String, Object>> staff, java.util.function.Predicate<Object> hide) {
+		return taxLines(ym, taxRows(ym, hide), staff);
+	}
+
+	/** 엑셀 줄 + 기타 칸에 적을 휴직·무급 휴가(사람의 첫 줄에) */
+	private List<TaxExcel.Line> taxLines(String ym, List<Map<String, Object>> rows, Map<String, Map<String, Object>> staff) {
+		List<TaxExcel.Line> lines = TaxExcel.lines(ym, rows, staff);
+		Map<String, List<Map<String, Object>>> vacs = new HashMap<>();
+		for (Map<String, Object> v : vacation.range("1900-01-01", "2999-12-31")) { // 시작일 순. 이어진 휴직의 처음부터 적으려고 전체를 읽는다
+			vacs.computeIfAbsent(str(v.get("STAFF_SQ")), k -> new ArrayList<>()).add(v);
+		}
+		java.util.Set<String> done = new java.util.HashSet<>();
+		for (TaxExcel.Line l : lines) {
+			String sq = l.key.substring(l.key.lastIndexOf('/') + 1);
+			if (vacs.containsKey(sq) && done.add(sq)) {
+				String note = leaveNote(vacs.get(sq), java.time.YearMonth.parse(ym));
+				if (!note.isEmpty()) {
+					l.notes.add(note);
+				}
+			}
+		}
+		return lines;
+	}
+
+	/**
+	 * 한 사람의 휴가(시작일 순)에서 그 달에 걸친 휴직류(출산휴가·육아휴직·무급휴직)와 무급 휴가를 "출산휴가(261026~261120),육아휴직(261121~270522)" 로.
+	 * 날짜가 이어진 것은 한 묶음으로 보고(같은 종류는 기간을 합침) 묶음이 그 달에 걸치면 처음부터 끝까지 적는다.
+	 */
+	static String leaveNote(List<Map<String, Object>> vacs, java.time.YearMonth m) {
+		Map<String, String> typeNm = new HashMap<>();
+		for (String[] t : com.eep.bo.staff.service.StaffVacationService.TYPES) {
+			typeNm.put(t[0], t[1]);
+		}
+		java.time.format.DateTimeFormatter f = java.time.format.DateTimeFormatter.ofPattern("yyMMdd");
+		List<String> out = new ArrayList<>();
+		List<Object[]> chain = new ArrayList<>(); // { 이름, 시작, 끝(null = 미정) }
+		for (int i = 0; i <= vacs.size(); i++) {
+			Map<String, Object> v = i < vacs.size() ? vacs.get(i) : null;
+			String cd = v == null ? "" : str(v.get("VAC_CD"));
+			boolean leave = Arrays.asList("MATERNITY", "PARENTAL", "LEAVE").contains(cd);
+			if (v != null && !leave && !"N".equals(str(v.get("PAID_YN")))) {
+				continue; // 유급 휴가는 적지 않는다
+			}
+			java.time.LocalDate s = v == null ? null : java.time.LocalDate.parse(str(v.get("START_DT"))), e = v == null || str(v.get("END_DT")).isEmpty() ? null : java.time.LocalDate.parse(str(v.get("END_DT")));
+			Object[] last = chain.isEmpty() ? null : chain.get(chain.size() - 1);
+			boolean cont = v != null && last != null && last[2] != null && !s.isAfter(((java.time.LocalDate) last[2]).plusDays(1));
+			if (!cont && last != null) {
+				// 묶음이 끝났다: 그 달에 걸쳤으면 적는다
+				java.time.LocalDate from = (java.time.LocalDate) chain.get(0)[1], to = (java.time.LocalDate) last[2];
+				if (!from.isAfter(m.atEndOfMonth()) && (to == null || !to.isBefore(m.atDay(1)))) {
+					for (Object[] c : chain) {
+						out.add(c[0] + "(" + f.format((java.time.LocalDate) c[1]) + "~" + (c[2] == null ? "" : f.format((java.time.LocalDate) c[2])) + ")");
+					}
+				}
+				chain.clear();
+				last = null;
+			}
+			if (v == null) {
+				break;
+			}
+			String nm = (leave ? "" : "무급 ") + typeNm.getOrDefault(cd, "휴가");
+			if (last != null && last[0].equals(nm)) {
+				last[2] = e;
+			} else {
+				chain.add(new Object[] { nm, s, e });
+			}
+		}
+		return String.join(",", out);
 	}
 
 	/** P4H 원천세 data sheet(한 달). 주민번호·계좌는 인사카드 값을 풀어 넣는다. hide: 시크릿 직원을 시크릿이 아닌 계정이 받을 때 뺀다 */
@@ -521,27 +601,9 @@ public class PayslipService {
 		return out;
 	}
 
-	private static String md(String date) {
-		java.time.LocalDate d = java.time.LocalDate.parse(date);
-		return d.getMonthValue() + "/" + d.getDayOfMonth();
-	}
-
-	/** 특이사항 자동 후보: 그 달에 걸친 무급 휴가·출산휴가·휴직, 수습 종료, 기본급 변경. 한 줄에 하나 */
-	private String autoNote(java.time.YearMonth m, List<TaxExcel.Line> lines, java.util.Set<String> people) {
-		Map<String, String> typeNm = new HashMap<>();
-		for (String[] t : com.eep.bo.staff.service.StaffVacationService.TYPES) {
-			typeNm.put(t[0], t[1]);
-		}
+	/** 특이사항 자동 후보 = 엑셀 기타 칸에 적히는 것과 같다(휴직·무급 휴가, 수습해제). 입사·퇴사는 표가 따로 있어 뺀다. 한 줄에 하나 */
+	private static String autoNote(List<TaxExcel.Line> lines) {
 		List<String> out = new ArrayList<>();
-		for (Map<String, Object> v : vacation.range(m.atDay(1).toString(), m.atEndOfMonth().toString())) {
-			String cd = str(v.get("VAC_CD"));
-			boolean unpaid = "N".equals(str(v.get("PAID_YN")));
-			if (!people.contains(str(v.get("STAFF_SQ"))) || !(unpaid || Arrays.asList("MATERNITY", "PARENTAL", "LEAVE").contains(cd))) {
-				continue;
-			}
-			String end = str(v.get("END_DT"));
-			out.add(str(v.get("STAFF_NM")) + " " + typeNm.getOrDefault(cd, "휴가") + (unpaid ? "(무급) " : " ") + md(str(v.get("START_DT"))) + "~" + (end.isEmpty() ? "" : md(end)));
-		}
 		for (TaxExcel.Line l : lines) {
 			for (String n : l.notes) {
 				if (!n.equals("신규") && !n.startsWith("퇴사")) {
@@ -602,9 +664,8 @@ public class PayslipService {
 	public Map<String, Object> taxPreview(String ym, String loginId, java.util.function.Predicate<Object> hide) {
 		java.time.YearMonth m = java.time.YearMonth.parse(ym);
 		Map<String, Map<String, Object>> staff = taxStaff();
-		List<Map<String, Object>> rows = new ArrayList<>((List<Map<String, Object>>) payroll.month(ym).get("rows"));
-		rows.removeIf(r -> hide.test(r.get("STAFF_SQ")));
-		List<TaxExcel.Line> lines = TaxExcel.lines(ym, rows, staff), prev = taxLines(m.minusMonths(1).toString(), staff, hide), in = new ArrayList<>(), left = new ArrayList<>();
+		List<Map<String, Object>> rows = taxRows(ym, hide);
+		List<TaxExcel.Line> lines = taxLines(ym, rows, staff), prev = taxLines(m.minusMonths(1).toString(), staff, hide), in = new ArrayList<>(), left = new ArrayList<>();
 		TaxExcel.compare(lines, prev);
 		java.util.Set<String> before = new java.util.HashSet<>(), people = new java.util.LinkedHashSet<>(), seenIn = new java.util.HashSet<>(), seenOut = new java.util.HashSet<>();
 		prev.forEach(l -> before.add(l.key.substring(l.key.lastIndexOf('/') + 1)));
@@ -628,7 +689,7 @@ public class PayslipService {
 			}
 		}
 		Map<String, Object> savedNote = taxExtra("TAXNOTE", ym), conf = conf(MailConfService.TAX), tax = mapper.selectTaxConf(), cc = taxCc();
-		String auto = autoNote(m, lines, people), note = savedNote == null ? auto : str(savedNote.get("BODY"));
+		String auto = autoNote(lines), note = savedNote == null ? auto : str(savedNote.get("BODY"));
 		Map<String, String> v = new LinkedHashMap<>();
 		v.put("귀속월", ym.substring(0, 4) + "년 " + m.getMonthValue() + "월");
 		v.put("회사명", COMPANY);

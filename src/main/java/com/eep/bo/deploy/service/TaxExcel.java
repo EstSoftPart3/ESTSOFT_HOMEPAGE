@@ -24,7 +24,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 /**
  * 세무서 전달용 급여 엑셀. 사용자가 손으로 만들던 '이에스티_YYYY년_급여관리.xlsx' 와 같은 양식(C~S 칸, 구역 3개)으로
- * 달마다 시트 하나, 최근 달이 맨 앞. 전월과 값이 다른 칸은 노란색, 중요한 변화(신규·퇴사·기본급 변경·수습 종료)는 기타 칸에 적는다.
+ * 달마다 시트 하나, 최근 달이 맨 앞. 전월과 값이 다른 칸은 노란색, 중요한 변화(신규·퇴사·수습해제·휴직과 무급 휴가)는 기타 칸에 적는다.
  */
 public final class TaxExcel {
 
@@ -44,7 +44,8 @@ public final class TaxExcel {
 		final Object[] v = new Object[COLS];
 		final boolean[] yellow = new boolean[COLS];
 		final List<String> notes = new ArrayList<>();
-		boolean added;
+		boolean added, secret;
+		LocalDate join;
 
 		Line(String sec, Object staffSq) {
 			this.sec = sec;
@@ -103,11 +104,18 @@ public final class TaxExcel {
 				String sec = e.getKey();
 				boolean isMain = sec.equals(main);
 				Line l = new Line(sec, r.get("STAFF_SQ"));
+				l.join = join;
+				l.secret = Boolean.TRUE.equals(r.get("SECRET"));
+				// 수습해제는 해제 달(수습 마지막 날 다음 날이 든 달, 그 달부터 정규 급여)에만 적는다
+				if (isMain && REG.equals(sec) && probEnd != null && YearMonth.from(probEnd.plusDays(1)).equals(m)) {
+					l.notes.add("수습해제");
+				}
 				l.v[1] = str(r.get("STAFF_NM"));
 				l.v[2] = str(s.get("RRN"));
 				l.v[3] = REG.equals(sec) ? "정규직" : "계약직";
-				if (join != null && (!REG.equals(sec) || join.getYear() == m.getYear())) {
-					l.v[4] = md(join);
+				if (join != null) {
+					// 입사일은 모두 적는다(12/1 사용자). 그해 입사는 월/일, 그 전 해 입사는 연도까지
+					l.v[4] = join.getYear() == m.getYear() ? md(join) : join.toString();
 				}
 				if (leave != null && YearMonth.from(leave).equals(m)) {
 					l.v[LEAVE] = md(leave);
@@ -140,6 +148,9 @@ public final class TaxExcel {
 				out.add(l);
 			}
 		}
+		// 구역 안 순서: 시크릿 먼저, 그다음 입사일 순(입사일 없는 사람은 맨 뒤). 구역은 쓸 때 나눈다
+		// Comparator.comparing 같은 인터페이스 정적 메서드는 쓰지 않는다: Spring 3.2 의 클래스 읽기(ASM 4)가 못 읽어 기동이 실패한다
+		out.sort((a, b) -> a.secret != b.secret ? (a.secret ? -1 : 1) : a.join == null ? (b.join == null ? 0 : 1) : b.join == null ? -1 : a.join.compareTo(b.join));
 		return out;
 	}
 
@@ -156,16 +167,7 @@ public final class TaxExcel {
 				for (int i = 1; i < COLS; i++) {
 					l.yellow[i] = !same(l.v[i], b.v[i]);
 				}
-				int base = REG.equals(l.sec) ? PAY : STD;
-				long now = num(l.v[base]), before = num(b.v[base]);
-				if (REG.equals(l.sec) && l.v[PROB] != null) {
-					// 수습 중 기본급은 매달 일할이 달라질 수 있어 변경으로 적지 않는다
-				} else if (now != 0 && before != 0 && now != before) {
-					l.notes.add((REG.equals(l.sec) ? "기본급" : "기준급여") + " 변경(전월 " + PayCalc.won(before) + ")");
-				}
-				if (REG.equals(l.sec) && b.v[PROB] != null && l.v[PROB] == null) {
-					l.notes.add("수습 종료");
-				}
+				// 기본급·기준급여가 바뀐 것은 노란색으로만 보이고 기타에는 적지 않는다(12/1 사용자)
 			}
 			if (l.v[LEAVE] != null) {
 				l.notes.add("퇴사 " + l.v[LEAVE]);

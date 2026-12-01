@@ -27,6 +27,11 @@ public class SecretFilter {
 		return new View(isViewer(loginId), new HashSet<>(mapper.selectSecretStaff()));
 	}
 
+	/** 시크릿 직원 번호들(세무서 엑셀에서 맨 위로 올릴 때 쓴다) */
+	public Set<String> secretStaff() {
+		return new HashSet<>(mapper.selectSecretStaff());
+	}
+
 	public boolean isViewer(String loginId) {
 		Map<String, Object> q = new HashMap<>();
 		q.put("EMPLY_ID", loginId);
