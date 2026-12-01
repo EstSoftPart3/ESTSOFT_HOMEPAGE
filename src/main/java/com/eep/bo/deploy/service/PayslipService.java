@@ -279,6 +279,8 @@ public class PayslipService {
 	/** 메일 문구(이 화면) + 그 메일이 쓰는 계정(메일 설정): FROM_NM, FROM_ADDR, CONTACT, VERIFIED_YN … */
 	private Map<String, Object> conf(String use) {
 		Map<String, Object> c = mapper.selectConf(), a = mailConf.accountInfo(use);
+		// 문구를 한 번도 저장하지 않으면 제목·내용이 모두 NULL 이라 MyBatis 가 줄 자체를 null 로 준다: 빈 값으로 보고 기본 문구를 쓴다
+		if (c == null) c = new HashMap<>();
 		for (String k : new String[] { "FROM_NM", "FROM_ADDR", "REPLY_TO", "BCC", "CONTACT", "VERIFIED_YN", "VERIFIED_DT", "VERIFY_MSG", "ACC_NM" }) c.put(k, a.get(k));
 		c.remove("APP_PW_ENC");
 		return c;
