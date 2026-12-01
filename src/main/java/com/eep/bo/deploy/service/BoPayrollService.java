@@ -52,6 +52,37 @@ public class BoPayrollService {
 	@Autowired
 	private com.eep.bo.staff.service.StaffVacationService vacations;
 
+	@Autowired
+	private PayBonusItemService bonusItems;
+
+	/** 상여 줄 넣기·고치기(사람이 넣는 상여, 여러 건). 급여 수정이력에 남긴다 */
+	public long saveBonusItem(Map<String, Object> p, String loginId) {
+		long sq = bonusItems.save(p, loginId);
+		String mode = str(p.get("MODE")), what = p.get("KIND_NM") + " " + p.get("AMT") + ("MONTHLY".equals(mode) ? " 매달" + (str(p.get("END_YM")).isEmpty() ? "" : "~" + p.get("END_YM")) : "COUNT".equals(mode) ? " " + p.get("COUNT") + "회" : "");
+		change(str(p.get("START_YM")), p.get("STAFF_SQ") == null || str(p.get("STAFF_SQ")).isEmpty() ? bonusItems.staffOf(sq) : p.get("STAFF_SQ"), "BONUS_ITEM", null, what, str(p.get("ITEM_SQ")).isEmpty() ? "상여 줄 추가" : "상여 줄 수정", loginId);
+		return sq;
+	}
+
+	public void deleteBonusItem(long itemSq, String ym, String loginId) {
+		Object staff = bonusItems.staffOf(itemSq);
+		bonusItems.delete(itemSq);
+		change(ym, staff, "BONUS_ITEM", null, null, "상여 줄 삭제", loginId);
+	}
+
+	public void stopBonusItem(long itemSq, String ym, String loginId) {
+		Object staff = bonusItems.staffOf(itemSq);
+		bonusItems.stop(itemSq, ym, loginId);
+		change(ym, staff, "BONUS_ITEM", null, null, "상여 줄 이 달부터 멈춤", loginId);
+	}
+
+	public List<Map<String, Object>> bonusItemList(int staffSq) {
+		return bonusItems.list(staffSq);
+	}
+
+	public Object bonusItemStaff(long itemSq) {
+		return bonusItems.staffOf(itemSq);
+	}
+
 	public boolean closed(String ym) {
 		return "Y".equals(mapper.selectClosed(one("YM", ym)));
 	}
@@ -261,8 +292,10 @@ public class BoPayrollService {
 		derive(mapper.selectPayrollRows(one("YM", YearMonth.parse(ym).minusMonths(1).toString())), new ArrayList<>()).forEach(r -> prev.put(r.get("STAFF_SQ"), r));
 		Map<String, List<Map<String, Object>>> plans = BonusCalc.byRecipient(bonusPlans());
 		retire(ym, rows, plans);
+		Map<String, List<Map<String, Object>>> lines = bonusItems.byMonth(ym);
 		for (Map<String, Object> r : rows) {
 			r.put("BONUS_PLAN", plans.getOrDefault(String.valueOf(r.get("STAFF_SQ")), new ArrayList<>()));
+			r.put("BONUS_ITEMS", lines.getOrDefault(String.valueOf(r.get("STAFF_SQ")), new ArrayList<>()));
 			Map<String, Object> p = prev.get(r.get("STAFF_SQ"));
 			List<Map<String, Object>> flags = flags(r);
 			if (p != null && n(p.get("NET")) > 0 && n(r.get("NET")) > 0) {
@@ -715,6 +748,8 @@ public class BoPayrollService {
 		mapper.selectPayAdjs(one("APPLY_YM", ym)).forEach(j -> { if ("BASE".equals(j.get("KIND_CD"))) baseAdj.merge(str(j.get("DEPLOY_SQ")), n(j.get("AMT")), Long::sum); });
 		// 정규·수습의 월 급여와 수당 구성은 인사카드 계약(급여 변경 줄)이 기준. 계약이 없으면 투입 건의 계약단가
 		Map<String, long[]> cpay = contracts.monthPay(ym);
+		// 사람이 넣은 상여 줄(그 달에 걸린 것). 상여 = 규칙 상여 + 이 합
+		Map<String, List<Map<String, Object>>> bonusLines = bonusItems.byMonth(ym);
 		List<Object> keepDeploy = new ArrayList<>(), keepStaff = new ArrayList<>();
 		for (List<Map<String, Object>> rows : byStaff.values()) {
 			Map<String, Object> staff = rows.get(0);
@@ -826,7 +861,7 @@ public class BoPayrollService {
 				keepDeploy.add(d.get("DEPLOY_SQ"));
 			}
 			String sq = String.valueOf(staff.get("STAFF_SQ"));
-			long bonus = noBonus.contains(sq) ? 0 : BonusCalc.sumFor(plans.get(sq), ym);
+			long bonus = (noBonus.contains(sq) ? 0 : BonusCalc.sumFor(plans.get(sq), ym)) + PayBonusItemService.sum(bonusLines.get(sq));
 			Map<String, Object> cur = existing.get(staff.get("STAFF_SQ"));
 			Map<String, Object> auto = new HashMap<>();
 			auto.put("YM", ym);

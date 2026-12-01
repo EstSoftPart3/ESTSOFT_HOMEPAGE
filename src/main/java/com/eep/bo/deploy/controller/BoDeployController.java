@@ -411,6 +411,52 @@ public class BoDeployController {
 		});
 	}
 
+	// ── 상여 줄(사람이 넣는 상여 여러 건: 종류·금액·이 달만/매달/N회). 급여 권한이 있어야 한다 ──
+
+	@RequestMapping(value = "/admin/pay/bonusItemListData.do", method = RequestMethod.POST)
+	public ModelAndView bonusItemListData(@RequestParam("STAFF_SQ") int staffSq, HttpSession session) {
+		return run(() -> {
+			String id = loginId(session);
+			if (!canPay(id)) throw new IllegalArgumentException("상여는 급여 권한이 있어야 볼 수 있습니다.");
+			secret.view(id).guard(staffSq);
+			return payrollService.bonusItemList(staffSq);
+		});
+	}
+
+	@RequestMapping(value = "/admin/pay/saveBonusItemData.do", method = RequestMethod.POST)
+	public ModelAndView saveBonusItemData(@RequestParam Map<String, Object> param, HttpSession session) {
+		return run(() -> {
+			String id = loginId(session);
+			if (!canPay(id)) throw new IllegalArgumentException("상여는 급여 권한이 있어야 고칠 수 있습니다.");
+			Object staff = param.get("ITEM_SQ") == null || String.valueOf(param.get("ITEM_SQ")).isEmpty() ? param.get("STAFF_SQ") : payrollService.bonusItemStaff(Long.parseLong(String.valueOf(param.get("ITEM_SQ"))));
+			secret.view(id).guard(staff);
+			param.put("STAFF_SQ", staff);
+			return payrollService.saveBonusItem(param, id);
+		});
+	}
+
+	@RequestMapping(value = "/admin/pay/deleteBonusItemData.do", method = RequestMethod.POST)
+	public ModelAndView deleteBonusItemData(@RequestParam("ITEM_SQ") long itemSq, @RequestParam("YM") String ym, HttpSession session) {
+		return run(() -> {
+			String id = loginId(session);
+			if (!canPay(id)) throw new IllegalArgumentException("상여는 급여 권한이 있어야 고칠 수 있습니다.");
+			secret.view(id).guard(payrollService.bonusItemStaff(itemSq));
+			payrollService.deleteBonusItem(itemSq, ym, id);
+			return "OK";
+		});
+	}
+
+	@RequestMapping(value = "/admin/pay/stopBonusItemData.do", method = RequestMethod.POST)
+	public ModelAndView stopBonusItemData(@RequestParam("ITEM_SQ") long itemSq, @RequestParam("YM") String ym, HttpSession session) {
+		return run(() -> {
+			String id = loginId(session);
+			if (!canPay(id)) throw new IllegalArgumentException("상여는 급여 권한이 있어야 고칠 수 있습니다.");
+			secret.view(id).guard(payrollService.bonusItemStaff(itemSq));
+			payrollService.stopBonusItem(itemSq, ym, id);
+			return "OK";
+		});
+	}
+
 	@RequestMapping(value = "/admin/pay/payDatesData.do", method = RequestMethod.POST)
 	public ModelAndView payDatesData(@RequestParam("FROM") String from, @RequestParam("TO") String to) {
 		return run(() -> payrollService.payDates(from, to));

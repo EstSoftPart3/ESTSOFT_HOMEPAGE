@@ -29,7 +29,7 @@ final class EditHistory {
 				{ "BONUS_AMT", "상여" }, { "FUEL_AMT", "유류비" }, { "NP_AMT", "국민연금" }, { "HI_AMT", "건강보험" }, { "LTC_AMT", "장기요양" }, { "EI_AMT", "고용보험" },
 				{ "ACC_AMT", "산재보험" }, { "IT_AMT", "소득세" }, { "LIT_AMT", "지방소득세" }, { "NP_SETTLE", "국민연금 정산" }, { "HI_SETTLE", "건강보험 정산" },
 				{ "EI_SETTLE", "고용보험 정산" }, { "LTC_SETTLE", "장기요양 정산" }, { "IT_SETTLE", "소득세 정산" }, { "LIT_SETTLE", "지방소득세 정산" },
-				{ "MUTUAL_AMT", "상조회비" }, { "ETC_DED", "기타공제" }, { "CLOSE", "마감" }, { "REOPEN", "마감 해제" }, { "MEMO", "메모" }, { "BONUS", "상여 적용" },
+				{ "MUTUAL_AMT", "상조회비" }, { "ETC_DED", "기타공제" }, { "CLOSE", "마감" }, { "REOPEN", "마감 해제" }, { "MEMO", "메모" }, { "BONUS", "상여 적용" }, { "BONUS_ITEM", "상여 줄" },
 				{ "BONUS_EXCLUDE", "상여 제외" }, { "ROW", "급여 줄" }, { "EMP_TYPE_CD", "형태" }, { "STAFF_SQ", "직원 연결" } };
 		for (String[] x : d) {
 			DEPLOY.put(x[0], x[1]);

@@ -510,6 +510,8 @@
 				var ba = baseAdjOf(r, !!payParts(sq));
 				return dpBasePaint($td, dpWon(r[f]), ba.amt, ba.why, editable && top && top.DEPLOY_SQ ? function() { adjPopup(top, 'BASE'); } : null);
 			}
+			// 상여: 건마다 「이름:금액」 꼬리표, ＋ 로 여러 건(공통 dpBonusCell)
+			if (f === 'BONUS_AMT') return dpBonusCell($td, r, ym, r.STAFF_NM, pay.closed, function() { loadPay(render); });
 			if (!editable) return $td.text(dpWon(r[f]));
 			return hrEditable($td.addClass('edit'), { url: '/admin/pay/saveFieldData.do', key: { YM: ym, STAFF_SQ: sq }, field: f, label: r.STAFF_NM + ' ' + (c[1] || f),
 				show: function() { return dpWon(r[f]); }, value: function() { return r[f]; }, saved: function() { loadPay(render); } });

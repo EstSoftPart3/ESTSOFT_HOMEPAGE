@@ -178,6 +178,107 @@ function dpBasePaint($c, shown, adj, why, open) {
 	return $c;
 }
 
+// 상여 칸(투입현황·급여관리 공통): 합계 아래에 건마다 「이름:금액」 꼬리표. 🧮 = 규칙 상여(상여 칩·인재추천), 노랑 = 매달·여러 회, 흰색 = 이 달만, 회색 = 예전에 직접 넣은 값.
+// ＋ 나 꼬리표를 누르면 상여 창(dpBonusPopup). r = 급여 행(BONUS_AMT·BONUS_PLAN·BONUS_ITEMS·MANUAL_FIELDS), locked = 마감 달(보기만), saved = 바뀐 뒤 다시 읽기
+var DP_BONUS_KINDS = ['체제비', '등급수당', '교통비', '연차수당', '취업축하', '근속상여', '계약연장', '인재추천', '명절상여', '성과급', '기타'];
+function dpBonusKinds() { var c = typeof hrAllCodes === 'function' ? (hrAllCodes('PAY_BONUS_KIND') || []) : []; return c.length ? c.map(function(x) { return x.NM; }) : DP_BONUS_KINDS; }
+function dpBonusWhen(i, ym) {
+	if (i.END_YM === i.START_YM) return '';
+	var n = i.END_YM ? (Number(i.END_YM.substring(0, 4)) - Number(i.START_YM.substring(0, 4))) * 12 + Number(i.END_YM.substring(5, 7)) - Number(i.START_YM.substring(5, 7)) + 1 : 0;
+	var k = ym ? (Number(ym.substring(0, 4)) - Number(i.START_YM.substring(0, 4))) * 12 + Number(ym.substring(5, 7)) - Number(i.START_YM.substring(5, 7)) + 1 : 0;
+	return n ? n + '회 중 ' + k : '매달';
+}
+function dpBonusManual(r) { return String(r.MANUAL_FIELDS || '').split(',').indexOf('BONUS_AMT') >= 0; }
+function dpBonusCell($td, r, ym, who, locked, saved) {
+	var plans = (r.BONUS_PLAN || []).filter(function(p) { return p.YM === ym && p.OK; }), items = r.BONUS_ITEMS || [], manual = dpBonusManual(r);
+	$td.addClass('dp-num').css('white-space', 'normal').append($('<div class="font-weight-bold">').text(dpWon(r.BONUS_AMT || 0)));
+	var $tags = $('<div style="text-align:left;line-height:1.5">');
+	function open(e) { e.stopPropagation(); if (window.dpHide) dpHide(); dpBonusPopup({ r: r, ym: ym, who: who, locked: locked, done: saved }); }
+	if (manual) $tags.append($('<button type="button" class="dp-stl" style="background:#eef1f4;border-color:#cfd6dc;color:#555">').text('직접:' + dpWon(r.BONUS_AMT)).attr('title', '예전에 상여 칸에 직접 넣은 값 — 눌러서 상여 줄로 옮기세요').prop('disabled', locked).on('click', open));
+	plans.forEach(function(p) { $tags.append($('<button type="button" class="dp-stl" style="background:#eef9f2;border-color:#b9e0c7;color:#17692f">').text('🧮 ' + (p.LABEL || '규칙 상여') + ':' + dpWon(p.AMT)).attr('title', '상여 칩·인재추천 규칙으로 계산된 상여').prop('disabled', locked).on('click', open)); });
+	items.forEach(function(i) { var w = dpBonusWhen(i, ym); $tags.append($('<button type="button" class="dp-stl">').css(w ? { background: '#fff8e8', borderColor: '#e7cf97' } : { background: '#f4f8fc', borderColor: '#c9d6e2', color: '#2f4a6d' }).text(i.KIND_NM + ':' + dpWon(i.AMT) + (w ? ' · ' + w : '')).attr('title', i.MEMO || '').prop('disabled', locked).on('click', open)); });
+	if (!locked) $tags.append($('<button type="button" class="dp-stl-add">').text('＋').attr({ title: '상여 추가(여러 건)', 'aria-label': who + ' 상여 추가' }).on('click', open));
+	return $td.append($tags);
+}
+// 상여 창: 이 사람의 상여 줄 목록(고치기·지우기·이 달부터 멈춤) + 아래 넣기(종류·금액·이 달만/매달/N회·메모). 규칙 상여는 이 달만 빼기
+function dpBonusPopup(o) {
+	var r = o.r, ym = o.ym, sq = r.STAFF_SQ, changed = false, editing = null, $list = $('<div>');
+	var kinds = dpBonusKinds(), kind = kinds[0];
+	var $kinds = $('<div class="d-flex flex-wrap" style="gap:4px">'), $kindIn = $('<input class="form-control form-control-sm" maxlength="30" placeholder="직접 넣기" style="width:120px">');
+	function paintKind() { $kinds.children('button').each(function() { $(this).toggleClass('btn-primary', $(this).text() === kind).toggleClass('btn-outline-secondary', $(this).text() !== kind); }); if (kinds.indexOf(kind) >= 0) $kindIn.val(''); }
+	kinds.forEach(function(k) { $kinds.append($('<button type="button" class="btn btn-sm py-0">').text(k).on('click', function() { kind = k; paintKind(); })); });
+	$kinds.append($kindIn); $kindIn.on('input', function() { if ($.trim(this.value)) { kind = $.trim(this.value); paintKind(); } });
+	var $amt = $('<input class="form-control dp-num" inputmode="numeric" placeholder="금액" style="max-width:150px">').attr('aria-label', '상여 금액');
+	var $mode = $('<select class="form-control" style="max-width:120px"><option value="ONCE">이 달만</option><option value="MONTHLY">매달</option><option value="COUNT">N회</option></select>').attr('aria-label', '기간');
+	var $end = $('<input type="month" class="form-control" style="max-width:150px">').attr({ 'aria-label': '끝 달(비우면 계속)', title: '끝 달(비우면 계속)' });
+	var $cnt = $('<input class="form-control dp-num" inputmode="numeric" placeholder="회" style="max-width:70px">').attr('aria-label', '회수');
+	var $memo = $('<input class="form-control" maxlength="500" placeholder="메모 (예: 쉴더스 프로젝트 동안 교통비 명목)">');
+	var $start = $('<input type="month" class="form-control" style="max-width:150px">').val(ym).attr('aria-label', '시작 달');
+	var $add = $('<button type="button" class="btn btn-primary text-nowrap">').text('＋ 넣기'), $cancel = $('<button type="button" class="btn btn-outline-secondary">').text('취소').hide();
+	function paintMode() { $end.toggle($mode.val() === 'MONTHLY'); $cnt.toggle($mode.val() === 'COUNT'); }
+	$mode.on('change', paintMode);
+	function setEdit(i) {
+		editing = i;
+		kind = i ? i.KIND_NM : kinds[0]; if (i && kinds.indexOf(kind) < 0) $kindIn.val(kind); paintKind();
+		$amt.val(i ? Number(i.AMT) : ''); $memo.val(i ? i.MEMO || '' : ''); $start.val(i ? i.START_YM : ym);
+		$mode.val(!i || i.END_YM === i.START_YM ? 'ONCE' : i.END_YM ? 'MONTHLY' : 'MONTHLY'); $end.val(i && i.END_YM !== i.START_YM ? i.END_YM || '' : ''); $cnt.val('');
+		paintMode(); $add.text(i ? '수정 저장' : '＋ 넣기'); $cancel.toggle(!!i);
+	}
+	$cancel.on('click', function() { setEdit(null); });
+	function draw() {
+		hrPost('/admin/pay/bonusItemListData.do', { STAFF_SQ: sq }, function(res) {
+			var list = res.result || [], $t = $('<table class="table table-sm cal-table mb-2">').append('<thead><tr><th>종류</th><th class="dp-num">금액</th><th>기간</th><th>메모</th><th></th></tr></thead>'), $b = $('<tbody>').appendTo($t);
+			list.forEach(function(i) {
+				var on = i.START_YM <= ym && (!i.END_YM || i.END_YM >= ym), when = i.END_YM === i.START_YM ? dpAdjYm(i.START_YM) + ' 한 번' : dpAdjYm(i.START_YM) + '부터 ' + (i.END_YM ? '~' + dpAdjYm(i.END_YM) : '매달');
+				var $act = $('<td class="text-nowrap">');
+				if (!o.locked) {
+					$act.append($('<button type="button" class="btn btn-sm btn-outline-primary py-0 mr-1">').text('수정').on('click', function() { setEdit(i); $amt.trigger('focus'); }));
+					$act.append($('<button type="button" class="btn btn-sm btn-outline-danger py-0 mr-1">').text('지움').on('click', function() {
+						bootbox.confirm(i.KIND_NM + ' ' + dpWon(i.AMT) + ' (' + when + ') 줄을 지울까요?', function(ok) { if (ok) hrPost('/admin/pay/deleteBonusItemData.do', { ITEM_SQ: i.ITEM_SQ, YM: ym }, function() { changed = true; draw(); }); });
+					}));
+					if (on && i.START_YM < ym && i.END_YM !== i.START_YM) $act.append($('<button type="button" class="btn btn-sm btn-outline-warning py-0">').text('이 달부터 멈춤').on('click', function() {
+						hrPost('/admin/pay/stopBonusItemData.do', { ITEM_SQ: i.ITEM_SQ, YM: ym }, function() { changed = true; draw(); });
+					}));
+				}
+				$b.append($('<tr>').toggleClass('text-muted', !on).append($('<td>').append($('<b>').text(i.KIND_NM)), $('<td class="dp-num">').text(dpWon(i.AMT)), $('<td class="small text-nowrap">').text(when + (on ? '' : ' (이 달 아님)')), $('<td class="small">').text(i.MEMO || ''), $act));
+			});
+			(r.BONUS_PLAN || []).filter(function(p) { return p.YM === ym && p.OK; }).forEach(function(p) {
+				$b.append($('<tr style="background:#f3fbf6">').append($('<td>').text('🧮 ' + (p.LABEL || '규칙 상여')), $('<td class="dp-num">').text(dpWon(p.AMT)), $('<td class="small">').text('규칙(상여 칩·인재추천)'), $('<td class="small text-muted">').text(p.WHY || ''),
+					$('<td>').append(o.locked ? '' : $('<button type="button" class="btn btn-sm btn-outline-warning py-0">').text('이 달 규칙 상여 빼기').on('click', function() {
+						bootbox.confirm(o.who + '의 ' + dpYmLabel(ym) + ' 규칙 상여(🧮)를 이 달만 뺄까요? 넣은 상여 줄은 그대로입니다.', function(ok) { if (ok) hrPost('/admin/pay/ackData.do', { YM: ym, STAFF_SQ: sq, FLAG_K: '상여' }, function() { changed = true; bootbox.hideAll(); if (o.done) o.done(); }); });
+					}))));
+			});
+			if (!$b.children().length) $b.append($('<tr>').append($('<td colspan="5" class="text-muted py-3">').text('상여가 없습니다. 아래에서 종류와 금액을 골라 넣으세요(여러 건 됩니다).')));
+			$list.empty().append($t);
+			if (dpBonusManual(r) && !o.locked) {
+				var rule = (r.BONUS_PLAN || []).filter(function(p) { return p.YM === ym && p.OK; }).reduce(function(s, p) { return s + Number(p.AMT); }, 0), rest = Number(r.BONUS_AMT || 0) - rule - (r.BONUS_ITEMS || []).reduce(function(s, i) { return s + Number(i.AMT); }, 0);
+				$list.prepend($('<div class="alert alert-secondary py-2 small d-flex align-items-center" style="gap:8px">').text('상여 칸에 직접 넣은 값 ' + dpWon(r.BONUS_AMT) + '원이 있어요. 줄로 옮기면 종류별로 보이고 다음 달 계산이 자동이 됩니다.')
+					.append($('<button type="button" class="btn btn-sm btn-secondary ml-auto">').text(rest ? '「기타:' + dpWon(rest) + '」 줄로 옮기기' : '직접 값 풀기').on('click', function() {
+						var unpin = function() { hrPost('/admin/pay/saveFieldData.do', { YM: ym, STAFF_SQ: sq, FIELD: 'BONUS_AMT', VALUE: '' }, function() { changed = true; bootbox.hideAll(); if (o.done) o.done(); }); };
+						if (!rest) return unpin();
+						hrPost('/admin/pay/saveBonusItemData.do', { STAFF_SQ: sq, KIND_NM: '기타', AMT: rest, START_YM: ym, MODE: 'ONCE', MEMO: '직접 넣었던 상여에서 옮김' }, unpin);
+					})));
+			}
+		});
+	}
+	$add.on('click', function() {
+		var v = String($amt.val()).replace(/[,\s원]/g, '');
+		if (!/^-?\d+$/.test(v) || !Number(v)) { $amt.trigger('focus'); return; }
+		if (!kind) { $kindIn.trigger('focus'); return; }
+		var p = { STAFF_SQ: sq, ITEM_SQ: editing ? editing.ITEM_SQ : '', KIND_NM: kind, AMT: v, START_YM: $start.val() || ym, MODE: $mode.val(), END_YM: $end.val() || '', COUNT: $cnt.val(), MEMO: $.trim($memo.val()) };
+		hrPost('/admin/pay/saveBonusItemData.do', p, function() { changed = true; setEdit(null); draw(); });
+	});
+	paintKind(); paintMode();
+	var $form = $('<div class="border rounded p-2" style="background:#fafbfc">')
+		.append($('<div class="small font-weight-bold mb-1">').text('종류'), $kinds)
+		.append($('<div class="d-flex flex-wrap align-items-center mt-2" style="gap:6px">').append($('<span class="small">').text('금액'), $amt, $('<span class="small ml-2">').text('기간'), $start, $mode, $end, $cnt))
+		.append($('<div class="d-flex mt-2" style="gap:6px">').append($memo, $add, $cancel));
+	var $box = $('<div>').append($('<div class="small text-muted mb-2">').text(ym + ' · 상여 = 규칙 상여(🧮) + 넣은 상여 줄 합. 매달·N회는 다음 달에도 자동으로 들어가요.')).append($list).append(o.locked ? $('<div class="text-muted small">').text('마감된 달은 보기만 됩니다.') : $form);
+	draw();
+	bootbox.dialog({ title: (o.who || '') + ' 상여', size: 'large', message: $box, buttons: { ok: { label: '닫기', className: 'btn-secondary' } } })
+		.on('shown.bs.modal', function() { $amt.trigger('focus'); }).on('hidden.bs.modal', function() { if (changed && o.done) o.done(); });
+}
+
 // 상여 조건 글자. STEPS = "개월:조건:금액,..."
 // 상여 기준일·조건 이름은 공통코드 BONUS_BASE·BONUS_COND (hr_script 의 hrCodeMap)
 function dpSteps(s) { return String(s || '').split(',').filter(Boolean).map(function(x) { var p = x.split(':'); return { m: +p[0], c: p[1], a: +p[2] }; }); }

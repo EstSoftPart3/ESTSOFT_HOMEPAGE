@@ -218,7 +218,7 @@
 		PROFIT: [['영업이익 = 실매출 − 지급계 − 회사부담 − 기타 − 수수료 (퇴직금 적립은 빼지 않음)', '투입현황에서 내근직으로 켠 사람은 빼고 셉니다(급여·공제는 그대로)']]
 	};
 	var PARAMS = [];
-	var LABEL = { CLOSE: '마감', REOPEN: '마감 해제', MEMO: '메모', BONUS: '상여 적용', BONUS_EXCLUDE: '상여 제외' };
+	var LABEL = { CLOSE: '마감', REOPEN: '마감 해제', MEMO: '메모', BONUS: '상여 적용', BONUS_EXCLUDE: '상여 제외', BONUS_ITEM: '상여 줄' };
 	DP_PAY.concat(DP_DED).forEach(function(d) { LABEL[d[0]] = d[1]; LABEL['LINE_' + d[0]] = d[1] + ' (다른 계약 줄)'; });
 	var ym = moment().format('YYYY-MM'), rows = [], monthClosed = false, shown = {}, checked = {}, sortKey = 'STAFF_NM', sortDir = 1, detailTab = 0, detailRow = null;
 	CHIPS.forEach(function(c) { checked[c[0]] = true; });
@@ -772,6 +772,8 @@
 
 	function cell(r, f, cls) {
 		var $td = $('<td class="dp-num">').addClass(cls).toggleClass('pl-manual', isManual(r, f));
+		// 상여: 건마다 「이름:금액」 꼬리표, ＋ 로 여러 건(공통 dpBonusCell, 투입현황과 같은 데이터)
+		if (f === 'BONUS_AMT') return dpBonusCell($td.removeClass('pl-manual'), r, ym, r.STAFF_NM, monthClosed, function() { load(function() { if (detailRow) refreshDetail(); }); });
 		// 기본 칸은 앞에 🧮: 올리면 이 사람의 계산 과정, 누르면 같은 내용을 창으로(칸 수정은 숫자를 누를 때)
 		function paint($c, v) { $c.text(v || ''); if (f === 'BASE_AMT' && (r.BASE_HOW || []).length) $c.prepend(baseHowBtn(r)); }
 		if (monthClosed) { paint($td, dpWon(r[f])); return $td; }

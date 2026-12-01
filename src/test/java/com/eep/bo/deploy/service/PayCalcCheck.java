@@ -256,6 +256,11 @@ public class PayCalcCheck {
 		same(derived.get("OFFICE") + "|" + derived.get("PROFIT") + "|" + derived.get("PAY_TOTAL"), "true|0|7800000", "내근직은 영업이익에서 빠지고 급여는 그대로");
 		contractPay();
 		coverCheck();
+		// 상여 줄 끝 달: 이 달만 / 매달(끝 없음·끝 달) / N회
+		same(PayBonusItemService.endOf("2026-12", "ONCE", "", ""), "2026-12", "상여 이 달만");
+		same(PayBonusItemService.endOf("2026-12", "MONTHLY", "", ""), null, "상여 매달 계속");
+		same(PayBonusItemService.endOf("2026-12", "MONTHLY", "2027-03", ""), "2027-03", "상여 매달 ~3월");
+		same(PayBonusItemService.endOf("2026-12", "COUNT", "", "4"), "2027-03", "상여 4회 = 12~3월");
 		System.out.println("PayCalcCheck OK");
 	}
 
