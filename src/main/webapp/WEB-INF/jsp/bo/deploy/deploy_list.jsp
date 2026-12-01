@@ -39,7 +39,14 @@
 	.prj-split { flex: 0 0 10px; align-self: stretch; cursor: col-resize; position: relative; margin: 0 4px; }
 	.prj-split::before { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 2px; background: #e3e8ee; border-radius: 2px; }
 	.prj-split:hover::before, .prj-split.on::before { background: #0b6e8a; width: 3px; }
-	.prj-main .sc-nm { display: inline-block; min-width: 240px; max-width: 420px; }
+	.prj-main .sc-nm { display: inline-block; min-width: 240px; max-width: 420px; font-size: 12.5px; }
+	/* 투입 상세 프로젝트 이력은 얇게: 한 줄에 기간·일자·달 수를 나란히, 칸 여백 줄임 */
+	.prj-main .sc-table td { padding: 3px 6px; line-height: 1.35; }
+	.prj-main .sc-table .sc-yr td { padding: 2px 8px 2px 34px; font-size: 11.5px; }
+	.prj-main .sc-per b { font-size: 12px; } .prj-main .sc-per .sc-days, .prj-main .sc-per small { display: inline; margin-left: 6px; }
+	.prj-main .sc-work > div, .prj-main .sc-work > small { display: inline; margin-right: 6px; }
+	.prj-main .sc-pill { font-size: 10.5px; padding: 0 6px; line-height: 16px; }
+	.prj-main .sc-rail::after { width: 8px; height: 8px; left: 9px; margin-top: -4px; }
 	.prj-tog { border: 1px solid #ccd3db; background: #fff; border-radius: 6px; font-size: 12px; padding: 1px 8px; color: #44505c; margin-bottom: 6px; }
 	@media (max-width: 767px) { .prj-wrap { flex-wrap: wrap; } .prj-split { display: none; } .prj-wrap > .prj-side { flex-basis: 100% !important; } }
 	#dpInfo .modal-dialog.prj-wide { max-width: min(1400px, 96vw); }
