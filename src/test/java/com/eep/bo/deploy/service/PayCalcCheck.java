@@ -60,7 +60,7 @@ public class PayCalcCheck {
 		m1.put("NP_AMT", 205200L); m1.put("HI_AMT", 155300L); m1.put("LTC_AMT", 20400L);
 		m2.put("NP_AMT", 102600L); m2.put("HI_AMT", 77650L); m2.put("LTC_AMT", 10200L);
 		m3.putAll(m2);
-		same(java.util.Arrays.toString(BoPayrollService.carriedIns(java.util.Arrays.asList(m1, m2, m3))), "[102600, 77650, 10200]", "지난 3달 중 많이 나온 값(소급 달 무시)");
+		same(java.util.Arrays.toString(BoPayrollService.carriedIns(java.util.Arrays.asList(m1, m2, m3))), "[102600, 77650, 10200, 2]", "지난 3달 중 많이 나온 값(소급 달 무시)");
 		same(BoPayrollService.carriedIns(new java.util.ArrayList<>()), null, "지난 달 없음");
 		// 월별 단가: 박미선 10월 1,100,000, 11월부터 1,300,000
 		Map<String, Object> dp = new HashMap<>(), pr = new HashMap<>();

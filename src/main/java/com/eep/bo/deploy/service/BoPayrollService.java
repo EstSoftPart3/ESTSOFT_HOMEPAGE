@@ -38,7 +38,7 @@ public class BoPayrollService {
 	/** 정규·수습 자동 공제 칸(sync 의 값 순서) */
 	static final List<String> REG_DED = Arrays.asList("NP_AMT", "HI_AMT", "LTC_AMT", "EI_AMT", "IT_AMT", "LIT_AMT");
 
-	/** 지난 달들(가까운 달부터)의 { 연금, 건강, 요양 } 중 가장 많이 나온 값(같으면 가까운 달). 0 이 아닌 값이 없으면 null */
+	/** 지난 달들(가까운 달부터)의 { 연금, 건강, 요양, 나온 달 수 } 중 가장 많이 나온 값(같으면 가까운 달). 0 이 아닌 값이 없으면 null */
 	static long[] carriedIns(List<Map<String, Object>> past) {
 		Map<String, Integer> cnt = new LinkedHashMap<>();
 		Map<String, long[]> val = new HashMap<>();
@@ -51,7 +51,9 @@ public class BoPayrollService {
 		}
 		String best = null;
 		for (Map.Entry<String, Integer> e : cnt.entrySet()) if (best == null || e.getValue() > cnt.get(best)) best = e.getKey();
-		return best == null ? null : val.get(best);
+		if (best == null) return null;
+		long[] v = val.get(best);
+		return new long[] { v[0], v[1], v[2], cnt.get(best) };
 	}
 
 	/** 특고 공제 자동 계산을 시작한 달(12/1 사용자). 그 전 달 공제는 투입현황·대장에서 넣은 값 그대로(📄) */
@@ -982,7 +984,12 @@ public class BoPayrollService {
 				long taxable = n(auto.get("BASE_AMT")) + n(auto.get("BONUS_AMT"));
 				long[] ins = carriedIns(past);
 				LocalDate join = PayCalc.date(staff.get("JOIN_DT"));
-				if (ins == null) ins = join != null && !YearMonth.from(join).isBefore(m.minusMonths(3)) ? PayCalc.regIns(n(auto.get("BASE_AMT"))) : new long[3];
+				boolean fresh = join != null && !YearMonth.from(join).isBefore(m.minusMonths(4));
+				// 새 입사는 한 달만 나온 값(취득 달 소급 등, 송화진 10월 두 배)을 믿지 않고 기본 × 요율
+				// 신고 보수: 수습으로 들어온 사람은 수습급여(26.10 대장의 102,600 = 2,160,000 × 4.75%), 아니면 기본
+				long declared = PayCalc.PROBATION.equals(type) || primary.get("PROB_END_DT") != null ? PayCalc.PROBATION_PAY : n(auto.get("BASE_AMT"));
+				if (ins == null || (fresh && ins[3] < 2)) ins = fresh ? PayCalc.regIns(declared) : ins == null ? new long[3] : ins;
+				if (taxable == 0) ins = new long[3]; // 무급휴직 등 지급 0 인 달은 공제도 0
 				Map<String, Object> p1 = past.isEmpty() ? null : past.get(0);
 				long ei = p1 != null && n(p1.get("EI_AMT")) == 0 && n(p1.get("NP_AMT")) + n(p1.get("HI_AMT")) > 0 ? 0 : PayCalc.regEi(taxable);
 				int[] ti = taxInfos.getOrDefault(sk, new int[] { 1, 0 });
