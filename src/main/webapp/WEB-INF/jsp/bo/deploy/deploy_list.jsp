@@ -104,6 +104,8 @@
 	.dp-flow .d { font-size: 11px; color: #777; } .dp-flow .m { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; } .dp-flow .an { font-size: 11px; color: #777; }
 	.dp-flow .r { position: absolute; top: 6px; right: 8px; font-size: 11px; background: #e8f3ff; color: #0b5cad; border-radius: 9px; padding: 0 7px; font-weight: 700; }
 	.dp-flow-more { position: absolute; top: 0; right: 0; bottom: 6px; width: 40px; background: linear-gradient(90deg, rgba(255,255,255,0), #fff); pointer-events: none; display: flex; align-items: center; justify-content: flex-end; color: #0b6e8a; font-weight: 700; }
+	.dp-chart { position: relative; margin-bottom: 10px; border: 1px solid #eef1f4; border-radius: 8px; padding: 4px 6px; background: #fff; }
+	.dp-chart-tip { position: absolute; z-index: 5; min-width: 170px; background: #fff; border: 1px solid #dfe5ea; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.16); padding: 8px 10px; pointer-events: none; font-size: 12.5px; }
 	.dp-up { color: #0a7f3f; font-weight: 700; font-size: 11.5px; } .dp-dn { color: #c0392b; font-weight: 700; font-size: 11.5px; }
 	.dp-saltbl td.hl { background: #fff3c4; font-weight: 700; } .dp-saltbl tr.now td { background: #f0f9fc; }
 	.dp-rz-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 16px; }
@@ -1373,28 +1375,65 @@
 	function salAllowText(o) { return o.known ? SAL_ALLOW.filter(function(a, j) { return o.al[j]; }).map(function(a) { return a[1] + ' ' + dpWon(o.al[SAL_ALLOW.indexOf(a)]); }).join(' + ') : ''; }
 	function pctText(now, prev) { return prev ? ' · ' + (Math.round((now - prev) / prev * 1000) / 10).toFixed(1) + '%' : ''; }
 
-	// 계약이력 위쪽: 급여 흐름(최근이 왼쪽, 넘치면 오른쪽으로 밀어 봄) + 연봉·월 급여·구성 표
+	// 급여 흐름 그래프(계단): 가로 = 날짜, 세로 = 월 급여. 바뀐 날마다 점, 지금 구간은 진하게. 점·구간에 마우스를 올리면 기간·사유·월 급여·연봉·오른 폭
+	function salChart(fl) {
+		var pts = fl.filter(function(o) { return o.month != null; });
+		var W = 1000, H = 190, L = 70, R = 20, T = 18, B = 30, NS = 'http://www.w3.org/2000/svg';
+		var t = function(d) { return moment(d).valueOf(); }, t0 = t(pts[0].at), last = pts[pts.length - 1];
+		var t1 = Math.max(t(last.to || moment().format('YYYY-MM-DD')), t(moment().format('YYYY-MM-DD')), t0 + 864e5 * 30);
+		var vs = pts.map(function(o) { return o.month; }), lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs), pad = Math.max((hi - lo) * 0.15, hi * 0.05);
+		lo = Math.max(0, lo - pad); hi = hi + pad;
+		var x = function(ms) { return L + (ms - t0) / (t1 - t0) * (W - L - R); }, y = function(v) { return T + (1 - (v - lo) / (hi - lo)) * (H - T - B); };
+		function el(n, a) { var e = document.createElementNS(NS, n); Object.keys(a).forEach(function(k) { e.setAttribute(k, a[k]); }); return e; }
+		var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img', 'aria-label': '월 급여 흐름 그래프', style: 'display:block;max-height:220px' });
+		for (var i = 0; i <= 3; i++) {
+			var v = lo + (hi - lo) * i / 3, yy = y(v);
+			svg.appendChild(el('line', { x1: L, x2: W - R, y1: yy, y2: yy, stroke: '#eef1f4' }));
+			var tx = el('text', { x: L - 8, y: yy + 4, 'text-anchor': 'end', 'font-size': 11, fill: '#8a949c' }); tx.textContent = Math.round(v / 10000).toLocaleString() + '만'; svg.appendChild(tx);
+		}
+		// 해마다 눈금
+		for (var yr = moment(t0).year() + 1; yr <= moment(t1).year(); yr++) {
+			var xx = x(t(yr + '-01-01'));
+			svg.appendChild(el('line', { x1: xx, x2: xx, y1: T, y2: H - B, stroke: '#f1f3f5' }));
+			var lb = el('text', { x: xx, y: H - B + 16, 'text-anchor': 'middle', 'font-size': 11, fill: '#8a949c' }); lb.textContent = yr; svg.appendChild(lb);
+		}
+		var d = '', area = '';
+		pts.forEach(function(o, i) {
+			var x0 = x(t(o.at)), x1 = x(i < pts.length - 1 ? t(pts[i + 1].at) : t1), yy = y(o.month);
+			d += (i ? ' V' + yy : 'M' + x0 + ' ' + yy) + ' H' + x1;
+		});
+		area = d + ' V' + (H - B) + ' H' + x(t0) + ' Z';
+		svg.appendChild(el('path', { d: area, fill: '#e8f3fa' }));
+		svg.appendChild(el('path', { d: d, fill: 'none', stroke: '#0b6e8a', 'stroke-width': 2.5 }));
+		var $tip = $('<div class="dp-chart-tip">').hide(), $wrap = $('<div class="dp-chart">').append(svg, $tip);
+		pts.forEach(function(o, i) {
+			var x0 = x(t(o.at)), x1 = x(i < pts.length - 1 ? t(pts[i + 1].at) : t1), yy = y(o.month), dd = o.prev && o.prev.month != null ? o.month - o.prev.month : 0;
+			if (o.isNow) svg.appendChild(el('path', { d: 'M' + x0 + ' ' + yy + ' H' + x1, stroke: '#0b6e8a', 'stroke-width': 6, 'stroke-linecap': 'round', opacity: .35 }));
+			var lab = el('text', { x: x0 + 4, y: yy - 7, 'font-size': 11, fill: o.isNow ? '#0b6e8a' : '#5f6b75', 'font-weight': o.isNow ? 700 : 400 }); lab.textContent = (o.month / 10000).toLocaleString() + '만'; svg.appendChild(lab);
+			svg.appendChild(el('circle', { cx: x0, cy: yy, r: o.isNow ? 6 : 4.5, fill: o.isNow ? '#0b6e8a' : '#fff', stroke: '#0b6e8a', 'stroke-width': 2 }));
+			var hit = el('rect', { x: x0 - 6, y: T, width: Math.max(12, x1 - x0 + 6), height: H - T - B, fill: 'transparent', style: 'cursor:pointer', tabindex: 0 });
+			hit.setAttribute('aria-label', o.at + ' ' + o.reason + ' 월 ' + dpWon(o.month));
+			$(hit).on('mouseenter focus', function(e) {
+				$tip.empty().append($('<div class="d-flex justify-content-between" style="gap:10px">').append($('<b>').text(o.reason), $('<small class="text-muted">').text(o.at.substring(2).replace(/-/g, '.') + ' ~ ' + (o.isNow ? '지금' : o.to ? o.to.substring(2).replace(/-/g, '.') : ''))),
+					$('<div style="font-size:16px;font-weight:700">').text('월 ' + dpWon(o.month)), $('<div class="small text-muted">').text(o.annual == null ? '' : '연 ' + dpWon(o.annual)),
+					dd ? $('<div>').addClass(dd > 0 ? 'dp-up' : 'dp-dn').text((dd > 0 ? '▲ ' : '▼ ') + dpWon(Math.abs(dd)) + pctText(o.month, o.prev.month)) : '').show();
+				var bw = $wrap.width(), px = (x0 + x1) / 2 / W * bw;
+				$tip.css({ left: Math.max(0, Math.min(bw - $tip.outerWidth(), px - $tip.outerWidth() / 2)), top: Math.max(0, yy / H * $wrap.find('svg').height() - $tip.outerHeight() - 12) });
+			}).on('mouseleave blur', function() { $tip.hide(); });
+			svg.appendChild(hit);
+		});
+		return $wrap;
+	}
+
+	// 계약이력 위쪽: 급여 흐름 그래프 + 연봉·월 급여·구성 표
 	function salaryFlowBox(r, cs) {
 		var $box = $('#ctrFlow').empty();
 		if (!data.canPay) return;
 		salContracts(cs).forEach(function(c) {
 			var fl = salFlow(c);
 			if (!fl.length || fl[fl.length - 1].month == null) return;
-			$box.append($('<div class="font-weight-bold mb-1">').text(typeName(c.EMP_TYPE_CD) + ' 계약 ' + c.START_DT + ' ~ ' + (c.END_DT || '계속') + ' · 급여 흐름').append($('<small class="text-muted font-weight-normal ml-2">').text('파란 칸이 지금, 오른쪽이 예전')));
-			var $flow = $('<div class="dp-flow">');
-			fl.slice().reverse().forEach(function(o) {
-				var d = o.prev && o.prev.month != null && o.month != null ? o.month - o.prev.month : 0;
-				$flow.append($('<div class="s">').toggleClass('now', o.isNow).append($('<span class="r">').text(o.reason))
-					.append($('<div class="d">').text(o.at.substring(2, 7).replace('-', '.') + ' ~ ' + (o.isNow ? '지금' : o.to ? o.to.substring(2, 7).replace('-', '.') : '')))
-					.append($('<div class="m">').text(o.month == null ? '—' : dpWon(o.month)))
-					.append($('<div class="an">').text(o.annual == null ? '' : '연 ' + dpWon(o.annual)))
-					.append(d ? $('<div>').addClass(d > 0 ? 'dp-up' : 'dp-dn').text((d > 0 ? '▲ ' : '▼ ') + dpWon(Math.abs(d)) + pctText(o.month, o.prev.month)) : ''));
-			});
-			var $wrap = $('<div class="dp-flow-wrap">').append($flow), $more = $('<div class="dp-flow-more">▶</div>').appendTo($wrap);
-			function edge() { $more.toggle($flow[0].scrollWidth - $flow[0].clientWidth - $flow[0].scrollLeft > 4); }
-			$flow.on('scroll', edge);
-			$box.append($wrap);
-			setTimeout(edge, 0);
+			$box.append($('<div class="font-weight-bold mb-1">').text(typeName(c.EMP_TYPE_CD) + ' 계약 ' + c.START_DT + ' ~ ' + (c.END_DT || '계속') + ' · 급여 흐름').append($('<small class="text-muted font-weight-normal ml-2">').text('점에 마우스를 올리면 그 구간 금액·연봉·오른 폭')));
+			$box.append(salChart(fl));
 			var $t = $('<tbody>');
 			fl.slice().reverse().forEach(function(o) {
 				var p = o.prev, $tr = $('<tr>').toggleClass('now', o.isNow);
