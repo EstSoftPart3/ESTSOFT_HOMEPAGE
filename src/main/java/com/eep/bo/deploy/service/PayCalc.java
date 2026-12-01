@@ -101,6 +101,7 @@ public final class PayCalc {
 
 	/** 정규·수습의 { 기본, 식대 }. lastDay 는 그 달의 마지막 근무일(철수일 또는 말일) */
 	public static long[] salaried(String type, long cost, String ym, LocalDate join, LocalDate release, LocalDate lastDay) {
+		release = release == null ? null : release.plusDays(1); // 받는 값은 수습 마지막 날(만 3개월, 12/1 사용자 규칙: 7/20 입사 → 10/19 까지), 안에서는 해제 첫날로 쓴다
 		YearMonth m = YearMonth.parse(ym);
 		int total = m.lengthOfMonth();
 		if (REGULAR.equals(type) || (release != null && !release.isAfter(m.atDay(1)))) {
@@ -122,6 +123,7 @@ public final class PayCalc {
 		YearMonth m = YearMonth.parse(ym);
 		int total = m.lengthOfMonth();
 		long base = salaried(type, cost, ym, join, release, lastDay)[0];
+		release = release == null ? null : release.plusDays(1); // salaried 와 같게 해제 첫날로
 		if (REGULAR.equals(type) || (release != null && !release.isAfter(m.atDay(1)))) {
 			return "월 급여 " + won(cost) + " − 식대 " + won(MEAL) + " = " + won(base);
 		}

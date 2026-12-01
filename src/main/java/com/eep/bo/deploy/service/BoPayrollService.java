@@ -805,7 +805,7 @@ public class BoPayrollService {
 					b = bm[0];
 					meal = bm[1];
 					// 계약에 식대를 정해 두었으면 그 식대(정규 만근 갈래만: 수습 달은 수습급여 식이 따로 센다)
-					if (cpKnown && cp[1] >= 0 && (PayCalc.REGULAR.equals(type) || (release != null && !release.isAfter(m.atDay(1))))) {
+					if (cpKnown && cp[1] >= 0 && (PayCalc.REGULAR.equals(type) || (release != null && release.isBefore(m.atDay(1))))) { // release = 수습 마지막 날
 						b += meal - cp[1];
 						meal = cp[1];
 					}
@@ -949,6 +949,7 @@ public class BoPayrollService {
 	static boolean probSplit(String type, Object join, Object release, YearMonth m) {
 		if (!PayCalc.PROBATION.equals(type)) return false;
 		LocalDate j = PayCalc.date(join), r = PayCalc.date(release);
+		if (r != null) r = r.plusDays(1); // 수습 마지막 날 → 해제 첫날
 		return (j != null && YearMonth.from(j).equals(m)) || (r != null && YearMonth.from(r).equals(m));
 	}
 

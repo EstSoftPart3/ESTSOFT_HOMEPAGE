@@ -36,11 +36,11 @@ public class PayCalcCheck {
 		r = PayCalc.salaried("PROBATION", 3000000, "2026-09", LocalDate.parse("2026-09-14"), null, LocalDate.parse("2026-09-30"));
 		same(r[0], 2160000L * 17 / 30, "수습 첫 달");
 		// 수습해제 달(12/1 사용자 규칙): 해제 전날까지 수습급여 일할(식대 없음), 이후 (월 급여 − 식대) 일할 + 식대 일할
-		r = PayCalc.salaried("PROBATION", 3000000, "2026-12", LocalDate.parse("2026-09-14"), LocalDate.parse("2026-12-14"), LocalDate.parse("2026-12-31"));
+		r = PayCalc.salaried("PROBATION", 3000000, "2026-12", LocalDate.parse("2026-09-14"), LocalDate.parse("2026-12-13"), LocalDate.parse("2026-12-31"));
 		same(r[0], 2160000L * 13 / 31 + 2800000L * 18 / 31, "수습해제 달 기본");
 		same(r[1], 200000L * 18 / 31, "수습해제 달 식대");
-		// 송화진 11월: 해제일 11/30 → 수습 29일, 정규 1일 (2,166,000 − 200,000)`r`n		r = PayCalc.salaried("PROBATION", 2166000, "2026-11", LocalDate.parse("2026-09-01"), LocalDate.parse("2026-11-30"), LocalDate.parse("2026-11-30"));`r`n		same(r[0], 2160000L * 29 / 30 + 1966000L * 1 / 30, "송화진 11월 기본");`r`n		same(r[1], 200000L * 1 / 30, "송화진 11월 식대");`r`n		// 해제가 지난 수습은 정규로 계산
-		r = PayCalc.salaried("PROBATION", 3000000, "2027-01", LocalDate.parse("2026-09-14"), LocalDate.parse("2026-12-14"), LocalDate.parse("2027-01-31"));
+		// 송화진 11월: 9/1 입사, 수습 마지막 날 11/30 → 11월은 모두 수습(216만, 식대 없음)`r`n		r = PayCalc.salaried("PROBATION", 2166000, "2026-11", LocalDate.parse("2026-09-01"), LocalDate.parse("2026-11-30"), LocalDate.parse("2026-11-30"));`r`n		same(r[0], 2160000L, "송화진 11월 기본");`r`n		same(r[1], 0L, "송화진 11월 식대");`r`n		// 안승지 10월: 7/20 입사, 수습 마지막 날 10/19 → 수습 19일, 정규 12일`r`n		r = PayCalc.salaried("PROBATION", 2166000, "2026-10", LocalDate.parse("2026-07-20"), LocalDate.parse("2026-10-19"), LocalDate.parse("2026-10-31"));`r`n		same(r[0], 2160000L * 19 / 31 + 1966000L * 12 / 31, "안승지 10월 기본");`r`n		same(r[1], 200000L * 12 / 31, "안승지 10월 식대");`r`n		// 해제가 지난 수습은 정규로 계산
+		r = PayCalc.salaried("PROBATION", 3000000, "2027-01", LocalDate.parse("2026-09-14"), LocalDate.parse("2026-12-13"), LocalDate.parse("2027-01-31"));
 		same(r[0], 2800000L, "해제 지난 수습");
 		// 법정 퇴직금: 노무 대행 명세서 3건의 숫자(이름 없음)와 같게 나와야 한다
 		Map<String, long[]> p1 = new HashMap<>(); // 3개월 꽉 찬 달, 상여 12개월 251만

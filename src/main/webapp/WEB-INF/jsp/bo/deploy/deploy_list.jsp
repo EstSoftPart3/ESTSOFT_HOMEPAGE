@@ -111,6 +111,7 @@
 	.dp-flow .d { font-size: 11px; color: #777; } .dp-flow .m { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; } .dp-flow .an { font-size: 11px; color: #777; }
 	.dp-flow .r { position: absolute; top: 6px; right: 8px; font-size: 11px; background: #e8f3ff; color: #0b5cad; border-radius: 9px; padding: 0 7px; font-weight: 700; }
 	.dp-flow-more { position: absolute; top: 0; right: 0; bottom: 6px; width: 40px; background: linear-gradient(90deg, rgba(255,255,255,0), #fff); pointer-events: none; display: flex; align-items: center; justify-content: flex-end; color: #0b6e8a; font-weight: 700; }
+	.dp-prob.yel { color: #b07a00; font-weight: 700; } .dp-prob.red { color: #c0392b; font-weight: 700; }
 	#dpBody td.dp-in-month { background: #fff3c4 !important; color: #7a5600; font-weight: 700; }
 	#dpBody td.dp-out-month { background: #fde2e1 !important; color: #a32020; font-weight: 700; }
 	.dp-chart { position: relative; margin-bottom: 10px; border: 1px solid #eef1f4; border-radius: 8px; padding: 4px 6px; background: #fff; }
@@ -603,7 +604,7 @@
 	}
 
 	function matches(r, kw, anyChip) {
-		if (!anyChip && !checked[chipOf(r.EMP_TYPE_CD)]) return false;
+		if (!anyChip && !checked[chipOf(effType(r))]) return false;
 		var ok = true;
 		$('.dp-filter').each(function() { if ($(this).val() && r[$(this).data('field')] !== $(this).val()) ok = false; });
 		return ok && (!kw || [r.STAFF_NM, r.PRJ_NM, r.CLIENT_NM].some(function(v) { return v && String(v).toLowerCase().indexOf(kw) >= 0; }));
@@ -627,7 +628,7 @@
 		var groups = keys.map(function(k) {
 			var rows = by[k].slice().sort(function(a, b) { return b.START_DT.localeCompare(a.START_DT); });
 			// 체크 안 한 형태의 건(정규직의 기타계약·외부 몫 등)은 줄·합계에서 아예 뺀다. 내근·휴직 사람은 모두
-			if (!anyChip && !kindOf(k)) rows = rows.filter(function(x) { return checked[chipOf(x.EMP_TYPE_CD)]; });
+			if (!anyChip && !kindOf(k)) rows = rows.filter(function(x) { return checked[chipOf(effType(x))]; });
 			if (!rows.length) return null;
 			// 수습도 정규직이다. 같은 달 수습·정규 건이 함께 있으면 정규 건 한 줄만 보인다(수습 D-n 은 형태 칸에)
 			if (dpProbReg(rows.map(function(x) { return x.EMP_TYPE_CD; }))) rows = rows.filter(function(x) { return x.EMP_TYPE_CD !== 'PROBATION'; });
@@ -674,7 +675,7 @@
 		PRJ: function(g) { return staffOf(g.top.STAFF_SQ).PRJ_CNT || 0; }, REAL_SALE: function(g) { return g.top.PSEUDO ? 0 : saleOf(g.top).amt; }
 	};
 	function sortVal(g) { var v = SORT[sortKey] ? SORT[sortKey](g) : g.top[sortKey]; return v === undefined || v === null ? '' : v; }
-	function groupChip(g) { return g.kind ? '_' + g.kind : chipOf(g.top.EMP_TYPE_CD); }
+	function groupChip(g) { return g.kind ? '_' + g.kind : chipOf(effType(g.top)); }
 	function sortGroups(list) {
 		return list.sort(function(a, b) {
 			var x = sortVal(a), y = sortVal(b);
@@ -686,7 +687,7 @@
 
 	function renderChips(groups, office, rest, idle) {
 		boChips('#chks', CHIPS.map(function(c) {
-			var n = groups.filter(function(g) { return !g.kind && g.rows.some(function(x) { return chipOf(x.EMP_TYPE_CD) === c[0]; }); }).length;
+			var n = groups.filter(function(g) { return !g.kind && g.rows.some(function(x) { return chipOf(effType(x)) === c[0]; }); }).length;
 			return { k: c[0], name: c[1], n: n, hide: c[0] === '_NONE' && !n };
 		}).concat([$('<span class="dp-chip-sep" aria-hidden="true">'),
 			{ k: '_OFFICE', name: '내근직', n: office.length, cls: 'dp-chip-st' }, { k: '_REST', name: '휴직중', n: rest.length, cls: 'dp-chip-st' }, { k: '_IDLE', name: '대기중', n: idle.length, cls: 'dp-chip-st' }, { k: '_FUTURE', name: '투입예정', n: futureNew().length, cls: 'dp-chip-st' }]), checked, function() {
@@ -821,8 +822,8 @@
 		// 체크한 형태의 줄만(내근·휴직 사람은 그 사람 줄 모두). 건수는 사람·형태별 한 건(같은 정규직에서 프로젝트만 바뀐 줄은 한 건)
 		// 휴가 건(대기-유급휴가 등, 줄 대신 🏖 로 보이는 건)도 투입 건이라 합계에 넣는다(엑셀처럼 계약단가 포함)
 		groups = groups.filter(function(g) { return g.kind !== 'FUTURE'; }); // 다음 달 투입예정은 이 달 합계에 넣지 않는다
-		var rows = [].concat.apply([], groups.map(function(g) { return g.rows.concat(g.leaves || []).filter(function(x) { return !x.PSEUDO && (g.kind || checked[chipOf(x.EMP_TYPE_CD)]); }); }));
-		var cnt = {}; rows.forEach(function(x) { cnt[x.STAFF_SQ + '|' + chipOf(x.EMP_TYPE_CD)] = 1; });
+		var rows = [].concat.apply([], groups.map(function(g) { return g.rows.concat(g.leaves || []).filter(function(x) { return !x.PSEUDO && (g.kind || checked[chipOf(effType(x))]); }); }));
+		var cnt = {}; rows.forEach(function(x) { cnt[x.STAFF_SQ + '|' + chipOf(effType(x))] = 1; });
 		var ps = groups.map(function(g) { return pay.by[g.top.STAFF_SQ]; }).filter(Boolean);
 		function sum(list, f) { return list.reduce(function(s, x) { return s + Number(x[f] || 0); }, 0); }
 		function put(k, txt) { $h.children('[data-c="' + k + '"]').append($('<div class="dp-sumv th-sum">').text(txt)); }
@@ -830,7 +831,7 @@
 		// 매출단가는 고객사 직접계약을 뺀 우리 매출(엑셀 월매출과 같은 기준)
 		visibleCols().forEach(function(c) { if (c[2]) put(c[0], dpWon(c[0] === 'SALE_PRICE' ? sum(rows, 'SALE_PRICE') - sum(rows, 'CLIENT_DIRECT_AMT') : c[0] === 'REAL_SALE' ? rows.reduce(function(s, x) { return s + saleOf(x).amt; }, 0) : c[0] === 'COST_PRICE' ? costOnce() : sum(rows, c[0]))); });
 		// 계약단가는 사람·형태마다 한 번(윗줄 단가). 같은 정규직에서 프로젝트만 바뀐 줄·휴가 건은 같은 계약이라 다시 더하지 않는다(엑셀 계약단가와 같은 기준)
-		function costOnce() { var seen = {}; return rows.reduce(function(s, x) { var k = x.STAFF_SQ + '|' + chipOf(x.EMP_TYPE_CD); if (seen[k]) return s; seen[k] = 1; return s + Number(x.COST_PRICE || 0); }, 0); }
+		function costOnce() { var seen = {}; return rows.reduce(function(s, x) { var k = x.STAFF_SQ + '|' + chipOf(effType(x)); if (seen[k]) return s; seen[k] = 1; return s + Number(x.COST_PRICE || 0); }, 0); }
 		// 실지급·영업이익: 계약 줄마다 나눈 사람은 합계에 넣은 줄의 몫만(체크 안 한 기타계약·외부 몫은 빼고)
 		function partSum(f) {
 			return groups.reduce(function(s, g) {
@@ -897,12 +898,39 @@
 	// 사람 단위 칸(성명·근속·거주지역·이력 등)은 윗줄에만, 계약 단위 칸은 줄마다
 	var PERSON = ['STAFF_NM', 'JOIN_DT', 'TENURE', 'HOME_AREA', 'PRJ', 'MEMOS', 'HIST', 'REF_BY', 'REF_PICK'];
 
-	// 정규·수습은 '정규'로, 입사일부터 3개월(수습 기간) 안이면 '정규(수습 D-n)'
+	// 수습 마지막 날(만 3개월): 수습해제일 칸(= 수습 마지막 날)이 있으면 그 날, 없으면 입사일 + 3개월 − 1일. 예) 7/20 입사 → 10/19 까지 수습, 10/20 해제
+	function probLast(r) {
+		if (r.PROB_END_DT) return moment(r.PROB_END_DT, 'YYYY-MM-DD');
+		var j = moment(r.JOIN_DT, 'YYYY-MM-DD', true);
+		return j.isValid() ? j.add(3, 'months').subtract(1, 'day') : null;
+	}
+	// 기준월에 아직 수습이면 수습, 수습이 끝났으면 정규로 본다(칩·형태 칸). 수습 건만 해당
+	function effType(x) {
+		if (!x || x.EMP_TYPE_CD !== 'PROBATION') return x ? x.EMP_TYPE_CD : '';
+		var l = probLast(x);
+		return l && l.isBefore(moment(ym + '-01')) ? 'REGULAR' : 'PROBATION';
+	}
+	// 정규·수습은 '정규', 수습 중이면 '정규(수습 ~26/10/19)'. tone: 기준월에 해제 = 빨강, 한 달 안 해제 = 노랑
+	function probInfo(r) {
+		var t = r.EMP_TYPE_CD;
+		if (t !== 'REGULAR' && t !== 'PROBATION') return null;
+		var l = probLast(r);
+		if (!l || l.isBefore(moment(ym + '-01'))) return null;
+		var rel = l.clone().add(1, 'day'), tone = rel.format('YYYY-MM') === ym ? 'red' : !rel.isAfter(moment().add(1, 'month')) ? 'yel' : '';
+		return { text: '수습 ~' + l.format('YY/MM/DD'), tone: tone, rel: rel };
+	}
 	function typeLabel(r) {
 		var t = r.EMP_TYPE_CD;
 		if (t !== 'REGULAR' && t !== 'PROBATION') return typeName(t);
-		var join = moment(r.JOIN_DT, 'YYYY-MM-DD', true), d = join.isValid() ? join.add(3, 'months').diff(today, 'days') : -1;
-		return typeName('REGULAR') + (d > 0 ? '(수습 D-' + d + ')' : '');
+		var p = probInfo(r);
+		return typeName('REGULAR') + (p ? '(' + p.text + ')' : '');
+	}
+	// 형태 칸 그리기: 수습 부분만 색(기준월 해제 빨강, 한 달 안 노랑)
+	function paintType($c, r) {
+		var p = probInfo(r);
+		$c.empty();
+		if (!p) return $c.text(typeLabel(r));
+		return $c.append(document.createTextNode(typeName('REGULAR')), $('<span class="dp-prob">').addClass(p.tone).attr('title', p.rel.format('YYYY-MM-DD') + '부터 수습 해제').text('(' + p.text + ')'));
 	}
 
 	function viewRow(r, g, child) {
@@ -1022,7 +1050,7 @@
 		hrEditable($td, { url: '/admin/deploy/saveFieldData.do', key: { DEPLOY_SQ: r.DEPLOY_SQ }, field: field, type: type, label: r.STAFF_NM + ' ' + c[1], target: r.STAFF_NM + (r.PRJ_NM ? ' · ' + r.PRJ_NM : ''),
 			show: function() { return r[c[0]]; }, value: function() { return r[field]; }, saved: function() { load(); },
 			paint: function($c, v) {
-				if (c[0] === 'EMP_TYPE_CD') $c.text(typeLabel(r));
+				if (c[0] === 'EMP_TYPE_CD') paintType($c, r);
 				else if (c[0] === 'SALE_PRICE') {
 					// 급여관리와 같은 모양: 기준월에 일부만 근무하면 일할(월 금액 취소선 + 일할 금액), 직접계약은 🤝 에만
 					// 매출단가 칸은 월 단가 그대로(직접계약 뺀 우리 매출), 일할은 옆 실매출 칸에
