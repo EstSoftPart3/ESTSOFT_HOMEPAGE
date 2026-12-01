@@ -26,6 +26,8 @@
 	.ps-mail iframe { width: 100%; height: 330px; border: 0; display: block; }
 	.ps-att { display: inline-flex; gap: 6px; align-items: center; border: 1px solid rgba(17,17,17,.12); border-radius: 6px; padding: 4px 10px; background: #fafbfc; font-size: 12px; margin: 8px 12px 12px; }
 	#sendList td { white-space: nowrap; }
+	/* 급여관리 화면의 탭 안(?embed=1): 제목·달·화면 탭은 급여관리 쪽 것을 쓴다 */
+	.ps-embed .bTitle, .ps-embed #prevYm, .ps-embed #ym, .ps-embed #nextYm, .ps-embed #pageTabs { display: none !important; }
 	@media (max-width: 992px) { .ps-two { grid-template-columns: 1fr; } .ps-form { grid-template-columns: 1fr; } }
 	@media (max-width: 767px) { .ps-form[style] { grid-template-columns: 1fr !important; } } /* 62·147행 인라인 2열을 폰에서만 1열로 */
 </style>
@@ -109,7 +111,7 @@
 				</div>
 			<%@ include file="/WEB-INF/jsp/bo/boinclude/page_close.jspf"%>
 
-	<form id="zipForm" method="post" action="/admin/payslip/zip.do" target="_blank" hidden><input type="hidden" name="YM"><input type="hidden" name="STAFF_SQ"></form>
+	<form id="zipForm" method="post" action="/admin/pay/slip/zip.do" target="_blank" hidden><input type="hidden" name="YM"><input type="hidden" name="STAFF_SQ"></form>
 
 	<div class="modal fade" id="sendModal" tabindex="-1" role="dialog" aria-labelledby="sendTitle" aria-hidden="true" data-backdrop="static">
 		<div class="modal-dialog modal-lg" role="document">
@@ -221,6 +223,10 @@
 	var ym = moment().subtract(1, 'months').format('YYYY-MM'), rows = [], monthClosed = false, ready = false, secretViewer = false, checked = { _SECRET: false }, picked = {}, sortKey = 'STAFF_NM', sortDir = 1;
 	var conf = null, confTab = 'account', oEditors = [], editorReady = false, pvTimer = null, sending = false;
 	TYPES.concat(SENT).forEach(function(c) { checked[c[0]] = true; });
+	// 급여관리 화면의 탭으로 열릴 때: ?embed=1&page=slip|tax&ym=YYYY-MM
+	var EMBED = /[?&]embed=1\b/.test(location.search), qPage = /[?&]page=(slip|tax)\b/.exec(location.search), qYm = /[?&]ym=(\d{4}-\d{2})\b/.exec(location.search);
+	if (qYm) ym = qYm[1];
+	if (EMBED) document.documentElement.className += ' ps-embed';
 
 	$(function() {
 		$('#ym').val(ym).on('change', function() { if (this.value) { ym = this.value; picked = {}; load(); if (page === 'tax') loadTax(); } });
@@ -243,7 +249,7 @@
 		$('#cSubject').on('input', paintPreview);
 		$('#confModal').on('hidden.bs.modal', function() { clearInterval(pvTimer); load(); });
 		$('#pageTabs').on('click', '.cate-tab', function() { showPage($(this).attr('data-tab')); });
-		$('#btnTaxXl').on('click', function() { window.open('/admin/payslip/taxExcel.do?YM=' + ym, '_blank'); });
+		$('#btnTaxXl').on('click', function() { window.open('/admin/pay/slip/taxExcel.do?YM=' + ym, '_blank'); });
 		$('#btnTaxSave').on('click', saveTax);
 		$('#btnTaxSend').on('click', openTax);
 		$('#btnTaxGo').on('click', function() { sendTax(''); });
@@ -256,7 +262,7 @@
 		$('#tNote').on('input', paintNoteHint);
 		$('#taxLogs').on('click', '.tax-again', function() { ym = $(this).attr('data-ym'); $('#ym').val(ym); load(); loadTax(openTax); });
 		$('#btnTaxDefault').on('click', function() { $('#tSubject').val(taxConf.DEFAULT_SUBJECT); $('#tBody').val(htmlText(taxConf.DEFAULT_BODY)); $('#tSaved').text('저장을 눌러야 반영됩니다'); });
-		showPage((function() { try { return localStorage.getItem('payslipPage'); } catch (e) { return null; } })() === 'tax' ? 'tax' : 'slip');
+		showPage(qPage ? qPage[1] : (function() { try { return localStorage.getItem('payslipPage'); } catch (e) { return null; } })() === 'tax' ? 'tax' : 'slip');
 		load();
 	});
 
@@ -265,7 +271,7 @@
 	var page = 'slip', taxConf = null;
 	function showPage(key) {
 		page = key;
-		try { localStorage.setItem('payslipPage', key); } catch (e) {}
+		if (!EMBED) try { localStorage.setItem('payslipPage', key); } catch (e) {}
 		$('#pageTabs').empty().append(hrTab('slip', '급여명세서', '', key === 'slip')).append(hrTab('tax', '세무서 자료', '', key === 'tax'));
 		$('[data-page]').each(function() { $(this).prop('hidden', $(this).attr('data-page') !== key); });
 		$('#chks').prop('hidden', key !== 'slip');
@@ -283,7 +289,7 @@
 	function loadTax(after) {
 		paintTaxRange();
 		var want = ym;
-		hrPost('/admin/payslip/taxConfData.do', { YM: want }, function(res) {
+		hrPost('/admin/pay/slip/taxConfData.do', { YM: want }, function(res) {
 			if (want !== ym) return; // 달을 빨리 넘기면 늦게 온 답은 버린다
 			taxConf = res.result;
 			var pv = taxConf.preview;
@@ -337,7 +343,7 @@
 	function saveTax(after, fail) {
 		var p = { SUBJECT: $('#tSubject').val(), BODY: textHtml($('#tBody').val()), CC: $('#tCc').val(), CC_SELF: $('#tCcSelf').prop('checked') ? 'Y' : 'N' };
 		if ($('#tNote').val() !== noteLoaded) { p.YM = ym; p.NOTE = $('#tNote').val(); }
-		hrPost('/admin/payslip/saveTaxConfData.do', p, function() {
+		hrPost('/admin/pay/slip/saveTaxConfData.do', p, function() {
 			if (typeof after === 'function') after(); else { loadTax(); bootbox.alert('저장했습니다.'); }
 		}, typeof fail === 'function' ? fail : undefined);
 	}
@@ -356,7 +362,7 @@
 				row('입·퇴사', document.createTextNode('입사 ' + pv.IN_CNT + '명 · 퇴사 ' + pv.OUT_CNT + '명'));
 				row('첨부', $('<span>').text(ym.substring(0, 4) + '년 1월~' + Number(ym.substring(5)) + '월 시트 · 주민번호 전체 포함(본문 표는 뒷자리 가림)'));
 				$('#taxPvSubject').text(pv.SUBJECT);
-				$('#taxPvFile').text(pv.FILE).attr('href', '/admin/payslip/taxExcel.do?YM=' + ym);
+				$('#taxPvFile').text(pv.FILE).attr('href', '/admin/pay/slip/taxExcel.do?YM=' + ym);
 				// 스크립트가 돌지 않는 틀 안에서만 그린다
 				$('#taxPvBody').attr('srcdoc', '<!doctype html><meta charset="utf-8"><body style="font:13px/1.6 \'Malgun Gothic\',sans-serif;margin:14px;color:#15191d">' + pv.BODY + '</body>');
 				var why = !pv.CLOSED ? dpYmLabel(ym) + '은 아직 작성중이라 세무서로는 보낼 수 없습니다. 급여관리에서 마감한 뒤 보내세요(시험 발송은 됩니다).' : !taxConf.ready ? '보내는 계정의 연결 확인이 안 됐습니다. 시스템관리 › 메일 설정에서 연결 확인을 해 주세요.' : !pv.TO ? '받는 주소가 없습니다. 시스템관리 › 메일 설정의 「세무서 급여 자료」에서 넣어 주세요.' : pv.SENT ? '이 달은 이미 보냈습니다. 다시 보내면 제목 앞에 [정정] 이 붙습니다.' : '';
@@ -373,7 +379,7 @@
 		var $b = $(testTo ? '#btnTaxTest' : '#btnTaxGo'), label = $b.text();
 		$b.prop('disabled', true).text('보내는 중…');
 		function done() { $b.prop('disabled', false).text(label); }
-		hrPost('/admin/payslip/sendTaxData.do', { YM: ym, TEST_TO: testTo }, function(res) {
+		hrPost('/admin/pay/slip/sendTaxData.do', { YM: ym, TEST_TO: testTo }, function(res) {
 			done();
 			if (testTo) { bootbox.alert(res.result + ' 로 시험 메일을 보냈습니다.'); return; }
 			$('#taxModal').modal('hide');
@@ -388,7 +394,7 @@
 	function typeText(r) { var t = typesOf(r); return t.indexOf('REGULAR') >= 0 || t.indexOf('PROBATION') >= 0 ? '정규' + (t.length > 1 && t.some(function(x) { return x !== 'REGULAR' && x !== 'PROBATION'; }) ? ' 외' : '') : TYPE_NM[t[0]] || t[0] || ''; }
 
 	function load() {
-		hrPost('/admin/payslip/listData.do', { YM: ym }, function(res) {
+		hrPost('/admin/pay/slip/listData.do', { YM: ym }, function(res) {
 			rows = res.result.rows; monthClosed = res.result.closed; ready = res.result.ready; secretViewer = res.result.secretViewer;
 			$('#payDt').text('지급일자 ' + (res.result.PAY_DT || ''));
 			render();
@@ -434,7 +440,7 @@
 				.append($('<td>').append(r.HAS_BIRTH ? $('<span class="dp-pill ok">').text('●●●●●●●● 있음') : $('<span class="dp-pill bad" title="인사카드에 주민번호를 넣어야 암호를 걸 수 있습니다">').text('주민번호 없음')))
 				.append($('<td>').append(r.EMAIL ? document.createTextNode(r.EMAIL) : $('<span class="dp-pill bad" title="인사카드의 개인 메일">').text('없음')))
 				.append($('<td>').append(lastPill(r)))
-				.append($('<td>').append($('<a class="btn btn-sm btn-outline-secondary py-0" target="_blank" rel="noopener">').attr({ href: '/admin/payslip/preview.do?YM=' + ym + '&STAFF_SQ=' + r.STAFF_SQ, 'aria-label': r.STAFF_NM + ' 명세서 미리보기' }).text('👁 미리보기'))));
+				.append($('<td>').append($('<a class="btn btn-sm btn-outline-secondary py-0" target="_blank" rel="noopener">').attr({ href: '/admin/pay/slip/preview.do?YM=' + ym + '&STAFF_SQ=' + r.STAFF_SQ, 'aria-label': r.STAFF_NM + ' 명세서 미리보기' }).text('👁 미리보기'))));
 		});
 		paintBar();
 	}
@@ -459,7 +465,7 @@
 		var l = r.LAST, $p = $('<button type="button" class="dp-pill ps-log">').addClass(!l ? '' : l.RESULT === 'OK' ? 'ok' : 'bad').text(!l ? '미발송' : (l.RESULT === 'OK' ? '📧 ' : '📧 실패 ') + l.REG_DT)
 			.attr('aria-label', r.STAFF_NM + ' 발송 이력');
 		return $p.on('click', function() {
-			hrPost('/admin/payslip/logData.do', { YM: ym, STAFF_SQ: r.STAFF_SQ }, function(res) {
+			hrPost('/admin/pay/slip/logData.do', { YM: ym, STAFF_SQ: r.STAFF_SQ }, function(res) {
 				var $t = $('<table class="table table-sm cal-table mb-0">').append('<thead><tr><th>일시</th><th>누가</th><th>받는 메일</th><th>결과</th></tr></thead>'), $b = $('<tbody>').appendTo($t);
 				res.result.forEach(function(x) {
 					$b.append($('<tr>').append($('<td>').text(x.REG_DT)).append($('<td>').text(x.EMPLY_NM || '')).append($('<td>').text(x.TO_ADDR || '—'))
@@ -514,7 +520,7 @@
 			}
 			$('#sendProgress').text('보내는 중 ' + (total - queue.length) + ' / ' + total);
 			$('#sendList tr[data-sq=' + r.STAFF_SQ + '] .res').html('<span class="dp-pill warn">보내는 중…</span>');
-			$.post('/admin/payslip/sendData.do', { YM: ym, STAFF_SQ: r.STAFF_SQ }).done(function(res) {
+			$.post('/admin/pay/slip/sendData.do', { YM: ym, STAFF_SQ: r.STAFF_SQ }).done(function(res) {
 				if (res && res.result) result(r, res.result.RESULT === 'OK', res.result.MSG); else result(r, false, (res && res.error) || '응답을 읽지 못했습니다');
 				// 설정·마감 문제처럼 모두에게 같은 오류면 더 보내지 않는다
 				if (res && res.error) { queue.forEach(function(x) { result(x, false, '보내지 않음'); }); queue = []; }
@@ -527,7 +533,7 @@
 	// ── 보내는 메일 설정 ──
 
 	function openConf() {
-		hrPost('/admin/payslip/confData.do', {}, function(res) {
+		hrPost('/admin/pay/slip/confData.do', {}, function(res) {
 			conf = res.result;
 			$('#cVars').empty().append(conf.VARS.map(function(v) { return $('<button type="button" class="ps-var">').text('{' + v + '}').on('click', function() { insertVar('{' + v + '}'); }); }));
 			$('#cSubject').val(conf.SUBJECT);
@@ -548,7 +554,7 @@
 			var $act = $('<td>');
 			if (h.KIND_CD === 'BODY') $act.append($('<button type="button" class="btn btn-sm btn-outline-secondary py-0 mr-1">이 버전 보기</button>').on('click', function() { showVersion(h); }))
 				.append($('<button type="button" class="btn btn-sm btn-outline-secondary py-0">이 버전으로 되돌리기</button>').on('click', function() {
-					bootbox.confirm(h.REG_DT + ' 버전의 제목·내용으로 되돌릴까요?', function(ok) { if (ok) hrPost('/admin/payslip/revertBodyData.do', { HIST_SQ: h.HIST_SQ }, reloadConf); });
+					bootbox.confirm(h.REG_DT + ' 버전의 제목·내용으로 되돌릴까요?', function(ok) { if (ok) hrPost('/admin/pay/slip/revertBodyData.do', { HIST_SQ: h.HIST_SQ }, reloadConf); });
 				}));
 			$h.append($('<tr>').append($('<td>').text(h.REG_DT)).append($('<td>').text(h.EMPLY_NM || h.EMPLY_ID)).append($('<td>').text(h.SUMMARY)).append($act));
 		});
@@ -558,7 +564,7 @@
 	}
 
 	function reloadConf(after) {
-		hrPost('/admin/payslip/confData.do', {}, function(res) {
+		hrPost('/admin/pay/slip/confData.do', {}, function(res) {
 			var keep = confTab;
 			conf = res.result;
 			paintConf();
@@ -624,20 +630,20 @@
 	}
 
 	function saveBody() {
-		hrPost('/admin/payslip/saveBodyData.do', { SUBJECT: $('#cSubject').val(), BODY: editorHtml() }, function() { reloadConf(function() { bootbox.alert('메일 내용을 저장했습니다.'); }); });
+		hrPost('/admin/pay/slip/saveBodyData.do', { SUBJECT: $('#cSubject').val(), BODY: editorHtml() }, function() { reloadConf(function() { bootbox.alert('메일 내용을 저장했습니다.'); }); });
 	}
 
 	function testSend() {
 		var $b = $('#btnTest').prop('disabled', true).text('보내는 중…');
 		function done() { $b.prop('disabled', false).text('✉ 시험 발송 (내 메일로)'); }
-		hrPost('/admin/payslip/testSendData.do', { SUBJECT: $('#cSubject').val(), BODY: editorHtml() }, function(res) {
+		hrPost('/admin/pay/slip/testSendData.do', { SUBJECT: $('#cSubject').val(), BODY: editorHtml() }, function(res) {
 			done();
 			bootbox.alert(res.result + ' 로 시험 메일을 보냈습니다. 첨부 PDF 암호는 19900101 입니다(예시 값). 지금 화면의 문구로 보냈고, 저장은 따로 눌러야 합니다.');
 		}, done);
 	}
 
 	function showVersion(h) {
-		hrPost('/admin/payslip/bodyVersionData.do', { HIST_SQ: h.HIST_SQ }, function(res) {
+		hrPost('/admin/pay/slip/bodyVersionData.do', { HIST_SQ: h.HIST_SQ }, function(res) {
 			var $f = $('<iframe sandbox title="메일 내용" style="width:100%;height:50vh;border:1px solid rgba(17,17,17,.12);border-radius:6px">')
 				.attr('srcdoc', '<!doctype html><meta charset="utf-8"><body style="font:13px/1.6 \'Malgun Gothic\',sans-serif;margin:14px">' + (res.result.BODY || '') + '</body>');
 			dpInfo(h.REG_DT + ' 버전', $('<div>').append($('<div class="mb-2">').append('<b>제목</b> ').append(document.createTextNode(res.result.SUBJECT || ''))).append($f));

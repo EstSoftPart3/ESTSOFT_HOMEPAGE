@@ -22,7 +22,7 @@ import com.eep.bo.deploy.service.PayslipService;
 import com.eep.bo.deploy.service.SecretFilter;
 
 /**
- * 급여 - 급여명세서(/admin/payslip). 권한은 메뉴의 AUTH_PATTERN 으로 인터셉터가 막고,
+ * 급여관리 화면의 「급여명세서」·「세무서 자료」 탭(/admin/pay/slip, 급여관리 메뉴의 /admin/pay/** 권한을 같이 쓴다). 권한은 메뉴의 AUTH_PATTERN 으로 인터셉터가 막고,
  * 시크릿 직원은 급여관리와 같이 시크릿 계정에게만 보이고 그 밖의 요청은 거부한다.
  */
 @Controller
@@ -34,12 +34,12 @@ public class BoPayslipController {
 	@Autowired
 	private SecretFilter secret;
 
-	@RequestMapping("/admin/payslip/openPayslipList.do")
+	@RequestMapping("/admin/pay/slip/openPayslipList.do")
 	public ModelAndView openPayslipList() {
 		return new ModelAndView("bo/deploy/payslip_list");
 	}
 
-	@RequestMapping(value = "/admin/payslip/listData.do", method = RequestMethod.POST)
+	@RequestMapping(value = "/admin/pay/slip/listData.do", method = RequestMethod.POST)
 	public ModelAndView listData(@RequestParam("YM") String ym, HttpSession session) {
 		return run(() -> {
 			SecretFilter.View v = secret.view(loginId(session));
@@ -50,7 +50,7 @@ public class BoPayslipController {
 	}
 
 	/** 미리보기: 암호 없는 PDF 를 브라우저에서 바로 본다 */
-	@RequestMapping(value = "/admin/payslip/preview.do", method = RequestMethod.GET)
+	@RequestMapping(value = "/admin/pay/slip/preview.do", method = RequestMethod.GET)
 	public void preview(@RequestParam("YM") String ym, @RequestParam("STAFF_SQ") int staffSq, HttpSession session, HttpServletResponse response) throws IOException {
 		try {
 			secret.view(loginId(session)).guard(staffSq);
@@ -62,7 +62,7 @@ public class BoPayslipController {
 	}
 
 	/** 고른 사람들의 암호 걸린 PDF 묶음 */
-	@RequestMapping(value = "/admin/payslip/zip.do", method = RequestMethod.POST)
+	@RequestMapping(value = "/admin/pay/slip/zip.do", method = RequestMethod.POST)
 	public void zip(@RequestParam("YM") String ym, @RequestParam("STAFF_SQ") String staffSqs, HttpSession session, HttpServletResponse response) throws IOException {
 		try {
 			SecretFilter.View v = secret.view(loginId(session));
@@ -77,7 +77,7 @@ public class BoPayslipController {
 		}
 	}
 
-	@RequestMapping(value = "/admin/payslip/sendData.do", method = RequestMethod.POST)
+	@RequestMapping(value = "/admin/pay/slip/sendData.do", method = RequestMethod.POST)
 	public ModelAndView sendData(@RequestParam("YM") String ym, @RequestParam("STAFF_SQ") int staffSq, HttpServletRequest request, HttpSession session) {
 		return run(() -> {
 			secret.view(loginId(session)).guard(staffSq);
@@ -85,7 +85,7 @@ public class BoPayslipController {
 		});
 	}
 
-	@RequestMapping(value = "/admin/payslip/logData.do", method = RequestMethod.POST)
+	@RequestMapping(value = "/admin/pay/slip/logData.do", method = RequestMethod.POST)
 	public ModelAndView logData(@RequestParam("YM") String ym, @RequestParam("STAFF_SQ") int staffSq, HttpSession session) {
 		return run(() -> {
 			secret.view(loginId(session)).guard(staffSq);
@@ -95,12 +95,12 @@ public class BoPayslipController {
 
 	// ── 보내는 메일 설정 ──
 
-	@RequestMapping(value = "/admin/payslip/confData.do", method = RequestMethod.POST)
+	@RequestMapping(value = "/admin/pay/slip/confData.do", method = RequestMethod.POST)
 	public ModelAndView confData() {
 		return run(() -> service.conf());
 	}
 
-	@RequestMapping(value = "/admin/payslip/saveBodyData.do", method = RequestMethod.POST)
+	@RequestMapping(value = "/admin/pay/slip/saveBodyData.do", method = RequestMethod.POST)
 	public ModelAndView saveBodyData(@RequestParam("SUBJECT") String subject, @RequestParam("BODY") String body, HttpSession session) {
 		return run(() -> {
 			service.saveBody(subject, body, loginId(session));
@@ -108,12 +108,12 @@ public class BoPayslipController {
 		});
 	}
 
-	@RequestMapping(value = "/admin/payslip/bodyVersionData.do", method = RequestMethod.POST)
+	@RequestMapping(value = "/admin/pay/slip/bodyVersionData.do", method = RequestMethod.POST)
 	public ModelAndView bodyVersionData(@RequestParam("HIST_SQ") long histSq) {
 		return run(() -> service.bodyVersion(histSq));
 	}
 
-	@RequestMapping(value = "/admin/payslip/revertBodyData.do", method = RequestMethod.POST)
+	@RequestMapping(value = "/admin/pay/slip/revertBodyData.do", method = RequestMethod.POST)
 	public ModelAndView revertBodyData(@RequestParam("HIST_SQ") long histSq, HttpSession session) {
 		return run(() -> {
 			service.revertBody(histSq, loginId(session));
@@ -121,7 +121,7 @@ public class BoPayslipController {
 		});
 	}
 
-	@RequestMapping(value = "/admin/payslip/testSendData.do", method = RequestMethod.POST)
+	@RequestMapping(value = "/admin/pay/slip/testSendData.do", method = RequestMethod.POST)
 	public ModelAndView testSendData(@RequestParam(value = "SUBJECT", defaultValue = "") String subject, @RequestParam(value = "BODY", defaultValue = "") String body,
 			HttpServletRequest request, HttpSession session) {
 		return run(() -> service.testSend(subject, body, baseUrl(request), loginId(session)));
@@ -130,7 +130,7 @@ public class BoPayslipController {
 	// ── 세무서 자료 ──
 
 	/** 그해 1월~YM 급여 엑셀. 시크릿 직원은 시크릿 계정이 받을 때만 들어간다 */
-	@RequestMapping(value = "/admin/payslip/taxExcel.do", method = RequestMethod.GET)
+	@RequestMapping(value = "/admin/pay/slip/taxExcel.do", method = RequestMethod.GET)
 	public void taxExcel(@RequestParam("YM") String ym, HttpSession session, HttpServletResponse response) throws IOException {
 		try {
 			SecretFilter.View v = secret.view(loginId(session));
@@ -142,7 +142,7 @@ public class BoPayslipController {
 		}
 	}
 
-	@RequestMapping(value = "/admin/payslip/taxConfData.do", method = RequestMethod.POST)
+	@RequestMapping(value = "/admin/pay/slip/taxConfData.do", method = RequestMethod.POST)
 	public ModelAndView taxConfData(@RequestParam(value = "YM", required = false) String ym, HttpSession session) {
 		return run(() -> {
 			Map<String, Object> out = service.taxConf();
@@ -155,7 +155,7 @@ public class BoPayslipController {
 	}
 
 	/** NOTE 는 YM 달의 특이사항. 안 보내면 그대로 둔다 */
-	@RequestMapping(value = "/admin/payslip/saveTaxConfData.do", method = RequestMethod.POST)
+	@RequestMapping(value = "/admin/pay/slip/saveTaxConfData.do", method = RequestMethod.POST)
 	public ModelAndView saveTaxConfData(@RequestParam("SUBJECT") String subject, @RequestParam("BODY") String body, @RequestParam(value = "CC", defaultValue = "") String cc,
 			@RequestParam(value = "CC_SELF", defaultValue = "Y") String ccSelf, @RequestParam(value = "YM", required = false) String ym, @RequestParam(value = "NOTE", required = false) String note,
 			HttpSession session) {
@@ -166,7 +166,7 @@ public class BoPayslipController {
 	}
 
 	/** TEST_TO 가 있으면 그 주소로만 시험 발송 */
-	@RequestMapping(value = "/admin/payslip/sendTaxData.do", method = RequestMethod.POST)
+	@RequestMapping(value = "/admin/pay/slip/sendTaxData.do", method = RequestMethod.POST)
 	public ModelAndView sendTaxData(@RequestParam("YM") String ym, @RequestParam(value = "TEST_TO", defaultValue = "") String testTo, HttpServletRequest request, HttpSession session) {
 		return run(() -> {
 			SecretFilter.View v = secret.view(loginId(session));

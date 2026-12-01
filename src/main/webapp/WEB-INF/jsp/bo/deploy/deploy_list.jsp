@@ -192,6 +192,12 @@
 					<button type="button" class="btn btn-sm btn-primary ml-2" id="btnAdd"><i class="fas fa-plus"></i> 추가</button>
 				</div>
 				<div class="card-body">
+					<c:if test="${payMode}">
+					<%-- 급여 모드 화면 탭: 급여관리(이 표) · 급여명세서 · 세무서 자료(뒤 둘은 payslip_list.jsp 를 틀 안에 띄운다) --%>
+					<div class="cate-tabs px-3 pt-2" id="payTabs" role="tablist" aria-label="급여 화면 구분"></div>
+					<iframe id="payFrame" title="급여명세서·세무서 자료" style="display:none;width:100%;height:calc(100vh - 150px);min-height:480px;border:0"></iframe>
+					</c:if>
+					<div id="payMain">
 					<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 체크 칩·검색·도구, 2줄 상태 탭, 3줄 시크릿·드롭다운. dp-act 는 투입 현황 탭에서만 --%>
 					<div class="bo-flt">
 						<div class="flt-row">
@@ -230,6 +236,7 @@
 							</div>
 						</div>
 						<div id="timelineView" class="table-responsive" style="display:none"></div>
+					</div>
 					</div>
 				</div>
 			<%@ include file="/WEB-INF/jsp/bo/boinclude/page_close.jspf"%>
@@ -447,11 +454,28 @@
 			} });
 		});
 		$('#btnImport').on('click', function() { payPop(0, 0, true); });
+		$('#payTabs').on('click', '.cate-tab', function() { payTabShow($(this).attr('data-tab')); });
+		// 달을 바꾸면 틀 안 화면도 그 달로(ym 이 바뀐 뒤에 돌게 한 박자 늦춘다)
+		$('#ym, #prevYm, #nextYm').on('change click', function() { setTimeout(function() { payTabShow(payTab); }, 0); });
+		payTabShow(/[?&]sub=(slip|tax)\b/.test(payQuery) ? RegExp.$1 : 'main');
 		// 메모·이력 버튼(예전에는 급여관리를 새 탭으로 열던 링크)은 이 화면 위 급여 상세 팝업으로
 		$(document).on('click', '#dpBody a.pl-btn[href*="openPayList.do"]', function(e) {
 			var o = /[?&]open=(\d+)/.exec(this.getAttribute('href')), t = /[?&]tab=(\d)/.exec(this.getAttribute('href'));
 			if (o) { e.preventDefault(); payPop(+o[1], t ? +t[1] : 0); }
 		});
+	}
+	// 화면 탭: 급여관리(이 표) / 급여명세서 / 세무서 자료. 뒤 둘은 같은 달로 틀 안에 띄우고, 표로 돌아오면 급여를 다시 읽는다(그사이 마감이 바뀌었을 수 있다)
+	var payTab = 'main', payFrameSrc = '';
+	function payTabShow(key) {
+		var back = payTab !== 'main' && key === 'main', main = key === 'main';
+		payTab = key;
+		$('#payTabs').empty().append(hrTab('main', '급여관리', '', main)).append(hrTab('slip', '급여명세서', '', key === 'slip')).append(hrTab('tax', '세무서 자료', '', key === 'tax'));
+		$('#payMain').toggle(main);
+		$('#btnImport, #btnClose').toggle(main);
+		var src = main ? '' : '/admin/pay/slip/openPayslipList.do?embed=1&page=' + key + '&ym=' + ym;
+		if (src !== payFrameSrc) $('#payFrame').attr('src', (payFrameSrc = src) || 'about:blank');
+		$('#payFrame').toggle(!main);
+		if (back && data) loadPay(render);
 	}
 	// 그 달 마감 상태·지급일자
 	function payHead(res) {
