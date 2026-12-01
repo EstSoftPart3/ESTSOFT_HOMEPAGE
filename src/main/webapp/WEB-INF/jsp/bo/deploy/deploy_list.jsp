@@ -43,7 +43,7 @@
 	/* 투입 상세 프로젝트 이력은 얇게: 한 줄에 기간·일자·달 수를 나란히, 칸 여백 줄임 */
 	.prj-main .sc-table td { padding: 3px 6px; line-height: 1.35; }
 	.prj-main .sc-table .sc-yr td { padding: 2px 8px 2px 34px; font-size: 11.5px; }
-	.prj-main .sc-per b { font-size: 12px; } .prj-main .sc-per .sc-days, .prj-main .sc-per small { display: inline; margin-left: 6px; }
+	.prj-main .sc-per b { font-size: 12px; display: inline; } .prj-main .sc-per .sc-days, .prj-main .sc-per small { display: inline; margin-left: 6px; }
 	.prj-main .sc-work > div, .prj-main .sc-work > small { display: inline; margin-right: 6px; }
 	.prj-main .sc-pill { font-size: 10.5px; padding: 0 6px; line-height: 16px; }
 	.prj-main .sc-rail::after { width: 8px; height: 8px; left: 9px; margin-top: -4px; }
