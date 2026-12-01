@@ -206,7 +206,7 @@ public class PayCalcCheck {
 		ov.get(1).put("EMP_TYPE_CD", "ETC_P4H");
 		same(BoPayrollService.pickPrimary(ov), ov.get(0), "정규 없으면 본인 계약(알바) 건이 기준");
 		// 기본 계산 과정 글: 정규·수습 첫 달·프리 일할
-		same(PayCalc.salariedHow("REGULAR", 4200000, "2026-11", LocalDate.parse("2025-10-13"), null, LocalDate.parse("2026-11-30")), "계약단가 4,200,000 − 식대 200,000 = 4,000,000", "정규 계산 글");
+		same(PayCalc.salariedHow("REGULAR", 4200000, "2026-11", LocalDate.parse("2025-10-13"), null, LocalDate.parse("2026-11-30")), "월 급여 4,200,000 − 식대 200,000 = 4,000,000", "정규 계산 글");
 		same(PayCalc.salariedHow("PROBATION", 3000000, "2026-09", LocalDate.parse("2026-09-14"), null, LocalDate.parse("2026-09-30")), "수습급여 2,160,000 × 17/30일 = 1,224,000 (입사 첫 달)", "수습 첫 달 글");
 		same(PayCalc.prorateHow(4700000, 6, 30), "(계약단가 4,700,000 ÷ 30일) × 6일 = 940,000", "일할 글");
 		Map<String, Object> hr = new HashMap<>(), hd = new HashMap<>();
@@ -239,7 +239,7 @@ public class PayCalcCheck {
 		ad.put("BASE_AMT", 2200000L);
 		same(BoPayrollService.fixedAllow(ar), 600000L, "고정 수당 합");
 		same(BoPayrollService.baseHow(ar, java.util.Collections.singletonList(ad)).get(0),
-				"내부영업 · 만근 : 계약단가 3,000,000 − 식대 200,000 = 2,800,000 − 수당(연구비·운전보조·자녀보육·유류비) 600,000 = 2,200,000", "수당까지 뺀 기본 글");
+				"내부영업 · 만근 : 월 급여 3,000,000 − 식대 200,000 = 2,800,000 − 수당(연구비·운전보조·자녀보육·유류비) 600,000 = 2,200,000", "수당까지 뺀 기본 글");
 		secret();
 		payslip();
 		ledger();
@@ -254,6 +254,7 @@ public class PayCalcCheck {
 		od.put("PAY_YM", "2026-10"); od.put("STAFF_SQ", 9); od.put("DEPLOY_TYPE", "REGULAR"); od.put("OFFICE_YN", "Y"); od.put("BASE_AMT", 7800000L);
 		Map<String, Object> derived = BoPayrollService.derive(new ArrayList<>(java.util.Collections.singletonList(or)), new ArrayList<>(java.util.Collections.singletonList(od))).get(0);
 		same(derived.get("OFFICE") + "|" + derived.get("PROFIT") + "|" + derived.get("PAY_TOTAL"), "true|0|7800000", "내근직은 영업이익에서 빠지고 급여는 그대로");
+		contractPay();
 		System.out.println("PayCalcCheck OK");
 	}
 
@@ -542,6 +543,29 @@ public class PayCalcCheck {
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		wb.write(out);
 		return out.toByteArray();
+	}
+
+	/** 인사카드 계약의 그 달 월 급여·구성(이슬이: 시작 6,000,000, 26.08 6,600,000 연구·자녀·식대 20만) */
+	private static void contractPay() {
+		Map<String, Object> c = new HashMap<>(), g = new HashMap<>(), mid = new HashMap<>();
+		c.put("APPLY_DT", "0000-00-00"); c.put("MONTH_AMT", 6000000L);
+		g.put("APPLY_DT", "2026-08-01"); g.put("MONTH_AMT", 6600000L); g.put("MEAL_AMT", 200000L); g.put("RESEARCH_AMT", 200000L); g.put("DRIVE_AMT", 0L); g.put("CHILD_AMT", 200000L); g.put("FUEL_AMT", 0L);
+		List<Map<String, Object>> rows = new ArrayList<>(java.util.Arrays.asList(c, g));
+		same(java.util.Arrays.toString(com.eep.bo.staff.service.StaffContractService.effective(rows, "2026-07-01", 31)), "[6000000, -1, -1, -1, -1, -1]", "변경 전 달은 시작 금액, 구성 모름");
+		same(java.util.Arrays.toString(com.eep.bo.staff.service.StaffContractService.effective(rows, "2026-10-01", 31)), "[6600000, 200000, 200000, 0, 200000, 0]", "변경 뒤 달은 새 금액·구성");
+		// 달 중간(11/16) 6,930,000 으로: 15일 × 6,600,000/30 + 15일 × 6,930,000/30
+		mid.put("APPLY_DT", "2026-11-16"); mid.put("MONTH_AMT", 6930000L);
+		rows.add(mid);
+		same(com.eep.bo.staff.service.StaffContractService.effective(rows, "2026-11-01", 30)[0], 6600000L * 15 / 30 + 6930000L * 15 / 30, "달 중간 변경은 날짜로 나눔");
+		Map<String, Object> p = new HashMap<>();
+		p.put("CHILD_AMT", "250000");
+		boolean blocked = false;
+		try { com.eep.bo.staff.service.StaffContractService.allows(p, 6000000L); } catch (IllegalArgumentException e) { blocked = true; }
+		same(blocked, true, "비과세 한도 넘으면 막음");
+		p.put("CHILD_AMT", "0"); p.put("DRIVE_AMT", "150000"); p.put("FUEL_AMT", "100000");
+		blocked = false;
+		try { com.eep.bo.staff.service.StaffContractService.allows(p, 6000000L); } catch (IllegalArgumentException e) { blocked = true; }
+		same(blocked, true, "운전보조 + 유류비 합 한도");
 	}
 
 	private static void same(Object actual, Object expected, String what) {

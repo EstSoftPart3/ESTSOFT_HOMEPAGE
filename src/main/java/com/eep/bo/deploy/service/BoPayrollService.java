@@ -28,7 +28,9 @@ public class BoPayrollService {
 	static final List<String> DED_FIELDS = Arrays.asList("NP_AMT", "HI_AMT", "LTC_AMT", "EI_AMT", "ACC_AMT", "IT_AMT", "LIT_AMT",
 			"NP_SETTLE", "HI_SETTLE", "EI_SETTLE", "LTC_SETTLE", "IT_SETTLE", "LIT_SETTLE", "MUTUAL_AMT", "ETC_DED");
 	/** 자동으로 채우는 칸. 사람이 고치면 MANUAL_FIELDS 에 남기고, 빈 값으로 고치면 다시 자동이 된다 */
-	private static final List<String> AUTO_FIELDS = Arrays.asList("BASE_AMT", "MEAL_AMT", "BONUS_AMT");
+	private static final List<String> AUTO_FIELDS = Arrays.asList("BASE_AMT", "MEAL_AMT", "BONUS_AMT", "RESEARCH_AMT", "DRIVE_AMT", "CHILD_AMT", "FUEL_AMT");
+	/** 인사카드 계약 구성에서 채우는 고정 수당(순서 = monthPay 의 2~5번) */
+	static final List<String> ALLOW_FIELDS = Arrays.asList("RESEARCH_AMT", "DRIVE_AMT", "CHILD_AMT", "FUEL_AMT");
 	/** 공제가 있어야 하는 고용형태. 기타계약·외부업체·사업자프리는 공제가 없는 것이 정상이다 */
 	private static final Set<String> NEED_DED = new HashSet<>(Arrays.asList("REGULAR", "PROBATION", "SPECIAL", "EMP_INS"));
 	private static final String SS_IMPORT = "payImport";
@@ -711,6 +713,8 @@ public class BoPayrollService {
 		mapper.selectPayrollDetails(one("YM", ym)).forEach(d -> oldDetail.put(d.get("STAFF_SQ") + "/" + d.get("DEPLOY_SQ"), n(d.get("BASE_RAW"))));
 		Map<String, Long> baseAdj = new HashMap<>();
 		mapper.selectPayAdjs(one("APPLY_YM", ym)).forEach(j -> { if ("BASE".equals(j.get("KIND_CD"))) baseAdj.merge(str(j.get("DEPLOY_SQ")), n(j.get("AMT")), Long::sum); });
+		// 정규·수습의 월 급여와 수당 구성은 인사카드 계약(급여 변경 줄)이 기준. 계약이 없으면 투입 건의 계약단가
+		Map<String, long[]> cpay = contracts.monthPay(ym);
 		List<Object> keepDeploy = new ArrayList<>(), keepStaff = new ArrayList<>();
 		for (List<Map<String, Object>> rows : byStaff.values()) {
 			Map<String, Object> staff = rows.get(0);
@@ -743,8 +747,12 @@ public class BoPayrollService {
 			boolean hasOwn = overlap.stream().anyMatch(x -> PayCalc.isOwn(str(x.get("EMP_TYPE_CD"))));
 			Set<String> manualNow = manual(existing.getOrDefault(staff.get("STAFF_SQ"), new HashMap<>()));
 			long base = 0, meal = 0;
+			long[] cp = PayCalc.isSalaried(type) ? cpay.get(String.valueOf(staff.get("STAFF_SQ"))) : null;
+			boolean cpKnown = cp != null && (cp[1] >= 0 || cp[2] >= 0 || cp[3] >= 0 || cp[4] >= 0 || cp[5] >= 0);
 			for (Map<String, Object> d : overlap) {
 				int days = (Integer) d.get("WORK_DAYS");
+				// 기준 건(정규·수습)은 인사카드 계약의 그 달 월 급여, 나머지는 투입 건 계약단가
+				long cost = d == primary && cp != null && PayCalc.isSalaried(str(d.get("EMP_TYPE_CD"))) ? cp[0] : n(d.get("COST_PRICE"));
 				long b;
 				// 건마다 그 건의 형태로 계산한다: 정규 옆의 외부·기타 계약도 엑셀처럼 그 건 계약단가를 일할로 더한다
 				if (!PayCalc.isSalaried(type) || !PayCalc.isSalaried(str(d.get("EMP_TYPE_CD")))) {
@@ -752,22 +760,29 @@ public class BoPayrollService {
 				} else if (d == primary) {
 					LocalDate end = PayCalc.date(d.get("END_DT"));
 					LocalDate lastDay = end != null && YearMonth.from(end).equals(m) ? end : m.atEndOfMonth();
-					long[] bm = PayCalc.salaried(type, n(d.get("COST_PRICE")), ym, PayCalc.date(staff.get("JOIN_DT")), PayCalc.date(d.get("PROB_END_DT")), lastDay);
+					LocalDate release = PayCalc.date(d.get("PROB_END_DT"));
+					long[] bm = PayCalc.salaried(type, cost, ym, PayCalc.date(staff.get("JOIN_DT")), release, lastDay);
 					b = bm[0];
 					meal = bm[1];
+					// 계약에 식대를 정해 두었으면 그 식대(정규 만근 갈래만: 수습 달은 수습급여 식이 따로 센다)
+					if (cpKnown && cp[1] >= 0 && (PayCalc.REGULAR.equals(type) || (release != null && !release.isAfter(m.atDay(1))))) {
+						b += meal - cp[1];
+						meal = cp[1];
+					}
 					if (PayCalc.REGULAR.equals(type) && leave != null && YearMonth.from(leave).equals(m)) {
-						b = PayCalc.leaveMonth(n(d.get("COST_PRICE")), days, total);
+						b = PayCalc.leaveMonth(cost, days, total);
 						meal = 0;
 					}
-					// 계약단가 = 기본 + 수당 전체(12/1 사용자 기준): 그 달 급여 줄에 넣어 둔 고정 수당(연구비·운전보조·자녀보육·유류비)도 기본에서 뺀다. 상여는 계약단가 밖
-					b = Math.max(0, b - fixedAllow(existing.get(staff.get("STAFF_SQ"))));
+					// 월 급여 = 기본 + 수당 전체(12/1 사용자 기준): 고정 수당(연구비·운전보조·자녀보육·유류비)도 기본에서 뺀다. 상여는 밖.
+					// 수당은 계약 구성이 있으면 그 값, 없으면 그 달 급여 줄에 넣어 둔 값
+					b = Math.max(0, b - (cpKnown ? Math.max(0, cp[2]) + Math.max(0, cp[3]) + Math.max(0, cp[4]) + Math.max(0, cp[5]) : fixedAllow(existing.get(staff.get("STAFF_SQ")))));
 				} else {
 					b = 0; // 고정급은 한 달에 한 번만
 				}
 				// 무급휴가: 이 투입 기간과 겹치는 날만큼 (계약단가 ÷ 월 일수) × 일수를 뺀다(달력일, 반차 0.5일)
 				int unpaidHalf = com.eep.bo.staff.service.StaffVacationService.unpaidHalfDays(unpaid.get(String.valueOf(staff.get("STAFF_SQ"))), PayCalc.date(d.get("START_DT")), PayCalc.date(d.get("END_DT")), ym);
 				if (unpaidHalf > 0 && b > 0) {
-					b = Math.max(0, b - PayCalc.unpaidCut(n(d.get("COST_PRICE")), unpaidHalf, total));
+					b = Math.max(0, b - PayCalc.unpaidCut(cost, unpaidHalf, total));
 				}
 				Long kept = oldDetail.get(d.get("STAFF_SQ") + "/" + d.get("DEPLOY_SQ"));
 				if (kept != null && manualNow.contains("D" + d.get("DEPLOY_SQ"))) {
@@ -786,7 +801,7 @@ public class BoPayrollService {
 				// 고객사 직접계약 금액만큼 우리 매출이 준다
 				long sale = Math.max(0, n(d.get("SALE_PRICE")) - n(d.get("CLIENT_DIRECT_AMT")));
 				row.put("SALE_PRICE", sale);
-				row.put("COST_PRICE", n(d.get("COST_PRICE")));
+				row.put("COST_PRICE", cost); // 정규·수습 기준 건은 그 달 월 급여(계산 근거 글과 맞춤)
 				// 같은 기간의 정규 건과 수습 건은 한 투입이라 매출은 기준 건 쪽에서만 센다
 				int saleDays = days;
 				if (d != primary && PayCalc.isSalaried(str(d.get("EMP_TYPE_CD"))) && PayCalc.isSalaried(type)) {
@@ -807,6 +822,10 @@ public class BoPayrollService {
 			auto.put("BASE_AMT", base);
 			auto.put("MEAL_AMT", meal);
 			auto.put("BONUS_AMT", bonus);
+			// 고정 수당: 계약 구성이 있으면 그 값, 없으면 지금 급여 줄 값 그대로(사람이 고친 칸은 아래에서 지킨다)
+			for (int i = 0; i < ALLOW_FIELDS.size(); i++) {
+				auto.put(ALLOW_FIELDS.get(i), cpKnown ? Math.max(0, cp[i + 2]) : cur == null ? 0L : n(cur.get(ALLOW_FIELDS.get(i))));
+			}
 			if (cur == null) {
 				mapper.insertPayroll(auto);
 			} else {
@@ -906,7 +925,7 @@ public class BoPayrollService {
 				how = "0 (고정급은 한 달에 한 건만 셉니다)";
 			} else if (PayCalc.REGULAR.equals(t) && PayCalc.date(r.get("LEAVE_DT")) != null && YearMonth.from(PayCalc.date(r.get("LEAVE_DT"))).equals(YearMonth.parse(ym))) {
 				long v = PayCalc.leaveMonth(cost, days, total);
-				how = v == b ? "퇴사 달: 계약단가 " + won(cost) + " × " + days + "/" + total + "일 = " + won(b) + " (식대 없음)" : won(b) + " (저장된 값)";
+				how = v == b ? "퇴사 달: 월 급여 " + won(cost) + " × " + days + "/" + total + "일 = " + won(b) + " (식대 없음)" : won(b) + " (저장된 값)";
 			} else {
 				YearMonth m = YearMonth.parse(ym);
 				LocalDate end = PayCalc.date(d.get("END_DT"));

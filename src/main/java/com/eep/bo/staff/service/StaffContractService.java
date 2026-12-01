@@ -54,14 +54,101 @@ public class StaffContractService {
 		} catch (RuntimeException e) {
 			System.out.println("STAFF_CONTRACT_SCHEMA_ERROR " + e.getClass().getSimpleName());
 		}
+		// 정규직 급여 구성(비과세 수당). 비면 모름(급여 계산은 그 달 급여 줄에 넣은 수당을 쓴다)
+		for (String t : new String[] { "TB_EEP_HR_CONTRACT_M", "TB_EEP_HR_CONTRACT_CHG_R" }) {
+			for (String c : ALLOWS) {
+				try {
+					jdbc.execute("ALTER TABLE " + t + " ADD COLUMN IF NOT EXISTS " + c + " BIGINT NULL");
+				} catch (RuntimeException e) {
+					System.out.println("STAFF_CONTRACT_SCHEMA_ERROR " + t + "." + c);
+				}
+			}
+		}
+	}
+
+	/** 급여 구성 칸: 식대·연구개발·운전보조·자녀보육·유류비 */
+	public static final String[] ALLOWS = { "MEAL_AMT", "RESEARCH_AMT", "DRIVE_AMT", "CHILD_AMT", "FUEL_AMT" };
+	/** 비과세 월 한도(식대·자가운전보조·연구보조·보육수당 각 월 20만 원). 유류비는 운전보조와 합쳐 이 안 */
+	public static final long ALLOW_MAX = 200000L;
+	private static final String ALLOW_COLS = ", MEAL_AMT, RESEARCH_AMT, DRIVE_AMT, CHILD_AMT, FUEL_AMT";
+
+	/** 구성 값 읽기·한도 검사 */
+	public static Long[] allows(Map<String, Object> p, Long month) {
+		Long[] a = new Long[ALLOWS.length];
+		long sum = 0;
+		for (int i = 0; i < a.length; i++) {
+			a[i] = amt(p.get(ALLOWS[i]));
+			if (a[i] != null && a[i] > ALLOW_MAX) throw new IllegalArgumentException("비과세 수당은 한 칸에 월 " + String.format("%,d", ALLOW_MAX) + "원까지입니다.");
+			sum += a[i] == null ? 0 : a[i];
+		}
+		if ((a[2] == null ? 0 : a[2]) + (a[4] == null ? 0 : a[4]) > ALLOW_MAX) throw new IllegalArgumentException("운전보조와 유류비는 합쳐서 월 " + String.format("%,d", ALLOW_MAX) + "원까지입니다.");
+		if (month != null && sum > month) throw new IllegalArgumentException("수당 합이 월 급여보다 큽니다.");
+		return a;
+	}
+
+	/** ALLOW_YN = Y 일 때만 구성을 저장한다(인사카드 계약 창은 구성을 보내지 않아 그대로 둔다) */
+	private void saveAllows(String table, String key, int sq, Map<String, Object> p) {
+		if (!"Y".equals(p.get("ALLOW_YN"))) return;
+		Long[] a = allows(p, amt(p.get("MONTH_AMT")));
+		jdbc.update("UPDATE " + table + " SET MEAL_AMT = ?, RESEARCH_AMT = ?, DRIVE_AMT = ?, CHILD_AMT = ?, FUEL_AMT = ? WHERE " + key + " = ?", a[0], a[1], a[2], a[3], a[4], sq);
+	}
+
+	/**
+	 * 그 달 정규·수습 급여(인사카드 계약 기준), 사람별 { 월 급여, 식대, 연구개발, 운전보조, 자녀보육, 유류비 }. 구성 칸은 모르면 -1.
+	 * 그 달 1일에 걸린 값이 기준이고, 달 중간에 바뀌면 월 급여만 날짜로 나눈다(구성은 새 값). 계약이 없거나 금액이 비면 빠진다(계약단가를 씀)
+	 */
+	public Map<String, long[]> monthPay(String ym) {
+		java.time.YearMonth m = java.time.YearMonth.parse(ym);
+		String first = m.atDay(1).toString(), last = m.atEndOfMonth().toString();
+		Map<String, long[]> out = new java.util.HashMap<>();
+		List<Map<String, Object>> cs = jdbc.queryForList("SELECT CONTRACT_SQ, STAFF_SQ, MONTH_AMT" + ALLOW_COLS + " FROM TB_EEP_HR_CONTRACT_M"
+				+ " WHERE EMP_TYPE_CD IN ('REGULAR','PROBATION') AND START_DT <= ? AND (END_DT IS NULL OR END_DT >= ?) ORDER BY STAFF_SQ, START_DT, CONTRACT_SQ", last, first);
+		List<Map<String, Object>> chg = jdbc.queryForList("SELECT G.CONTRACT_SQ, G.APPLY_DT, G.MONTH_AMT" + ALLOW_COLS.replace(", ", ", G.") + " FROM TB_EEP_HR_CONTRACT_CHG_R G"
+				+ " WHERE G.APPLY_DT <= ? ORDER BY G.APPLY_DT, G.CHG_SQ", last);
+		Map<String, Map<String, Object>> latest = new LinkedHashMap<>();
+		for (Map<String, Object> c : cs) latest.put(String.valueOf(c.get("STAFF_SQ")), c); // 같은 달 두 계약이면 나중 시작 계약
+		for (Map.Entry<String, Map<String, Object>> e : latest.entrySet()) {
+			Map<String, Object> start = new java.util.HashMap<>(e.getValue());
+			start.put("APPLY_DT", "0000-00-00");
+			List<Map<String, Object>> rows = new ArrayList<>();
+			rows.add(start);
+			for (Map<String, Object> g : chg) if (String.valueOf(g.get("CONTRACT_SQ")).equals(String.valueOf(start.get("CONTRACT_SQ")))) rows.add(g);
+			long[] r = effective(rows, first, m.lengthOfMonth());
+			if (r != null) out.put(e.getKey(), r);
+		}
+		return out;
+	}
+
+	/** rows: 적용일 순(첫 줄 = 계약 시작). 비어 있는 금액·구성은 앞 값을 잇는다 */
+	public static long[] effective(List<Map<String, Object>> rows, String first, int total) {
+		Long month = null, prev = null;
+		long[] al = { -1, -1, -1, -1, -1 };
+		int midDay = 0;
+		for (Map<String, Object> g : rows) {
+			String at = String.valueOf(g.get("APPLY_DT"));
+			if (at.substring(0, 7).compareTo(first.substring(0, 7)) > 0) break; // 다음 달 이후 변경
+			if (at.compareTo(first) > 0 && midDay == 0) { // 이 달 중간 변경: 1일 값은 prev, 그 날부터 새 값
+				prev = month;
+				midDay = Integer.parseInt(at.substring(8, 10));
+			}
+			Object v = g.get("MONTH_AMT");
+			if (v != null) month = ((Number) v).longValue();
+			for (int i = 0; i < ALLOWS.length; i++) {
+				Object a = g.get(ALLOWS[i]);
+				if (a != null) al[i] = ((Number) a).longValue();
+			}
+		}
+		if (month == null) return null;
+		long pay = midDay > 1 && prev != null ? prev * (midDay - 1) / total + month * (total - midDay + 1) / total : month;
+		return new long[] { pay, al[0], al[1], al[2], al[3], al[4] };
 	}
 
 	/** 계약 목록(최근 시작 먼저). 각 계약에 CHANGES(최근 먼저), FILES(파일 내용 없이) */
 	public List<Map<String, Object>> list(int staffSq) {
-		List<Map<String, Object>> cs = jdbc.queryForList("SELECT CONTRACT_SQ, EMP_TYPE_CD, START_DT, END_DT, PROB_END_DT, SETTLE_YN, ANNUAL_AMT, MONTH_AMT, BONUS_NOTE, MEMO, SRC_CD"
+		List<Map<String, Object>> cs = jdbc.queryForList("SELECT CONTRACT_SQ, EMP_TYPE_CD, START_DT, END_DT, PROB_END_DT, SETTLE_YN, ANNUAL_AMT, MONTH_AMT, BONUS_NOTE, MEMO, SRC_CD" + ALLOW_COLS
 				+ " FROM TB_EEP_HR_CONTRACT_M WHERE STAFF_SQ = ? ORDER BY START_DT DESC, CONTRACT_SQ DESC", staffSq);
 		if (cs.isEmpty()) return cs;
-		List<Map<String, Object>> chg = jdbc.queryForList("SELECT G.CHG_SQ, G.CONTRACT_SQ, G.APPLY_DT, G.REASON, G.ANNUAL_AMT, G.MONTH_AMT, G.BONUS_NOTE, G.MEMO FROM TB_EEP_HR_CONTRACT_CHG_R G"
+		List<Map<String, Object>> chg = jdbc.queryForList("SELECT G.CHG_SQ, G.CONTRACT_SQ, G.APPLY_DT, G.REASON, G.ANNUAL_AMT, G.MONTH_AMT, G.BONUS_NOTE, G.MEMO" + ALLOW_COLS.replace(", ", ", G.") + " FROM TB_EEP_HR_CONTRACT_CHG_R G"
 				+ " JOIN TB_EEP_HR_CONTRACT_M C ON C.CONTRACT_SQ = G.CONTRACT_SQ WHERE C.STAFF_SQ = ? ORDER BY G.APPLY_DT DESC, G.CHG_SQ DESC", staffSq);
 		List<Map<String, Object>> files = jdbc.queryForList("SELECT F.FILE_SQ, F.CONTRACT_SQ, F.CHG_SQ, F.FILE_NM, F.FILE_TYPE, F.FILE_SIZE FROM TB_EEP_HR_CONTRACT_FILE_R F"
 				+ " JOIN TB_EEP_HR_CONTRACT_M C ON C.CONTRACT_SQ = F.CONTRACT_SQ WHERE C.STAFF_SQ = ? ORDER BY F.FILE_SQ", staffSq);
@@ -92,16 +179,20 @@ public class StaffContractService {
 		if (end != null && end.compareTo(start) < 0) throw new IllegalArgumentException("종료일이 시작일보다 빠릅니다.");
 		Object[] v = { type, start, end, prob, "Y".equals(p.get("SETTLE_YN")) ? "Y" : "N", amt(p.get("ANNUAL_AMT")), amt(p.get("MONTH_AMT")), cut(p.get("BONUS_NOTE")), cut(p.get("MEMO")), user };
 		Integer sq = str(p.get("CONTRACT_SQ")) == null ? null : num(p.get("CONTRACT_SQ"));
+		if ("Y".equals(p.get("ALLOW_YN"))) allows(p, amt(p.get("MONTH_AMT"))); // 저장 전에 한도 검사
 		if (sq == null) {
 			return tx.execute(s -> {
 				jdbc.update("INSERT INTO TB_EEP_HR_CONTRACT_M (EMP_TYPE_CD, START_DT, END_DT, PROB_END_DT, SETTLE_YN, ANNUAL_AMT, MONTH_AMT, BONUS_NOTE, MEMO, UPDT_EMPLY_ID, UPDT_DT, STAFF_SQ, SRC_CD)"
 						+ " VALUES (?,?,?,?,?,?,?,?,?,?,NOW(),?,'USER')", plus(v, staffSq));
-				return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Integer.class);
+				int id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Integer.class);
+				saveAllows("TB_EEP_HR_CONTRACT_M", "CONTRACT_SQ", id, p);
+				return id;
 			});
 		}
 		own(sq, staffSq);
 		jdbc.update("UPDATE TB_EEP_HR_CONTRACT_M SET EMP_TYPE_CD = ?, START_DT = ?, END_DT = ?, PROB_END_DT = ?, SETTLE_YN = ?, ANNUAL_AMT = ?, MONTH_AMT = ?, BONUS_NOTE = ?, MEMO = ?, UPDT_EMPLY_ID = ?, UPDT_DT = NOW()"
 				+ " WHERE CONTRACT_SQ = ? AND STAFF_SQ = ?", plus(plus(v, sq), staffSq));
+		saveAllows("TB_EEP_HR_CONTRACT_M", "CONTRACT_SQ", sq, p);
 		return sq;
 	}
 
@@ -123,14 +214,18 @@ public class StaffContractService {
 		if (reason == null) throw new IllegalArgumentException("사유를 고르세요.");
 		Object[] v = { apply, reason.length() > 50 ? reason.substring(0, 50) : reason, amt(p.get("ANNUAL_AMT")), amt(p.get("MONTH_AMT")), cut(p.get("BONUS_NOTE")), cut(p.get("MEMO")), user };
 		Integer sq = str(p.get("CHG_SQ")) == null ? null : num(p.get("CHG_SQ"));
+		if ("Y".equals(p.get("ALLOW_YN"))) allows(p, amt(p.get("MONTH_AMT")));
 		if (sq == null) {
 			return tx.execute(s -> {
 				jdbc.update("INSERT INTO TB_EEP_HR_CONTRACT_CHG_R (APPLY_DT, REASON, ANNUAL_AMT, MONTH_AMT, BONUS_NOTE, MEMO, UPDT_EMPLY_ID, UPDT_DT, CONTRACT_SQ) VALUES (?,?,?,?,?,?,?,NOW(),?)", plus(v, contractSq));
-				return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Integer.class);
+				int id = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Integer.class);
+				saveAllows("TB_EEP_HR_CONTRACT_CHG_R", "CHG_SQ", id, p);
+				return id;
 			});
 		}
 		if (jdbc.update("UPDATE TB_EEP_HR_CONTRACT_CHG_R SET APPLY_DT = ?, REASON = ?, ANNUAL_AMT = ?, MONTH_AMT = ?, BONUS_NOTE = ?, MEMO = ?, UPDT_EMPLY_ID = ?, UPDT_DT = NOW() WHERE CHG_SQ = ? AND CONTRACT_SQ = ?",
 				plus(plus(v, sq), contractSq)) == 0) throw new IllegalArgumentException("변경 줄을 찾지 못했습니다.");
+		saveAllows("TB_EEP_HR_CONTRACT_CHG_R", "CHG_SQ", sq, p);
 		return sq;
 	}
 

@@ -123,12 +123,12 @@ public final class PayCalc {
 		int total = m.lengthOfMonth();
 		long base = salaried(type, cost, ym, join, release, lastDay)[0];
 		if (REGULAR.equals(type) || (release != null && !release.isAfter(m.atDay(1)))) {
-			return "계약단가 " + won(cost) + " − 식대 " + won(MEAL) + " = " + won(base);
+			return "월 급여 " + won(cost) + " − 식대 " + won(MEAL) + " = " + won(base);
 		}
 		int probationDays = release != null && YearMonth.from(release).equals(m) ? release.getDayOfMonth() - 1 : 0;
 		long span = join == null ? Long.MAX_VALUE : ChronoUnit.DAYS.between(join, lastDay) + 1;
 		if (span > total && probationDays > 0) {
-			return "수습급여 " + won(PROBATION_PAY) + " × " + probationDays + "/" + total + "일 + 계약단가 " + won(cost) + " × " + (total - probationDays) + "/" + total + "일 = " + won(base) + " (수습해제 달)";
+			return "수습급여 " + won(PROBATION_PAY) + " × " + probationDays + "/" + total + "일 + 월 급여 " + won(cost) + " × " + (total - probationDays) + "/" + total + "일 = " + won(base) + " (수습해제 달)";
 		}
 		if (span > total) {
 			return "수습급여 " + won(PROBATION_PAY) + " = " + won(base);
