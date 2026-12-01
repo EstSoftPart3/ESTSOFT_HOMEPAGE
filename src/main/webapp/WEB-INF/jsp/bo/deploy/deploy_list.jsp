@@ -101,6 +101,7 @@
 	#histBody tr.cur td { background: #f3f8ff; }
 	#dpBody td.dp-days, #dpHead th[data-c=P_DAYS] { text-align: center; padding-left: 2px !important; padding-right: 2px !important; min-width: 0; width: 1%; white-space: nowrap; }
 	#dpBody td.dp-days.part { background: #fff3c4 !important; color: #8a5a00; font-weight: 700; }
+	#dpBody td.dp-part-pay { background: #fff3c4 !important; color: #8a5a00; font-weight: 700; }
 	/* 정규·수습 급여: 투입정보 급여 상자, 계약이력 흐름(최근이 왼쪽, 가로로 밀어 봄)·표, 연봉인상 탭 */
 	.dp-sal { display: flex; gap: 18px; align-items: flex-end; flex-wrap: wrap; padding: 4px 6px 10px; }
 	.dp-sal .k { font-size: 11px; color: #777; } .dp-sal .v { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; } .dp-sal .a { font-weight: 700; color: #444; }
@@ -512,7 +513,8 @@
 			var editable = f === 'BASE_AMT' || PAY_ALLOW.concat(PAY_DED).some(function(a) { return a[0] === f; });
 			if (!editable) return $td; // 기타·수수료·회사부담·퇴직적립은 사람 손익 칸
 			// 기본은 직접 고치지 않는다: 금액과 조정 합을 보이고 ± 조정 창으로만(마감 달은 표시만)
-			if (f === 'BASE_AMT') return dpBasePaint($td, dpWon(d[f] || 0), d.BASE_ADJ, d.BASE_ADJ_REASON, pay.closed ? null : function() { adjPopup(x, 'BASE'); });
+			if (f === 'BASE_AMT' && Number(d.WORK_DAYS) && Number(d.TOTAL_DAYS) && Number(d.WORK_DAYS) < Number(d.TOTAL_DAYS)) $td.addClass('dp-part-pay').attr('title', d.TOTAL_DAYS + '일 중 ' + d.WORK_DAYS + '일 근무 — 급여 일할');
+			if (f === 'BASE_AMT') return dpBasePaint($td,dpWon(d[f] || 0), d.BASE_ADJ, d.BASE_ADJ_REASON, pay.closed ? null : function() { adjPopup(x, 'BASE'); });
 			if (pay.closed) return $td.text(dpWon(d[f] || 0));
 			return hrEditable($td.addClass('edit'), { url: '/admin/pay/saveFieldData.do', key: key, field: f, label: who + ' ' + (c[1] || f),
 				show: function() { return dpWon(d[f] || 0); }, value: function() { return d[f] || 0; }, saved: function() { loadPay(render); } });
@@ -554,7 +556,9 @@
 			var editable = !pay.closed && (f === 'BASE_AMT' || PAY_ALLOW.concat(PAY_DED).some(function(x) { return x[0] === f; }));
 			// 기본 칸은 직접 고치지 않는다: 기본급 조정 합을 아래에 보이고 ± 조정 창(이 줄의 투입 건)으로만. 투입 건이 없는 급여 줄만 예외로 직접 고친다
 			if (f === 'BASE_AMT' && (r.DETAILS || []).length) {
-				var ba = baseAdjOf(r, !!payParts(sq));
+				var ba = baseAdjOf(r, !!payParts(sq)), own = r.DETAILS.filter(function(x) { return PAY_OWN.indexOf(x.DEPLOY_TYPE) >= 0; }), tot = own.length ? Number(own[0].TOTAL_DAYS) || 0 : 0, n = unionDays(own, ym);
+				// 일할된 달(근무일수 칸 노랑)은 급여 금액도 노랑
+				if (n && tot && n < tot) $td.addClass('dp-part-pay').attr('title', tot + '일 중 ' + n + '일 근무 — 급여 일할');
 				return dpBasePaint($td, dpWon(r[f]), ba.amt, ba.why, editable && top && top.DEPLOY_SQ ? function() { adjPopup(top, 'BASE'); } : null);
 			}
 			// 상여: 건마다 「이름:금액」 꼬리표, ＋ 로 여러 건(공통 dpBonusCell)
