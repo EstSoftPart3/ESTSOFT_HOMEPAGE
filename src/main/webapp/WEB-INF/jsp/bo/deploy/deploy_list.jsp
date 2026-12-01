@@ -563,8 +563,9 @@
 			}
 			// 상여: 건마다 「이름:금액」 꼬리표, ＋ 로 여러 건(공통 dpBonusCell)
 			if (f === 'BONUS_AMT') return dpBonusCell($td, r, ym, r.STAFF_NM, pay.closed, function() { loadPay(render); });
-			if (!editable) return $td.text(dpWon(r[f]));
+			if (!editable) return $td.text(dpWon(r[f])).append(dpDedSrcTag(r, f));
 			return hrEditable($td.addClass('edit'), { url: '/admin/pay/saveFieldData.do', key: { YM: ym, STAFF_SQ: sq }, field: f, label: r.STAFF_NM + ' ' + (c[1] || f),
+				paint: function($c, v) { $c.text(v || '').append(dpDedSrcTag(r, f)); },
 				show: function() { return dpWon(r[f]); }, value: function() { return r[f]; }, saved: function() { loadPay(render); } });
 		});
 	}

@@ -20,8 +20,6 @@
 	.btn.t-ded { border-color: #b4531a; color: #b4531a; font-weight: 700; } .show-ded .btn.t-ded { background: #b4531a; color: #fff; }
 	.btn.t-pl { border-color: #6b3fa0; color: #6b3fa0; font-weight: 700; } .show-pl .btn.t-pl { background: #6b3fa0; color: #fff; }
 	.pl-manual { background: #fff8e3 !important; }
-	.pl-src { display: inline-block; font-size: 10px; line-height: 14px; border: 1px solid; border-radius: 7px; padding: 0 3px; margin-left: 3px; vertical-align: middle; cursor: help; }
-	.pl-src.auto { color: #2f4a6d; border-color: #c9d6e2; background: #f4f8fc; } .pl-src.file { color: #17692f; border-color: #b9e0c7; background: #eef9f2; }
 	/* 고칠 수 있는 칸(점선 밑줄, 올리면 ✎)과 자동 계산 칸(회색)을 구분한다 */
 	#lBody td.hr-cell, .pl-key-edit { text-decoration: underline dotted rgba(11,110,138,.6); text-underline-offset: 3px; cursor: text; }
 	#lBody td.hr-cell:hover, #lBody td.hr-cell:focus { outline: 1px solid #0b6e8a; outline-offset: -2px; }
@@ -775,14 +773,7 @@
 		fitScroll();
 	});
 
-	// 공제 칸 출처 꼬리표: 🧮 특고 자동 계산, 📄 대장 파일. 수기 칸(노랑)은 꼬리표 없이 노랑으로
-	var SP_DED = ['EI_AMT', 'ACC_AMT', 'IT_AMT', 'LIT_AMT'], LEDGER_DED = ['NP_AMT', 'HI_AMT', 'LTC_AMT'].concat(SP_DED);
-	function dedSrcTag(r, f) {
-		if (isManual(r, f)) return null;
-		if (r.DED_SRC === 'AUTO' && SP_DED.indexOf(f) >= 0) return $('<span class="pl-src auto">').text('🧮').attr('title', '자동 계산\n' + (r.DED_HOW || ''));
-		if (r.DED_SRC === 'FILE' && LEDGER_DED.indexOf(f) >= 0 && Number(r[f])) return $('<span class="pl-src file">').text('📄').attr('title', '대장 파일에서 넣은 값');
-		return null;
-	}
+	function dedSrcTag(r, f) { return isManual(r, f) ? null : dpDedSrcTag(r, f); }
 	function cell(r, f, cls) {
 		var $td = $('<td class="dp-num">').addClass(cls).toggleClass('pl-manual', isManual(r, f));
 		// 상여: 건마다 「이름:금액」 꼬리표, ＋ 로 여러 건(공통 dpBonusCell, 투입현황과 같은 데이터)

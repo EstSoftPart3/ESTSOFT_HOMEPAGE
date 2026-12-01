@@ -59,6 +59,8 @@
 		.dp-direct { width: 32px; height: 32px; font-size: 14px; }
 		.dp-info { min-width: 32px; min-height: 32px; font-size: 16px; }
 	}
+.pl-src { display: inline-block; font-size: 10px; line-height: 14px; border: 1px solid; border-radius: 7px; padding: 0 3px; margin-left: 3px; vertical-align: middle; cursor: help; }
+.pl-src.auto { color: #2f4a6d; border-color: #c9d6e2; background: #f4f8fc; } .pl-src.file { color: #17692f; border-color: #b9e0c7; background: #eef9f2; }
 </style>
 <div id="dpCard" aria-hidden="true"></div>
 <div class="modal fade" id="dpInfo" tabindex="-1" role="dialog" aria-labelledby="dpInfoTitle" aria-hidden="true" style="z-index:1065">
@@ -187,6 +189,14 @@ function dpBonusWhen(i, ym) {
 	var n = i.END_YM ? (Number(i.END_YM.substring(0, 4)) - Number(i.START_YM.substring(0, 4))) * 12 + Number(i.END_YM.substring(5, 7)) - Number(i.START_YM.substring(5, 7)) + 1 : 0;
 	var k = ym ? (Number(ym.substring(0, 4)) - Number(i.START_YM.substring(0, 4))) * 12 + Number(ym.substring(5, 7)) - Number(i.START_YM.substring(5, 7)) + 1 : 0;
 	return n ? n + '회 중 ' + k : '매달';
+}
+// 공제 칸 출처 꼬리표(급여관리·투입현황 공통): 🧮 특고 자동 계산, 📄 대장 파일. 수기 칸은 꼬리표 없이(노란 칸)
+var DP_SP_DED = ['EI_AMT', 'ACC_AMT', 'IT_AMT', 'LIT_AMT'], DP_LEDGER_DED = ['NP_AMT', 'HI_AMT', 'LTC_AMT'].concat(DP_SP_DED);
+function dpDedSrcTag(r, f) {
+	if (String(r.MANUAL_FIELDS || '').split(',').indexOf(f) >= 0) return null;
+	if (r.DED_SRC === 'AUTO' && DP_SP_DED.indexOf(f) >= 0) return $('<span class="pl-src auto">').text('🧮').attr('title', '자동 계산\n' + (r.DED_HOW || ''));
+	if (r.DED_SRC === 'FILE' && DP_LEDGER_DED.indexOf(f) >= 0 && Number(r[f])) return $('<span class="pl-src file">').text('📄').attr('title', '대장 파일에서 넣은 값');
+	return null;
 }
 function dpBonusManual(r) { return String(r.MANUAL_FIELDS || '').split(',').indexOf('BONUS_AMT') >= 0; }
 function dpBonusCell($td, r, ym, who, locked, saved) {
