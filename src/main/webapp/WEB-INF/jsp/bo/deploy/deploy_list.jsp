@@ -111,6 +111,8 @@
 	.dp-flow .d { font-size: 11px; color: #777; } .dp-flow .m { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; } .dp-flow .an { font-size: 11px; color: #777; }
 	.dp-flow .r { position: absolute; top: 6px; right: 8px; font-size: 11px; background: #e8f3ff; color: #0b5cad; border-radius: 9px; padding: 0 7px; font-weight: 700; }
 	.dp-flow-more { position: absolute; top: 0; right: 0; bottom: 6px; width: 40px; background: linear-gradient(90deg, rgba(255,255,255,0), #fff); pointer-events: none; display: flex; align-items: center; justify-content: flex-end; color: #0b6e8a; font-weight: 700; }
+	#dpBody td.dp-in-month { background: #fff3c4 !important; color: #7a5600; font-weight: 700; }
+	#dpBody td.dp-out-month { background: #fde2e1 !important; color: #a32020; font-weight: 700; }
 	.dp-chart { position: relative; margin-bottom: 10px; border: 1px solid #eef1f4; border-radius: 8px; padding: 4px 6px; background: #fff; }
 	.dp-chart-tip { position: absolute; z-index: 5; min-width: 170px; background: #fff; border: 1px solid #dfe5ea; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.16); padding: 8px 10px; pointer-events: none; font-size: 12.5px; }
 	.dp-up { color: #0a7f3f; font-weight: 700; font-size: 11.5px; } .dp-dn { color: #c0392b; font-weight: 700; font-size: 11.5px; }
@@ -935,6 +937,9 @@
 			else $td.text(v || '');
 			if (c[0] === 'PRJ_NM' && !child) leaveMarks($td, g);
 			if (c[0] === 'PRJ_NM' && g.kind === 'FUTURE') $td.append($('<span class="dp-st w ml-1">').text(moment(r.START_DT).format('M/D') + ' 투입예정'));
+			// 기준월에 투입하면 투입일 노랑, 기준월에 철수하면 철수일 빨강
+			if (c[0] === 'START_DT' && String(r.START_DT || '').substring(0, 7) === ym) $td.addClass('dp-in-month').attr('title', dpYmLabel(ym) + ' 투입');
+			if (c[0] === 'END_DT' && String(r.END_DT || '').substring(0, 7) === ym) $td.addClass('dp-out-month').attr('title', dpYmLabel(ym) + ' 철수');
 			$tr.append($td);
 		});
 		// 급여는 사람 단위: 윗줄에만, └ 줄은 빈 칸
