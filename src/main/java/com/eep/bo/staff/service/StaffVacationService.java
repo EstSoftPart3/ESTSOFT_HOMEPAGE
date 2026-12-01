@@ -165,13 +165,13 @@ public class StaffVacationService {
 	}
 
 	/**
-	 * 급여 일할용: 그 달 화면에서 등록한 무급휴가. 직원 → [{START_DT, END_DT(기간 미정이면 그 달 말일), HALF(true/false)}]
-	 * 엑셀에서 옮긴 휴가는 이미 급여에 반영돼 있어 넣지 않는다
+	 * 급여 일할용: 그 달 무급 휴가·휴직. 직원 → [{START_DT, END_DT(기간 미정이면 그 달 말일), HALF(true/false)}]
+	 * 12/1 사용자 결정: 엑셀에서 옮긴 휴가도 무급이면 뺀다(유급·무급 표시가 곧 급여 처리). 마감된 달은 급여 계산을 다시 하지 않아 그대로
 	 */
 	public Map<Object, List<Map<String, Object>>> unpaid(String ym) {
 		YearMonth m = YearMonth.parse(ym);
 		Map<Object, List<Map<String, Object>>> out = new HashMap<>();
-		for (Map<String, Object> r : jdbc.queryForList("SELECT STAFF_SQ, START_DT, END_DT, HALF_CD FROM TB_EEP_HR_VACATION_R WHERE PAID_YN = 'N' AND SRC_CD = 'USER'"
+		for (Map<String, Object> r : jdbc.queryForList("SELECT STAFF_SQ, START_DT, END_DT, HALF_CD FROM TB_EEP_HR_VACATION_R WHERE PAID_YN = 'N'"
 				+ " AND START_DT <= ? AND (END_DT IS NULL OR END_DT >= ?)", m.atEndOfMonth().toString(), m.atDay(1).toString())) {
 			if (r.get("END_DT") == null) r.put("END_DT", m.atEndOfMonth().toString());
 			out.computeIfAbsent(r.get("STAFF_SQ"), k -> new ArrayList<>()).add(r);

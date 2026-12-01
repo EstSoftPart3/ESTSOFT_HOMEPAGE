@@ -253,10 +253,14 @@
 							</div>
 							<div class="tab-pane fade" id="dTabVac" role="tabpanel" aria-labelledby="dTabVacBtn">
 								<table class="table table-sm cal-table mb-0" data-nofrz data-nopick>
-									<thead><tr><th>기간</th><th>종류</th><th>구분</th><th class="dp-num">일수</th><th>메모</th></tr></thead>
+									<thead><tr><th>기간</th><th>종류</th><th>유급 · 무급</th><th class="dp-num">일수</th><th>메모</th><th></th></tr></thead>
 									<tbody id="vacBody"></tbody>
 								</table>
-								<div class="text-right mt-2"><a class="btn btn-sm btn-outline-secondary" id="vacLink" target="_blank" rel="noopener">＋ 휴가 등록 · 고치기 (인사카드 휴가 탭)</a></div>
+								<div class="d-flex flex-wrap align-items-center mt-2" style="gap:8px">
+									<span class="small font-weight-bold" style="color:#a85a00" id="vacUnpaid"></span>
+									<button type="button" class="btn btn-sm btn-primary ml-auto" id="vacAdd">＋ 휴가·휴직 등록</button>
+								</div>
+								<div class="small text-muted mt-1">무급이면 그 날수만큼 급여(기본급, 모자라면 식대·수당까지)에서 빠져요. 「유급·무급」을 누르면 바로 바뀌고, ✎ 로 기간·종류를 고치거나 지워요. 마감된 달은 그대로.</div>
 							</div>
 						</div>
 					</div>
@@ -274,6 +278,7 @@
 
 	<%@ include file="/WEB-INF/jsp/bo/boinclude/page_script.jspf"%>
 	<script src="/resources/common/staff-career.js?v=20261120w"></script>
+	<script src="/resources/common/staff-vacation.js?v=20261201a"></script>
 
 	<script>
 	// 이 순서가 순정(기본) 칸 순서. 급여 칸 묶음은 기본으로 계약단가 뒤, 기본 정렬은 입사일 오름차순
@@ -1218,18 +1223,46 @@
 		$('#histCnt').text(deps.length);
 		detailTabs(r, deps);
 		$('#dTabInfoBtn').tab('show');
-		var vacs = vacsOf(r.STAFF_SQ).slice().sort(function(a, b) { return b.START_DT.localeCompare(a.START_DT); }), $vb = $('#vacBody').empty();
-		if (!vacs.length) boEmpty($vb, '등록된 휴가·휴직이 없습니다.');
-		vacs.forEach(function(v) {
-			var rest = REST_VAC.indexOf(v.VAC_CD) >= 0;
-			$vb.append($('<tr>').append($('<td>').text(v.START_DT + ' ~ ' + (v.END_DT || '미정')))
-				.append($('<td>').text(vacName(v)).append(rest ? $('<span class="dp-st r ml-1">').text('휴직') : ''))
-				.append($('<td>').append($('<span class="dp-lv">').addClass(v.PAID_YN === 'Y' ? 'p' : 'u').css('margin-left', 0).text(v.PAID_YN === 'Y' ? '유급' : '무급')))
-				.append($('<td class="dp-num">').text(v.DAYS)).append($('<td>').text(v.MEMO || '')));
-		});
-		$('#vacCnt').text(vacs.length);
-		$('#vacLink').attr('href', '/admin/staff/openStaffList.do?STAFF_SQ=' + r.STAFF_SQ);
+		vacPaint(r);
 		$('#detailModal').modal('show');
+	}
+
+	// 휴가·휴직 탭: 유급·무급이 곧 급여 처리(무급이면 그 날수만큼 급여에서 빠짐, 마감 전 달). 등록·고치기는 인사카드와 같은 공통 창(staff-vacation.js)
+	function vacPaint(r) {
+		var vacs = vacsOf(r.STAFF_SQ).slice().sort(function(a, b) { return b.START_DT.localeCompare(a.START_DT); }), $vb = $('#vacBody').empty();
+		var staff = { STAFF_SQ: r.STAFF_SQ, STAFF_NM: r.STAFF_NM };
+		function reload() { load(function() { vacPaint(r); }); }
+		if (!vacs.length) boEmpty($vb, '등록된 휴가·휴직이 없습니다. 아래 「＋ 휴가·휴직 등록」으로 넣어요.');
+		vacs.forEach(function(v) {
+			var rest = REST_VAC.indexOf(v.VAC_CD) >= 0, paid = v.PAID_YN === 'Y';
+			// 유급·무급 꼬리표를 누르면 바로 바꿈(급여가 다시 계산됨)
+			var $pill = $('<button type="button" class="dp-lv border-0">').addClass(paid ? 'p' : 'u').css('margin-left', 0).attr('title', '눌러서 ' + (paid ? '무급' : '유급') + '으로 바꾸기')
+				.text(paid ? '유급' : '무급').on('click', function() {
+					$.post('/admin/staff/saveVacationData.do', { STAFF_SQ: v.STAFF_SQ, VAC_SQ: v.VAC_SQ, START_DT: v.START_DT, END_DT: v.END_DT || '', HALF_CD: v.HALF_CD || '', VAC_CD: v.VAC_CD, PAID_YN: paid ? 'N' : 'Y', MEMO: v.MEMO || '', FORCE: 'Y' })
+						.done(function(res) { if (res && res.error) bootbox.alert(res.error); else reload(); }).fail(function() { bootbox.alert('바꾸지 못했습니다(인사카드 권한이 필요할 수 있어요).'); });
+				});
+			$vb.append($('<tr>').append($('<td>').text(v.HALF_CD ? v.START_DT + (v.HALF_CD === 'AM' ? ' 오전' : ' 오후') : v.START_DT + ' ~ ' + (v.END_DT || '미정')))
+				.append($('<td>').text(vacName(v)).append(rest ? $('<span class="dp-st r ml-1">').text('휴직') : ''))
+				.append($('<td>').append($pill))
+				.append($('<td class="dp-num">').text(v.DAYS)).append($('<td>').text((v.SRC_CD === 'EXCEL' ? '[엑셀] ' : '') + (v.MEMO || '')))
+				.append($('<td class="text-nowrap">').append($('<button type="button" class="btn btn-link btn-sm p-0" title="고치기·지우기">').attr('aria-label', '휴가 고치기').html('<i class="fas fa-pen"></i>')
+					.on('click', function() { vacForm({ staff: staff, vac: v, saved: reload }); }))));
+		});
+		// 달마다 무급 날수(이번 달부터): 급여에서 그만큼 빠짐
+		var months = [], m0 = moment().startOf('month');
+		for (var i = -1; i < 3; i++) {
+			var a = m0.clone().add(i, 'month'), first = a.format('YYYY-MM-DD'), last = a.clone().endOf('month').format('YYYY-MM-DD'), n = 0;
+			vacs.forEach(function(v) {
+				if (v.PAID_YN !== 'N' || v.START_DT > last || (v.END_DT && v.END_DT < first)) return;
+				if (v.HALF_CD) { n += 0.5; return; }
+				var s = moment.max(moment(v.START_DT), moment(first)), e = moment.min(moment(v.END_DT || last), moment(last));
+				n += e.diff(s, 'days') + 1;
+			});
+			if (n) months.push(a.format('M') + '월 ' + n + '일' + (n >= a.daysInMonth() ? '(한 달 내내 → 0원)' : ''));
+		}
+		$('#vacUnpaid').text(months.length ? '급여에서 빠지는 무급 날수: ' + months.join(' · ') : '');
+		$('#vacAdd').off('click').on('click', function() { vacForm({ staff: staff, saved: reload }); });
+		$('#vacCnt').text(vacs.length);
 	}
 
 	// ── 투입 상세 아래 탭: 계약이력·급여이력·메모·프로젝트 이력·추천인. 무거운 탭은 처음 열 때 읽는다 ──

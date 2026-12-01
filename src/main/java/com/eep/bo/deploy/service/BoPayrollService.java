@@ -749,6 +749,7 @@ public class BoPayrollService {
 			long base = 0, meal = 0;
 			long[] cp = PayCalc.isSalaried(type) ? cpay.get(String.valueOf(staff.get("STAFF_SQ"))) : null;
 			boolean cpKnown = cp != null && (cp[1] >= 0 || cp[2] >= 0 || cp[3] >= 0 || cp[4] >= 0 || cp[5] >= 0);
+			long unpaidOver = 0;
 			for (Map<String, Object> d : overlap) {
 				int days = (Integer) d.get("WORK_DAYS");
 				// 기준 건(정규·수습)은 인사카드 계약의 그 달 월 급여, 나머지는 투입 건 계약단가
@@ -782,7 +783,10 @@ public class BoPayrollService {
 				// 무급휴가: 이 투입 기간과 겹치는 날만큼 (계약단가 ÷ 월 일수) × 일수를 뺀다(달력일, 반차 0.5일)
 				int unpaidHalf = com.eep.bo.staff.service.StaffVacationService.unpaidHalfDays(unpaid.get(String.valueOf(staff.get("STAFF_SQ"))), PayCalc.date(d.get("START_DT")), PayCalc.date(d.get("END_DT")), ym);
 				if (unpaidHalf > 0 && b > 0) {
-					b = Math.max(0, b - PayCalc.unpaidCut(cost, unpaidHalf, total));
+					long cut = PayCalc.unpaidCut(cost, unpaidHalf, total);
+					// 월 급여에는 식대·수당도 들어 있어 기본보다 많이 빼야 하면(한 달 내내 무급 등) 남는 몫은 식대·수당에서 뺀다(아래)
+					if (d == primary && PayCalc.isSalaried(type)) unpaidOver = Math.max(0, cut - b);
+					b = Math.max(0, b - cut);
 				}
 				Long kept = oldDetail.get(d.get("STAFF_SQ") + "/" + d.get("DEPLOY_SQ"));
 				if (kept != null && manualNow.contains("D" + d.get("DEPLOY_SQ"))) {
@@ -823,8 +827,16 @@ public class BoPayrollService {
 			auto.put("MEAL_AMT", meal);
 			auto.put("BONUS_AMT", bonus);
 			// 고정 수당: 계약 구성이 있으면 그 값, 없으면 지금 급여 줄 값 그대로(사람이 고친 칸은 아래에서 지킨다)
+			long over = Math.min(meal, unpaidOver);
+			auto.put("MEAL_AMT", meal - over);
+			over = unpaidOver - over;
 			for (int i = 0; i < ALLOW_FIELDS.size(); i++) {
-				auto.put(ALLOW_FIELDS.get(i), cpKnown ? Math.max(0, cp[i + 2]) : cur == null ? 0L : n(cur.get(ALLOW_FIELDS.get(i))));
+				long a = cpKnown ? Math.max(0, cp[i + 2]) : cur == null ? 0L : n(cur.get(ALLOW_FIELDS.get(i)));
+				// 무급으로 남은 몫은 계약 구성 수당에서만 뺀다(급여 줄 값은 다음 계산 때 또 깎이므로 건드리지 않음)
+				// shortcut: 계약 구성이 없는 사람의 수당은 무급이어도 그대로, 그런 사람이 생기면 계약에 구성을 넣는다
+				long c = cpKnown ? Math.min(a, over) : 0;
+				over -= c;
+				auto.put(ALLOW_FIELDS.get(i), a - c);
 			}
 			if (cur == null) {
 				mapper.insertPayroll(auto);
@@ -922,7 +934,7 @@ public class BoPayrollService {
 			} else if (!PayCalc.isSalaried(t)) {
 				how = PayCalc.prorate(cost, days, total) == b ? PayCalc.prorateHow(cost, days, total) : won(b) + " (저장된 값)";
 			} else if (b == 0 && days > 0) {
-				how = "0 (고정급은 한 달에 한 건만 셉니다)";
+				how = half > 0 ? "0 (무급 " + (half % 2 == 0 ? String.valueOf(half / 2) : half / 2 + ".5") + "일 — 식대·수당도 그만큼 빠짐)" : "0 (고정급은 한 달에 한 건만 셉니다)";
 			} else if (PayCalc.REGULAR.equals(t) && PayCalc.date(r.get("LEAVE_DT")) != null && YearMonth.from(PayCalc.date(r.get("LEAVE_DT"))).equals(YearMonth.parse(ym))) {
 				long v = PayCalc.leaveMonth(cost, days, total);
 				how = v == b ? "퇴사 달: 월 급여 " + won(cost) + " × " + days + "/" + total + "일 = " + won(b) + " (식대 없음)" : won(b) + " (저장된 값)";

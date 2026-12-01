@@ -66,7 +66,7 @@
 		$f.append(row('구분', $('<div>').append($paid).append('<small class="vc-hint">무급은 급여관리 일할에서 빠져요(마감 전 달)</small>')));
 		var $memo = $('<textarea class="form-control form-control-sm" rows="2" maxlength="1000" placeholder="사유·참고" aria-label="메모">').val(v.MEMO || '');
 		$f.append(row('메모', $memo));
-		if (v.SRC_CD === 'EXCEL') $f.append('<div class="vc-note">엑셀(투입현황·급여관리)에서 옮긴 휴가예요. 이미 급여에 반영된 기록이라 무급이어도 급여를 다시 깎지 않아요.</div>');
+		if (v.SRC_CD === 'EXCEL') $f.append('<div class="vc-note">엑셀(투입현황·급여관리)에서 옮긴 휴가예요. 무급이면 마감 전 달 급여에서 그 날수만큼 빠져요.</div>');
 
 		var cd = v.VAC_CD || (isHalf ? 'HALF' : 'ANNUAL'), paid = v.PAID_YN || null;
 		function pickType(c, keepPaid) {
