@@ -460,15 +460,40 @@ public class PayslipService {
 	/** P4H 원천세 data sheet(한 달). 주민번호·계좌는 인사카드 값을 풀어 넣는다. hide: 시크릿 직원을 시크릿이 아닌 계정이 받을 때 뺀다 */
 	@SuppressWarnings("unchecked")
 	public byte[] p4hExcel(String ym, java.util.function.Predicate<Object> hide) throws IOException {
+		return P4hExcel.build(ym, p4hLines(ym, hide, false));
+	}
+
+	/** 급여관리 「P4H 원천세」 탭의 목록(엑셀과 같은 줄). 화면에는 주민번호 뒷자리·계좌 앞자리를 가린다 */
+	public Map<String, Object> p4hList(String ym, java.util.function.Predicate<Object> hide) {
+		List<Map<String, Object>> rows = new ArrayList<>();
+		for (Object[] l : p4hLines(ym, hide, true)) {
+			Map<String, Object> r = new HashMap<>();
+			r.put("STAFF_NM", l[0]);
+			r.put("RRN", l[1]);
+			r.put("AMT", l[2]);
+			r.put("TERM", l[3]);
+			r.put("ACCOUNT", l[4]);
+			rows.add(r);
+		}
+		Map<String, Object> out = new HashMap<>();
+		out.put("rows", rows);
+		out.put("FEE", P4hExcel.FEE);
+		out.put("YYMM", P4hExcel.yymm(ym));
+		return out;
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<Object[]> p4hLines(String ym, java.util.function.Predicate<Object> hide, boolean mask) {
 		List<Map<String, Object>> rows = new ArrayList<>((List<Map<String, Object>>) payroll.month(ym).get("rows"));
 		rows.removeIf(r -> hide.test(r.get("STAFF_SQ")));
 		Map<String, Map<String, Object>> staff = new HashMap<>();
 		for (Map<String, Object> s : mapper.selectP4hStaff(ym)) {
-			s.put("RRN", plain(s.remove("RRN_ENC")));
-			s.put("ACCOUNT", (str(s.get("BANK_NM")) + " " + plain(s.remove("ACCOUNT_ENC"))).trim());
+			String rrn = str(s.remove("RRN_ENC")), acc = str(s.remove("ACCOUNT_ENC"));
+			s.put("RRN", mask ? str(RrnCipher.maskStored(rrn)) : plain(rrn));
+			s.put("ACCOUNT", (str(s.get("BANK_NM")) + " " + (mask ? str(RrnCipher.maskTailStored(acc)) : plain(acc))).trim());
 			staff.put(str(s.get("STAFF_SQ")), s);
 		}
-		return P4hExcel.build(ym, P4hExcel.lines(rows, staff));
+		return P4hExcel.lines(rows, staff);
 	}
 
 	private static String plain(Object stored) {

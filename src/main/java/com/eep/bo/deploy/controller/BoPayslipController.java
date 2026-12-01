@@ -142,6 +142,12 @@ public class BoPayslipController {
 		}
 	}
 
+	/** 급여관리 「P4H 원천세」 탭 목록(엑셀과 같은 줄, 주민번호·계좌는 가린 값) */
+	@RequestMapping(value = "/admin/pay/p4hTaxData.do", method = RequestMethod.POST)
+	public ModelAndView p4hTaxData(@RequestParam("YM") String ym, HttpSession session) {
+		return run(() -> service.p4hList(ym, secret.view(loginId(session))::hides));
+	}
+
 	/** P4H 원천세 data sheet(고른 달 1장). 주민번호·계좌가 들어가므로 급여관리 권한(/admin/pay/**) 주소로 둔다 */
 	@RequestMapping(value = "/admin/pay/p4hTaxExcel.do", method = RequestMethod.GET)
 	public void p4hTaxExcel(@RequestParam("YM") String ym, HttpSession session, HttpServletResponse response) throws IOException {
