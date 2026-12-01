@@ -504,7 +504,7 @@
 	function payCols() {
 		if (!data.canPay) return [];
 		if (!payOpen) return [['P_TOG'], ['P_NET', 'Σ 실지급'], ['P_PROFIT', 'Σ 영업이익'], ['P_FLAG', '확인'], ['P_LINK', '메모·이력']];
-		var c = [['P_TOG'], ['P_BASE_AMT', '기본'], ['P_DAYS', '근무일수']];
+		var c = [['P_TOG'], ['P_DAYS', '근무일수'], ['P_BASE_AMT', '기본']];
 		if (payBand.a) PAY_ALLOW.forEach(function(x) { c.push(['P_' + x[0], x[1], 'a']); });
 		c.push(['P_PAY_TOTAL', 'Σ 지급계', 'a', ['a', '수당']]);
 		if (payBand.d) PAY_DED.forEach(function(x) { c.push(['P_' + x[0], x[1], 'd']); });
