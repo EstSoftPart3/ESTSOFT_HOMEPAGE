@@ -224,7 +224,7 @@
 				if (!sq) return;
 				$('.au-open').prop('disabled', true);
 				var done = function() { $('.au-open').prop('disabled', false); };
-				hrPost('/admin/equipment/sendAuditTestData.do', { AUDIT_SQ: current.AUDIT_SQ, STAFF_SQ: sq }, function(res) { done(); bootbox.alert($('<div>').text(res.result + ' 로 시험 메일을 보냈습니다.')); }, done);
+				hrPost('/admin/equipment/sendAuditTestData.do', { AUDIT_SQ: current.AUDIT_SQ, STAFF_SQ: sq }, function(res) { done(); bootbox.alert($('<div>').text(res.result + ' 로 시험 메일을 보냈습니다.').html()); }, done); // jQuery 를 바로 넘기면 옵션으로 읽혀 오류가 나고 처리 중 표시가 남는다
 			}
 		});
 	}
