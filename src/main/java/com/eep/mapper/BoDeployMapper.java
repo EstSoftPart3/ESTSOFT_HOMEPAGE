@@ -56,9 +56,10 @@ public interface BoDeployMapper {
 	public List<Map<String, Object>> selectPayrollRows(Map<String, Object> param);		//YM 또는 YEAR, STAFF_SQ
 	public List<Map<String, Object>> selectPayrollDetails(Map<String, Object> param);	//YM 또는 YEAR, STAFF_SQ
 	public int savePayrollDetail(Map<String, Object> param);
-	public List<Map<String, Object>> selectPayAdjs(Map<String, Object> param);	//실매출·기본급 조정(여러 건): ADJ_SQ | YM[, DEPLOY_SQ, KIND_CD]
-	public int insertPayAdj(Map<String, Object> param);							//YM, DEPLOY_SQ, KIND_CD(SALE|BASE), AMT, REASON, UPDT_EMPLY_ID
-	public int updatePayAdj(Map<String, Object> param);							//ADJ_SQ, AMT, REASON, UPDT_EMPLY_ID
+	public List<Map<String, Object>> selectPayAdjs(Map<String, Object> param);	//실매출·기본급 조정(여러 건): ADJ_SQ | APPLY_YM(그 달에 걸리는 것, 매달 유지 포함)[, DEPLOY_SQ, KIND_CD]
+	public int countClosedBetween(Map<String, Object> param);					//FROM_YM ~ TO_YM(null = 끝없이) 사이 마감된 달 수
+	public int insertPayAdj(Map<String, Object> param);							//YM, DEPLOY_SQ, KIND_CD(SALE|BASE), AMT, REASON, KEEP_YN, UPDT_EMPLY_ID
+	public int updatePayAdj(Map<String, Object> param);							//ADJ_SQ, AMT, REASON, KEEP_YN, END_YM, UPDT_EMPLY_ID
 	public int deletePayAdj(Map<String, Object> param);							//ADJ_SQ
 	public int deletePayrollDetailsExcept(Map<String, Object> param);			//YM, KEEP(유지할 DEPLOY_SQ 목록)
 	public int insertPayroll(Map<String, Object> param);						//YM, STAFF_SQ, EMP_TYPE_CD, BASE_AMT, MEAL_AMT, BONUS_AMT

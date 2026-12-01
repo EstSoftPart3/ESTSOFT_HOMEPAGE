@@ -56,11 +56,11 @@ public class BoPayrollService {
 
 	static final List<String> ADJ_KINDS = Arrays.asList("SALE", "BASE");
 
-	/** 그 달 그 투입 건의 조정 목록(kind = SALE 실매출 / BASE 기본급) */
+	/** 그 달 그 투입 건에 걸리는 조정 목록(kind = SALE 실매출 / BASE 기본급). 그 달에 넣은 것과 앞 달부터 매달 유지 중인 것 */
 	public List<Map<String, Object>> adjList(String ym, Object deploySq, String kind) {
 		checkYm(ym);
 		require(ADJ_KINDS.contains(kind), "조정 종류가 올바르지 않습니다.");
-		Map<String, Object> q = one("YM", ym);
+		Map<String, Object> q = one("APPLY_YM", ym);
 		q.put("DEPLOY_SQ", deploySq);
 		q.put("KIND_CD", kind);
 		return mapper.selectPayAdjs(q);
@@ -68,9 +68,9 @@ public class BoPayrollService {
 
 	/**
 	 * 조정 한 건 추가: 그 달 그 투입 건의 실매출(SALE)·기본급(BASE)에 금액(+ 더함 / − 뺌)과 사유를 남긴다. 여러 건을 넣을 수 있고 합계가 더해진다.
-	 * 실매출은 급여·영업이익·매출 현황에, 기본급은 그 계약 줄 기본(본인 계약이면 급여 기본, 업체 몫이면 기타·수수료)에 들어간다. 투입 수정이력에도 남긴다
+	 * keep 이면 그 달부터 매달 같은 금액·사유로 적용된다(멈출 때까지). 실매출은 급여·영업이익·매출 현황에, 기본급은 그 계약 줄 기본에 들어간다. 투입 수정이력에도 남긴다
 	 */
-	public void addAdj(String ym, Object deploySq, String kind, String amt, String reason, String loginId) {
+	public void addAdj(String ym, Object deploySq, String kind, String amt, String reason, boolean keep, String loginId) {
 		checkYm(ym);
 		require(ADJ_KINDS.contains(kind), "조정 종류가 올바르지 않습니다.");
 		require(!closed(ym), "마감된 달은 고칠 수 없습니다. 마감을 해제한 뒤 고쳐 주세요.");
@@ -78,42 +78,72 @@ public class BoPayrollService {
 		q.put("DEPLOY_SQ", deploySq);
 		Map<String, Object> d = mapper.selectDeployOne(q);
 		require(d != null, "투입 건을 찾지 못했습니다. 새로 고쳐 주세요.");
-		String a = amt == null ? "" : amt.replaceAll("[,\\s원]", "");
-		require(a.matches("-?\\d{1,12}") && Long.parseLong(a) != 0, "금액은 0 이 아닌 숫자로 넣어 주세요(뺄 때는 앞에 -).");
-		long v = Long.parseLong(a);
-		String why = reason == null ? "" : reason.trim();
-		require(!why.isEmpty(), "사유를 적어 주세요.");
-		require(why.length() <= 300, "사유는 300자까지 적을 수 있습니다.");
+		long v = adjAmt(amt);
+		String why = adjWhy(reason);
+		require(!keep || mapper.countClosedBetween(one("FROM_YM", ym)) == 0, "뒤에 마감된 달이 있어 매달 유지로 넣을 수 없습니다. 이 달만 넣어 주세요.");
 		q.put("KIND_CD", kind);
 		q.put("AMT", v);
 		q.put("REASON", why);
+		q.put("KEEP_YN", keep ? "Y" : "N");
 		q.put("UPDT_EMPLY_ID", loginId);
 		mapper.insertPayAdj(q);
 		if ("BASE".equals(kind)) {
 			shiftManualBase(ym, d.get("STAFF_SQ"), deploySq, v, loginId);
 		}
-		adjHistory(d, kind, null, ym + " " + v + " (" + why + ")", loginId);
+		adjHistory(d, kind, null, adjText(ym, v, why, keep, null), loginId);
 	}
 
-	/** 조정 한 건의 금액·사유 고치기. 기본급 조정은 바뀐 차이만큼 직접 넣은 급여 기본에도 반영한다(shiftManualBase) */
-	public void updateAdj(Object adjSq, String amt, String reason, String loginId) {
-		List<Map<String, Object>> found = mapper.selectPayAdjs(one("ADJ_SQ", adjSq));
-		require(!found.isEmpty(), "조정을 찾지 못했습니다. 새로 고쳐 주세요.");
-		Map<String, Object> j = found.get(0);
-		String ym = str(j.get("PAY_YM")), kind = str(j.get("KIND_CD"));
-		require(!closed(ym), "마감된 달은 고칠 수 없습니다. 마감을 해제한 뒤 고쳐 주세요.");
+	private static long adjAmt(String amt) {
 		String a = amt == null ? "" : amt.replaceAll("[,\\s원]", "");
 		require(a.matches("-?\\d{1,12}") && Long.parseLong(a) != 0, "금액은 0 이 아닌 숫자로 넣어 주세요(뺄 때는 앞에 -). 없애려면 삭제하세요.");
-		long v = Long.parseLong(a);
+		return Long.parseLong(a);
+	}
+
+	private static String adjWhy(String reason) {
 		String why = reason == null ? "" : reason.trim();
 		require(!why.isEmpty(), "사유를 적어 주세요.");
 		require(why.length() <= 300, "사유는 300자까지 적을 수 있습니다.");
-		if (v == n(j.get("AMT")) && why.equals(str(j.get("REASON")))) {
+		return why;
+	}
+
+	private static String adjText(Object ym, Object amt, Object why, boolean keep, Object endYm) {
+		return ym + (keep ? "부터 매달" + (endYm == null || str(endYm).isEmpty() ? "" : "(~" + endYm + ")") : "") + " " + amt + " (" + why + ")";
+	}
+
+	private Map<String, Object> adjOne(Object adjSq) {
+		List<Map<String, Object>> found = mapper.selectPayAdjs(one("ADJ_SQ", adjSq));
+		require(!found.isEmpty(), "조정을 찾지 못했습니다. 새로 고쳐 주세요.");
+		return found.get(0);
+	}
+
+	/** 이 조정이 걸리는 달(넣은 달, 매달 유지면 끝 달까지) 가운데 마감된 달이 있는지. 있으면 고치거나 지울 때 마감된 달 금액이 바뀐다 */
+	private boolean touchesClosed(Map<String, Object> j) {
+		Map<String, Object> q = one("FROM_YM", j.get("PAY_YM"));
+		q.put("TO_YM", "Y".equals(j.get("KEEP_YN")) ? (str(j.get("END_YM")).isEmpty() ? null : j.get("END_YM")) : j.get("PAY_YM"));
+		return mapper.countClosedBetween(q) > 0;
+	}
+
+	/**
+	 * 조정 한 건의 금액·사유·매달 유지 고치기(keep: Y/N, null 이면 그대로). 기본급 조정은 바뀐 차이만큼 직접 넣은 급여 기본에도 반영한다(shiftManualBase, 넣은 달만).
+	 * 마감된 달에 걸린 조정은 고치지 못한다 — 「이 달부터 멈춤」으로 끝내고 새로 넣는다
+	 */
+	public void updateAdj(Object adjSq, String amt, String reason, String keep, String loginId) {
+		Map<String, Object> j = adjOne(adjSq);
+		String ym = str(j.get("PAY_YM")), kind = str(j.get("KIND_CD"));
+		require(!touchesClosed(j), "마감된 달에 걸린 조정은 고칠 수 없습니다. 매달 유지 중이면 「이 달부터 멈춤」으로 끝내고 새로 넣어 주세요.");
+		long v = adjAmt(amt);
+		String why = adjWhy(reason);
+		boolean was = "Y".equals(j.get("KEEP_YN")), now = keep == null ? was : "Y".equals(keep);
+		require(!now || was || mapper.countClosedBetween(one("FROM_YM", ym)) == 0, "뒤에 마감된 달이 있어 매달 유지로 바꿀 수 없습니다.");
+		if (v == n(j.get("AMT")) && why.equals(str(j.get("REASON"))) && was == now) {
 			return;
 		}
+		Object end = now && was ? j.get("END_YM") : null;
 		Map<String, Object> q = one("ADJ_SQ", adjSq);
 		q.put("AMT", v);
 		q.put("REASON", why);
+		q.put("KEEP_YN", now ? "Y" : "N");
+		q.put("END_YM", end);
 		q.put("UPDT_EMPLY_ID", loginId);
 		mapper.updatePayAdj(q);
 		Map<String, Object> d = mapper.selectDeployOne(one("DEPLOY_SQ", j.get("DEPLOY_SQ")));
@@ -121,27 +151,48 @@ public class BoPayrollService {
 			if ("BASE".equals(kind) && v != n(j.get("AMT"))) {
 				shiftManualBase(ym, d.get("STAFF_SQ"), j.get("DEPLOY_SQ"), v - n(j.get("AMT")), loginId);
 			}
-			adjHistory(d, kind, ym + " " + j.get("AMT") + " (" + j.get("REASON") + ")", ym + " " + v + " (" + why + ")", loginId);
+			adjHistory(d, kind, adjText(ym, j.get("AMT"), j.get("REASON"), was, j.get("END_YM")), adjText(ym, v, why, now, end), loginId);
 		}
 	}
 
-	/** 조정 한 건 삭제 */
+	/** 매달 유지 중인 조정을 ym 부터 멈춘다(끝 달 = ym 전달). 앞 달들(마감 포함)은 그대로 */
+	public void stopAdj(Object adjSq, String ym, String loginId) {
+		checkYm(ym);
+		Map<String, Object> j = adjOne(adjSq);
+		String from = str(j.get("PAY_YM")), kind = str(j.get("KIND_CD"));
+		require("Y".equals(j.get("KEEP_YN")), "매달 유지 중인 조정만 멈출 수 있습니다.");
+		require(ym.compareTo(from) > 0, "넣은 달에서는 멈출 수 없습니다. 수정에서 매달 유지를 끄거나 삭제해 주세요.");
+		Map<String, Object> c = one("FROM_YM", ym);
+		c.put("TO_YM", str(j.get("END_YM")).isEmpty() ? null : j.get("END_YM"));
+		require(mapper.countClosedBetween(c) == 0, "이 달이나 뒤 달이 마감되어 있어 멈출 수 없습니다. 마감을 해제한 뒤 해 주세요.");
+		String end = YearMonth.parse(ym).minusMonths(1).toString();
+		Map<String, Object> q = one("ADJ_SQ", adjSq);
+		q.put("AMT", j.get("AMT"));
+		q.put("REASON", j.get("REASON"));
+		q.put("KEEP_YN", "Y");
+		q.put("END_YM", end);
+		q.put("UPDT_EMPLY_ID", loginId);
+		mapper.updatePayAdj(q);
+		Map<String, Object> d = mapper.selectDeployOne(one("DEPLOY_SQ", j.get("DEPLOY_SQ")));
+		if (d != null) {
+			adjHistory(d, kind, adjText(from, j.get("AMT"), j.get("REASON"), true, j.get("END_YM")), adjText(from, j.get("AMT"), j.get("REASON"), true, end), loginId);
+		}
+	}
+
+	/** 조정 한 건 삭제. 마감된 달에 걸린 조정은 지우지 못한다(매달 유지면 「이 달부터 멈춤」) */
 	public void deleteAdj(Object adjSq, String loginId) {
-		List<Map<String, Object>> found = mapper.selectPayAdjs(one("ADJ_SQ", adjSq));
-		require(!found.isEmpty(), "조정을 찾지 못했습니다. 새로 고쳐 주세요.");
-		Map<String, Object> j = found.get(0);
+		Map<String, Object> j = adjOne(adjSq);
 		String ym = str(j.get("PAY_YM")), kind = str(j.get("KIND_CD"));
-		require(!closed(ym), "마감된 달은 고칠 수 없습니다. 마감을 해제한 뒤 고쳐 주세요.");
+		require(!touchesClosed(j), "마감된 달에 걸린 조정은 지울 수 없습니다. 매달 유지 중이면 「이 달부터 멈춤」을 눌러 주세요.");
 		Map<String, Object> d = mapper.selectDeployOne(one("DEPLOY_SQ", j.get("DEPLOY_SQ")));
 		mapper.deletePayAdj(one("ADJ_SQ", adjSq));
 		if (d != null) {
 			if ("BASE".equals(kind)) {
 				shiftManualBase(ym, d.get("STAFF_SQ"), j.get("DEPLOY_SQ"), -n(j.get("AMT")), loginId);
 			}
-			adjHistory(d, kind, ym + " " + j.get("AMT") + " (" + j.get("REASON") + ")", null, loginId);
+			adjHistory(d, kind, adjText(ym, j.get("AMT"), j.get("REASON"), "Y".equals(j.get("KEEP_YN")), j.get("END_YM")), null, loginId);
 		}
 	}
-
 	/** 조정이 걸린 투입 건의 사람(시크릿 가림 확인용). 없으면 null */
 	public Object adjStaff(Object adjSq) {
 		List<Map<String, Object>> found = mapper.selectPayAdjs(one("ADJ_SQ", adjSq));
@@ -659,7 +710,7 @@ public class BoPayrollService {
 		// 건별 기본은 조정 전 값(BASE_RAW)으로 다룬다. 기본급 조정(사유와 함께 넣은 +/−)은 건별 줄에는 읽을 때, 급여 기본에는 아래에서 더한다
 		mapper.selectPayrollDetails(one("YM", ym)).forEach(d -> oldDetail.put(d.get("STAFF_SQ") + "/" + d.get("DEPLOY_SQ"), n(d.get("BASE_RAW"))));
 		Map<String, Long> baseAdj = new HashMap<>();
-		mapper.selectPayAdjs(one("YM", ym)).forEach(j -> { if ("BASE".equals(j.get("KIND_CD"))) baseAdj.merge(str(j.get("DEPLOY_SQ")), n(j.get("AMT")), Long::sum); });
+		mapper.selectPayAdjs(one("APPLY_YM", ym)).forEach(j -> { if ("BASE".equals(j.get("KIND_CD"))) baseAdj.merge(str(j.get("DEPLOY_SQ")), n(j.get("AMT")), Long::sum); });
 		List<Object> keepDeploy = new ArrayList<>(), keepStaff = new ArrayList<>();
 		for (List<Map<String, Object>> rows : byStaff.values()) {
 			Map<String, Object> staff = rows.get(0);

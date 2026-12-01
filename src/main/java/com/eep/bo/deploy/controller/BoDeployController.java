@@ -118,23 +118,35 @@ public class BoDeployController {
 
 	@RequestMapping(value = "/admin/deploy/saveAdjData.do", method = RequestMethod.POST)
 	public ModelAndView saveAdjData(@RequestParam("YM") String ym, @RequestParam("DEPLOY_SQ") long deploySq, @RequestParam("KIND") String kind, @RequestParam(value = "AMT", defaultValue = "0") String amt,
-			@RequestParam(value = "REASON", defaultValue = "") String reason, HttpSession session) {
+			@RequestParam(value = "REASON", defaultValue = "") String reason, @RequestParam(value = "KEEP", defaultValue = "N") String keep, HttpSession session) {
 		return run(() -> {
 			String id = loginId(session);
 			if (!canPay(id)) throw new IllegalArgumentException("조정은 급여 권한이 있어야 고칠 수 있습니다.");
 			secret.view(id).guard(secret.staffOfDeploy(deploySq));
-			payrollService.addAdj(ym, deploySq, kind, amt, reason, id);
+			payrollService.addAdj(ym, deploySq, kind, amt, reason, "Y".equals(keep), id);
 			return "OK";
 		});
 	}
 
 	@RequestMapping(value = "/admin/deploy/updateAdjData.do", method = RequestMethod.POST)
-	public ModelAndView updateAdjData(@RequestParam("ADJ_SQ") long adjSq, @RequestParam(value = "AMT", defaultValue = "0") String amt, @RequestParam(value = "REASON", defaultValue = "") String reason, HttpSession session) {
+	public ModelAndView updateAdjData(@RequestParam("ADJ_SQ") long adjSq, @RequestParam(value = "AMT", defaultValue = "0") String amt, @RequestParam(value = "REASON", defaultValue = "") String reason, @RequestParam(value = "KEEP", required = false) String keep, HttpSession session) {
 		return run(() -> {
 			String id = loginId(session);
 			if (!canPay(id)) throw new IllegalArgumentException("조정은 급여 권한이 있어야 고칠 수 있습니다.");
 			secret.view(id).guard(payrollService.adjStaff(adjSq));
-			payrollService.updateAdj(adjSq, amt, reason, id);
+			payrollService.updateAdj(adjSq, amt, reason, keep, id);
+			return "OK";
+		});
+	}
+
+	/** 매달 유지 중인 조정을 YM 부터 멈춘다(앞 달은 그대로) */
+	@RequestMapping(value = "/admin/deploy/stopAdjData.do", method = RequestMethod.POST)
+	public ModelAndView stopAdjData(@RequestParam("ADJ_SQ") long adjSq, @RequestParam("YM") String ym, HttpSession session) {
+		return run(() -> {
+			String id = loginId(session);
+			if (!canPay(id)) throw new IllegalArgumentException("조정은 급여 권한이 있어야 고칠 수 있습니다.");
+			secret.view(id).guard(payrollService.adjStaff(adjSq));
+			payrollService.stopAdj(adjSq, ym, id);
 			return "OK";
 		});
 	}
