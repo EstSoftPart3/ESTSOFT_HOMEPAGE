@@ -9,6 +9,11 @@
 	<select id="selectStaffInfo" resultType="hashMap">
 		SELECT STAFF_SQ, STAFF_NM, RRN_ENC, POSITION_NM, DEPT_NM, ORG_NM, JOIN_DT, LEAVE_DT, EMAIL FROM TB_EEP_HR_STAFF_M
 	</select>
+	<!-- P4H 원천세 엑셀: 그 달 P4H 계약이 있는 사람의 주민번호·계좌(암호문) -->
+	<select id="selectP4hStaff" parameterType="string" resultType="hashMap">
+		SELECT S.STAFF_SQ, S.RRN_ENC, S.BANK_NM, S.ACCOUNT_ENC FROM TB_EEP_HR_STAFF_M S
+		WHERE S.STAFF_SQ IN (SELECT P.STAFF_SQ FROM TB_EEP_PAYROLL_D P JOIN TB_EEP_DEPLOY_R D ON D.DEPLOY_SQ = P.DEPLOY_SQ WHERE P.PAY_YM = #{ym} AND D.EMP_TYPE_CD = 'ETC_P4H')
+	</select>
 
 	<!-- 세무서 자료 메일 설정: 설정 이력의 마지막 TAX 줄이 지금 설정 (SUMMARY = 받는 주소들) -->
 	<select id="selectTaxConf" resultType="hashMap">

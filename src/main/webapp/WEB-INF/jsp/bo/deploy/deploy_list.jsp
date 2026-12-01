@@ -186,6 +186,7 @@
 						<input type="date" id="payDt" class="form-control form-control-sm" style="width:150px">
 						<span class="dp-pill" id="payStatus"></span>
 						<button type="button" class="btn btn-sm btn-outline-secondary" id="btnImport">공제 불러오기</button>
+						<button type="button" class="btn btn-sm btn-outline-secondary" id="btnP4h"><i class="fas fa-file-excel"></i> P4H 원천세 엑셀</button>
 						<button type="button" class="btn btn-sm btn-primary" id="btnClose"></button>
 					</div>
 					</c:if>
@@ -454,6 +455,7 @@
 			} });
 		});
 		$('#btnImport').on('click', function() { payPop(0, 0, true); });
+		$('#btnP4h').on('click', function() { location.href = '/admin/pay/p4hTaxExcel.do?YM=' + encodeURIComponent(ym); });
 		$('#payTabs').on('click', '.cate-tab', function() { payTabShow($(this).attr('data-tab')); });
 		// 달을 바꾸면 틀 안 화면도 그 달로(ym 이 바뀐 뒤에 돌게 한 박자 늦춘다)
 		$('#ym, #prevYm, #nextYm').on('change click', function() { setTimeout(function() { payTabShow(payTab); }, 0); });

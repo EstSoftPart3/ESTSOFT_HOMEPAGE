@@ -142,6 +142,19 @@ public class BoPayslipController {
 		}
 	}
 
+	/** P4H 원천세 data sheet(고른 달 1장). 주민번호·계좌가 들어가므로 급여관리 권한(/admin/pay/**) 주소로 둔다 */
+	@RequestMapping(value = "/admin/pay/p4hTaxExcel.do", method = RequestMethod.GET)
+	public void p4hTaxExcel(@RequestParam("YM") String ym, HttpSession session, HttpServletResponse response) throws IOException {
+		try {
+			SecretFilter.View v = secret.view(loginId(session));
+			write(response, service.p4hExcel(ym, v::hides), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "attachment", com.eep.bo.deploy.service.P4hExcel.fileName(ym));
+		} catch (IllegalArgumentException | java.time.format.DateTimeParseException e) {
+			response.setContentType("text/plain; charset=UTF-8");
+			response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+			response.getWriter().write(e.getMessage());
+		}
+	}
+
 	@RequestMapping(value = "/admin/pay/slip/taxConfData.do", method = RequestMethod.POST)
 	public ModelAndView taxConfData(@RequestParam(value = "YM", required = false) String ym, HttpSession session) {
 		return run(() -> {

@@ -37,6 +37,7 @@
 						<span class="dp-pill" id="stPay"></span><span class="dp-pill" id="stTrade"></span>
 						<button type="button" class="btn btn-sm btn-outline-secondary" id="btnImport">공제 불러오기</button>
 						<button type="button" class="btn btn-sm btn-outline-secondary" id="btnCsv"><i class="fas fa-file-excel"></i> 엑셀 다운로드</button>
+						<button type="button" class="btn btn-sm btn-outline-secondary" id="btnP4h"><i class="fas fa-file-excel"></i> P4H 원천세 엑셀</button>
 						<button type="button" class="btn btn-sm btn-primary" id="btnDeploy"><i class="fas fa-plus"></i> 투입 추가</button>
 						<button type="button" class="btn btn-sm btn-primary" id="btnSale"><i class="fas fa-plus"></i> 일반 매출</button>
 						<button type="button" class="btn btn-sm btn-warning" id="btnBuy"><i class="fas fa-plus"></i> 일반 매입</button>
@@ -529,6 +530,7 @@
 		$('#btnSale').on('click', function() { openForm('SALE', null); });
 		$('#btnBuy').on('click', function() { openForm('BUY', null); });
 		$('#btnCsv').on('click', downloadCsv);
+	$('#btnP4h').on('click', function() { location.href = '/admin/pay/p4hTaxExcel.do?YM=' + encodeURIComponent(ym); });
 		$('#btnDeploy').on('click', function() { openFrame('투입 추가 (투입현황)', [['투입현황', '/admin/deploy/openDeployList.do?embed=1&add=1']]); });
 		$('#btnTimeline').on('click', function() { openFrame('타임라인 (투입현황)', [['투입현황', '/admin/deploy/openDeployList.do?embed=1&view=timeline']]); });
 		$('#btnImport').on('click', function() { openFrame('공제 불러오기 (급여관리)', [['급여관리', '/admin/pay/openPayList.do?embed=1&ym=' + ym + '&import=1']]); });

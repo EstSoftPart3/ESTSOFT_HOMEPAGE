@@ -455,6 +455,29 @@ public class PayslipService {
 		return TaxExcel.lines(ym, rows, staff);
 	}
 
+	/** P4H 원천세 data sheet(한 달). 주민번호·계좌는 인사카드 값을 풀어 넣는다. hide: 시크릿 직원을 시크릿이 아닌 계정이 받을 때 뺀다 */
+	@SuppressWarnings("unchecked")
+	public byte[] p4hExcel(String ym, java.util.function.Predicate<Object> hide) throws IOException {
+		List<Map<String, Object>> rows = new ArrayList<>((List<Map<String, Object>>) payroll.month(ym).get("rows"));
+		rows.removeIf(r -> hide.test(r.get("STAFF_SQ")));
+		Map<String, Map<String, Object>> staff = new HashMap<>();
+		for (Map<String, Object> s : mapper.selectP4hStaff(ym)) {
+			s.put("RRN", plain(s.remove("RRN_ENC")));
+			s.put("ACCOUNT", (str(s.get("BANK_NM")) + " " + plain(s.remove("ACCOUNT_ENC"))).trim());
+			staff.put(str(s.get("STAFF_SQ")), s);
+		}
+		return P4hExcel.build(ym, P4hExcel.lines(rows, staff));
+	}
+
+	private static String plain(Object stored) {
+		String v = str(stored);
+		try {
+			return RrnCipher.isEncrypted(v) ? RrnCipher.decrypt(v) : v;
+		} catch (RuntimeException e) {
+			return "";
+		}
+	}
+
 	// 달별 특이사항·참조는 설정 이력 표에 줄을 쌓고 마지막 줄을 지금 값으로 쓴다(TAX 문구와 같은 방식, 표를 새로 만들지 않는다)
 	private Map<String, Object> taxExtra(String kind, String summary) {
 		Map<String, Object> q = new HashMap<>();
