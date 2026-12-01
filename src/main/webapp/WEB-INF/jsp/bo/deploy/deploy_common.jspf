@@ -191,6 +191,8 @@ function dpBonusWhen(i, ym) {
 function dpBonusManual(r) { return String(r.MANUAL_FIELDS || '').split(',').indexOf('BONUS_AMT') >= 0; }
 function dpBonusCell($td, r, ym, who, locked, saved) {
 	var plans = (r.BONUS_PLAN || []).filter(function(p) { return p.YM === ym && p.OK; }), items = r.BONUS_ITEMS || [], manual = dpBonusManual(r);
+	// 마감 달: 상여 줄 합이 상여와 같으면 줄만 보임(엑셀 메모로 나눈 예전 달 — 규칙·직접 꼬리표와 겹치지 않게)
+	if (locked && items.length && items.reduce(function(s, i) { return s + Number(i.AMT || 0); }, 0) === Number(r.BONUS_AMT || 0)) { plans = []; manual = false; }
 	$td.addClass('dp-num').css('white-space', 'normal').append($('<div class="font-weight-bold">').text(dpWon(r.BONUS_AMT || 0)));
 	var $tags = $('<div style="text-align:left;line-height:1.5">');
 	function open(e) { e.stopPropagation(); if (window.dpHide) dpHide(); dpBonusPopup({ r: r, ym: ym, who: who, locked: locked, done: saved }); }
