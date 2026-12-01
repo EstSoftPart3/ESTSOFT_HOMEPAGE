@@ -256,6 +256,11 @@
 		WHERE PAY_YM = #{YM} AND STAFF_SQ = #{STAFF_SQ}
 	</update>
 
+	<!-- 특고 공제 자동 계산 4칸(대장·수기 칸은 서비스가 지금 값을 넣어 보낸다) -->
+	<update id="updatePayrollSpecialDed" parameterType="hashMap">
+		UPDATE TB_EEP_PAYROLL_M SET EI_AMT = #{EI_AMT}, ACC_AMT = #{ACC_AMT}, IT_AMT = #{IT_AMT}, LIT_AMT = #{LIT_AMT} WHERE PAY_YM = #{YM} AND STAFF_SQ = #{STAFF_SQ}
+	</update>
+
 	<delete id="deleteEmptyPayroll" parameterType="hashMap">
 		DELETE FROM TB_EEP_PAYROLL_M
 		WHERE PAY_YM = #{YM} AND MANUAL_FIELDS = '' AND LEDGER_PAY IS NULL

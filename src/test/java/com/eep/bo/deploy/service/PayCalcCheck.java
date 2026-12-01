@@ -47,6 +47,12 @@ public class PayCalcCheck {
 		r = PayCalc.salaried("PROBATION", 2166000, "2026-10", LocalDate.parse("2026-07-20"), LocalDate.parse("2026-10-19"), LocalDate.parse("2026-10-31"));
 		same(r[0], 1966000L, "안승지 10월 기본");
 		same(r[1], 200000L, "안승지 10월 식대");
+		// 특고 공제 자동(26.10 사업소득대장 값): { 고용, 산재, 소득세, 지방소득세 }
+		same(java.util.Arrays.toString(PayCalc.specialDed(3900000)), "[24670, 8630, 117000, 11700]", "특고 390만(전승환 10월)");
+		same(java.util.Arrays.toString(PayCalc.specialDed(1000000)), "[0, 2210, 30000, 3000]", "특고 100만 — 보수 80만 미만 고용 0(한결)");
+		same(java.util.Arrays.toString(PayCalc.specialDed(1367000)), "[10640, 3020, 41010, 4100]", "특고 136.7만 — 고용 하한 133만(이희진)");
+		same(java.util.Arrays.toString(PayCalc.specialDed(4800000)), "[30370, 10630, 144000, 14400]", "특고 480만");
+		same(java.util.Arrays.toString(PayCalc.specialDed(0)), "[0, 0, 0, 0]", "지급 0");
 		// 「수습해제」 버튼(12월에 누름 = 11/30 저장) → 12월부터 정규, 11월은 수습
 		same(PayCalc.released(LocalDate.parse("2026-11-30"), java.time.YearMonth.parse("2026-12")), true, "버튼 누른 달 정규");
 		same(PayCalc.released(LocalDate.parse("2026-11-30"), java.time.YearMonth.parse("2026-11")), false, "버튼 전 달 수습");

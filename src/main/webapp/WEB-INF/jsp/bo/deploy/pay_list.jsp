@@ -20,6 +20,8 @@
 	.btn.t-ded { border-color: #b4531a; color: #b4531a; font-weight: 700; } .show-ded .btn.t-ded { background: #b4531a; color: #fff; }
 	.btn.t-pl { border-color: #6b3fa0; color: #6b3fa0; font-weight: 700; } .show-pl .btn.t-pl { background: #6b3fa0; color: #fff; }
 	.pl-manual { background: #fff8e3 !important; }
+	.pl-src { display: inline-block; font-size: 10px; line-height: 14px; border: 1px solid; border-radius: 7px; padding: 0 3px; margin-left: 3px; vertical-align: middle; cursor: help; }
+	.pl-src.auto { color: #2f4a6d; border-color: #c9d6e2; background: #f4f8fc; } .pl-src.file { color: #17692f; border-color: #b9e0c7; background: #eef9f2; }
 	/* 고칠 수 있는 칸(점선 밑줄, 올리면 ✎)과 자동 계산 칸(회색)을 구분한다 */
 	#lBody td.hr-cell, .pl-key-edit { text-decoration: underline dotted rgba(11,110,138,.6); text-underline-offset: 3px; cursor: text; }
 	#lBody td.hr-cell:hover, #lBody td.hr-cell:focus { outline: 1px solid #0b6e8a; outline-offset: -2px; }
@@ -215,7 +217,10 @@
 		RETIRE: [['퇴직금(당월) = 이 달 말 퇴사 가정 법정 퇴직금 − 지난달 말 퇴사 가정 법정 퇴직금 (정규·수습)', '법정 퇴직금 = 1일 평균임금 × 30 × 재직일수 ÷ 365, 재직 1년 미만은 0', '1일 평균임금 = (3개월 임금 + 최근 12개월 근속상여·연차수당 × 3/12) ÷ 3개월 일수 · 취업축하금·인재추천은 빼고 셉니다', '재직 시작 = 인사카드 계약 목록의 이어진 계약 처음 · 마우스를 올리면 총 퇴직금 예상과 근거']],
 		BUY: [['기타 = 업체에 주는 돈(급여 아님): 본인 계약이 있는 사람에게 함께 걸린 기타계약·외부기타 몫, 그리고 P4H·외부 계약만 있는 사람의 그 달 지급액', '= (계약단가 ÷ 월 일수) × 근무일수', '업체 몫만 있는 사람은 이 칸을 눌러 실제 준 돈을 고칩니다(지급계·실지급은 「— 업체 지급」)'], ['PRORATE_UNIT']],
 		FEE: [['수수료 = 업체에 주는 외부수수료(MCS) 몫(급여 아님): 본인 계약이 있는 사람에게 함께 걸린 것, 그리고 외부수수료 계약만 있는 사람의 그 달 지급액', '= (계약단가 ÷ 월 일수) × 근무일수'], ['PRORATE_UNIT']],
-		PROFIT: [['영업이익 = 실매출 − 지급계 − 회사부담 − 기타 − 수수료 (퇴직금 적립은 빼지 않음)', '투입현황에서 내근직으로 켠 사람은 빼고 셉니다(급여·공제는 그대로)']]
+		EI_AMT: [['특고 🧮 = 보수 × 고용 요율 (보수 = 지급 − 지급 × 필요경비율)', '보수가 제외 기준 미만이면 0, 하한 미만이면 하한으로 · 10원 미만 버림', '📄 = 대장 파일에서 넣은 값(자동보다 우선) · 칸을 눌러 고치면 노란 칸(수기)으로 고정, 지우면 자동으로', '정규·수습 = 대장·수기'], ['SP_COST_BP', 'SP_EI_BP', 'SP_EI_MIN', 'SP_EI_FLOOR']],
+		ACC_AMT: [['특고 🧮 = 보수 × 산재 요율 (보수 = 지급 − 지급 × 필요경비율), 10원 미만 버림', '📄 대장 값이 자동보다 우선 · 칸을 눌러 고치면 수기 고정'], ['SP_COST_BP', 'SP_ACC_BP']],
+		IT_AMT: [['특고 🧮 = 지급 × 3%, 지방소득세 = 소득세 × 10% (10원 미만 버림)', '📄 대장 값이 자동보다 우선 · 칸을 눌러 고치면 수기 고정', '정규·수습 = 대장·수기']],
+		PROFIT: [['영업이익 =실매출 − 지급계 − 회사부담 − 기타 − 수수료 (퇴직금 적립은 빼지 않음)', '투입현황에서 내근직으로 켠 사람은 빼고 셉니다(급여·공제는 그대로)']]
 	};
 	var PARAMS = [];
 	var LABEL = { CLOSE: '마감', REOPEN: '마감 해제', MEMO: '메모', BONUS: '상여 적용', BONUS_EXCLUDE: '상여 제외', BONUS_ITEM: '상여 줄' };
@@ -770,12 +775,20 @@
 		fitScroll();
 	});
 
+	// 공제 칸 출처 꼬리표: 🧮 특고 자동 계산, 📄 대장 파일. 수기 칸(노랑)은 꼬리표 없이 노랑으로
+	var SP_DED = ['EI_AMT', 'ACC_AMT', 'IT_AMT', 'LIT_AMT'], LEDGER_DED = ['NP_AMT', 'HI_AMT', 'LTC_AMT'].concat(SP_DED);
+	function dedSrcTag(r, f) {
+		if (isManual(r, f)) return null;
+		if (r.DED_SRC === 'AUTO' && SP_DED.indexOf(f) >= 0) return $('<span class="pl-src auto">').text('🧮').attr('title', '자동 계산\n' + (r.DED_HOW || ''));
+		if (r.DED_SRC === 'FILE' && LEDGER_DED.indexOf(f) >= 0 && Number(r[f])) return $('<span class="pl-src file">').text('📄').attr('title', '대장 파일에서 넣은 값');
+		return null;
+	}
 	function cell(r, f, cls) {
 		var $td = $('<td class="dp-num">').addClass(cls).toggleClass('pl-manual', isManual(r, f));
 		// 상여: 건마다 「이름:금액」 꼬리표, ＋ 로 여러 건(공통 dpBonusCell, 투입현황과 같은 데이터)
 		if (f === 'BONUS_AMT') return dpBonusCell($td.removeClass('pl-manual'), r, ym, r.STAFF_NM, monthClosed, function() { load(function() { if (detailRow) refreshDetail(); }); });
 		// 기본 칸은 앞에 🧮: 올리면 이 사람의 계산 과정, 누르면 같은 내용을 창으로(칸 수정은 숫자를 누를 때)
-		function paint($c, v) { $c.text(v || ''); if (f === 'BASE_AMT' && (r.BASE_HOW || []).length) $c.prepend(baseHowBtn(r)); }
+		function paint($c, v) { $c.text(v || ''); if (f === 'BASE_AMT' && (r.BASE_HOW || []).length) $c.prepend(baseHowBtn(r)); $c.append(dedSrcTag(r, f)); }
 		if (monthClosed) { paint($td, dpWon(r[f])); return $td; }
 		return hrEditable($td, { url: '/admin/pay/saveFieldData.do', key: { YM: ym, STAFF_SQ: r.STAFF_SQ }, field: f, label: r.STAFF_NM + ' ' + (LABEL[f] || f), paint: paint,
 			show: function() { return dpWon(r[f]); }, value: function() { return r[f]; }, saved: function() { load(function() { if (detailRow) refreshDetail(); }); } });
@@ -952,11 +965,12 @@
 				}
 				$tb.append($('<tr>').append($('<td>').text(r.LEDGER_NM)).append($('<td>').text(r.SRC_CD === 'PAY' ? '급여' : '사업소득')).append($('<td>').text(r.LEDGER_CD))
 					.append($('<td class="dp-num">').text(dpWon(r.LEDGER_PAY))).append($('<td class="dp-num">').text(dpWon(r.SYSTEM_PAY))).append($('<td class="dp-num">').text(dpWon(r.LEDGER_DED)))
-					.append($('<td class="dp-num">').text(dpWon(r.LEDGER_NET))).append($('<td>').append($res)));
+					.append($('<td class="dp-num">').text(dpWon(r.LEDGER_NET))).append($('<td class="small">').toggleClass('text-danger', !!r.AUTO_DIFF).text(r.SRC_CD === 'PAY' ? '' : r.AUTO_DIFF || '같음'))
+					.append($('<td>').append($res)));
 			});
 			$('#importResult').empty().append($sum).append($('<div class="table-responsive" style="max-height:50vh">').append($('<table class="table table-sm cal-table mb-0">')
-				.append('<thead><tr><th>성명</th><th>대장</th><th>사번·코드</th><th class="dp-num">대장 지급</th><th class="dp-num">시스템 지급</th><th class="dp-num">공제계</th><th class="dp-num">차인지급</th><th>결과</th></tr></thead>').append($tb)))
-				.append('<div class="small text-muted mt-2">공제만 반영합니다. 예술/특고인 경비는 공제가 아니어서 넣지 않습니다. 고른 직원 연결은 다음 달부터 자동으로 씁니다.</div>');
+				.append('<thead><tr><th>성명</th><th>대장</th><th>사번·코드</th><th class="dp-num">대장 지급</th><th class="dp-num">시스템 지급</th><th class="dp-num">공제계</th><th class="dp-num">차인지급</th><th>자동 계산과 다른 칸</th><th>결과</th></tr></thead>').append($tb)))
+				.append('<div class="small text-muted mt-2">공제만 반영합니다(반영한 칸은 📄, 특고 자동 계산보다 우선). 예술/특고인 경비는 공제가 아니어서 넣지 않습니다. 고른 직원 연결은 다음 달부터 자동으로 씁니다.</div>');
 			$('#btnApply').prop('disabled', false).text((importRows.length - need) + '건 반영');
 			$('#importResult select').on('change', function() {
 				var n = importRows.length - need + $('#importResult select').filter(function() { return this.value; }).length;

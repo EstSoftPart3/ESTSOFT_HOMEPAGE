@@ -19,20 +19,59 @@ public final class PayCalc {
 	static volatile long MEAL = 200000L;
 	static volatile long PRORATE_UNIT = 1000L;
 	/** 고칠 수 있는 기준값과 허용 범위: [키, 이름, 최소, 최대] */
-	static final Object[][] PARAMS = { { "PROBATION_PAY", "수습급여(월)", 0L, 20000000L }, { "MEAL", "식대(월)", 0L, 1000000L }, { "PRORATE_UNIT", "일할 버림 단위(원)", 1L, 10000L } };
+	// 특고 공제(26.10 사업소득대장 기준): 비율은 0.01% 단위. 보수 = 지급 − 지급 × 경비율
+	static volatile long SP_COST_BP = 2090L, SP_EI_BP = 80L, SP_ACC_BP = 28L, SP_EI_MIN = 800000L, SP_EI_FLOOR = 1330000L;
+	static final Object[][] PARAMS = { { "PROBATION_PAY", "수습급여(월)", 0L, 20000000L }, { "MEAL", "식대(월)", 0L, 1000000L }, { "PRORATE_UNIT", "일할 버림 단위(원)", 1L, 10000L },
+			{ "SP_COST_BP", "특고 필요경비율(0.01%, 2090 = 20.9%)", 0L, 10000L }, { "SP_EI_BP", "특고 고용보험 본인 요율(0.01%, 80 = 0.8%)", 0L, 1000L },
+			{ "SP_ACC_BP", "특고 산재보험 본인 요율(0.01%, 28 = 0.28%)", 0L, 1000L }, { "SP_EI_MIN", "특고 고용보험 제외(보수가 이 금액 미만이면 0)", 0L, 10000000L },
+			{ "SP_EI_FLOOR", "특고 고용보험 보수 하한", 0L, 10000000L } };
 
 	static void setParam(String k, long v) {
-		if ("PROBATION_PAY".equals(k)) {
-			PROBATION_PAY = v;
-		} else if ("MEAL".equals(k)) {
-			MEAL = v;
-		} else if ("PRORATE_UNIT".equals(k)) {
-			PRORATE_UNIT = v;
+		switch (k) {
+			case "PROBATION_PAY": PROBATION_PAY = v; break;
+			case "MEAL": MEAL = v; break;
+			case "PRORATE_UNIT": PRORATE_UNIT = v; break;
+			case "SP_COST_BP": SP_COST_BP = v; break;
+			case "SP_EI_BP": SP_EI_BP = v; break;
+			case "SP_ACC_BP": SP_ACC_BP = v; break;
+			case "SP_EI_MIN": SP_EI_MIN = v; break;
+			case "SP_EI_FLOOR": SP_EI_FLOOR = v; break;
+			default: break;
 		}
 	}
 
 	static long param(String k) {
-		return "PROBATION_PAY".equals(k) ? PROBATION_PAY : "MEAL".equals(k) ? MEAL : PRORATE_UNIT;
+		switch (k) {
+			case "PROBATION_PAY": return PROBATION_PAY;
+			case "MEAL": return MEAL;
+			case "SP_COST_BP": return SP_COST_BP;
+			case "SP_EI_BP": return SP_EI_BP;
+			case "SP_ACC_BP": return SP_ACC_BP;
+			case "SP_EI_MIN": return SP_EI_MIN;
+			case "SP_EI_FLOOR": return SP_EI_FLOOR;
+			default: return PRORATE_UNIT;
+		}
+	}
+
+	/** 특고 공제 { 고용, 산재, 소득세, 지방소득세 }. 모두 10원 미만 버림. 고용은 보수가 제외 기준 미만이면 0, 하한 미만이면 하한으로 */
+	public static long[] specialDed(long pay) {
+		if (pay <= 0) return new long[4];
+		long bosu = pay - pay * SP_COST_BP / 10000, it = pay * 3 / 100 / 10 * 10;
+		long ei = bosu < SP_EI_MIN ? 0 : Math.max(bosu, SP_EI_FLOOR) * SP_EI_BP / 10000 / 10 * 10;
+		return new long[] { ei, bosu * SP_ACC_BP / 10000 / 10 * 10, it, it / 10 / 10 * 10 };
+	}
+
+	/** specialDed 의 근거 글 */
+	public static String specialDedHow(long pay) {
+		long cost = pay * SP_COST_BP / 10000, bosu = pay - cost;
+		long[] d = specialDed(pay);
+		return "지급 " + won(pay) + " − 필요경비 " + bp(SP_COST_BP) + " " + won(cost) + " = 보수 " + won(bosu)
+				+ "\n고용 " + (bosu < SP_EI_MIN ? "0 (보수 " + won(SP_EI_MIN) + " 미만 제외)" : (bosu < SP_EI_FLOOR ? "하한 " + won(SP_EI_FLOOR) : "보수") + " × " + bp(SP_EI_BP) + " = " + won(d[0]))
+				+ "\n산재 보수 × " + bp(SP_ACC_BP) + " = " + won(d[1]) + "\n소득세 지급 × 3% = " + won(d[2]) + " · 지방소득세 10% = " + won(d[3]) + "\n(10원 미만 버림)";
+	}
+
+	private static String bp(long v) {
+		return BigDecimal.valueOf(v, 2).stripTrailingZeros().toPlainString() + "%";
 	}
 
 	private PayCalc() {
