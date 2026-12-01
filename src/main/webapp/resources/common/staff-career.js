@@ -83,7 +83,9 @@
 			var $tr = $('<tr>').toggleClass('sc-now', now).addClass(o.marks && o.marks[key(it)] ? 'sc-' + o.marks[key(it)] : '').appendTo($b);
 			if (o.check) $tr.append($('<td>').append(it.PRJ_SQ ? $('<input type="checkbox" class="sc-chk">').val(it.PRJ_SQ).attr('aria-label', it.PRJ_NM + ' 선택') : ''));
 			$tr.append('<td class="sc-rail"></td>');
-			$tr.append(chg($('<td class="sc-per">').append($('<b>').text(ymDot(it.START_YM) + ' ~ ' + (it.END_YM ? ymDot(it.END_YM) : '진행중'))).append($('<small>').text(span(months(it)))), it, ['START_YM', 'END_YM']));
+			// 투입 건과 이어진 줄은 일자까지(예: 2026-12-03 ~ 2027-05-31)
+			var days = it.START_DT ? String(it.START_DT).substring(0, 10).replace(/-/g, '.') + ' ~ ' + (it.END_DT ? String(it.END_DT).substring(0, 10).replace(/-/g, '.') : '진행중') : '';
+			$tr.append(chg($('<td class="sc-per">').append($('<b>').text(ymDot(it.START_YM) + ' ~ ' + (it.END_YM ? ymDot(it.END_YM) : '진행중'))).append(days ? $('<div class="sc-days" style="font-size:11px;color:#5f6b75;white-space:nowrap">').text(days) : '').append($('<small>').text(span(months(it)))), it, ['START_YM', 'END_YM']));
 			$tr.append($('<td>').append(o.edit ? $('<button type="button" class="sc-nm">').attr('title', '눌러서 수정').text(it.PRJ_NM || '(프로젝트명 없음)').on('click', function() { o.edit(it); })
 				: $('<span class="sc-nm">').text(it.PRJ_NM || '(프로젝트명 없음)')));
 			var $w = $('<td class="sc-work">').append($('<div>').text(it.WORK_NM || '')).append($('<small>').text(it.WORK_AREA || ''));

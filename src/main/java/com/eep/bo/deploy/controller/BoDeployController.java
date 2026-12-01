@@ -269,6 +269,15 @@ public class BoDeployController {
 		});
 	}
 
+	/** 투입 상세 팝업 탭 순서(계정마다, 빈 값이면 기본 순서) */
+	@RequestMapping(value = "/admin/deploy/saveDetailTabsData.do", method = RequestMethod.POST)
+	public ModelAndView saveDetailTabsData(@RequestParam(value = "ORDER", required = false) String order, HttpSession session) {
+		return run(() -> {
+			deployService.saveDetailTabs(loginId(session), order);
+			return "OK";
+		});
+	}
+
 	// ── 매출/매입처 ──
 
 	@RequestMapping("/admin/partner/openPartnerList.do")

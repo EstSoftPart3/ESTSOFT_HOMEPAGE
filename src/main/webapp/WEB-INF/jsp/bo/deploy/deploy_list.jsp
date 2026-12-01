@@ -279,7 +279,7 @@
 	</div>
 
 	<%@ include file="/WEB-INF/jsp/bo/boinclude/page_script.jspf"%>
-	<script src="/resources/common/staff-career.js?v=20261120w"></script>
+	<script src="/resources/common/staff-career.js?v=20261201a"></script>
 	<script src="/resources/common/staff-vacation.js?v=20261201a"></script>
 
 	<script>
@@ -337,6 +337,8 @@
 			order = saved.slice();
 			defaultOrder().forEach(function(k, i, all) { if (order.indexOf(k) < 0) order.splice(i ? order.indexOf(all[i - 1]) + 1 : 0, 0, k); });
 			$('.dp-pay-only').toggle(!!data.canPay);
+			if (window.dpCurDetail) $('#dTabRaiseLi').toggle(!!data.canPay && PAY_SAL(dpCurDetail.EMP_TYPE_CD));
+			arrangeTabs(data.detailTabs || []);
 			$('#staffList').remove();
 			var $dl = $('<datalist id="staffList">').appendTo('body');
 			data.staff.forEach(function(s) { $dl.append($('<option>').val(staffLabel(s))); });
@@ -1284,7 +1286,32 @@
 	}
 
 	// ── 투입 상세 아래 탭: 계약이력·급여이력·메모·프로젝트 이력·추천인. 무거운 탭은 처음 열 때 읽는다 ──
+	// 투입 상세 탭 순서: 탭을 끌어 옮기면 계정마다 저장(서버 DEPLOY_DETAIL_TABS). 키는 버튼 id 의 가운데(dTabInfoBtn → INFO)
+	function tabKey(li) { var m = /^dTab(\w+)Btn$/.exec($(li).children('a').attr('id') || ''); return m ? m[1].toUpperCase() : ''; }
+	function arrangeTabs(saved) {
+		var $ul = $('.dp-dtabs'), lis = $ul.children('li').get();
+		if (saved.length) lis.sort(function(a, b) { var i = saved.indexOf(tabKey(a)), j = saved.indexOf(tabKey(b)); return (i < 0 ? 99 + lis.indexOf(a) : i) - (j < 0 ? 99 + lis.indexOf(b) : j); });
+		lis.forEach(function(li) { $ul.append(li); });
+		if ($ul.data('dragOn')) return;
+		$ul.data('dragOn', 1);
+		var drag = null;
+		$ul.children('li').attr('draggable', true).attr('title', '끌어서 탭 순서를 바꿀 수 있어요(계정마다 저장)');
+		$ul.on('dragstart', 'li', function(e) { drag = this; $(this).css('opacity', .4); e.originalEvent.dataTransfer.effectAllowed = 'move'; try { e.originalEvent.dataTransfer.setData('text/plain', tabKey(this)); } catch (x) {} })
+			.on('dragend', 'li', function() { $(this).css('opacity', ''); $ul.children('li').css('box-shadow', ''); drag = null; })
+			.on('dragover', 'li', function(e) { if (!drag || drag === this) return; e.preventDefault(); var r = this.getBoundingClientRect(), after = e.originalEvent.clientX > r.left + r.width / 2; $ul.children('li').css('box-shadow', ''); $(this).css('box-shadow', after ? 'inset -3px 0 0 #0b6e8a' : 'inset 3px 0 0 #0b6e8a'); })
+			.on('drop', 'li', function(e) {
+				if (!drag || drag === this) return;
+				e.preventDefault();
+				var r = this.getBoundingClientRect();
+				if (e.originalEvent.clientX > r.left + r.width / 2) $(this).after(drag); else $(this).before(drag);
+				$ul.children('li').css('box-shadow', '');
+				var order = $ul.children('li').get().map(tabKey).filter(Boolean);
+				data.detailTabs = order;
+				$.post('/admin/deploy/saveDetailTabsData.do', { ORDER: order.join(',') });
+			});
+	}
 	function detailTabs(r, deps) {
+		window.dpCurDetail = r;
 		var sq = r.STAFF_SQ, s = staffOf(sq);
 		$('#memoCnt').text(Number(counts(data.memoCounts)[sq] || 0) || '');
 		$('#prjCnt').text(prjCount(sq) || '');

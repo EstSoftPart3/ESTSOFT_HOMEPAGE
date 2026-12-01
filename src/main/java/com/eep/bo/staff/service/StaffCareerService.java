@@ -132,6 +132,9 @@ public class StaffCareerService {
 			if (s(it.get("WORK_AREA")).isEmpty()) it.put("WORK_AREA", g.get("WORK_AREA"));
 			it.put("START_YM", s(g.get("START_DT")).substring(0, 7));
 			it.put("END_YM", s(g.get("END_DT")).isEmpty() ? null : s(g.get("END_DT")).substring(0, 7));
+			// 투입 건과 이어진 줄은 일자까지(화면 참여기간 아래 작게)
+			it.put("START_DT", g.get("START_DT"));
+			it.put("END_DT", s(g.get("END_DT")).isEmpty() ? null : g.get("END_DT"));
 			out.add(it);
 		}
 		for (Map<String, Object> p : prjs) {

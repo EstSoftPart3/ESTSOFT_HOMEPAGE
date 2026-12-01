@@ -419,7 +419,7 @@
 
 	<%@ include file="/WEB-INF/jsp/bo/boinclude/page_script.jspf"%>
 	<script>$(function() { hrDriveGear('STAFF'); }); // 드라이브 폴더·파일 이름 규칙 ⚙</script>
-	<script src="/resources/common/staff-career.js?v=20261120w"></script>
+	<script src="/resources/common/staff-career.js?v=20261201a"></script>
 	<script src="/resources/common/staff-vacation.js?v=20261201a"></script>
 
 	<script>

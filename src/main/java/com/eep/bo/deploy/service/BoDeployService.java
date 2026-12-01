@@ -57,7 +57,15 @@ public class BoDeployService {
 		out.put("staff", mapper.selectStaffOptions());
 		out.put("partners", mapper.selectPartnerList());
 		out.put("columns", columnOrder(loginId));
+		out.put("detailTabs", columnOrder(loginId, DETAIL_TABS_PREF));
 		return out;
+	}
+
+	/** 투입 상세 팝업 탭 순서(계정마다). 값은 탭 키(INFO,HIST,CTR…) */
+	private static final String DETAIL_TABS_PREF = "DEPLOY_DETAIL_TABS";
+
+	public void saveDetailTabs(String loginId, String order) {
+		saveColumns(loginId, order, DETAIL_TABS_PREF);
 	}
 
 	private List<String> columnOrder(String loginId) {
