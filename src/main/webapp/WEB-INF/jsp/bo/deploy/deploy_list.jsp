@@ -192,10 +192,6 @@
 					<button type="button" class="btn btn-sm btn-primary ml-2" id="btnAdd"><i class="fas fa-plus"></i> 추가</button>
 				</div>
 				<div class="card-body">
-					<c:if test="${payMode}">
-					<button type="button" class="btn btn-link p-0 mb-1" id="kpiToggle" aria-controls="kpis" style="font-size:12px;font-weight:700;color:#5f6b75"></button>
-					<div class="dp-kpis" id="kpis"></div>
-					</c:if>
 					<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 체크 칩·검색·도구, 2줄 상태 탭, 3줄 시크릿·드롭다운. dp-act 는 투입 현황 탭에서만 --%>
 					<div class="bo-flt">
 						<div class="flt-row">
@@ -437,7 +433,7 @@
 			done();
 		}, function() { pay = { by: {}, closed: false }; done(); });
 	}
-	// ── 급여 모드(급여관리) 전용: 지급일자·마감·공제 불러오기·합계 카드·급여 상세 팝업 ──
+	// ── 급여 모드(급여관리) 전용: 지급일자·마감·공제 불러오기·급여 상세 팝업(합계는 머리글 합계 줄로) ──
 	function payModeInit() {
 		$('body').addClass('pay-mode');
 		$('#keyword').attr('placeholder', '성명');
@@ -456,12 +452,6 @@
 			var o = /[?&]open=(\d+)/.exec(this.getAttribute('href')), t = /[?&]tab=(\d)/.exec(this.getAttribute('href'));
 			if (o) { e.preventDefault(); payPop(+o[1], t ? +t[1] : 0); }
 		});
-		// 위쪽 합계 카드 접기. 이 브라우저에만 기억한다
-		var kpiOpen = true;
-		try { kpiOpen = localStorage.getItem('payKpi') !== 'off'; } catch (e) {}
-		function paintKpi() { $('#kpis').toggle(kpiOpen); $('#kpiToggle').attr('aria-expanded', kpiOpen).text(kpiOpen ? '합계 ▾ 접기' : '합계 ▸ 펼치기'); }
-		$('#kpiToggle').on('click', function() { kpiOpen = !kpiOpen; try { localStorage.setItem('payKpi', kpiOpen ? 'on' : 'off'); } catch (e) {} paintKpi(); });
-		paintKpi();
 	}
 	// 그 달 마감 상태·지급일자
 	function payHead(res) {
@@ -990,9 +980,6 @@
 			if (c[0] === 'P_NET' || c[0] === 'P_PROFIT') return put(c[0], dpWon(partSum(f)));
 			if (/^P_(?!DAYS|FLAG|LINK|TOG|DELTA)/.test(c[0])) put(c[0], dpWon(paySum(f)));
 		});
-		// 급여 모드 위 합계 카드: 표 합계 줄과 같은 값(지금 보이는 줄 기준)
-		if (PAY_MODE) $('#kpis').empty().append([['지급 합계', paySum('PAY_TOTAL')], ['공제 합계', paySum('DED_TOTAL')], ['실지급 합계', partSum('NET')], ['기타 합계', paySum('BUY')], ['수수료 합계', paySum('FEE')], ['영업이익', partSum('PROFIT')],
-			['확인 필요', ps.filter(function(r) { return (r.FLAGS || []).length; }).length, 'bad']].map(function(k) { return $('<div class="dp-kpi">').addClass(k[2] || '').append($('<span>').text(k[0])).append($('<b>').text(dpWon(k[1]))); }));
 		// 급여 칸 합계 = 보이는 줄의 칸을 더한 값. 본인 계약 줄이 보이면 그 사람 급여, 업체 몫 계약 줄이 보이면 그 줄 값을 더한다(계약마다 한 줄)
 		function paySum(f) {
 			var lineField = f === 'BASE_AMT' || f === 'PAY_TOTAL' || f === 'DED_TOTAL' || f === '_SETTLE' || PAY_ALLOW.concat(PAY_DED).some(function(a) { return a[0] === f; });
