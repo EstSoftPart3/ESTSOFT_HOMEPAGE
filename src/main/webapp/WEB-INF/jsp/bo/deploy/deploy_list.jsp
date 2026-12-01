@@ -457,6 +457,31 @@
 	// 업체 몫 계약 줄(본인 계약도 있는 사람의 P4H·외부): 급여는 계약마다 한 줄이라 이 줄의 기본·수당·공제·정산을 따로 보이고 눌러 고친다.
 	// 저장은 급여관리와 같은 주소에 투입 건을 붙여 보낸다(그 계약 줄에 저장, 급여관리 「다른 계약」 줄·기타·수수료·영업이익에 바로 반영). sums = 아래 작게 보일 합계
 	function lineOf(sq, x) { var r = pay.by[sq]; return r && (r.DETAILS || []).filter(function(d) { return String(d.DEPLOY_SQ) === String(x.DEPLOY_SQ); })[0]; }
+	// 급여 칸 🧾: 마우스를 올리면 그 달 급여 명세(지급 항목·상여 줄·공제 항목·실지급·기본 계산 근거). 급여관리로 가는 버튼 대신(12/1)
+	function payslipBtn(r) {
+		var $b = $('<span class="pl-btn" tabindex="0" role="button">').text('🧾').attr('aria-label', r.STAFF_NM + ' ' + dpYmLabel(ym) + ' 급여 명세');
+		dpHover($b, $b, function() { return payslipHtml(r); });
+		return $b;
+	}
+	function payslipHtml(r) {
+		var rows = '', ded = '';
+		DP_PAY.forEach(function(p) {
+			var v = Number(r[p[0]] || 0);
+			if (!v) return;
+			rows += dpLine(p[1], dpWon(v));
+			if (p[0] === 'BONUS_AMT') {
+				(r.BONUS_PLAN || []).filter(function(x) { return x.YM === ym && x.OK; }).forEach(function(x) { rows += dpLine('  · 🧮 ' + (x.LABEL || '규칙 상여'), dpWon(x.AMT), 's'); });
+				(r.BONUS_ITEMS || []).forEach(function(x) { rows += dpLine('  · ' + x.KIND_NM, dpWon(x.AMT), 's'); });
+			}
+		});
+		DP_DED.forEach(function(p) { var v = Number(r[p[0]] || 0); if (v) ded += dpLine(p[1], dpWon(v)); });
+		var how = (r.BASE_HOW || []).map(function(h) { return '<div><span class="dp-mute" style="white-space:normal">' + dpEsc(h) + '</span><span></span></div>'; }).join('');
+		return '<div class="dp-card"><div class="dp-card-top">' + dpEsc(r.STAFF_NM) + ' · ' + dpEsc(dpYmLabel(ym)) + ' 급여 명세<span>' + dpEsc(typeLabel(r)) + '</span></div>'
+			+ '<div class="dp-two"><div class="dp-sec">' + (rows || dpLine('지급 없음', '')) + dpLine('지급계', dpWon(r.PAY_TOTAL || 0), 'big') + '</div>'
+			+ '<div class="dp-sec">' + (ded || dpLine('공제 없음', '')) + dpLine('공제계', dpWon(r.DED_TOTAL || 0), 'big') + '</div></div>'
+			+ (how ? '<div class="dp-sec">' + how + '</div>' : '')
+			+ '<div class="dp-net' + (Number(r.NET) < 0 ? ' minus' : '') + '"><span>실지급</span><b>' + dpWon(r.NET || 0) + '</b></div></div>';
+	}
 	// 근무일수 칸: 가운데, 만근이 아니면 노랗게(급여가 근무일수만큼 일할됨)
 	function daysCell($td, n, total, empty) {
 		return $td.addClass('dp-days').toggleClass('part', !!n && !!total && n < total).attr('title', n && total && n < total ? total + '일 중 ' + n + '일 근무 — 급여 일할' : '').text(n ? (total ? n + '/' + total + '일' : n + '일') : empty);
@@ -477,7 +502,7 @@
 		return payCols().map(function(c) {
 			var k = c[0], f = k.substring(2), $td = $('<td class="dp-pay">').attr('data-c', k).addClass(c[2] || '');
 			if (k === 'P_NET' || k === 'P_PROFIT') return partCell($td, part[f], sums[f]);
-			if (k === 'P_TOG') return $td.append($('<a class="pl-btn" target="_blank" rel="noopener">').attr({ href: payUrl(sq), 'aria-label': r.STAFF_NM + ' 급여 상세(새 탭)', title: '급여 상세' }).text('💰'));
+			if (k === 'P_TOG') return $td.append(payslipBtn(r));
 			if (k === 'P_DAYS') return daysCell($td, Number(d.WORK_DAYS) || 0, Number(d.TOTAL_DAYS) || 0, '');
 			if (/^P_(FLAG|LINK|DELTA)$/.test(k)) return $td; // 확인 사항·메모·전월대비는 사람 단위라 본인 계약 줄에
 			$td.addClass('dp-num');
@@ -515,7 +540,7 @@
 			var k = c[0], f = k.substring(2), $td = $('<td class="dp-pay">').attr('data-c', k).addClass(c[2] || '');
 			if (!r) return $td;
 			if (part && (k === 'P_NET' || k === 'P_PROFIT')) return partCell($td, part[f], m[f]);
-			if (k === 'P_TOG') return $td.append($('<a class="pl-btn" target="_blank" rel="noopener">').attr({ href: payUrl(sq), 'aria-label': r.STAFF_NM + ' 급여 상세(새 탭)', title: '급여 상세' }).text('💰'));
+			if (k === 'P_TOG') return $td.append(payslipBtn(r));
 			if (k === 'P_DAYS') { var own = r.DETAILS.filter(function(x) { return PAY_OWN.indexOf(x.DEPLOY_TYPE) >= 0; }); return daysCell($td, unionDays(own, ym), own.length ? Number(own[0].TOTAL_DAYS) || 0 : 0, '대기'); }
 			if (k === 'P_DELTA') return $td.addClass('dp-num').text(r.DELTA_PCT === undefined ? '' : (r.DELTA_PCT > 0 ? '+' : '') + r.DELTA_PCT + '%').toggleClass('text-danger', Math.abs(r.DELTA_PCT || 0) >= 10);
 			if (k === 'P_PROFIT') return r.OFFICE ? $td.addClass('dp-num text-muted').attr('title', '내근직은 영업이익에서 뺍니다').text('내근 제외') : $td.addClass('dp-num font-weight-bold').toggleClass('text-danger', Number(r.PROFIT) < 0).text(dpWon(r.PROFIT));
