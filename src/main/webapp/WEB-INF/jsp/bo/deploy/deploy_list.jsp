@@ -1712,7 +1712,14 @@
 				if (direct) rows.push({ k: '_DIRECT', from: x.START_DT, to: x.END_DT, src: '투입 건', type: '고객사 직접계약 ' + (hrAllCodes('HR_CLIENT_DIRECT').filter(function(c) { return c.CD === x.CLIENT_DIRECT_CD; }).map(function(c) { return c.NM; })[0] || ''),
 					desc: [x.CLIENT_NM, x.PRJ_NM].filter(Boolean).join(' · '), amt: dpWon(x.CLIENT_DIRECT_AMT), memo: '', x: x });
 				if (CTR_SIDE.indexOf(x.EMP_TYPE_CD) >= 0 && mine.indexOf(x.EMP_TYPE_CD) < 0) rows.push({ k: x.EMP_TYPE_CD, from: x.START_DT, to: x.END_DT, src: '투입 건', type: typeName(x.EMP_TYPE_CD),
-					desc: [x.BUY_PARTNER_NM, x.CLIENT_NM, x.PRJ_NM].filter(Boolean).join(' · '), amt: dpWon(x.COST_PRICE), memo: '', x: x });
+					desc: [x.BUY_PARTNER_NM, x.CLIENT_NM, x.PRJ_NM].filter(Boolean).join(' · '), amt: dpWon(x._BASE_COST !== undefined ? x._BASE_COST : x.COST_PRICE), memo: '', x: x });
+				// 달별 단가 변경(투입현황에서 그 달부터 바꾼 단가): 변경 달 ~ 다음 변경 전 달(없으면 철수일)
+				var prs = (data.prices || {})[x.DEPLOY_SQ] || [];
+				prs.forEach(function(p, i) {
+					var next = prs[i + 1], to = next ? moment(next.FROM_YM + '-01').subtract(1, 'day').format('YYYY-MM-DD') : x.END_DT;
+					rows.push({ k: x.EMP_TYPE_CD, from: p.FROM_YM + '-01', to: to, src: '단가 변경', type: typeName(x.EMP_TYPE_CD),
+						desc: [x.PRJ_NM, '매출단가 ' + dpWon(p.SALE_PRICE)].filter(Boolean).join(' · '), amt: '월 ' + dpWon(p.COST_PRICE), memo: dpYmLabel(p.FROM_YM) + '부터 계약단가 변경', x: x });
+				});
 			});
 			rows.sort(function(a, b) { return String(b.from).localeCompare(String(a.from)); });
 			var kinds = [], chk = {};
@@ -1724,7 +1731,7 @@
 				}), chk, paint);
 				var $b = $('#ctrBody').empty(), shown = rows.filter(function(o) { return chk[o.k]; });
 				shown.forEach(function(o) {
-					var $tr = $('<tr>').append($('<td>').text(o.from + ' ~ ' + (o.to || '미정'))).append($('<td>').append($('<span class="dp-st">').addClass(o.src === '계약' ? 'o' : 'w').text(o.src)))
+					var $tr = $('<tr>').append($('<td>').text(o.from + ' ~ ' + (o.to || '미정'))).append($('<td>').append($('<span class="dp-st">').addClass(o.src === '계약' ? 'o' : o.src === '단가 변경' ? 'r' : 'w').text(o.src)))
 						.append($('<td>').text(o.type)).append($('<td>').text(o.desc));
 					if (data.canPay) $tr.append($('<td class="dp-num">').text(o.amt || '—'));
 					$tr.append($('<td>').text(o.memo));
