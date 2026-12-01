@@ -1013,6 +1013,8 @@
 			if (c[0] === 'PRJ_NM' && g.kind === 'FUTURE') $td.append($('<span class="dp-st w ml-1">').text(moment(r.START_DT).format('M/D') + ' 투입예정'));
 			// 기준월에 투입하면 투입일 노랑, 기준월에 철수하면 철수일 빨강
 			if (c[0] === 'START_DT' && String(r.START_DT || '').substring(0, 7) === ym) $td.addClass('dp-in-month').attr('title', dpYmLabel(ym) + ' 투입');
+			// 기준월에 새로 투입한 줄은 성명·프로젝트명도 노랑
+			if ((c[0] === 'PRJ_NM' || (c[0] === 'STAFF_NM' && !child)) && String(r.START_DT || '').substring(0, 7) === ym) $td.addClass('dp-in-month');
 			if (c[0] === 'END_DT' && String(r.END_DT || '').substring(0, 7) === ym) $td.addClass('dp-out-month').attr('title', dpYmLabel(ym) + ' 철수');
 			$tr.append($td);
 		});
