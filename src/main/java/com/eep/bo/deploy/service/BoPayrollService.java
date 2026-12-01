@@ -59,6 +59,7 @@ public class BoPayrollService {
 	public long saveBonusItem(Map<String, Object> p, String loginId) {
 		long sq = bonusItems.save(p, loginId);
 		String mode = str(p.get("MODE")), what = p.get("KIND_NM") + " " + p.get("AMT") + ("MONTHLY".equals(mode) ? " 매달" + (str(p.get("END_YM")).isEmpty() ? "" : "~" + p.get("END_YM")) : "COUNT".equals(mode) ? " " + p.get("COUNT") + "회" : "");
+		if (what.length() > 30) what = what.substring(0, 30); // 수정이력 값 칸 길이(긴 종류 이름이면 넘쳐 저장이 실패하던 것)
 		change(str(p.get("START_YM")), p.get("STAFF_SQ") == null || str(p.get("STAFF_SQ")).isEmpty() ? bonusItems.staffOf(sq) : p.get("STAFF_SQ"), "BONUS_ITEM", null, what, str(p.get("ITEM_SQ")).isEmpty() ? "상여 줄 추가" : "상여 줄 수정", loginId);
 		return sq;
 	}
