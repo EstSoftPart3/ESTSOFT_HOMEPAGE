@@ -34,6 +34,14 @@
 	.dp-prj { border: 1px solid #b9dbe6; background: #f3fbfd; color: #0b6e8a; border-radius: 10px; padding: 0 8px; font-size: 11.5px; font-weight: 700; }
 	.dp-prj.zero { opacity: .45; }
 	.prj-side .sc-stack { grid-template-columns: 1fr; }
+	/* 프로젝트 이력: 왼쪽 요약 너비를 가운데 막대로 조절, ◀ 로 접기. 프로젝트명은 넓게 */
+	.prj-wrap { display: flex; align-items: flex-start; gap: 0; }
+	.prj-split { flex: 0 0 10px; align-self: stretch; cursor: col-resize; position: relative; margin: 0 4px; }
+	.prj-split::before { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 2px; background: #e3e8ee; border-radius: 2px; }
+	.prj-split:hover::before, .prj-split.on::before { background: #0b6e8a; width: 3px; }
+	.prj-main .sc-nm { display: inline-block; min-width: 240px; max-width: 420px; }
+	.prj-tog { border: 1px solid #ccd3db; background: #fff; border-radius: 6px; font-size: 12px; padding: 1px 8px; color: #44505c; margin-bottom: 6px; }
+	@media (max-width: 767px) { .prj-wrap { flex-wrap: wrap; } .prj-split { display: none; } .prj-wrap > .prj-side { flex-basis: 100% !important; } }
 	#dpInfo .modal-dialog.prj-wide { max-width: min(1400px, 96vw); }
 	.dp-far { color: #7a5600; font-size: 11px; font-weight: 700; margin-left: 4px; }
 	.dp-want { color: #0b6e8a; }
@@ -212,7 +220,7 @@
 					<div class="modal-body">
 						<ul class="nav nav-tabs dp-dtabs" role="tablist">
 							<li class="nav-item"><a class="nav-link active" id="dTabInfoBtn" data-toggle="tab" href="#dTabInfo" role="tab" aria-controls="dTabInfo" aria-selected="true">투입정보</a></li>
-							<li class="nav-item"><a class="nav-link" id="dTabHistBtn" data-toggle="tab" href="#dTabHist" role="tab" aria-controls="dTabHist" aria-selected="false">투입이력 <b id="histCnt"></b></a></li>
+							<li class="nav-item d-none" aria-hidden="true"><a class="nav-link" id="dTabHistBtn" data-toggle="tab" href="#dTabHist" role="tab" aria-controls="dTabHist" aria-selected="false">투입이력 <b id="histCnt"></b></a></li>
 							<li class="nav-item"><a class="nav-link" id="dTabCtrBtn" data-toggle="tab" href="#dTabCtr" role="tab" aria-controls="dTabCtr" aria-selected="false">계약이력 <b id="ctrCnt"></b></a></li>
 							<li class="nav-item dp-pay-only" id="dTabRaiseLi"><a class="nav-link" id="dTabRaiseBtn" data-toggle="tab" href="#dTabRaise" role="tab" aria-controls="dTabRaise" aria-selected="false">연봉인상</a></li>
 							<li class="nav-item dp-pay-only"><a class="nav-link" id="dTabPayBtn" data-toggle="tab" href="#dTabPay" role="tab" aria-controls="dTabPay" aria-selected="false">급여이력</a></li>
@@ -1983,9 +1991,24 @@
 
 	// 왼쪽 요약(기술·환경), 오른쪽 이력 목록. 좁은 화면이면 위아래로 쌓는다(팝업·투입 상세 탭 공통)
 	function prjView(sq, items) {
-		var $box = $('<div class="d-flex flex-wrap" style="gap:18px">');
-		var $l = $('<div class="prj-side" style="flex:0 0 340px;max-width:100%">').appendTo($box), $r = $('<div style="flex:1 1 480px;min-width:0;overflow-x:auto">').appendTo($box);
-		if (items.length) scStack($l, items); else $l.remove();
+		// 왼쪽 요약 너비·접힘은 이 브라우저에 기억(가운데 막대를 끌어 조절, ◀ 로 접기)
+		var w = 340, off = false;
+		try { w = Math.max(200, Math.min(900, +localStorage.getItem('dpPrjSide') || 340)); off = localStorage.getItem('dpPrjSideOff') === '1'; } catch (e) {}
+		var $box = $('<div class="prj-wrap">');
+		var $l = $('<div class="prj-side">').css({ flex: '0 0 ' + w + 'px', maxWidth: '100%', minWidth: 0 }).appendTo($box);
+		var $sp = $('<div class="prj-split" role="separator" aria-orientation="vertical" title="끌어서 왼쪽·오른쪽 너비 조절">').appendTo($box);
+		var $r = $('<div class="prj-main" style="flex:1 1 480px;min-width:0;overflow-x:auto">').appendTo($box);
+		var $tog = $('<button type="button" class="prj-tog">');
+		function paintOff() { $l.toggle(!off); $sp.toggle(!off); $tog.text(off ? '▶ 요약 펴기' : '◀ 요약 접기').attr('aria-expanded', !off); }
+		$tog.on('click', function() { off = !off; try { localStorage.setItem('dpPrjSideOff', off ? '1' : '0'); } catch (e) {} paintOff(); });
+		$sp.on('mousedown', function(e) {
+			e.preventDefault();
+			var x0 = e.clientX, w0 = $l.outerWidth(), max = Math.max(260, $box.width() * 0.7);
+			$sp.addClass('on');
+			$(document).on('mousemove.prjsp', function(ev) { w = Math.round(Math.max(200, Math.min(max, w0 + ev.clientX - x0))); $l.css('flex-basis', w + 'px'); })
+				.on('mouseup.prjsp', function() { $(document).off('.prjsp'); $sp.removeClass('on'); try { localStorage.setItem('dpPrjSide', w); } catch (x) {} });
+		});
+		if (items.length) { scStack($l, items); $r.append($tog); paintOff(); } else { $l.remove(); $sp.remove(); }
 		scTable($r, items, { empty: '프로젝트 이력이 없습니다. 직원관리 인사카드의 수행이력 탭에서 입력할 수 있습니다.' });
 		$r.append($('<div class="small mt-2">').append($('<a target="_blank" rel="noopener">').attr('href', '/admin/staff/openStaffList.do?STAFF_SQ=' + sq).text('인사카드에서 수행이력 고치기')));
 		return $box;
