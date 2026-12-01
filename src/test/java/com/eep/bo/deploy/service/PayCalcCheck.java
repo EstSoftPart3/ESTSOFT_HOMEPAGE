@@ -575,6 +575,7 @@ public class PayCalcCheck {
 		same(BoPayrollService.coverDays(java.util.Arrays.asList(dep("REGULAR", "2026-06-24", "2026-10-08"), dep("REGULAR", "2026-10-09", "2026-10-11"), dep("REGULAR", "2026-10-12", null)), "EMP_TYPE_CD", "2026-10"), 31, "이어진 건은 만근(김성재)");
 		same(BoPayrollService.coverDays(java.util.Arrays.asList(dep("REGULAR", "2026-10-13", null), dep("PROBATION", "2026-10-13", "2027-01-12"), dep("ETC_P4H", "2026-10-01", null)), "EMP_TYPE_CD", "2026-10"), 19, "정규·수습 겹침은 한 번, P4H 는 안 셈");
 		same(PayCalc.leaveMonth(5000000, 13, 31), 2096774L, "5,000,000 × 13/31 (엑셀 오민형 10월)");
+		same(PayCalc.salaried("PROBATION", 2166000, "2026-10", LocalDate.parse("2026-10-28"), LocalDate.parse("2027-01-27"), LocalDate.parse("2026-10-31"))[0], 278710L, "김시은 10월 216만 × 4/31 = 278,709.68 → 반올림 278,710(엑셀)");
 		same(BoPayrollService.probSplit("PROBATION", "2026-10-13", null, java.time.YearMonth.parse("2026-10")), true, "수습 입사 달은 수습 식");
 		same(BoPayrollService.probSplit("REGULAR", "2026-10-13", null, java.time.YearMonth.parse("2026-10")), false, "정규는 근무일수 일할");
 		same(BoPayrollService.probSplit("PROBATION", "2026-09-01", "2026-10-19", java.time.YearMonth.parse("2026-10")), false, "수습해제 달은 수습 식 아님(정규, 근무일수 일할만)");

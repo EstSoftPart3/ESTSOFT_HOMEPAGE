@@ -942,7 +942,10 @@
 		if (r.EMP_TYPE_CD !== 'PROBATION' || probReleased(r)) return null;
 		var l = probLast(r);
 		if (!l) return { text: '수습', tone: '', rel: null };
-		var rel = l.clone().add(1, 'day'), tone = rel.format('YYYY-MM') <= ym ? 'red' : !rel.isAfter(moment().add(1, 'month')) ? 'yel' : '';
+		var rel = l.clone().add(1, 'day');
+		// 이미 해제된 사람의 지난 달 장부(송화진 11월 해제 → 10월 화면): 버튼 없이 해제일만
+		if (r.PROB_END_DT && rel.format('YYYY-MM') <= moment().format('YYYY-MM')) return { text: '수습 ~' + l.format('YY/MM/DD') + ' · ' + rel.format('M') + '월 해제', tone: '', rel: rel, done: true };
+		var tone = rel.format('YYYY-MM') <= ym ? 'red' : !rel.isAfter(moment().add(1, 'month')) ? 'yel' : '';
 		return { text: '수습 ~' + l.format('YY/MM/DD'), tone: tone, rel: rel };
 	}
 	// 「수습해제」: 기준월부터 정규 급여(수습해제일 칸 = 전달 말일)
@@ -969,7 +972,7 @@
 		var p = probInfo(r);
 		$c.empty();
 		if (!p) return $c.text(typeLabel(r));
-		return $c.append(document.createTextNode(typeName('REGULAR')), $('<span class="dp-prob">').addClass(p.tone).attr('title', p.rel ? p.rel.format('YYYY-MM-DD') + ' 수습 만 3개월 — 「수습해제」를 눌러야 정규 급여' : '').text('(' + p.text + ')'), probReleaseBtn(r));
+		return $c.append(document.createTextNode(typeName('REGULAR')), $('<span class="dp-prob">').addClass(p.tone).attr('title', p.rel ? p.rel.format('YYYY-MM-DD') + ' 수습 만 3개월 — 「수습해제」를 눌러야 정규 급여' : '').text('(' + p.text + ')'), p.done ? null : probReleaseBtn(r));
 	}
 
 	function viewRow(r, g, child) {

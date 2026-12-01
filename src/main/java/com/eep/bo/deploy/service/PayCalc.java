@@ -86,7 +86,12 @@ public final class PayCalc {
 
 	/** 정규직 퇴사 달 기본: 계약단가 × 근무일 ÷ 전체일(원 미만 버림), 식대는 없다 (사용자 엑셀이 손으로 넣던 값) */
 	public static long leaveMonth(long cost, int days, int total) {
-		return cost * days / total;
+		return dayRound(cost, days, total);
+	}
+
+	/** 월 금액 × 일수 ÷ 월 일수, 원 단위 반올림(엑셀은 소수까지 두고 원으로 보여 줌 — 12/1 사용자: 엑셀과 같게) */
+	static long dayRound(long monthly, long days, int total) {
+		return (monthly * days * 2 + total) / (2L * total);
 	}
 
 	/** 무급휴가로 뺄 금액: 계약단가 ÷ 월 일수 × 무급 일수(halfDays 는 반일 단위, 하루 = 2), 원 미만 버림 */
@@ -108,7 +113,7 @@ public final class PayCalc {
 		}
 		// 수습 달은 수습급여(식대 없음). 일할은 입사 첫 달 근무일수만(12/1 사용자: 수습이냐 아니냐로만)
 		long span = join == null ? Long.MAX_VALUE : ChronoUnit.DAYS.between(join, lastDay) + 1;
-		return new long[] { span > total ? PROBATION_PAY : PROBATION_PAY * span / total, 0 };
+		return new long[] { span > total ? PROBATION_PAY : dayRound(PROBATION_PAY, span, total), 0 };
 	}
 
 	/** 그 달이 수습 해제(정규 급여) 달인지. probLast = 수습해제일 칸(수습 마지막 날). 해제 첫날이 든 달부터 일할 없이 정규 — 「수습해제」 버튼은 전달 말일을 넣는다 */
