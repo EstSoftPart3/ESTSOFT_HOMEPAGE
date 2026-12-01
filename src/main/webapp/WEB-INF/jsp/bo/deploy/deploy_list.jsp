@@ -804,7 +804,17 @@
 		}));
 	}
 
+	// 월별 단가: 투입 건 단가(처음 단가)를 기준월에 걸린 단가 줄로 바꿔 보인다(서버 DeployPriceService.apply 와 같은 식)
+	function applyMonthPrices() {
+		var pr = data.prices || {};
+		(data.all || []).concat(data.current || []).forEach(function(r) {
+			if (r._BASE_SALE === undefined) { r._BASE_SALE = r.SALE_PRICE; r._BASE_COST = r.COST_PRICE; }
+			r.SALE_PRICE = r._BASE_SALE; r.COST_PRICE = r._BASE_COST;
+			(pr[r.DEPLOY_SQ] || []).forEach(function(p) { if (p.FROM_YM <= ym) { r.SALE_PRICE = p.SALE_PRICE; r.COST_PRICE = p.COST_PRICE; } });
+		});
+	}
 	function render() {
+		if (data && data.canPay) applyMonthPrices();
 		var idle = idleList(), ending = endingList(), office = officeList(), rest = restList(), showYm = page === 'ACTIVE' && view === 'table';
 		renderViews(idle, ending, office, rest);
 		$('#ymBox').toggleClass('d-flex', showYm).toggleClass('d-none', !showYm);
@@ -1096,7 +1106,10 @@
 	function editCell($td, r, c) {
 		var e = EDIT[c[0]], field = e[0], type = e[1] === 'SALE_YN' || e[1] === 'BUY_YN' ? partnerOptions(e[1], r[field]) : e[1];
 		if (c[2]) $td.addClass('dp-num');
-		hrEditable($td, { url: '/admin/deploy/saveFieldData.do', key: { DEPLOY_SQ: r.DEPLOY_SQ }, field: field, type: type, label: r.STAFF_NM + ' ' + c[1], target: r.STAFF_NM + (r.PRJ_NM ? ' · ' + r.PRJ_NM : ''),
+		// 단가: 투입 시작 달보다 뒤 달에서 고치면 그 달부터만(앞 달은 그대로). 투입 전체는 상세 팝업에서
+		var fromYm = (field === 'SALE_PRICE' || field === 'COST_PRICE') && ym > String(r.START_DT || '').substring(0, 7) ? ym : '';
+		hrEditable($td, { url: '/admin/deploy/saveFieldData.do', key: fromYm ? { DEPLOY_SQ: r.DEPLOY_SQ, FROM_YM: fromYm } : { DEPLOY_SQ: r.DEPLOY_SQ }, field: field, type: type,
+			label: r.STAFF_NM + ' ' + c[1] + (fromYm ? ' (' + dpYmLabel(fromYm) + '부터 · 앞 달은 그대로)' : ''), target: r.STAFF_NM + (r.PRJ_NM ? ' · ' + r.PRJ_NM : ''),
 			show: function() { return r[c[0]]; }, value: function() { return r[field]; }, saved: function() { load(); },
 			paint: function($c, v) {
 				if (c[0] === 'EMP_TYPE_CD') paintType($c, r);
@@ -1302,7 +1315,7 @@
 		var s = [['이 투입 건', [['EMP_TYPE_CD', '고용형태', 3, { code: 'HR_EMP_TYPE' }], ['SALE_PARTNER_SQ', '매출처', 3, { values: {} }], ['BUY_PARTNER_SQ', '매입처', 3, { values: {} }], ['GRADE_CD', '투입등급', 3, { code: 'HR_DEPLOY_GRADE' }],
 			['CLIENT_NM', '고객사', 3], ['PRJ_NM', '프로젝트', 3], ['WORK_AREA', '근무지역', 3], ['PROB_END_DT', '수습해제일', 3, 'date'],
 			['START_DT', '투입일', 3, 'date'], ['END_DT', '철수일', 3, 'date']]]];
-		if (data.canPay) s.push(['단가 🔒', [['SALE_PRICE', '월 매출단가', 3], ['COST_PRICE', '월 계약단가', 3]]]);
+		if (data.canPay) s.push(['단가 🔒', [['SALE_PRICE', '월 매출단가(투입 전체)', 3], ['COST_PRICE', '월 계약단가(투입 전체)', 3]]]);
 		return s;
 	}
 
@@ -1317,7 +1330,8 @@
 			var $s = $('#detailForm [name=' + x[0] + ']').empty();
 			partnerOptions(x[1], r[x[0]]).list.forEach(function(o) { $s.append($('<option>').val(o[0]).text(o[1])); });
 		});
-		hrFillForm('#detailForm', detailFields(), r);
+		// 상세 팝업의 단가는 투입 전체 단가(처음 단가) — 달별로 바꾼 단가는 목록 칸에서
+		hrFillForm('#detailForm', detailFields(), r._BASE_SALE === undefined ? r : $.extend({}, r, { SALE_PRICE: r._BASE_SALE, COST_PRICE: r._BASE_COST }));
 		salaryInfoBox(r);
 		$('#detailForm [name=DEPLOY_SQ]').val(r.DEPLOY_SQ);
 		$('#detailForm [name=STAFF_SQ]').val(r.STAFF_SQ);

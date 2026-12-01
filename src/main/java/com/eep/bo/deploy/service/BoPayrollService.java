@@ -34,6 +34,8 @@ public class BoPayrollService {
 	/** 공제가 있어야 하는 고용형태. 기타계약·외부업체·사업자프리는 공제가 없는 것이 정상이다 */
 	/** 특고 자동 공제 칸(PayCalc.specialDed 순서) */
 	static final List<String> SP_DED = Arrays.asList("EI_AMT", "ACC_AMT", "IT_AMT", "LIT_AMT");
+	/** 특고 공제 자동 계산을 시작한 달(12/1 사용자). 그 전 달 공제는 투입현황·대장에서 넣은 값 그대로(📄) */
+	static final String SP_AUTO_FROM = "2026-11";
 	private static final Set<String> NEED_DED =new HashSet<>(Arrays.asList("REGULAR", "PROBATION", "SPECIAL", "EMP_INS"));
 	private static final String SS_IMPORT = "payImport";
 	/** 상여 칩 키워드. 이 칩의 ✕ 는 숨김이 아니라 그 달 상여 제외다 */
@@ -56,6 +58,9 @@ public class BoPayrollService {
 
 	@Autowired
 	private PayBonusItemService bonusItems;
+
+	@Autowired
+	private DeployPriceService prices;
 
 	/** 상여 줄 넣기·고치기(사람이 넣는 상여, 여러 건). 급여 수정이력에 남긴다 */
 	public long saveBonusItem(Map<String, Object> p, String loginId) {
@@ -738,7 +743,9 @@ public class BoPayrollService {
 		int total = m.lengthOfMonth();
 		Map<Object, List<Map<String, Object>>> byStaff = new LinkedHashMap<>();
 		List<Map<String, Object>> deploys = mapper.selectDeployList();
+		Map<String, List<Map<String, Object>>> monthPrices = prices.all();
 		for (Map<String, Object> d : deploys) {
+			DeployPriceService.apply(d, monthPrices.get(String.valueOf(d.get("DEPLOY_SQ"))), ym); // 그 달 단가(월별 단가 줄)
 			byStaff.computeIfAbsent(d.get("STAFF_SQ"), k -> new ArrayList<>()).add(d);
 		}
 		Map<String, List<Map<String, Object>>> plans = BonusCalc.byRecipient(plans(deploys));
@@ -911,7 +918,7 @@ public class BoPayrollService {
 				}
 			}
 			// 특고 공제 자동(12/1): 대장을 넣은 줄(LEDGER_PAY)은 대장 값, 사람이 고친 칸(수기)은 그 값을 둔다
-			if ("SPECIAL".equals(type) && (cur == null || cur.get("LEDGER_PAY") == null)) {
+			if ("SPECIAL".equals(type) && ym.compareTo(SP_AUTO_FROM) >= 0 && (cur == null || cur.get("LEDGER_PAY") == null)) {
 				long pay = 0;
 				for (String f : AUTO_FIELDS) pay += n(auto.get(f));
 				long[] sd = PayCalc.specialDed(pay);
@@ -1116,8 +1123,9 @@ public class BoPayrollService {
 			Map<String, Object> latest = ds.isEmpty() ? null : ds.get(ds.size() - 1);
 			r.put("DETAILS", ds);
 			// 공제 출처: 대장을 넣은 줄 = FILE(📄), 특고 자동 = AUTO(🧮). 수기 칸은 MANUAL_FIELDS 로 화면이 가린다
-			r.put("DED_SRC", r.get("LEDGER_PAY") != null ? "FILE" : "SPECIAL".equals(type) ? "AUTO" : "");
-			if ("SPECIAL".equals(type) && r.get("LEDGER_PAY") == null) r.put("DED_HOW", PayCalc.specialDedHow(pay));
+			boolean spAuto = "SPECIAL".equals(type) && r.get("LEDGER_PAY") == null && str(r.get("PAY_YM")).compareTo(SP_AUTO_FROM) >= 0;
+			r.put("DED_SRC", spAuto ? "AUTO" : r.get("LEDGER_PAY") != null || (ded != 0 && str(r.get("PAY_YM")).compareTo(SP_AUTO_FROM) < 0) ? "FILE" : "");
+			if (spAuto) r.put("DED_HOW", PayCalc.specialDedHow(pay));
 			r.put("PAY_TOTAL", pay);
 			r.put("DED_TOTAL", ded);
 			r.put("NET", pay - ded);

@@ -47,6 +47,9 @@ public class BoDeployService {
 	private GoogleDriveApi drive;
 
 	@Autowired
+	private DeployPriceService prices;
+
+	@Autowired
 	private DriveConfService driveConf;
 
 	// ── 공통 ──
@@ -130,6 +133,7 @@ public class BoDeployService {
 		}
 		Map<String, Object> out = new HashMap<>();
 		out.put("all", all);
+		out.put("prices", canPay ? prices.all() : new HashMap<>()); // 월별 단가(화면이 기준월 단가로 바꿔 보인다)
 		out.put("current", current(all, LocalDate.now()));
 		out.put("canPay", canPay);
 		out.put("memoCounts", mapper.selectDeployMemoCounts());
@@ -221,9 +225,23 @@ public class BoDeployService {
 
 	/** 목록에서 칸 하나를 바로 고친다. 검사는 saveDeploy 와 같다 */
 	public void saveField(Object deploySq, String field, String value, boolean canPay, String loginId, String reason) {
+		saveField(deploySq, field, value, canPay, loginId, reason, "");
+	}
+
+	/** fromYm: 매출·계약단가를 그 달부터만 바꾼다(투입 시작 달보다 뒤일 때, 12/1 월별 단가). 비면 투입 전체 */
+	public void saveField(Object deploySq, String field, String value, boolean canPay, String loginId, String reason, String fromYm) {
 		require(TRACK.contains(field), "고칠 수 없는 칸입니다.");
 		require(canPay || !PRICES.contains(field), "단가는 급여 권한이 있어야 고칠 수 있습니다.");
 		Map<String, Object> row = deployOne(deploySq);
+		if (("SALE_PRICE".equals(field) || "COST_PRICE".equals(field)) && row != null && fromYm != null && fromYm.matches("\\d{4}-\\d{2}")
+				&& fromYm.compareTo(norm(row.get("START_DT")).substring(0, 7)) > 0) {
+			long v = money(value);
+			Map<String, Object> at = new HashMap<>(row);
+			DeployPriceService.apply(at, prices.all().get(String.valueOf(deploySq)), fromYm);
+			prices.saveFrom(row, fromYm, field, v, loginId);
+			change(deploySq, row.get("STAFF_SQ"), field, norm(at.get(field)), String.valueOf(v), fromYm + "부터" + (reason == null ? "" : " · " + reason), loginId);
+			return;
+		}
 		if (DIRECT.contains(field)) { // 되돌리기로 들어온 직접계약 칸 하나
 			require(row != null, "투입 건을 찾지 못했습니다. 새로 고쳐 주세요.");
 			String cd = "CLIENT_DIRECT_CD".equals(field) ? value : norm(row.get("CLIENT_DIRECT_CD")), amt = "CLIENT_DIRECT_AMT".equals(field) ? value : norm(row.get("CLIENT_DIRECT_AMT"));
@@ -350,7 +368,12 @@ public class BoDeployService {
 				p.put("REST_TO_DT", text(before, "REST_TO_DT"));
 			}
 			mapper.updateDeploy(p);
-			diff(before, deployOne(p.get("DEPLOY_SQ")), canPay, reason.isEmpty() ? null : reason, who);
+			Map<String, Object> after = deployOne(p.get("DEPLOY_SQ"));
+			// 투입 전체로 고친 단가는 달별 단가 줄에도
+			for (String f : new String[] { "SALE_PRICE", "COST_PRICE" }) {
+				if (canPay && BoPayrollService.n(before.get(f)) != BoPayrollService.n(after.get(f))) prices.saveAll(p.get("DEPLOY_SQ"), f, BoPayrollService.n(after.get(f)));
+			}
+			diff(before, after, canPay, reason.isEmpty() ? null : reason, who);
 		}
 	}
 

@@ -47,6 +47,17 @@ public class PayCalcCheck {
 		r = PayCalc.salaried("PROBATION", 2166000, "2026-10", LocalDate.parse("2026-07-20"), LocalDate.parse("2026-10-19"), LocalDate.parse("2026-10-31"));
 		same(r[0], 1966000L, "안승지 10월 기본");
 		same(r[1], 200000L, "안승지 10월 식대");
+		// 월별 단가: 박미선 10월 1,100,000, 11월부터 1,300,000
+		Map<String, Object> dp = new HashMap<>(), pr = new HashMap<>();
+		dp.put("SALE_PRICE", 4300000L); dp.put("COST_PRICE", 1100000L);
+		pr.put("FROM_YM", "2026-11"); pr.put("SALE_PRICE", 4300000L); pr.put("COST_PRICE", 1300000L);
+		Map<String, Object> oct = new HashMap<>(dp), nov = new HashMap<>(dp), dec = new HashMap<>(dp);
+		DeployPriceService.apply(oct, java.util.Arrays.asList(pr), "2026-10");
+		DeployPriceService.apply(nov, java.util.Arrays.asList(pr), "2026-11");
+		DeployPriceService.apply(dec, java.util.Arrays.asList(pr), "2026-12");
+		same(oct.get("COST_PRICE"), 1100000L, "10월은 처음 단가");
+		same(nov.get("COST_PRICE"), 1300000L, "11월부터 바뀐 단가");
+		same(dec.get("COST_PRICE"), 1300000L, "12월도 바뀐 단가");
 		// 특고 공제 자동(26.10 사업소득대장 값): { 고용, 산재, 소득세, 지방소득세 }
 		same(java.util.Arrays.toString(PayCalc.specialDed(3900000)), "[24670, 8630, 117000, 11700]", "특고 390만(전승환 10월)");
 		same(java.util.Arrays.toString(PayCalc.specialDed(1000000)), "[0, 2210, 30000, 3000]", "특고 100만 — 보수 80만 미만 고용 0(한결)");

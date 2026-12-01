@@ -73,6 +73,10 @@ public class BoDeployController {
 		String id = loginId(session);
 		SecretFilter.View v = secret.view(id);
 		Map<String, Object> out = v.filterMap(deployService.deployList(canPay(id)), "all", "current", "memoCounts", "chgCounts");
+		// 월별 단가도 볼 수 있는 투입 건 것만(시크릿)
+		java.util.Set<String> seen = new java.util.HashSet<>();
+		((List<Map<String, Object>>) out.get("all")).forEach(r -> seen.add(String.valueOf(r.get("DEPLOY_SQ"))));
+		((Map<String, Object>) out.get("prices")).keySet().retainAll(seen);
 		out.put("me", id);
 		out.putAll(v.filterMap(deployService.options(id), "staff"));
 		// 대기 현황의 「프로필 버전」「지원 중 모집」 칸
@@ -192,11 +196,12 @@ public class BoDeployController {
 
 	/** 목록 칸 바로 수정. 단가 칸은 급여 권한이 있어야 한다 */
 	@RequestMapping(value = "/admin/deploy/saveFieldData.do", method = RequestMethod.POST)
-	public ModelAndView saveDeployFieldData(@RequestParam("DEPLOY_SQ") int deploySq, @RequestParam("FIELD") String field, @RequestParam(value = "VALUE", defaultValue = "") String value, HttpSession session) {
+	public ModelAndView saveDeployFieldData(@RequestParam("DEPLOY_SQ") int deploySq, @RequestParam("FIELD") String field, @RequestParam(value = "VALUE", defaultValue = "") String value,
+			@RequestParam(value = "FROM_YM", defaultValue = "") String fromYm, HttpSession session) {
 		return run(() -> {
 			String id = loginId(session);
 			secret.view(id).guard(secret.staffOfDeploy(deploySq));
-			deployService.saveField(deploySq, field, value, canPay(id), id, null);
+			deployService.saveField(deploySq, field, value, canPay(id), id, null, fromYm);
 			return "OK";
 		});
 	}
