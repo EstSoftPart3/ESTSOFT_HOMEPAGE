@@ -459,7 +459,7 @@
 	function lineOf(sq, x) { var r = pay.by[sq]; return r && (r.DETAILS || []).filter(function(d) { return String(d.DEPLOY_SQ) === String(x.DEPLOY_SQ); })[0]; }
 	// 근무일수 칸: 가운데, 만근이 아니면 노랗게(급여가 근무일수만큼 일할됨)
 	function daysCell($td, n, total, empty) {
-		return $td.addClass('dp-days').toggleClass('part', !!n && !!total && n < total).attr('title', n && total && n < total ? total + '일 중 ' + n + '일 근무 — 급여 일할' : '').text(n ? n + '일' : empty);
+		return $td.addClass('dp-days').toggleClass('part', !!n && !!total && n < total).attr('title', n && total && n < total ? total + '일 중 ' + n + '일 근무 — 급여 일할' : '').text(n ? (total ? n + '/' + total + '일' : n + '일') : empty);
 	}
 	// 그 달에 건들이 걸친 날수(겹치면 한 번, 서버 coverDays 와 같은 식)
 	function unionDays(ds, m) {
@@ -543,8 +543,8 @@
 	function payFlags($td, r) {
 		if (!r.FLAGS.length) return $td;
 		if (!payOpen) {
-			var $n = $('<span class="dp-pill" tabindex="0">').addClass(r.FLAGS.some(function(f) { return /공제없음|대장차/.test(f.K); }) ? 'bad' : 'warn').text(r.FLAGS.length).attr('aria-label', '확인 사항 ' + r.FLAGS.map(function(f) { return f.K; }).join(', '));
-			dpHover($n, $n, function() { return '<div class="dp-card sm"><div class="dp-card-top">확인 사항 ' + r.FLAGS.length + '건</div><div class="dp-sec">' + r.FLAGS.map(function(f) { return dpLine(f.K, '') + '<div><span class="dp-mute" style="white-space:normal">' + dpEsc(f.D) + '</span><span></span></div>'; }).join('') + '</div></div>'; });
+			var $n = $('<span class="dp-pill" tabindex="0">').addClass(r.FLAGS.some(function(f) { return /공제없음|대장차/.test(f.K); }) ? 'bad' : 'warn').text(r.FLAGS.length).attr('aria-label', '확인 사항 ' + r.FLAGS.map(function(f) { return f.L || f.K; }).join(', '));
+			dpHover($n, $n, function() { return '<div class="dp-card sm"><div class="dp-card-top">확인 사항 ' + r.FLAGS.length + '건</div><div class="dp-sec">' + r.FLAGS.map(function(f) { return dpLine(f.L || f.K, '') + '<div><span class="dp-mute" style="white-space:normal">' + dpEsc(f.D) + '</span><span></span></div>'; }).join('') + '</div></div>'; });
 			return $td.append($n);
 		}
 		return $td.append(r.FLAGS.map(function(f) {

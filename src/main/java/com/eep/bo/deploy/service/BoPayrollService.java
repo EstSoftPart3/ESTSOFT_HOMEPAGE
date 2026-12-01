@@ -301,8 +301,18 @@ public class BoPayrollService {
 			if (p != null && n(p.get("NET")) > 0 && n(r.get("NET")) > 0) {
 				double pct = Math.round((n(r.get("NET")) - n(p.get("NET"))) * 1000.0 / n(p.get("NET"))) / 10.0;
 				r.put("DELTA_PCT", pct);
-				if (Math.abs(pct) >= 10) {
-					flag(flags, "전월", "전월 실지급 " + won(n(p.get("NET"))) + "\n이번 달 실지급 " + won(n(r.get("NET"))) + "\n차이 " + signed(n(r.get("NET")) - n(p.get("NET"))) + " (" + (pct > 0 ? "+" : "") + pct + "%)");
+			}
+			// 지난달과 달라진 칸(12/1 사용자: 실지급 % 말고 무엇이 바뀌었는지). 칩 키는 「변동」 고정(확인 ✕ 가 달마다 유지되게), 글자는 「≠ 지난달 n」
+			if (p != null) {
+				List<String> diff = new ArrayList<>();
+				for (String[] c : CHANGE_COLS) {
+					long a = n(p.get(c[0])), b = n(r.get(c[0]));
+					if (a != b) diff.add(c[1] + " " + won(a) + " → " + won(b) + " (" + signed(b - a) + ")");
+				}
+				if (!str(p.get("EMP_TYPE_CD")).equals(str(r.get("EMP_TYPE_CD")))) diff.add(0, "형태 " + p.get("EMP_TYPE_CD") + " → " + r.get("EMP_TYPE_CD"));
+				if (!diff.isEmpty()) {
+					flag(flags, CHANGE_K, String.join("\n", diff) + "\n─\n실지급 " + won(n(p.get("NET"))) + " → " + won(n(r.get("NET"))) + " (" + signed(n(r.get("NET")) - n(p.get("NET"))) + ")");
+					flags.get(flags.size() - 1).put("L", "≠ 지난달 " + diff.size());
 				}
 			}
 		}
@@ -1174,6 +1184,14 @@ public class BoPayrollService {
 		r.put("FLAGS", f);
 		return f;
 	}
+
+	static final String CHANGE_K = "변동";
+	/** 지난달과 견줄 칸(지급·공제) */
+	static final String[][] CHANGE_COLS = { { "BASE_AMT", "기본" }, { "MEAL_AMT", "식대" }, { "RESEARCH_AMT", "연구비" }, { "DRIVE_AMT", "운전보조" }, { "CHILD_AMT", "자녀보육" },
+			{ "BONUS_AMT", "상여" }, { "FUEL_AMT", "유류비" }, { "NP_AMT", "국민연금" }, { "HI_AMT", "건강보험" }, { "LTC_AMT", "장기요양" }, { "EI_AMT", "고용보험" },
+			{ "ACC_AMT", "산재보험" }, { "IT_AMT", "소득세" }, { "LIT_AMT", "지방소득세" }, { "NP_SETTLE", "국민연금 정산" }, { "HI_SETTLE", "건강보험 정산" },
+			{ "EI_SETTLE", "고용보험 정산" }, { "LTC_SETTLE", "장기요양 정산" }, { "IT_SETTLE", "소득세 정산" }, { "LIT_SETTLE", "지방소득세 정산" },
+			{ "MUTUAL_AMT", "상조회비" }, { "ETC_DED", "기타공제" } };
 
 	private static void flag(List<Map<String, Object>> f, String keyword, String detail) {
 		Map<String, Object> m = new HashMap<>();
