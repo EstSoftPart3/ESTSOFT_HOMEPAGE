@@ -84,6 +84,8 @@
 	/* 투입 상세: 단가 상자, 지금 건 줄, 탭 */
 	#detailFields .dp-money { background: #f8fafc; border: 1px solid #e5e9ee; border-radius: 6px; padding: 6px 4px 0; }
 	#histBody tr.cur td { background: #f3f8ff; }
+	#dpBody td.dp-days, #dpHead th[data-c=P_DAYS] { text-align: center; padding-left: 2px !important; padding-right: 2px !important; min-width: 0; width: 1%; white-space: nowrap; }
+	#dpBody td.dp-days.part { background: #fff3c4 !important; color: #8a5a00; font-weight: 700; }
 	/* 정규·수습 급여: 투입정보 급여 상자, 계약이력 흐름(최근이 왼쪽, 가로로 밀어 봄)·표, 연봉인상 탭 */
 	.dp-sal { display: flex; gap: 18px; align-items: flex-end; flex-wrap: wrap; padding: 4px 6px 10px; }
 	.dp-sal .k { font-size: 11px; color: #777; } .dp-sal .v { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; } .dp-sal .a { font-weight: 700; color: #444; }
@@ -368,7 +370,7 @@
 	function payCols() {
 		if (!data.canPay) return [];
 		if (!payOpen) return [['P_TOG'], ['P_NET', 'Σ 실지급'], ['P_PROFIT', 'Σ 영업이익'], ['P_FLAG', '확인'], ['P_LINK', '메모·이력']];
-		var c = [['P_TOG'], ['P_BASE_AMT', '기본'], ['P_DAYS', '근무기간']];
+		var c = [['P_TOG'], ['P_BASE_AMT', '기본'], ['P_DAYS', '근무일수']];
 		if (payBand.a) PAY_ALLOW.forEach(function(x) { c.push(['P_' + x[0], x[1], 'a']); });
 		c.push(['P_PAY_TOTAL', 'Σ 지급계', 'a', ['a', '수당']]);
 		if (payBand.d) PAY_DED.forEach(function(x) { c.push(['P_' + x[0], x[1], 'd']); });
@@ -433,6 +435,20 @@
 	// 업체 몫 계약 줄(본인 계약도 있는 사람의 P4H·외부): 급여는 계약마다 한 줄이라 이 줄의 기본·수당·공제·정산을 따로 보이고 눌러 고친다.
 	// 저장은 급여관리와 같은 주소에 투입 건을 붙여 보낸다(그 계약 줄에 저장, 급여관리 「다른 계약」 줄·기타·수수료·영업이익에 바로 반영). sums = 아래 작게 보일 합계
 	function lineOf(sq, x) { var r = pay.by[sq]; return r && (r.DETAILS || []).filter(function(d) { return String(d.DEPLOY_SQ) === String(x.DEPLOY_SQ); })[0]; }
+	// 근무일수 칸: 가운데, 만근이 아니면 노랗게(급여가 근무일수만큼 일할됨)
+	function daysCell($td, n, total, empty) {
+		return $td.addClass('dp-days').toggleClass('part', !!n && !!total && n < total).attr('title', n && total && n < total ? total + '일 중 ' + n + '일 근무 — 급여 일할' : '').text(n ? n + '일' : empty);
+	}
+	// 그 달에 건들이 걸친 날수(겹치면 한 번, 서버 coverDays 와 같은 식)
+	function unionDays(ds, m) {
+		var a = moment(m + '-01'), z = a.clone().endOf('month'), on = {};
+		ds.forEach(function(x) {
+			if (!Number(x.WORK_DAYS)) return;
+			var s = moment.max(moment(x.START_DT), a), e = moment.min(x.END_DT ? moment(x.END_DT) : z, z);
+			for (var d = s.clone(); !d.isAfter(e, 'day'); d.add(1, 'day')) on[d.date()] = 1;
+		});
+		return Object.keys(on).length;
+	}
 	function lineCells(sq, x, part, sums) {
 		var r = pay.by[sq], d = lineOf(sq, x) || {}, key = { YM: ym, STAFF_SQ: sq, DEPLOY_SQ: x.DEPLOY_SQ }, who = r.STAFF_NM + ' ' + (x.PRJ_NM || typeName(x.EMP_TYPE_CD));
 		sums = sums || {};
@@ -440,7 +456,7 @@
 			var k = c[0], f = k.substring(2), $td = $('<td class="dp-pay">').attr('data-c', k).addClass(c[2] || '');
 			if (k === 'P_NET' || k === 'P_PROFIT') return partCell($td, part[f], sums[f]);
 			if (k === 'P_TOG') return $td.append($('<a class="pl-btn" target="_blank" rel="noopener">').attr({ href: payUrl(sq), 'aria-label': r.STAFF_NM + ' 급여 상세(새 탭)', title: '급여 상세' }).text('💰'));
-			if (k === 'P_DAYS') return $td.addClass('dp-num').text(Number(d.WORK_DAYS) ? d.WORK_DAYS + '일' : '');
+			if (k === 'P_DAYS') return daysCell($td, Number(d.WORK_DAYS) || 0, Number(d.TOTAL_DAYS) || 0, '');
 			if (/^P_(FLAG|LINK|DELTA)$/.test(k)) return $td; // 확인 사항·메모·전월대비는 사람 단위라 본인 계약 줄에
 			$td.addClass('dp-num');
 			if (f === '_SETTLE') return dpSettleCell($td, d, key, who, pay.closed, function() { loadPay(render); });
@@ -478,7 +494,7 @@
 			if (!r) return $td;
 			if (part && (k === 'P_NET' || k === 'P_PROFIT')) return partCell($td, part[f], m[f]);
 			if (k === 'P_TOG') return $td.append($('<a class="pl-btn" target="_blank" rel="noopener">').attr({ href: payUrl(sq), 'aria-label': r.STAFF_NM + ' 급여 상세(새 탭)', title: '급여 상세' }).text('💰'));
-			if (k === 'P_DAYS') { var d = r.DETAILS.filter(function(x) { return PAY_OWN.indexOf(x.DEPLOY_TYPE) >= 0; }).reduce(function(s, x) { return s + Number(x.WORK_DAYS || 0); }, 0); return $td.addClass('dp-num').text(d ? d + '일' : '대기'); }
+			if (k === 'P_DAYS') { var own = r.DETAILS.filter(function(x) { return PAY_OWN.indexOf(x.DEPLOY_TYPE) >= 0; }); return daysCell($td, unionDays(own, ym), own.length ? Number(own[0].TOTAL_DAYS) || 0 : 0, '대기'); }
 			if (k === 'P_DELTA') return $td.addClass('dp-num').text(r.DELTA_PCT === undefined ? '' : (r.DELTA_PCT > 0 ? '+' : '') + r.DELTA_PCT + '%').toggleClass('text-danger', Math.abs(r.DELTA_PCT || 0) >= 10);
 			if (k === 'P_PROFIT') return r.OFFICE ? $td.addClass('dp-num text-muted').attr('title', '내근직은 영업이익에서 뺍니다').text('내근 제외') : $td.addClass('dp-num font-weight-bold').toggleClass('text-danger', Number(r.PROFIT) < 0).text(dpWon(r.PROFIT));
 			if (k === 'P_FLAG') return payFlags($td, r);

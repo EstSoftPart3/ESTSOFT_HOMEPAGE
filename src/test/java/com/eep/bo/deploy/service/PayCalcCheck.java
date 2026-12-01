@@ -255,6 +255,7 @@ public class PayCalcCheck {
 		Map<String, Object> derived = BoPayrollService.derive(new ArrayList<>(java.util.Collections.singletonList(or)), new ArrayList<>(java.util.Collections.singletonList(od))).get(0);
 		same(derived.get("OFFICE") + "|" + derived.get("PROFIT") + "|" + derived.get("PAY_TOTAL"), "true|0|7800000", "내근직은 영업이익에서 빠지고 급여는 그대로");
 		contractPay();
+		coverCheck();
 		System.out.println("PayCalcCheck OK");
 	}
 
@@ -543,6 +544,22 @@ public class PayCalcCheck {
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		wb.write(out);
 		return out.toByteArray();
+	}
+
+	private static Map<String, Object> dep(String type, String s, String e) {
+		Map<String, Object> d = new HashMap<>();
+		d.put("EMP_TYPE_CD", type); d.put("START_DT", s); d.put("END_DT", e);
+		return d;
+	}
+
+	/** 근무일수: 정규·수습 건이 그 달에 걸친 날(겹치면 한 번), 나머지 형태는 안 셈 */
+	private static void coverCheck() {
+		same(BoPayrollService.coverDays(java.util.Arrays.asList(dep("REGULAR", "2026-10-19", null)), "EMP_TYPE_CD", "2026-10"), 13, "10/19 복직 = 13일(오민형)");
+		same(BoPayrollService.coverDays(java.util.Arrays.asList(dep("REGULAR", "2026-06-24", "2026-10-08"), dep("REGULAR", "2026-10-09", "2026-10-11"), dep("REGULAR", "2026-10-12", null)), "EMP_TYPE_CD", "2026-10"), 31, "이어진 건은 만근(김성재)");
+		same(BoPayrollService.coverDays(java.util.Arrays.asList(dep("REGULAR", "2026-10-13", null), dep("PROBATION", "2026-10-13", "2027-01-12"), dep("ETC_P4H", "2026-10-01", null)), "EMP_TYPE_CD", "2026-10"), 19, "정규·수습 겹침은 한 번, P4H 는 안 셈");
+		same(PayCalc.leaveMonth(5000000, 13, 31), 2096774L, "5,000,000 × 13/31 (엑셀 오민형 10월)");
+		same(BoPayrollService.probSplit("PROBATION", "2026-10-13", null, java.time.YearMonth.parse("2026-10")), true, "수습 입사 달은 수습 식");
+		same(BoPayrollService.probSplit("REGULAR", "2026-10-13", null, java.time.YearMonth.parse("2026-10")), false, "정규는 근무일수 일할");
 	}
 
 	/** 인사카드 계약의 그 달 월 급여·구성(이슬이: 시작 6,000,000, 26.08 6,600,000 연구·자녀·식대 20만) */

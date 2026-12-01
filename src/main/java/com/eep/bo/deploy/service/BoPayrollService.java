@@ -750,6 +750,10 @@ public class BoPayrollService {
 			long[] cp = PayCalc.isSalaried(type) ? cpay.get(String.valueOf(staff.get("STAFF_SQ"))) : null;
 			boolean cpKnown = cp != null && (cp[1] >= 0 || cp[2] >= 0 || cp[3] >= 0 || cp[4] >= 0 || cp[5] >= 0);
 			long unpaidOver = 0;
+			// 근무일수 일할(12/1 사용자: 모든 직원 근무일수대로): 정규·수습 건이 그 달에 걸친 날(겹치면 한 번)이 월 일수보다 적으면
+			// 월 급여 × 근무일수 ÷ 월 일수, 식대 없음(퇴사 달과 같은 식). 수습 입사·해제 달은 수습 식(salaried)이 이미 날짜로 나눠 뺌
+			int cover = PayCalc.isSalaried(type) ? coverDays(overlap, "EMP_TYPE_CD", ym) : total;
+			boolean partial = cover > 0 && cover < total && !probSplit(type, staff.get("JOIN_DT"), primary.get("PROB_END_DT"), m);
 			for (Map<String, Object> d : overlap) {
 				int days = (Integer) d.get("WORK_DAYS");
 				// 기준 건(정규·수습)은 인사카드 계약의 그 달 월 급여, 나머지는 투입 건 계약단가
@@ -770,13 +774,16 @@ public class BoPayrollService {
 						b += meal - cp[1];
 						meal = cp[1];
 					}
-					if (PayCalc.REGULAR.equals(type) && leave != null && YearMonth.from(leave).equals(m)) {
-						b = PayCalc.leaveMonth(cost, days, total);
+					long allow = cpKnown ? Math.max(0, cp[2]) + Math.max(0, cp[3]) + Math.max(0, cp[4]) + Math.max(0, cp[5]) : fixedAllow(existing.get(staff.get("STAFF_SQ")));
+					if (partial) {
+						b = PayCalc.leaveMonth(b + meal, cover, total);
 						meal = 0;
+						// 계약 구성 수당은 같은 비율로 나눠 넣는다(아래 auto). 급여 줄에 넣은 수당은 그대로라 전액을 빼서 합계를 맞춘다
+						if (cpKnown) allow = allow * cover / total;
 					}
 					// 월 급여 = 기본 + 수당 전체(12/1 사용자 기준): 고정 수당(연구비·운전보조·자녀보육·유류비)도 기본에서 뺀다. 상여는 밖.
 					// 수당은 계약 구성이 있으면 그 값, 없으면 그 달 급여 줄에 넣어 둔 값
-					b = Math.max(0, b - (cpKnown ? Math.max(0, cp[2]) + Math.max(0, cp[3]) + Math.max(0, cp[4]) + Math.max(0, cp[5]) : fixedAllow(existing.get(staff.get("STAFF_SQ")))));
+					b = Math.max(0, b - allow);
 				} else {
 					b = 0; // 고정급은 한 달에 한 번만
 				}
@@ -831,7 +838,7 @@ public class BoPayrollService {
 			auto.put("MEAL_AMT", meal - over);
 			over = unpaidOver - over;
 			for (int i = 0; i < ALLOW_FIELDS.size(); i++) {
-				long a = cpKnown ? Math.max(0, cp[i + 2]) : cur == null ? 0L : n(cur.get(ALLOW_FIELDS.get(i)));
+				long a = cpKnown ? Math.max(0, cp[i + 2]) * (partial ? cover : 1) / (partial ? total : 1) : cur == null ? 0L : n(cur.get(ALLOW_FIELDS.get(i)));
 				// 무급으로 남은 몫은 계약 구성 수당에서만 뺀다(급여 줄 값은 다음 계산 때 또 깎이므로 건드리지 않음)
 				// shortcut: 계약 구성이 없는 사람의 수당은 무급이어도 그대로, 그런 사람이 생기면 계약에 구성을 넣는다
 				long c = cpKnown ? Math.min(a, over) : 0;
@@ -885,6 +892,29 @@ public class BoPayrollService {
 		mapper.deleteEmptyPayroll(q);
 	}
 
+	/** 그 달에 정규·수습 건이 걸친 날수(여러 건이 겹치면 한 번). typeKey: sync 는 EMP_TYPE_CD, 급여 상세는 DEPLOY_TYPE */
+	static int coverDays(List<Map<String, Object>> ds, String typeKey, String ym) {
+		YearMonth m = YearMonth.parse(ym);
+		boolean[] on = new boolean[m.lengthOfMonth() + 1];
+		for (Map<String, Object> d : ds) {
+			if (!PayCalc.isSalaried(str(d.get(typeKey)))) continue;
+			LocalDate s = PayCalc.date(d.get("START_DT")), e = PayCalc.date(d.get("END_DT"));
+			int from = s == null || s.isBefore(m.atDay(1)) ? 1 : YearMonth.from(s).equals(m) ? s.getDayOfMonth() : 99;
+			int to = e == null || e.isAfter(m.atEndOfMonth()) ? m.lengthOfMonth() : YearMonth.from(e).equals(m) ? e.getDayOfMonth() : 0;
+			for (int i = from; i <= to && i < on.length; i++) on[i] = true;
+		}
+		int n = 0;
+		for (int i = 1; i < on.length; i++) if (on[i]) n++;
+		return n;
+	}
+
+	/** 수습 입사 달·수습해제 달: PayCalc.salaried 가 이미 날짜로 나눠 세므로 근무일수 일할을 또 하지 않는다 */
+	static boolean probSplit(String type, Object join, Object release, YearMonth m) {
+		if (!PayCalc.PROBATION.equals(type)) return false;
+		LocalDate j = PayCalc.date(join), r = PayCalc.date(release);
+		return (j != null && YearMonth.from(j).equals(m)) || (r != null && YearMonth.from(r).equals(m));
+	}
+
 	/** 계약단가 안에 든 고정 수당(연구비·운전보조·자녀보육·유류비). 식대는 PayCalc 가 따로 뺀다 */
 	static long fixedAllow(Map<String, Object> r) {
 		return r == null ? 0 : n(r.get("RESEARCH_AMT")) + n(r.get("DRIVE_AMT")) + n(r.get("CHILD_AMT")) + n(r.get("FUEL_AMT"));
@@ -912,6 +942,7 @@ public class BoPayrollService {
 		String ym = str(r.get("PAY_YM"));
 		long auto = 0;
 		boolean ownPerson = ds.stream().anyMatch(d -> PayCalc.isOwn(str(d.get("DEPLOY_TYPE"))));
+		int cover = ym.isEmpty() ? 0 : coverDays(ds, "DEPLOY_TYPE", ym);
 		for (Map<String, Object> d : ds) {
 			String t = str(d.get("DEPLOY_TYPE")).isEmpty() ? str(r.get("EMP_TYPE_CD")) : str(d.get("DEPLOY_TYPE"));
 			// 기본급 조정(사유와 함께 넣은 +/−)은 계산식 끝에 따로 붙인다. 아래 식은 조정 전 금액으로 맞춰 본다
@@ -935,9 +966,12 @@ public class BoPayrollService {
 				how = PayCalc.prorate(cost, days, total) == b ? PayCalc.prorateHow(cost, days, total) : won(b) + " (저장된 값)";
 			} else if (b == 0 && days > 0) {
 				how = half > 0 ? "0 (무급 " + (half % 2 == 0 ? String.valueOf(half / 2) : half / 2 + ".5") + "일 — 식대·수당도 그만큼 빠짐)" : "0 (고정급은 한 달에 한 건만 셉니다)";
-			} else if (PayCalc.REGULAR.equals(t) && PayCalc.date(r.get("LEAVE_DT")) != null && YearMonth.from(PayCalc.date(r.get("LEAVE_DT"))).equals(YearMonth.parse(ym))) {
-				long v = PayCalc.leaveMonth(cost, days, total);
-				how = v == b ? "퇴사 달: 월 급여 " + won(cost) + " × " + days + "/" + total + "일 = " + won(b) + " (식대 없음)" : won(b) + " (저장된 값)";
+			} else if (cover > 0 && cover < total && !probSplit(t, r.get("JOIN_DT"), d.get("PROB_END_DT"), YearMonth.parse(ym))) {
+				// 근무일수 일할(sync 와 같은 식). 수당은 급여 줄 값(계약 구성이면 이미 같은 비율로 나뉜 값)을 뺀다
+				long[] bm = PayCalc.salaried(t, cost, ym, PayCalc.date(r.get("JOIN_DT")), PayCalc.date(d.get("PROB_END_DT")), YearMonth.parse(ym).atEndOfMonth());
+				long fa = fixedAllow(r), full = bm[0] + bm[1], v = PayCalc.leaveMonth(full, cover, total);
+				how = v - fa == b ? "근무 " + cover + "/" + total + "일: " + (full == cost ? "월 급여 " : "수습급여 ") + won(full) + " × " + cover + "/" + total + " = " + won(v)
+						+ (fa > 0 ? " − 수당 " + won(fa) + " = " + won(b) : "") + " (식대 없음)" : won(b) + " (저장된 값)";
 			} else {
 				YearMonth m = YearMonth.parse(ym);
 				LocalDate end = PayCalc.date(d.get("END_DT"));
