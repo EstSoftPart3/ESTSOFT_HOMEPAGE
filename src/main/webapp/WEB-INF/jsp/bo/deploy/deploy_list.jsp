@@ -1590,16 +1590,18 @@
 	function detailTabs(r, deps) {
 		window.dpCurDetail = r;
 		var sq = r.STAFF_SQ, s = staffOf(sq);
-		$('#memoCnt').text(Number(counts(data.memoCounts)[sq] || 0) || '');
-		$('#prjCnt').text(prjCount(sq) || '');
-		$('#ctrCnt').text('');
+		// 탭 건수는 없으면 0(12/2 사용자). 계약이력은 열기 전에도 건수를 미리 센다
+		$('#memoCnt').text(Number(counts(data.memoCounts)[sq] || 0));
+		$('#prjCnt').text(prjCount(sq) || 0);
+		$('#ctrCnt').text('…');
+		ctrLoad(sq).done(function(cs) { $('#ctrCnt').text(ctrRows(cs, deps).length); }).fail(function() { $('#ctrCnt').text(0); });
 		$('#ctrLink').attr('href', '/admin/staff/openStaffList.do?STAFF_SQ=' + sq);
 		$('#ctrBody, #ctrChips, #ctrFlow, #raiseBox, #payHistBox, #memoBox, #prjBox, #chgBox').empty();
 		ctrCache = {};
 		raiseEdit = null;
 		$('#dTabRaiseLi').toggle(!!data.canPay && PAY_SAL(r.EMP_TYPE_CD));
 		$('#dTabRaiseBtn').off('shown.bs.tab.dt').on('shown.bs.tab.dt', function() { raiseTab(r); });
-		$('#chgCnt').text(Number(counts(data.chgCounts)[sq] || 0) || '');
+		$('#chgCnt').text(Number(counts(data.chgCounts)[sq] || 0));
 		refByCell($('#refBy').empty(), sq, r.STAFF_NM);
 		refPickCell($('#refPick').empty(), sq, r.STAFF_NM);
 		var once = {};
@@ -1629,9 +1631,12 @@
 			if (g.MONTH_AMT != null) { month = Number(g.MONTH_AMT); annual = g.ANNUAL_AMT != null ? Number(g.ANNUAL_AMT) : month * 12; }
 			else if (g.ANNUAL_AMT != null) annual = Number(g.ANNUAL_AMT);
 			SAL_ALLOW.forEach(function(a, j) { if (g[a[0]] != null) al[j] = Number(g[a[0]]); });
-			var known = al.some(function(v) { return v != null; }), sum = al.reduce(function(s, v) { return s + (v || 0); }, 0);
-			out.push({ at: i ? g.APPLY_DT : c.START_DT, reason: i ? g.REASON || '변경' : '계약 시작', month: month, annual: annual, al: al.slice(), known: known,
-				base: month == null || !known ? null : month - sum, memo: i ? [g.BONUS_NOTE, g.MEMO].filter(Boolean).join(' · ') : '', chg: i ? g : null });
+			var known = al.some(function(v) { return v != null; });
+			// 구성을 안 넣은 계약은 급여 계산처럼 식대 기본값(PayCalc.MEAL 200,000, 수습 계약은 0)으로 보인다
+			var shown = known ? al.slice() : SAL_ALLOW.map(function(a, j) { return j === 0 && c.EMP_TYPE_CD !== 'PROBATION' ? SAL_MAX : 0; });
+			var sum = shown.reduce(function(s, v) { return s + (v || 0); }, 0);
+			out.push({ at: i ? g.APPLY_DT : c.START_DT, reason: i ? g.REASON || '변경' : '계약 시작', month: month, annual: annual, al: shown, known: known, dflt: !known,
+				base: month == null ? null : month - sum, memo: i ? [g.BONUS_NOTE, g.MEMO].filter(Boolean).join(' · ') : '', chg: i ? g : null });
 		});
 		var t = moment().format('YYYY-MM-DD'), now = out[0];
 		out.forEach(function(o) { if (o.at <= t) now = o; });
@@ -1639,7 +1644,7 @@
 		return out;
 	}
 	function salContracts(cs) { return cs.filter(function(c) { return c.EMP_TYPE_CD === 'REGULAR' || c.EMP_TYPE_CD === 'PROBATION'; }); }
-	function salAllowText(o) { return o.known ? SAL_ALLOW.filter(function(a, j) { return o.al[j]; }).map(function(a) { return a[1] + ' ' + dpWon(o.al[SAL_ALLOW.indexOf(a)]); }).join(' + ') : ''; }
+	function salAllowText(o) { return o.known || o.dflt ? SAL_ALLOW.filter(function(a, j) { return o.al[j]; }).map(function(a) { return a[1] + ' ' + dpWon(o.al[SAL_ALLOW.indexOf(a)]); }).join(' + ') : ''; }
 	function pctText(now, prev) { return prev ? ' · ' + (Math.round((now - prev) / prev * 1000) / 10).toFixed(1) + '%' : ''; }
 
 	// 급여 흐름 그래프(계단): 가로 = 날짜, 세로 = 월 급여. 바뀐 날마다 점, 지금 구간은 진하게. 점·구간에 마우스를 올리면 기간·사유·월 급여·연봉·오른 폭
@@ -1706,8 +1711,8 @@
 				var p = o.prev, $tr = $('<tr>').toggleClass('now', o.isNow);
 				function cell(v, pv, txt) { return $('<td class="dp-num">').toggleClass('hl', !!p && v !== pv).text(txt != null ? txt : v == null ? '—' : dpWon(v)); }
 				$tr.append($('<td>').text(o.at).append(o.isNow ? $('<span class="dp-st o ml-1">').text('지금') : ''), $('<td>').text(o.reason),
-					cell(o.annual, p && p.annual), cell(o.month, p && p.month), cell(o.base, p && p.base, o.known ? null : '구성 없음'));
-				SAL_ALLOW.forEach(function(a, j) { $tr.append(cell(o.al[j], p && p.al[j], o.known ? null : '')); });
+					cell(o.annual, p && p.annual), cell(o.month, p && p.month), cell(o.base, p && p.base).attr('title', o.dflt ? '수당 구성을 안 넣어 식대 기본값으로 계산' : null));
+				SAL_ALLOW.forEach(function(a, j) { $tr.append(cell(o.al[j], p && p.al[j], o.al[j] ? null : '').toggleClass('text-muted', !!o.dflt)); });
 				$tr.append($('<td class="small text-muted">').text(o.memo));
 				$tr.append($('<td>').append(o.chg ? $('<button type="button" class="btn btn-xs btn-outline-secondary py-0">수정</button>').on('click', function() { raiseOpen(r, o); }) : ''));
 				$t.append($tr);
@@ -1737,7 +1742,7 @@
 			}
 			$b.append($('<div class="dp-sal">').append($('<div>').append($('<div class="k">').text('월 급여 (' + o.at.substring(2, 7).replace('-', '.') + '부터)'), $('<div class="v">').text(dpWon(o.month))))
 				.append($('<div>').append($('<div class="k">').text('연봉'), $('<div class="a">').text(o.annual == null ? '—' : dpWon(o.annual))))
-				.append($('<div class="small text-muted">').text(o.known ? '기본 ' + dpWon(o.base) + (salAllowText(o) ? ' + ' + salAllowText(o) : '') : '수당 구성 없음 — 연봉인상 탭에서 넣을 수 있어요'))
+				.append($('<div class="small text-muted">').text('기본 ' + dpWon(o.base) + (salAllowText(o) ? ' + ' + salAllowText(o) : '') + (o.dflt ? ' (구성 미지정 — 식대 기본값, 연봉인상 탭에서 바꿀 수 있어요)' : '')))
 				.append($('<button type="button" class="btn btn-sm btn-primary ml-auto">급여 변경</button>').on('click', function() { raiseOpen(r); })));
 		});
 	}
@@ -1861,8 +1866,17 @@
 
 	function contractTab(r, deps) {
 		ctrLoad(r.STAFF_SQ).done(function(cs) {
-			var rows = [];
 			salaryFlowBox(r, cs);
+			var rows = ctrRows(cs, deps);
+			var kinds = [], chk = {};
+			rows.forEach(function(o) { if (kinds.indexOf(o.k) < 0) { kinds.push(o.k); chk[o.k] = true; } });
+			$('#ctrCnt').text(rows.length);
+			ctrPaint(rows, kinds, chk);
+		}).fail(function() { boEmpty($('#ctrBody').empty(), '계약을 읽지 못했습니다(인사카드 권한이 필요할 수 있어요).'); });
+	}
+	// 계약이력 줄: 인사카드 계약 + 고객사 직접계약·업체 몫 투입 건 + 달별 단가 변경(최신 순). 탭 건수에도 쓴다
+	function ctrRows(cs, deps) {
+			var rows = [];
 			// 계약 한 줄(금액은 지금 월 급여). 급여 변경 흐름은 위 상자에서
 			cs.forEach(function(c) {
 				var fl = salFlow(c), last = fl.filter(function(o) { return o.isNow; })[0] || fl[fl.length - 1], now = last ? last.month : c.MONTH_AMT;
@@ -1886,9 +1900,9 @@
 				});
 			});
 			rows.sort(function(a, b) { return String(b.from).localeCompare(String(a.from)); });
-			var kinds = [], chk = {};
-			rows.forEach(function(o) { if (kinds.indexOf(o.k) < 0) { kinds.push(o.k); chk[o.k] = true; } });
-			$('#ctrCnt').text(rows.length);
+			return rows;
+	}
+	function ctrPaint(rows, kinds, chk) {
 			(function paint() {
 				boChips('#ctrChips', kinds.map(function(k) {
 					return { k: k, name: k === '_DIRECT' ? '고객사 직계약' : k === '_NONE' ? '코드 없음' : typeName(k), n: rows.filter(function(o) { return o.k === k; }).length, cls: k === '_DIRECT' ? 'dp-chip-st' : '' };
@@ -1904,7 +1918,6 @@
 				});
 				if (!shown.length) boEmpty($b, rows.length ? '고른 칩에 해당하는 계약이 없습니다.' : '계약 이력이 없습니다. 인사카드 계약에서 넣을 수 있습니다.');
 			})();
-		}).fail(function() { boEmpty($('#ctrBody').empty(), '계약을 읽지 못했습니다(인사카드 권한이 필요할 수 있어요).'); });
 	}
 
 	// 급여이력: 연도별 월 지급·공제·실지급·회사부담·영업이익
