@@ -252,6 +252,42 @@ public final class PayCalc {
 		return out;
 	}
 
+	/**
+	 * 퇴직소득세(2023년 이후 귀속 규칙): 근속연수공제 → 환산급여(×12÷근속연수) → 환산급여공제 → 기본세율 → ×근속연수÷12, 10원 미만 버림. 지방세 = 소득세 10%(10원 미만 버림).
+	 * 근속연수 = 정산 기간(시작~끝)의 해 수, 1년 미만 남은 기간은 1년으로 올림. 돌려주는 값 { 소득세, 지방세, 근속연수 }.
+	 * 노무 명세서 퇴직금산정 소득세·지방세와 원 단위까지 같다(PayCalcCheck)
+	 * shortcut: 2022년 이전 귀속(근속연수공제가 다름)은 계산하지 않고 명세서 값을 넣는다
+	 */
+	public static long[] retireTax(long amt, LocalDate start, LocalDate end) {
+		return retireTax(amt, start, end, 0);
+	}
+
+	/** exclMonths = 근속에서 빼는 달 수(명세서 「제외월수」, 휴직 등) */
+	public static long[] retireTax(long amt, LocalDate start, LocalDate end, int exclMonths) {
+		if (amt <= 0 || start == null || end == null || start.isAfter(end)) {
+			return new long[] { 0, 0, 0 };
+		}
+		java.time.Period p = java.time.Period.between(start, end.plusDays(1));
+		long months = p.getYears() * 12L + p.getMonths() + (p.getDays() > 0 ? 1 : 0) - Math.max(0, exclMonths);
+		long n = Math.max(1, (months + 11) / 12);
+		long ded = Math.min(amt, n <= 5 ? 1_000_000 * n : n <= 10 ? 5_000_000 + 2_000_000 * (n - 5) : n <= 20 ? 15_000_000 + 2_500_000 * (n - 10) : 40_000_000 + 3_000_000 * (n - 20));
+		long conv = (amt - ded) * 12 / n;
+		long convDed = conv <= 8_000_000 ? conv : conv <= 70_000_000 ? 8_000_000 + (conv - 8_000_000) * 60 / 100 : conv <= 100_000_000 ? 45_200_000 + (conv - 70_000_000) * 55 / 100
+				: conv <= 300_000_000 ? 61_700_000 + (conv - 100_000_000) * 45 / 100 : 151_700_000 + (conv - 300_000_000) * 35 / 100;
+		long base = Math.max(0, conv - convDed);
+		long[][] rate = { { 14_000_000, 6, 0 }, { 50_000_000, 15, 1_260_000 }, { 88_000_000, 24, 5_760_000 }, { 150_000_000, 35, 15_440_000 }, { 300_000_000, 38, 19_940_000 },
+				{ 500_000_000, 40, 25_940_000 }, { 1_000_000_000, 42, 35_940_000 }, { Long.MAX_VALUE, 45, 65_940_000 } };
+		long convTax = 0;
+		for (long[] r : rate) {
+			if (base <= r[0]) {
+				convTax = base * r[1] / 100 - r[2];
+				break;
+			}
+		}
+		long it = convTax * n / 12 / 10 * 10;
+		return new long[] { it, it / 10 / 10 * 10, n };
+	}
+
 	private static long retireAmount(BigDecimal avg, long days) {
 		return avg.multiply(BigDecimal.valueOf(30 * days)).divide(BigDecimal.valueOf(365), 0, RoundingMode.FLOOR).longValue();
 	}

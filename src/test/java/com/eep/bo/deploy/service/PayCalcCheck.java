@@ -3,6 +3,7 @@ package com.eep.bo.deploy.service;
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -113,6 +114,13 @@ public class PayCalcCheck {
 		Map<String, Object> l4 = PayCalc.legalRetire(LocalDate.parse("2026-02-01"), LocalDate.parse("2026-10-31"), p3);
 		same(l4.get("TOTAL"), 0L, "1년 미만은 0");
 		same(PayCalc.legalRetire(LocalDate.parse("2025-11-01"), LocalDate.parse("2026-10-31"), p3).containsKey("ONE_YEAR"), false, "딱 1년이면 대상");
+		// 퇴직소득세: 노무 명세서 퇴직금산정 4건과 같은 값
+		same(Arrays.toString(PayCalc.retireTax(9717443, LocalDate.parse("2022-09-27"), LocalDate.parse("2026-03-31"))), "[73210, 7320, 4]", "퇴직소득세 3년 6개월 → 4년");
+		same(Arrays.toString(PayCalc.retireTax(8001090, LocalDate.parse("2021-01-01"), LocalDate.parse("2023-12-31"))), "[72020, 7200, 3]", "퇴직소득세 꽉 찬 3년");
+		same(Arrays.toString(PayCalc.retireTax(14891304, LocalDate.parse("2022-01-01"), LocalDate.parse("2024-12-31"))), "[278470, 27840, 3]", "퇴직소득세 15% 구간");
+		same(Arrays.toString(PayCalc.retireTax(5249931, LocalDate.parse("2021-10-13"), LocalDate.parse("2023-12-31"))), "[5990, 590, 3]", "퇴직소득세 적은 금액");
+		same(Arrays.toString(PayCalc.retireTax(3246560, LocalDate.parse("2024-10-15"), LocalDate.parse("2026-03-06"))), "[0, 0, 2]", "퇴직소득세 공제 안이면 0");
+		same(Arrays.toString(PayCalc.retireTax(5347374, LocalDate.parse("2021-12-14"), LocalDate.parse("2024-02-29"), 3)), "[48330, 4830, 2]", "퇴직소득세 제외월수 3개월 → 2년");
 		// 재직 시작: 31일 안으로 이어진 계약은 처음부터, 더 비면 재입사로 새로. 그 달에 계약이 끝나면 끝은 종료일
 		List<String[]> cs = new ArrayList<>();
 		cs.add(new String[] { "2021-09-09", "2024-02-29" });

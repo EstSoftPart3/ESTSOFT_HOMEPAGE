@@ -221,7 +221,7 @@
 		PROFIT: [['영업이익 =실매출 − 지급계 − 회사부담 − 기타 − 수수료 (퇴직금 적립은 빼지 않음)', '투입현황에서 내근직으로 켠 사람은 빼고 셉니다(급여·공제는 그대로)']]
 	};
 	var PARAMS = [];
-	var LABEL = { CLOSE: '마감', REOPEN: '마감 해제', MEMO: '메모', BONUS: '상여 적용', BONUS_EXCLUDE: '상여 제외', BONUS_ITEM: '상여 줄' };
+	var LABEL = { CLOSE: '마감', REOPEN: '마감 해제', MEMO: '메모', BONUS: '상여 적용', BONUS_EXCLUDE: '상여 제외', BONUS_ITEM: '상여 줄', SEVERANCE: '퇴직금' };
 	DP_PAY.concat(DP_DED).forEach(function(d) { LABEL[d[0]] = d[1]; LABEL['LINE_' + d[0]] = d[1] + ' (다른 계약 줄)'; });
 	var ym = moment().format('YYYY-MM'), rows = [], monthClosed = false, shown = {}, checked = {}, sortKey = 'STAFF_NM', sortDir = 1, detailTab = 0, detailRow = null;
 	CHIPS.forEach(function(c) { checked[c[0]] = true; });

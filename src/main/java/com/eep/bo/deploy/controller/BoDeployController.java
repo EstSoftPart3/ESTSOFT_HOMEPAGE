@@ -369,7 +369,7 @@ public class BoDeployController {
 	public ModelAndView monthData(@RequestParam(value = "YM", required = false) String ym, HttpSession session) {
 		return run(() -> {
 			SecretFilter.View v = secret.view(loginId(session));
-			Map<String, Object> out = v.filterMap(payrollService.month(ym == null || ym.isEmpty() ? YearMonth.now().toString() : ym), "rows");
+			Map<String, Object> out = v.filterMap(payrollService.month(ym == null || ym.isEmpty() ? YearMonth.now().toString() : ym), "rows", "SEVERANCE");
 			out.put("secretViewer", v.secret);
 			out.put("columns", deployService.payColumnOrder(loginId(session)));
 			return out;
@@ -431,6 +431,67 @@ public class BoDeployController {
 			return "OK";
 		});
 	}
+
+	// ── 퇴직금·중간정산(급여와 따로 저장, 급여관리·투입현황에 급여 줄 아래 빨간 줄). /admin/pay/** 권한 ──
+
+	@RequestMapping(value = "/admin/pay/sevListData.do", method = RequestMethod.POST)
+	public ModelAndView sevListData(HttpSession session) {
+		return run(() -> {
+			SecretFilter.View v = secret.view(loginId(session));
+			Map<String, Object> out = new HashMap<>();
+			out.put("rows", v.filter(payrollService.severanceList()));
+			out.put("staff", v.filter(severance.staffAll())); // 퇴사자도 고를 수 있게 전체 직원
+			return out;
+		});
+	}
+
+	@RequestMapping(value = "/admin/pay/sevSaveData.do", method = RequestMethod.POST)
+	public ModelAndView sevSaveData(@RequestParam Map<String, Object> param, HttpSession session) {
+		return run(() -> {
+			SecretFilter.View v = secret.view(loginId(session));
+			v.guard(param.get("STAFF_SQ"));
+			String sq = String.valueOf(param.getOrDefault("SEV_SQ", ""));
+			if (sq.matches("\\d+")) v.guard(payrollService.severanceStaff(Integer.parseInt(sq)));
+			return payrollService.saveSeverance(param, loginId(session));
+		});
+	}
+
+	@RequestMapping(value = "/admin/pay/sevDeleteData.do", method = RequestMethod.POST)
+	public ModelAndView sevDeleteData(@RequestParam("SEV_SQ") int sevSq, HttpSession session) {
+		return run(() -> {
+			secret.view(loginId(session)).guard(payrollService.severanceStaff(sevSq));
+			payrollService.deleteSeverance(sevSq, loginId(session));
+			return "OK";
+		});
+	}
+
+	/** 「퇴직금산정」 PDF 읽기: 사람마다 한 줄(저장 전 확인), 원본은 보관 */
+	@RequestMapping(value = "/admin/pay/sevReadData.do", method = RequestMethod.POST)
+	public ModelAndView sevReadData(@RequestParam("file") MultipartFile file, HttpSession session) {
+		return run(() -> {
+			Upload u = Upload.of(file, "pdf");
+			return secret.view(loginId(session)).filterMap(severance.read(u.name, u.data, loginId(session)), "rows");
+		});
+	}
+
+	@RequestMapping(value = "/admin/pay/sevFile.do", method = RequestMethod.GET)
+	public void sevFile(@RequestParam("FILE_SQ") int fileSq, HttpServletResponse response, HttpSession session) throws IOException {
+		SecretFilter.View v = secret.view(loginId(session));
+		Map<String, Object> f = severance.file(fileSq);
+		if (f == null || severance.fileStaff(fileSq).stream().anyMatch(v::hides)) {
+			response.sendError(HttpServletResponse.SC_NOT_FOUND);
+			return;
+		}
+		byte[] data = (byte[]) f.get("FILE_DATA");
+		response.setContentType("application/pdf");
+		response.setHeader("X-Content-Type-Options", "nosniff");
+		response.setHeader("Content-Disposition", "inline; filename*=UTF-8''" + URLEncoder.encode(String.valueOf(f.get("FILE_NM")), "UTF-8").replace("+", "%20"));
+		response.setContentLength(data.length);
+		response.getOutputStream().write(data);
+	}
+
+	@Autowired
+	private com.eep.bo.deploy.service.SeveranceService severance;
 
 	// ── 상여 줄(사람이 넣는 상여 여러 건: 종류·금액·이 달만/매달/N회). 급여 권한이 있어야 한다 ──
 

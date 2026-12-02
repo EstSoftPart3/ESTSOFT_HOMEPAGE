@@ -87,6 +87,32 @@ public class BoPayrollService {
 	@Autowired
 	private PayTaxInfoService taxInfo;
 
+	@Autowired
+	private SeveranceService severance;
+
+	/** 퇴직금 저장. 급여 줄 표시는 없고 수정이력(귀속월)에만 남긴다(12/2 사용자) */
+	public Map<String, Object> saveSeverance(Map<String, Object> p, String loginId) {
+		Map<String, Object> r = severance.save(p, loginId);
+		@SuppressWarnings("unchecked")
+		Map<String, Object> b = (Map<String, Object>) r.remove("BEFORE");
+		String nm = SeveranceService.MID.equals(r.get("KIND_CD")) ? "중간정산" : "퇴직금";
+		change(str(r.get("PAY_YM")), r.get("STAFF_SQ"), "SEVERANCE", b == null ? null : b.get("AMT"), r.get("AMT"), nm + (b == null ? " 등록" : " 수정") + " " + r.get("START_DT") + "~" + r.get("END_DT"), loginId);
+		return r;
+	}
+
+	public void deleteSeverance(int sevSq, String loginId) {
+		Map<String, Object> r = severance.delete(sevSq);
+		change(str(r.get("PAY_YM")), r.get("STAFF_SQ"), "SEVERANCE", r.get("AMT"), null, (SeveranceService.MID.equals(r.get("KIND_CD")) ? "중간정산" : "퇴직금") + " 삭제", loginId);
+	}
+
+	public Object severanceStaff(int sevSq) {
+		return severance.one(sevSq).get("STAFF_SQ");
+	}
+
+	public List<Map<String, Object>> severanceList() {
+		return severance.list();
+	}
+
 	/** 상여 줄 넣기·고치기(사람이 넣는 상여, 여러 건). 급여 수정이력에 남긴다 */
 	public long saveBonusItem(Map<String, Object> p, String loginId) {
 		long sq = bonusItems.save(p, loginId);
@@ -363,6 +389,7 @@ public class BoPayrollService {
 		Map<String, Object> out = new HashMap<>();
 		out.put("rows", rows);
 		out.put("closed", closed);
+		out.put("SEVERANCE", severanceOf(ym, rows));
 		// 확인 완료(✕)한 칩은 빼고, 메모·수정이력 건수를 붙인다
 		Map<String, Object> q = one("YM", ym);
 		Map<String, Set<String>> acks = new HashMap<>();
@@ -380,6 +407,65 @@ public class BoPayrollService {
 		String payDt = mapper.selectPayDate(q);
 		out.put("PAY_DT", payDt != null && !payDt.isEmpty() ? payDt : YearMonth.parse(ym).plusMonths(1).atDay(15).toString()); // 따로 정하지 않으면 익월 15일
 		return out;
+	}
+
+	/**
+	 * 그 달 퇴직금 줄(급여 줄 아래 연한 빨강): 저장된 퇴직금·중간정산 + 이 달에 계약이 끝나 퇴사하는데 아직 저장 안 된 정규·수습은 자동 계산(AUTO, 법정 퇴직금·퇴직소득세).
+	 * 자동 줄은 저장 전 미리보기라 눌러서 저장해야 퇴직금 표에 들어간다
+	 */
+	List<Map<String, Object>> severanceOf(String ym, List<Map<String, Object>> rows) {
+		List<Map<String, Object>> out = severance.byMonth(ym);
+		Set<String> saved = new HashSet<>();
+		out.stream().filter(s -> SeveranceService.RETIRE.equals(s.get("KIND_CD"))).forEach(s -> saved.add(String.valueOf(s.get("STAFF_SQ"))));
+		for (Map<String, Object> r : rows) {
+			@SuppressWarnings("unchecked")
+			Map<String, Object> i = (Map<String, Object>) r.get("RETIRE_INFO");
+			if (r.get("LEAVING") == null || i == null || n(i.get("TOTAL")) <= 0 || saved.contains(String.valueOf(r.get("STAFF_SQ")))) {
+				continue;
+			}
+			long amt = n(i.get("TOTAL"));
+			long[] t = PayCalc.retireTax(amt, LocalDate.parse(str(i.get("START"))), LocalDate.parse(str(i.get("END"))));
+			Map<String, Object> a = new HashMap<>();
+			a.put("AUTO", true);
+			a.put("STAFF_SQ", r.get("STAFF_SQ"));
+			a.put("STAFF_NM", r.get("STAFF_NM"));
+			a.put("KIND_CD", SeveranceService.RETIRE);
+			a.put("START_DT", i.get("START"));
+			a.put("END_DT", i.get("END"));
+			a.put("PAY_YM", ym);
+			a.put("PAY_DT", YearMonth.parse(ym).plusMonths(1).atDay(15).toString());
+			a.put("AMT", amt);
+			a.put("IT_AMT", t[0]);
+			a.put("LIT_AMT", t[1]);
+			a.put("NET", amt - t[0] - t[1]);
+			a.put("AVG_WAGE", i.get("AVG"));
+			a.put("SRC_CD", "AUTO");
+			out.add(a);
+		}
+		return out;
+	}
+
+	/** 그 달에 계약이 끝나고 31일 안에 이어지는 계약이 없으면 끝날짜(퇴사), 아니면 null */
+	static String leaving(List<String[]> cs, YearMonth m) {
+		if (cs == null) {
+			return null;
+		}
+		String end = null;
+		for (String[] c : cs) {
+			if (!LocalDate.parse(c[0]).isAfter(m.atEndOfMonth())) {
+				end = c[1];
+			}
+		}
+		if (end == null || !YearMonth.from(LocalDate.parse(end)).equals(m)) {
+			return null;
+		}
+		for (String[] c : cs) {
+			LocalDate s = LocalDate.parse(c[0]), e = LocalDate.parse(end);
+			if (s.isAfter(e) && !s.isAfter(e.plusDays(31))) {
+				return null;
+			}
+		}
+		return end;
 	}
 
 	/**
@@ -411,13 +497,17 @@ public class BoPayrollService {
 			}
 		}
 		Map<String, List<String[]>> cs = contracts.periods();
+		Map<String, List<LocalDate>> mids = severance.midEnds();
 		for (Map<String, Object> r : rows) {
 			if (!Boolean.TRUE.equals(r.get("SALARIED"))) {
 				continue;
 			}
 			String sq = String.valueOf(r.get("STAFF_SQ"));
 			Map<String, long[]> p = pays.getOrDefault(sq, new HashMap<>());
-			LocalDate[] now = service(cs.get(sq), r.get("JOIN_DT"), m0), before = service(cs.get(sq), r.get("JOIN_DT"), m0.minusMonths(1));
+			// 중간정산했으면 그 다음 날부터 센다
+			LocalDate[] now = SeveranceService.afterMid(service(cs.get(sq), r.get("JOIN_DT"), m0), mids.get(sq)),
+					before = SeveranceService.afterMid(service(cs.get(sq), r.get("JOIN_DT"), m0.minusMonths(1)), mids.get(sq));
+			r.put("LEAVING", leaving(cs.get(sq), m0));
 			Map<String, Object> a = now == null ? null : PayCalc.legalRetire(now[0], now[1], p);
 			if (a == null) {
 				continue;
