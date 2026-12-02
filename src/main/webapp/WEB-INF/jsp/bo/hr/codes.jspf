@@ -1,5 +1,9 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%><%-- <script> 안에서 include. 화면용 공통코드(HR_·EQP_·LAB_·BONUS_·MEM_) [{GRP, CD, NM}] --%>
 var HR_ALL_CODES = <%= new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(org.springframework.web.context.support.WebApplicationContextUtils.getRequiredWebApplicationContext(application).getBean(com.eep.mapper.BoHrMapper.class).selectHrCodeList()).replace("</", "<\\/") %>;
-function hrAllCodes(grp) { return HR_ALL_CODES.filter(function(c) { return c.GRP === grp; }); }
-// 코드 그룹을 { 코드: 이름 } 으로
-function hrCodeMap(grp) { var m = {}; hrAllCodes(grp).forEach(function(c) { m[c.CD] = c.NM; }); return m; }
+// 고르기 목록·칩에는 따로 안 보이고 다른 코드에 묶이는 코드(이름은 그대로 보임). 12/2: 외부수수료 · 개인 3.3%(FEE_FREE)는 외부수수료(EXTERNAL_MCS)에 묶어 지급 방식으로 고른다
+var HR_CODE_PARENT = { HR_EMP_TYPE: { FEE_FREE: 'EXTERNAL_MCS' } };
+function hrCodeParent(grp, cd) { return (HR_CODE_PARENT[grp] || {})[cd] || cd; }
+function hrCodeHidden(c) { return !!(HR_CODE_PARENT[c.GRP] || {})[c.CD]; }
+function hrAllCodes(grp) { return HR_ALL_CODES.filter(function(c) { return c.GRP === grp && !hrCodeHidden(c); }); }
+// 코드 그룹을 { 코드: 이름 } 으로(묶인 코드 이름도)
+function hrCodeMap(grp) { var m = {}; HR_ALL_CODES.forEach(function(c) { if (c.GRP === grp) m[c.CD] = c.NM; }); return m; }

@@ -21,12 +21,12 @@ function hrFillSelect(sel, grp, first) {
 
 function hrSetCodes(list) {
 	HR_CODES = {};
-	(list || []).forEach(function(c) { (HR_CODES[c.GRP] = HR_CODES[c.GRP] || []).push(c); });
+	(list || []).forEach(function(c) { if (!hrCodeHidden(c)) (HR_CODES[c.GRP] = HR_CODES[c.GRP] || []).push(c); });
 }
 
 function hrCodeName(grp, cd) {
 	if (!cd) return '';
-	var found = (HR_CODES[grp] || []).filter(function(c) { return c.CD === cd; })[0];
+	var found = (HR_CODES[grp] || []).concat(HR_ALL_CODES).filter(function(c) { return c.CD === cd && (c.GRP === undefined || c.GRP === grp); })[0];
 	return found ? found.NM : cd;
 }
 

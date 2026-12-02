@@ -151,7 +151,7 @@
 	function num(v) { return Number(v || 0); }
 	function vat(a) { return a < 0 ? -Math.floor(-a / 10) : Math.floor(a / 10); }
 	function md(d) { return d ? Number(d.substring(5, 7)) + '/' + Number(d.substring(8, 10)) : ''; }
-	function chipOf(t) { return TYPE_NM[t] ? t : '_NONE'; }
+	function chipOf(t) { t = hrCodeParent('HR_EMP_TYPE', t); return TYPE_NM[t] ? t : '_NONE'; }
 	function itChip(it) { return it.staff ? chipOf(it.r.EMP_TYPE_CD) : '_GEN'; }
 	function typeOf(r, d) { return (d && d.DEPLOY_TYPE) || r.EMP_TYPE_CD || ''; }
 	function pName(l) { return l && l.PARTNER_NM || ''; }

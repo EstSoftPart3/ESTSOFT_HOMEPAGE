@@ -300,7 +300,7 @@
 	function sum(list, k) { return list.reduce(function(s, r) { return s + Number(r[k] || 0); }, 0); }
 	function isManual(r, f) { return (',' + (r.MANUAL_FIELDS || '') + ',').indexOf(',' + f + ',') >= 0; }
 	function typeOf(d) { return d.DEPLOY_TYPE || ''; }
-	function chipOf(type) { var c = CHIPS.filter(function(c) { return c[2] && c[2].indexOf(type) >= 0; })[0]; return c ? c[0] : '_NONE'; }
+	function chipOf(type) { type = hrCodeParent('HR_EMP_TYPE', type); var c = CHIPS.filter(function(c) { return c[2] && c[2].indexOf(type) >= 0; })[0]; return c ? c[0] : '_NONE'; }
 	function typesOf(r) { return [r.EMP_TYPE_CD].concat(r.DETAILS.map(typeOf)).filter(Boolean); }
 	// 체크 칩은 계약 줄마다 따진다: 우리 계약 줄(급여)은 그 형태들 중 하나가 체크되면, 다른 계약 줄(기타·외부)은 그 줄 형태가 체크되면 보인다
 	function ownShown(r) {

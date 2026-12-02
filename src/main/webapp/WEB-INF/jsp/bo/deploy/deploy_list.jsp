@@ -368,6 +368,8 @@
 		['CLIENT_NM', '고객사'], ['TENURE', '근속'], ['PRJ', '프로젝트 이력']];
 	// 급여 모드(급여관리 메뉴): 같은 화면·같은 기능에서 프로젝트 칸만 빼고 급여 칸을 늘 펼친다. 투입 전용 탭·추가·타임라인은 없다
 	var PAY_MODE = ${payMode eq true};
+	// 체크 칩 순서는 투입현황·급여관리가 같이 쓴다(12/2 사용자: 하나 바꾸면 다른 쪽도)
+	window.BO_CHIP_PATH = '/admin/deploy/openDeployList.do';
 	var PAY_HIDE = ['SALE_PARTNER_NM', 'BUY_PARTNER_NM', 'PRJ_NM', 'GRADE_CD', 'START_DT', 'END_DT', 'REMAIN', 'HOME_AREA', 'WORK_AREA', 'CLIENT_NM', 'PRJ'];
 	var data = null, order = [], view = 'table', drag = null, page = 'ACTIVE', prjCache = {};
 	// 관리자 홈 바로가기: ?page=IDLE(대기 현황) · ENDING(철수 임박)
@@ -391,11 +393,13 @@
 	if (PAY_MODE) checked._OFFICE = checked._REST = checked._IDLE = true;
 	// 순정: 고용형태 칩은 모두 켬, 내근직·휴직중·대기중·투입예정 칩은 모두 끔. 바꾼 상태는 「보기」 저장으로 남긴다(새로고침하면 고른 보기대로)
 	try { localStorage.removeItem('dpAway'); } catch (e) {}
-	function chipOf(type) { var c = CHIPS.filter(function(c) { return c[2].indexOf(type) >= 0; })[0]; return c ? c[0] : '_NONE'; }
+	// 외부수수료 지급 방식: 법인·개인사업자는 매입(업체 계산서), 개인 3.3% 는 우리가 급여로(형태 FEE_FREE 로 저장)
+	var PAY_WAY = { CORP: '법인사업자', BIZ: '개인사업자', PERSON: '개인 3.3%' };
+	function chipOf(type) { type = hrCodeParent('HR_EMP_TYPE', type); var c = CHIPS.filter(function(c) { return c[2].indexOf(type) >= 0; })[0]; return c ? c[0] : '_NONE'; }
 	// 칸 바로 수정: 화면 칸 → [저장 칸, 입력 종류]
 	var EDIT = { EMP_TYPE_CD: ['EMP_TYPE_CD', { code: 'HR_EMP_TYPE' }], GRADE_CD: ['GRADE_CD', { code: 'HR_DEPLOY_GRADE' }], SALE_PARTNER_NM: ['SALE_PARTNER_SQ', 'SALE_YN'], BUY_PARTNER_NM: ['BUY_PARTNER_SQ', 'BUY_YN'],
 		CLIENT_NM: ['CLIENT_NM'], PRJ_NM: ['PRJ_NM'], WORK_AREA: ['WORK_AREA'], START_DT: ['START_DT', 'date'], END_DT: ['END_DT', 'date'], SALE_PRICE: ['SALE_PRICE'], COST_PRICE: ['COST_PRICE'] };
-	var FIELD_NM = { EMP_TYPE_CD: '형태', SALE_PARTNER_SQ: '매출처', BUY_PARTNER_SQ: '매입처', CLIENT_NM: '고객사', PRJ_NM: '프로젝트', WORK_AREA: '근무지역', GRADE_CD: '등급', START_DT: '투입일', END_DT: '철수일',
+	var FIELD_NM = { EMP_TYPE_CD: '형태', PAY_WAY_CD: '지급 방식',SALE_PARTNER_SQ: '매출처', BUY_PARTNER_SQ: '매입처', CLIENT_NM: '고객사', PRJ_NM: '프로젝트', WORK_AREA: '근무지역', GRADE_CD: '등급', START_DT: '투입일', END_DT: '철수일',
 		PROB_END_DT: '수습해제일', SALE_PRICE: '매출단가', COST_PRICE: '계약단가', MEMO: '메모', OFFICE_YN: '내근직', REST_FROM_DT: '휴직 시작일', REST_TO_DT: '휴직 종료일', NEW: '등록', DELETE: '삭제', SALE_ADJ: '실매출 조정', BASE_ADJ: '기본급 조정', NOTE: '기록' };
 	var today = moment().startOf('day'), YM = moment().format('YYYY-MM');
 	var SIDO = { '서울특별시': '서울', '서울시': '서울', '부산광역시': '부산', '대구광역시': '대구', '인천광역시': '인천', '광주광역시': '광주', '대전광역시': '대전', '울산광역시': '울산', '세종특별자치시': '세종',
@@ -1394,6 +1398,8 @@
 	}
 	function typeLabel(r) {
 		var t = r.EMP_TYPE_CD;
+		// 외부수수료는 지급 방식을 붙인다(12/2). 개인 3.3% 는 코드 이름(외부수수료 · 개인 3.3%)에 들어 있음
+		if (t === 'EXTERNAL_MCS') return typeName(t) + ' · ' + (PAY_WAY[r.PAY_WAY_CD] || PAY_WAY.CORP);
 		if (t !== 'REGULAR' && t !== 'PROBATION') return typeName(t);
 		var p = probInfo(r);
 		return typeName('REGULAR') + (p ? '(' + p.text + ')' : '');
@@ -1738,11 +1744,26 @@
 	// 칸은 4칸 격자 한 묶음으로 모으고, 단가는 색 상자 하나, 메모는 한 줄 전체
 	function detailSections() {
 		// 종류별로 상자를 나눈다(12/2 사용자: 나란히 있어 헷갈림). [제목, 칸들, 아이콘]
-		var s = [['계약 · 거래처', [['EMP_TYPE_CD', '고용형태', 3, { code: 'HR_EMP_TYPE' }], ['SALE_PARTNER_SQ', '매출처', 3, { values: {} }], ['BUY_PARTNER_SQ', '매입처', 3, { values: {} }], ['GRADE_CD', '투입등급', 3, { code: 'HR_DEPLOY_GRADE' }]], '🤝'],
+		var s = [['계약 · 거래처', [['EMP_TYPE_CD', '고용형태', 3, { code: 'HR_EMP_TYPE' }], ['PAY_WAY_CD', '지급 방식', 3, { values: PAY_WAY }], ['SALE_PARTNER_SQ', '매출처', 3, { values: {} }], ['BUY_PARTNER_SQ', '매입처', 3, { values: {} }], ['GRADE_CD', '투입등급', 3, { code: 'HR_DEPLOY_GRADE' }]], '🤝'],
 			['프로젝트', [['CLIENT_NM', '고객사', 4], ['PRJ_NM', '프로젝트', 4], ['WORK_AREA', '근무지역', 4]], '💼'],
 			['기간', [['START_DT', '투입일', 3, 'date'], ['END_DT', '철수일', 3, 'date'], ['PROB_END_DT', '수습해제일', 3, 'date'], ['LEAVE_DT', '퇴사일(인사카드)', 3, 'date']], '📅']];
 		if (data.canPay) s.push(['단가 🔒', [['SALE_PRICE', '월 매출단가(투입 전체)', 3], ['COST_PRICE', '월 계약단가(투입 전체)', 3]], '💰']);
 		return s;
+	}
+
+	// 지급 방식 칸: 고용형태가 외부수수료일 때만. 사업자면 매입처(업체)를 고르고, 개인 3.3% 면 매입처 없음(서버가 형태를 FEE_FREE 로 저장)
+	function payWayInit(r) {
+		var $t = $('#detailForm [name=EMP_TYPE_CD]'), $w = $('#detailForm [name=PAY_WAY_CD]'), $b = $('#detailForm [name=BUY_PARTNER_SQ]');
+		$t.find('option').filter(function() { return this.value === 'FEE_FREE'; }).remove();
+		if (r.EMP_TYPE_CD === 'FEE_FREE') { $t.val('EXTERNAL_MCS'); $w.val('PERSON'); } else $w.val(r.PAY_WAY_CD || 'CORP');
+		function show() {
+			var ext = $t.val() === 'EXTERNAL_MCS', person = ext && $w.val() === 'PERSON';
+			$w.closest('.mb-2').toggle(ext);
+			$b.prop('disabled', person).attr('title', person ? '개인 3.3% 는 업체가 없습니다(우리가 급여로 지급)' : '');
+			if (person) $b.val('');
+		}
+		$t.add($w).off('change.way').on('change.way', show);
+		show();
 	}
 
 	function openDetail(r) {
@@ -1759,6 +1780,7 @@
 		});
 		// 상세 팝업의 단가는 투입 전체 단가(처음 단가) — 달별로 바꾼 단가는 목록 칸에서
 		hrFillForm('#detailForm', detailFields(), r._BASE_SALE === undefined ? r : $.extend({}, r, { SALE_PRICE: r._BASE_SALE, COST_PRICE: r._BASE_COST }));
+		payWayInit(r);
 		salaryInfoBox(r);
 		$('#detailForm [name=DEPLOY_SQ]').val(r.DEPLOY_SQ);
 		$('#detailForm [name=STAFF_SQ]').val(r.STAFF_SQ);

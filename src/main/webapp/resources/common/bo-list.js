@@ -9,7 +9,8 @@
 // 화면은 boChipRank(칩 줄, 값)으로 목록을 칩 순서대로 묶어 정렬한다. 순서를 바꾼 적 없으면 지금 그려진 칩 순서(기본 순서)를 쓴다.
 // 칩을 그리기 전이면 0(정렬에 영향 없음)이라, 화면은 칩을 그린 뒤 정렬한다
 var BO_CHIP_SEEN = {};
-function boChipKey(box) { var el = $(box)[0]; return 'chip:' + location.pathname + ':' + ((el && el.id) || String(box)); }
+// BO_CHIP_PATH: 같은 칩 줄을 여러 주소가 쓰면(투입현황·급여관리) 한 주소로 묶어 순서를 같이 쓴다
+function boChipKey(box) { var el = $(box)[0]; return 'chip:' + (window.BO_CHIP_PATH || location.pathname) + ':' + ((el && el.id) || String(box)); }
 function boChipOrder(box) { try { return JSON.parse(localStorage.getItem(boChipKey(box))) || null; } catch (e) { return null; } }
 function boChipRank(box, k) {
 	var o = boChipOrder(box) || BO_CHIP_SEEN[boChipKey(box)];

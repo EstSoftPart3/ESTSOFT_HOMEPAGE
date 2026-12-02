@@ -178,7 +178,7 @@ public class BoDeployService {
 	// ── 바로 수정·수정이력·메모 ──
 
 	/** 수정이력에 남기는 칸. 단가는 급여 권한이 있을 때만 남기고 보여 준다 */
-	static final List<String> TRACK = Arrays.asList("EMP_TYPE_CD", "SALE_PARTNER_SQ", "BUY_PARTNER_SQ", "CLIENT_NM", "PRJ_NM", "WORK_AREA", "GRADE_CD",
+	static final List<String> TRACK = Arrays.asList("EMP_TYPE_CD", "PAY_WAY_CD","SALE_PARTNER_SQ", "BUY_PARTNER_SQ", "CLIENT_NM", "PRJ_NM", "WORK_AREA", "GRADE_CD",
 			"START_DT", "END_DT", "PROB_END_DT", "SALE_PRICE", "COST_PRICE", "MEMO", "CLIENT_DIRECT_CD", "CLIENT_DIRECT_AMT", "OFFICE_YN", "REST_FROM_DT", "REST_TO_DT");
 	static final List<String> PRICES = Arrays.asList("SALE_PRICE", "COST_PRICE", "CLIENT_DIRECT_CD", "CLIENT_DIRECT_AMT", "SALE_ADJ", "BASE_ADJ");
 	/** 고객사 직접계약: 매출단가 옆 아이콘 팝업에서만 고친다(saveDirect) */
@@ -339,6 +339,7 @@ public class BoDeployService {
 		String end = text(p, "END_DT"), release = text(p, "PROB_END_DT");
 		require(end.isEmpty() || (PayCalc.date(end) != null && !PayCalc.date(end).isBefore(start)), "철수일은 투입일보다 빠를 수 없습니다.");
 		require(release.isEmpty() || PayCalc.date(release) != null, "수습해제일이 날짜가 아닙니다.");
+		payWay(p);
 		boolean keepMemo = !p.containsKey("MEMO"); // 상세 팝업은 메모 칸을 보내지 않는다(메모는 💬 메모 탭) — 지금 값을 지킨다
 		for (String f : DEPLOY_TEXT) {
 			p.put(f, text(p, f));
@@ -376,6 +377,25 @@ public class BoDeployService {
 			}
 			diff(before, after, canPay, reason.isEmpty() ? null : reason, who);
 		}
+	}
+
+	/**
+	 * 외부수수료 지급 방식(12/2): 형태는 외부수수료(EXTERNAL_MCS) 하나로 고르고, 지급 방식 CORP 법인사업자·BIZ 개인사업자(매입, 업체 계산서)
+	 * PERSON 개인 3.3% 는 우리가 급여로 주므로 형태를 FEE_FREE 로 저장한다(급여·세무 계산이 이 형태로 돈다). 그 밖의 형태는 지급 방식 없음
+	 */
+	static void payWay(Map<String, Object> p) {
+		String type = text(p, "EMP_TYPE_CD"), way = text(p, "PAY_WAY_CD");
+		boolean ext = "EXTERNAL_MCS".equals(type) || PayCalc.FEE_FREE.equals(type);
+		if (ext && "PERSON".equals(way)) {
+			type = PayCalc.FEE_FREE;
+		} else if (ext && ("CORP".equals(way) || "BIZ".equals(way))) {
+			type = "EXTERNAL_MCS";
+		}
+		if (PayCalc.FEE_FREE.equals(type)) {
+			p.put("BUY_PARTNER_SQ", ""); // 개인이라 업체(매입처) 없음
+		}
+		p.put("EMP_TYPE_CD", type);
+		p.put("PAY_WAY_CD", "EXTERNAL_MCS".equals(type) ? ("BIZ".equals(way) ? "BIZ" : "CORP") : "");
 	}
 
 	/** 철수일만 늘린다. 단가는 급여 권한자가 넣었을 때만 바꾸고, 메모는 덧붙인다 */
