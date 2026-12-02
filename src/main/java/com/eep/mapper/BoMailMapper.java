@@ -11,6 +11,7 @@ public interface BoMailMapper {
 	public int updateAccount(Map<String, Object> param);						//APP_PW_ENC 가 null 이면 비밀번호는 그대로, RESET_VERIFIED 면 연결 확인 지움
 	public int updateVerified(Map<String, Object> param);						//ACC_SQ, VERIFIED_YN, VERIFY_MSG
 	public List<Map<String, Object>> selectUses();								//USE_CD, ACC_SQ, TO_LIST
+	public int updateUseTo(Map<String, Object> param);							//USE_CD, TO_LIST, EMPLY_ID (받는 사람만)
 	public int updateUse(Map<String, Object> param);							//USE_CD, ACC_SQ, TO_LIST, EMPLY_ID
 	public int updateUseSender(Map<String, Object> param);						//USE_CD, ACC_SQ, FROM_NM, REPLY_TO·BCC·CONTACT(null = 계정 값), EMPLY_ID
 	public List<Map<String, Object>> selectUsers();								//받는 사람·보내는 계정 고르기용 계정 목록

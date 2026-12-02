@@ -323,6 +323,21 @@ public class MailConfService {
 		return accSq;
 	}
 
+	/** 받는 사람만 바꾼다(급여관리 자료 메일 탭의 메일 설정). 화면에서 받는 사람을 정하는 메일만. 같으면 그대로 */
+	public void saveTo(String use, String raw, String loginId) {
+		String[] def = def(use);
+		require(def[4] == null, "받는 사람을 정할 수 없는 메일입니다.");
+		String to = cleanTo(str(raw)), before = toList(use);
+		require(!to.isEmpty(), "받는 사람을 한 명 이상 넣어 주세요.");
+		if (to.equals(before)) return;
+		Map<String, Object> q = new HashMap<>();
+		q.put("USE_CD", use);
+		q.put("TO_LIST", to);
+		q.put("EMPLY_ID", loginId);
+		mapper.updateUseTo(q);
+		hist(def[2], "받는 사람 " + (before.isEmpty() ? "없음" : before) + " → " + to, loginId);
+	}
+
 	/** 받는 사람 칸: 주소는 형식 확인, 계정 아이디는 있는지 확인. 1~10개 */
 	String cleanTo(String raw) {
 		List<String> out = new ArrayList<>(), ids = new ArrayList<>();

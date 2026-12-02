@@ -45,6 +45,10 @@
 		UPDATE TB_EEP_MAIL_USE_M SET ACC_SQ = #{ACC_SQ}, FROM_NM = #{FROM_NM}, REPLY_TO = #{REPLY_TO}, CC = #{CC}, BCC = #{BCC}, CONTACT = #{CONTACT}, UPDT_EMPLY_ID = #{EMPLY_ID} WHERE USE_CD = #{USE_CD}
 	</update>
 
+	<update id="updateUseTo" parameterType="hashMap">
+		UPDATE TB_EEP_MAIL_USE_M SET TO_LIST = #{TO_LIST}, UPDT_EMPLY_ID = #{EMPLY_ID} WHERE USE_CD = #{USE_CD}
+	</update>
+
 	<update id="updateUse" parameterType="hashMap">
 		UPDATE TB_EEP_MAIL_USE_M SET ACC_SQ = #{ACC_SQ}, FROM_NM = #{FROM_NM}, TO_LIST = NULLIF(#{TO_LIST}, ''), UPDT_EMPLY_ID = #{EMPLY_ID} WHERE USE_CD = #{USE_CD}
 	</update>

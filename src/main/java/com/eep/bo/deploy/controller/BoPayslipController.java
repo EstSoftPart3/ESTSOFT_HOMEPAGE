@@ -149,16 +149,11 @@ public class BoPayslipController {
 	}
 
 	@RequestMapping(value = "/admin/pay/p4hMailSaveData.do", method = RequestMethod.POST)
-	public ModelAndView p4hMailSaveData(@RequestParam("SUBJECT") String subject, @RequestParam("BODY") String body, HttpSession session) {
+	public ModelAndView p4hMailSaveData(@RequestParam("SUBJECT") String subject, @RequestParam("BODY") String body, @RequestParam(value = "TO", required = false) String to, HttpSession session) {
 		return run(() -> {
-			service.saveP4hMailConf(subject, body, loginId(session));
+			service.saveP4hMailConf(subject, body, to, loginId(session));
 			return "OK";
 		});
-	}
-
-	@RequestMapping(value = "/admin/pay/p4hMailPreviewData.do", method = RequestMethod.POST)
-	public ModelAndView p4hMailPreviewData(@RequestParam("YM") String ym, HttpSession session) {
-		return run(() -> service.p4hPreview(ym, secret.view(loginId(session))::hides));
 	}
 
 	/** TEST_TO 가 있으면 그 주소로만 시험 발송 */
@@ -196,9 +191,9 @@ public class BoPayslipController {
 	@RequestMapping(value = "/admin/pay/slip/saveTaxConfData.do", method = RequestMethod.POST)
 	public ModelAndView saveTaxConfData(@RequestParam("SUBJECT") String subject, @RequestParam("BODY") String body, @RequestParam(value = "CC", defaultValue = "") String cc,
 			@RequestParam(value = "CC_SELF", defaultValue = "Y") String ccSelf, @RequestParam(value = "YM", required = false) String ym, @RequestParam(value = "NOTE", required = false) String note,
-			HttpSession session) {
+			@RequestParam(value = "TO", required = false) String to, HttpSession session) {
 		return run(() -> {
-			service.saveTaxConf(subject, body, cc, "Y".equals(ccSelf), ym, ym == null ? null : note, loginId(session));
+			service.saveTaxConf(subject, body, cc, "Y".equals(ccSelf), ym, ym == null ? null : note, to, loginId(session));
 			return "OK";
 		});
 	}

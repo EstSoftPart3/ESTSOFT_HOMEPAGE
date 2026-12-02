@@ -238,15 +238,10 @@ public final class TaxExcel {
 						Row row = sh.createRow(r++);
 						l.v[0] = ++no;
 						for (int i = 0; i < COLS; i++) {
-							Object v = i == ETC ? etc(l) : l.v[i];
-							// 상조회비를 안 내는 정규직은 빈 칸을 노랗게(12/2 사용자)
-							boolean y = l.added || l.yellow[i] || (i == ETC && !l.notes.isEmpty()) || (i == 15 && REG.equals(l.sec) && l.v[15] instanceof Number && ((Number) l.v[15]).longValue() == 0);
-							boolean isNum = v instanceof Number;
-							if (isNum && ((Number) v).longValue() == 0 && i != 0) {
-								v = null; // 0 원은 비워 둔다(사용자 엑셀과 같게)
-							}
+							Object v = val(l, i);
+							boolean y = yel(l, i), isNum = l.v[i] instanceof Number && i != ETC;
 							Cell c = row.createCell(FIRST_COL + i);
-							boolean red = l.v[LEAVE] != null && i >= 1; // 번호 칸은 그대로
+							boolean red = red(l, i);
 							c.setCellStyle(red ? (isNum ? numR : textR) : isNum ? (y ? numY : num) : (y ? textY : text));
 							if (v instanceof Number) {
 								c.setCellValue(((Number) v).doubleValue());
@@ -261,6 +256,57 @@ public final class TaxExcel {
 			wb.write(out);
 			return out.toByteArray();
 		}
+	}
+
+	// ── 칸 하나의 값·색: 엑셀(build)과 화면 목록(view)이 같이 쓴다 ──
+
+	/** 0 원은 비워 둔다(사용자 엑셀과 같게). 번호 칸은 그대로 */
+	static Object val(Line l, int i) {
+		Object v = i == ETC ? etc(l) : l.v[i];
+		return v instanceof Number && ((Number) v).longValue() == 0 && i != 0 ? null : v;
+	}
+
+	/** 노란색: 새로 들어온 사람 줄 전체, 전월과 달라진 칸, 기타에 적힌 것, 상조회비를 안 내는 정규직의 빈 칸(12/2 사용자) */
+	static boolean yel(Line l, int i) {
+		return l.added || l.yellow[i] || (i == ETC && !l.notes.isEmpty()) || (i == 15 && REG.equals(l.sec) && l.v[15] instanceof Number && ((Number) l.v[15]).longValue() == 0);
+	}
+
+	/** 퇴사자 줄: 이름부터 기타까지 빨간 바탕(번호 칸은 그대로) */
+	static boolean red(Line l, int i) {
+		return l.v[LEAVE] != null && i >= 1;
+	}
+
+	/**
+	 * 화면 목록 = 엑셀 한 달 시트와 같은 줄. 구역마다 { SEC 이름, HEAD 머리글, ROWS: [{ V 값들, C 칸 색("Y" 노랑·"R" 빨강·"") }] }.
+	 * 주민번호(2번 칸)는 rrnMask 로 가려서 준다.
+	 */
+	static List<Map<String, Object>> view(List<Line> lines, java.util.function.Function<String, String> rrnMask) {
+		List<Map<String, Object>> out = new ArrayList<>();
+		for (String s : SECTIONS) {
+			List<Map<String, Object>> rows = new ArrayList<>();
+			for (Line l : lines) {
+				if (!s.equals(l.sec)) {
+					continue;
+				}
+				List<Object> v = new ArrayList<>();
+				List<String> c = new ArrayList<>();
+				for (int i = 0; i < COLS; i++) {
+					Object x = i == 0 ? (Object) (rows.size() + 1) : i == 2 ? rrnMask.apply(str(l.v[2])) : val(l, i);
+					v.add(x == null ? "" : x);
+					c.add(red(l, i) ? "R" : yel(l, i) ? "Y" : "");
+				}
+				Map<String, Object> r = new HashMap<>();
+				r.put("V", v);
+				r.put("C", c);
+				rows.add(r);
+			}
+			Map<String, Object> sec = new HashMap<>();
+			sec.put("SEC", s.replaceAll("[<>]", ""));
+			sec.put("HEAD", REG.equals(s) ? REG_HEAD : FREE_HEAD);
+			sec.put("ROWS", rows);
+			out.add(sec);
+		}
+		return out;
 	}
 
 	private static String etc(Line l) {

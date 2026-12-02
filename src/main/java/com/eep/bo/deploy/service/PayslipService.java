@@ -557,12 +557,12 @@ public class PayslipService {
 			r.put("MARK", l[7]);
 			rows.add(r);
 		}
-		Map<String, Object> out = new HashMap<>();
-		out.put("rows", rows);
-		out.put("FEE", PayCalc.P4H_FEE);
-		out.put("YYMM", P4hExcel.yymm(ym));
-		out.put("CLOSED", payroll.closed(ym));
-		out.put("mail", p4hMailConf());
+		// 세무서 자료(taxConf + preview)와 같은 모양: 위에는 문구·받는 곳·보낸 기록, preview 에는 그 달 목록과 나갈 메일
+		Map<String, Object> out = p4hMailConf(), pv = p4hPreview(ym, hide);
+		pv.put("rows", rows);
+		pv.put("FEE", PayCalc.P4H_FEE);
+		pv.put("YYMM", P4hExcel.yymm(ym));
+		out.put("preview", pv);
 		return out;
 	}
 
@@ -597,7 +597,8 @@ public class PayslipService {
 		return out;
 	}
 
-	public void saveP4hMailConf(String subject, String body, String loginId) {
+	public void saveP4hMailConf(String subject, String body, String toList, String loginId) {
+		if (toList != null) mailConf.saveTo(MailConfService.P4H, toList, loginId);
 		String s = str(subject).trim(), b = clean(str(body));
 		require(!s.isEmpty() && s.length() <= 300, "제목을 1~300자로 입력해 주세요.");
 		require(!b.replaceAll("(?s)<[^>]*>|&nbsp;|\\s", "").isEmpty() && b.length() <= 200000, "메일 내용을 입력해 주세요.");
@@ -615,7 +616,6 @@ public class PayslipService {
 	public Map<String, Object> p4hPreview(String ym, java.util.function.Predicate<Object> hide) {
 		java.time.YearMonth m = java.time.YearMonth.parse(ym);
 		Map<String, Object> c = p4hMailConf(), out = new HashMap<>();
-		require(c.get("error") == null, str(c.get("error")));
 		int n = p4hLines(ym, hide, true).size();
 		Map<String, String> v = new LinkedHashMap<>();
 		v.put("귀속월", ym.substring(0, 4) + "년 " + m.getMonthValue() + "월");
@@ -623,7 +623,7 @@ public class PayslipService {
 		v.put("담당자 연락처", str(c.get("CONTACT")));
 		v.put("인원", String.valueOf(n));
 		boolean sent = mapper.selectMailLogs("P4H").stream().anyMatch(l -> ym.equals(str(l.get("PAY_YM"))) && "OK".equals(l.get("RESULT")));
-		out.put("TO", c.get("TO_ADDR"));
+		out.put("TO", str(c.get("TO_ADDR")));
 		out.put("CC", str(c.get("CC")));
 		out.put("SUBJECT", (sent ? "[정정] " : "") + fill(str(c.get("SUBJECT")), v, false));
 		out.put("BODY", fill(str(c.get("BODY")), v, true));
@@ -645,43 +645,7 @@ public class PayslipService {
 		Map<String, Object> pv = p4hPreview(ym, hide);
 		require(Boolean.TRUE.equals(pv.get("ready")), NOT_VERIFIED);
 		require(((Integer) pv.get("COUNT")) > 0, "이 달에 P4H 계약으로 지급하는 사람이 없습니다.");
-		String to = test ? testTo.trim() : str(pv.get("TO")), error = null;
-		require(!test || EMAIL.matcher(to).matches(), "시험으로 받을 메일 주소를 확인해 주세요.");
-		require(!to.isEmpty(), "받는 주소가 없습니다. 「⚙ 보내는 메일 설정」에서 넣어 주세요.");
-		byte[] xlsx = p4hExcel(ym, hide);
-		try {
-			MailConfService.Mail m = mailConf.create(MailConfService.P4H, true);
-			m.h.setTo(to.split("\\s*,\\s*"));
-			if (test) {
-				m.h.setCc(new String[0]); // 시험 발송은 적은 주소로만
-				m.h.setBcc(new String[0]);
-			}
-			m.h.setSubject((test ? "[테스트] " : "") + pv.get("SUBJECT"));
-			m.h.setText(str(pv.get("BODY")).replaceAll("(?i)(src|href)=\"/(?!/)", "$1=\"" + Matcher.quoteReplacement(baseUrl) + "/"), true);
-			m.h.addAttachment(P4hExcel.fileName(ym), new ByteArrayResource(xlsx));
-			mailConf.send(m);
-		} catch (IllegalArgumentException e) {
-			error = e.getMessage();
-		} catch (Exception e) {
-			error = reason(e);
-		}
-		if (test) {
-			require(error == null, error);
-			return to;
-		}
-		String cc = str(pv.get("CC"));
-		to += cc.isEmpty() ? "" : " (참조 " + cc + ")";
-		Map<String, Object> log = new HashMap<>();
-		log.put("YM", ym);
-		log.put("STAFF_SQ", 0);
-		log.put("CHANNEL", "P4H");
-		log.put("TO_ADDR", to.substring(0, Math.min(200, to.length())));
-		log.put("RESULT", error == null ? "OK" : "FAIL");
-		log.put("ERROR_MSG", error == null ? null : error.substring(0, Math.min(300, error.length())));
-		log.put("EMPLY_ID", loginId);
-		mapper.insertLog(log);
-		require(error == null, error);
-		return to;
+		return sendDoc(MailConfService.P4H, ym, testTo, pv, P4hExcel.fileName(ym), p4hExcel(ym, hide), baseUrl, loginId);
 	}
 
 	@SuppressWarnings("unchecked")
@@ -858,6 +822,8 @@ public class PayslipService {
 		out.put("EXCLUDED", excluded);
 		out.put("NOTE", note);
 		out.put("AUTO_NOTE", auto);
+		out.put("sections", TaxExcel.view(lines, RrnCipher::mask)); // 탭의 「목록」: 엑셀 그 달 시트와 같은 줄(주민번호 뒷자리 가림)
+		out.put("COUNT", lines.size());
 		out.put("CLOSED", payroll.closed(ym));
 		out.put("SENT", sent);
 		return out;
@@ -887,7 +853,8 @@ public class PayslipService {
 	/**
 	 * 문구·참조와 그 달 특이사항(note 가 null 이면 그대로 둔다)을 저장한다. 받는 주소는 메일 설정에서 정하고, 이력 SUMMARY 에 저장할 때의 받는 주소를 남긴다.
 	 */
-	public void saveTaxConf(String subject, String body, String cc, boolean ccSelf, String ym, String note, String loginId) {
+	public void saveTaxConf(String subject, String body, String cc, boolean ccSelf, String ym, String note, String toList, String loginId) {
+		if (toList != null) mailConf.saveTo(MailConfService.TAX, toList, loginId); // 받는 주소(탭의 메일 설정에서 고친다). null 이면 그대로
 		String to = String.join(", ", mailConf.to(MailConfService.TAX)), s = str(subject).trim(), b = clean(str(body));
 		List<String> ccs = new ArrayList<>();
 		for (String a : str(cc).split("[,;\\s]+")) {
@@ -926,19 +893,29 @@ public class PayslipService {
 		boolean test = !str(testTo).trim().isEmpty();
 		require(test || payroll.closed(ym), "마감된 달만 보낼 수 있습니다. 급여관리에서 먼저 마감해 주세요(내려받기·시험 발송은 언제든 됩니다).");
 		require("Y".equals(conf(MailConfService.TAX).get("VERIFIED_YN")), NOT_VERIFIED);
-		Map<String, Object> pv = taxPreview(ym, loginId, hide);
+		return sendDoc(MailConfService.TAX, ym, testTo, taxPreview(ym, loginId, hide), taxFileName(ym), taxExcel(ym, hide), baseUrl, loginId);
+	}
+
+	/**
+	 * 자료 메일(세무서 자료·P4H 원천세) 공통 보내기: 미리보기(pv 의 TO·CC·SUBJECT·BODY)와 같은 메일에 엑셀을 붙인다. 결과는 발송 이력(CHANNEL = 메일 코드).
+	 * testTo 가 있으면 시험 발송: 그 주소로만(참조·숨은 참조 없이, 제목 앞 [테스트]) 보내고 이력에 남기지 않는다.
+	 */
+	private String sendDoc(String use, String ym, String testTo, Map<String, Object> pv, String fileName, byte[] xlsx, String baseUrl, String loginId) {
+		boolean test = !str(testTo).trim().isEmpty();
 		String to = test ? testTo.trim() : str(pv.get("TO")), cc = test ? "" : str(pv.get("CC")), error = null;
 		require(!test || EMAIL.matcher(to).matches(), "시험으로 받을 메일 주소를 확인해 주세요.");
-		require(!to.isEmpty(), "받는 주소가 없습니다. 시스템관리 › 메일 설정의 '세무서 급여 자료'에서 넣어 주세요.");
-		byte[] xlsx = taxExcel(ym, hide);
+		require(!to.isEmpty(), "받는 주소가 없습니다. 메일 설정 탭에서 넣어 주세요.");
 		try {
-			MailConfService.Mail m = mailConf.create(MailConfService.TAX, true);
+			MailConfService.Mail m = mailConf.create(use, true);
 			m.h.setTo(to.split("\\s*,\\s*"));
-			// 미리보기의 참조(탭의 참조 + ⚙ 보내는 메일 설정의 참조)로 통째로 바꾼다. 시험 발송은 참조 없이
+			// 미리보기의 참조로 통째로 바꾼다. 시험 발송은 적은 주소로만
 			m.h.setCc(cc.isEmpty() ? new String[0] : cc.split("\\s*,\\s*"));
+			if (test) {
+				m.h.setBcc(new String[0]);
+			}
 			m.h.setSubject((test ? "[테스트] " : "") + pv.get("SUBJECT"));
 			m.h.setText(str(pv.get("BODY")).replaceAll("(?i)(src|href)=\"/(?!/)", "$1=\"" + Matcher.quoteReplacement(baseUrl) + "/"), true);
-			m.h.addAttachment(taxFileName(ym), new ByteArrayResource(xlsx));
+			m.h.addAttachment(fileName, new ByteArrayResource(xlsx));
 			mailConf.send(m);
 		} catch (IllegalArgumentException e) {
 			error = e.getMessage();
@@ -953,7 +930,7 @@ public class PayslipService {
 		Map<String, Object> log = new HashMap<>();
 		log.put("YM", ym);
 		log.put("STAFF_SQ", 0);
-		log.put("CHANNEL", "TAX");
+		log.put("CHANNEL", use);
 		log.put("TO_ADDR", to.substring(0, Math.min(200, to.length())));
 		log.put("RESULT", error == null ? "OK" : "FAIL");
 		log.put("ERROR_MSG", error == null ? null : error.substring(0, Math.min(300, error.length())));
