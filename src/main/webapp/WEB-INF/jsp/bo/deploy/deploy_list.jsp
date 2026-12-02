@@ -16,6 +16,8 @@
 	tr.dp-edit input[type=date] { min-width: 125px; }
 	tr.dp-edit .is-invalid { box-shadow: 0 0 0 2px #e2a5a5; }
 	tr.dp-hist:hover td { background: #eef9fc; }
+		tr.ctr-dup td { background: #f6f3fc; } tr.ctr-dup td[rowspan] { border-left: 3px solid #7b4bb7; vertical-align: middle; } tr.ctr-dup-next td { border-top: 1px dashed #d9cdef; }
+		.ctr-dup-tag { display: inline-block; margin-top: 2px; font-size: 11px; font-weight: 700; color: #7b4bb7; background: #ece4f8; border-radius: 999px; padding: 0 8px; }
 	.pl-changed { font-weight: 700; }
 	.dp-gantt { min-width: 960px; }
 	.dp-g-row { display: grid; grid-template-columns: 170px 1fr; border-bottom: 1px solid rgba(17,17,17,.06); align-items: center; min-height: 34px; }
@@ -2281,7 +2283,8 @@
 						desc: [x.PRJ_NM, '매출단가 ' + dpWon(p.SALE_PRICE)].filter(Boolean).join(' · '), amt: '월 ' + dpWon(p.COST_PRICE), memo: dpYmLabel(p.FROM_YM) + '부터 계약단가 변경', x: x });
 				});
 			});
-			rows.sort(function(a, b) { return String(b.from).localeCompare(String(a.from)); });
+			// 같은 기간끼리 붙도록 끝날짜·계약 먼저로 한 번 더 정렬(그리는 쪽에서 한 묶음으로)
+			rows.sort(function(a, b) { return String(b.from).localeCompare(String(a.from)) || String(b.to || '9').localeCompare(String(a.to || '9')) || (a.src === '계약' ? -1 : b.src === '계약' ? 1 : 0); });
 			return rows;
 	}
 	function ctrPaint(rows, kinds, chk) {
@@ -2290,8 +2293,13 @@
 					return { k: k, name: k === '_DIRECT' ? '고객사 직계약' : k === '_NONE' ? '코드 없음' : typeName(k), n: rows.filter(function(o) { return o.k === k; }).length, cls: k === '_DIRECT' ? 'dp-chip-st' : '' };
 				}), chk, paint);
 				var $b = $('#ctrBody').empty(), shown = rows.filter(function(o) { return chk[o.k]; });
-				shown.forEach(function(o) {
-					var $tr = $('<tr>').append($('<td>').text(o.from + ' ~ ' + (o.to || '미정'))).append($('<td>').append($('<span class="dp-st">').addClass(o.src === '계약' ? 'o' : o.src === '단가 변경' ? 'r' : 'w').text(o.src)))
+				shown.forEach(function(o, i) {
+					// 같은 기간 줄(계약 + 투입 건 등 이중 계약)은 기간 칸 하나로 묶고 배경을 같이 칠함
+					var key = o.from + '|' + (o.to || ''), prevSame = i > 0 && shown[i - 1].from + '|' + (shown[i - 1].to || '') === key, n = 0;
+					for (var j = i; j < shown.length && shown[j].from + '|' + (shown[j].to || '') === key; j++) n++;
+					var $tr = $('<tr>').toggleClass('ctr-dup', prevSame || n > 1).toggleClass('ctr-dup-next', prevSame);
+					if (!prevSame) $tr.append($('<td>').attr('rowspan', n).text(o.from + ' ~ ' + (o.to || '미정')).append(n > 1 ? $('<div class="ctr-dup-tag">').text('이중 계약 ' + n + '건') : ''));
+					$tr.append($('<td>').append($('<span class="dp-st">').addClass(o.src === '계약' ? 'o' : o.src === '단가 변경' ? 'r' : 'w').text(o.src)))
 						.append($('<td>').text(o.type)).append($('<td>').text(o.desc));
 					if (data.canPay) $tr.append($('<td class="dp-num">').text(o.amt || '—'));
 					$tr.append($('<td>').text(o.memo));
