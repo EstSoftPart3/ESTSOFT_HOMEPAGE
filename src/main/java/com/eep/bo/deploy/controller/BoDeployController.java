@@ -785,6 +785,30 @@ public class BoDeployController {
 		});
 	}
 
+	// ── 상여·인재추천 결정할 것(12/2): 급여 권한 경로 ──
+
+	@RequestMapping(value = "/admin/pay/bonusDueData.do", method = RequestMethod.POST)
+	public ModelAndView bonusDueData(HttpSession session) {
+		return run(() -> {
+			SecretFilter.View v = secret.view(loginId(session));
+			List<Map<String, Object>> list = bonusService.due();
+			v.filter(list, "PERSON_SQ");
+			v.filter(list, "RECIPIENT_SQ");
+			return list;
+		});
+	}
+
+	/** HOW = PAY 지급 · NEXT 다음 달로 · STOP 지급 안 함(사유 필수). PERSON_SQ = 조건을 따지는 사람(인재추천이면 추천인재) */
+	@RequestMapping(value = "/admin/pay/bonusDecideData.do", method = RequestMethod.POST)
+	public ModelAndView bonusDecideData(@RequestParam("BONUS_SQ") int bonusSq, @RequestParam("PERSON_SQ") int personSq, @RequestParam("MONTHS") String months,
+			@RequestParam("HOW") String how, @RequestParam(value = "REASON", required = false) String reason, HttpSession session) {
+		return run(() -> {
+			secret.view(loginId(session)).guard(personSq);
+			bonusService.decide(bonusSq, personSq, months, how, reason, loginId(session));
+			return "OK";
+		});
+	}
+
 	// ── 도움 ──
 
 	private boolean canPay(String loginId) {

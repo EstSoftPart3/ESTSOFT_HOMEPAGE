@@ -14,11 +14,16 @@
 					<button type="button" class="btn btn-sm btn-primary ml-auto" id="btnNew">+ 상여 항목 등록</button>
 				</div>
 				<div class="card-body">
-					<div class="cal-panel bn-rule">모든 상여는 <b>기준일</b>부터 <b>n개월</b>을 채우면(만근·근속 조건) <b>달성한 달의 익월 급여</b> 상여 칸에 들어갑니다. 여기서는 조건만 정하고, 누구에게 줄지는 <b>직원관리</b> 목록의 상여 칩으로 켭니다.</div>
+					<div class="cal-panel bn-rule">모든 상여는 <b>기준일</b>부터 <b>n개월</b>을 채우면(만근·근속 조건) <b>달성한 달의 익월 급여</b> 상여 칸에 자동으로 들어갑니다.
+						<ol class="mb-0 mt-1 pl-3">
+							<li>여기서 <b>조건</b>(기준일·단계·금액)을 정해요.</li>
+							<li><b>누구에게</b>: 어디서든 직원 이름을 눌러 뜨는 팝업의 <b>「상여」 탭</b>에서 켜고 꺼요(직원관리 목록 칩도 그대로 됩니다). 적용 인원 숫자를 눌러도 명단에서 바로 열려요.</li>
+							<li><b>지급 달이 되면</b> 투입현황 <a href="/admin/deploy/openDeployList.do?page=DUE">「결정할 것」</a> 탭에 올라와요. 담당자는 <b>지급 · 다음 달로 · 지급 안 함</b> 중 하나만 고르면 돼요(매달 초 휴대폰 알림).</li>
+						</ol></div>
 					<div class="cal-panel">
 						<div class="table-responsive">
 							<table class="table table-sm cal-table mb-0">
-								<thead><tr><th>사용</th><th>상여 항목</th><th>기준일</th><th>지급 단계 (n개월 → 금액)</th><th class="dp-num">합계</th><th>받는 사람</th><th>사람별 금액</th><th class="dp-num">적용 인원</th><th></th></tr></thead>
+								<thead><tr><th>사용</th><th>상여 항목</th><th>기준일</th><th>지급 단계 (n개월 → 금액)</th><th class="dp-num">합계</th><th>받는 사람</th><th>사람별 금액</th><th class="dp-num">적용 인원</th><th class="dp-num">이번 달 결정</th><th></th></tr></thead>
 								<tbody id="bList"></tbody>
 							</table>
 						</div>
@@ -65,7 +70,7 @@
 	<%@ include file="/WEB-INF/jsp/bo/boinclude/page_script.jspf"%>
 
 	<script>
-	var items = [], applies = [], editing = null;
+	var items = [], applies = [], editing = null, due = null;
 
 	$(function() {
 		hrFillSelect('#bTarget', 'BONUS_TARGET');
@@ -79,6 +84,7 @@
 
 	function load() {
 		hrPost('/admin/bonus/bonusListData.do', {}, function(res) { items = res.result.items; applies = res.result.applies; render(); });
+		$.post('/admin/pay/bonusDueData.do').done(function(res) { if (res && $.isArray(res.result)) { due = res.result; render(); } });
 	}
 
 	function render() {
@@ -97,16 +103,28 @@
 				.append($('<td>').append(b.TARGET_CD === 'REFERRER' ? $('<span class="dp-pill warn">').text(hrCodeMap('BONUS_TARGET').REFERRER || '추천인') : hrCodeMap('BONUS_TARGET')[b.TARGET_CD] || b.TARGET_CD))
 				.append($('<td>').append(b.PER_AMT_YN === 'Y' ? $('<span class="dp-pill ok">').text('가능') : $('<span class="dp-mute">').text('—')))
 				.append($('<td class="dp-num">').append($('<button type="button" class="btn btn-sm btn-link p-0">').text(n + '명').prop('disabled', !n).attr('aria-label', b.BONUS_NM + ' 적용 인원 ' + n + '명').on('click', function() { who(b); })))
+				.append($('<td class="dp-num">').append(dueN(b)))
 				.append($('<td>').append($('<button type="button" class="btn btn-sm btn-outline-secondary">수정</button>').on('click', function() { edit(b); }))));
 		});
 	}
 
-	// 적용 인원 명단
+	// 이번 달 결정 대기 건수(급여 권한이 없으면 칸이 빈다) → 투입현황 「결정할 것」 탭
+	function dueN(b) {
+		if (!due) return '';
+		var n = due.filter(function(d) { return String(d.BONUS_SQ) === String(b.BONUS_SQ); }).length;
+		return n ? $('<a class="dp-pill bad">').attr('href', '/admin/deploy/openDeployList.do?page=DUE').text(n + '건') : $('<span class="dp-mute">').text('—');
+	}
+
+	// 적용 인원 명단: 이름을 누르면 직원 팝업(상여 탭에서 켜고 끄기·회차 결정)
 	function who(b) {
 		var list = applies.filter(function(a) { return a.BONUS_SQ === b.BONUS_SQ; });
-		dpInfo(b.BONUS_NM + ' · 적용 ' + list.length + '명', list.map(function(a) {
-			return [a.STAFF_NM, [a.AMT !== null && a.AMT !== undefined ? dpWon(a.AMT) + '원' : '', a.REFERRER_NM ? '추천인 ' + a.REFERRER_NM : (b.TARGET_CD === 'REFERRER' ? '추천인 미지정' : ''), (a.EMPLY_NM || a.EMPLY_ID) + ' · ' + a.REG_DT].filter(Boolean).join(' · ')];
-		}));
+		var $t = $('<table class="table table-sm cal-table mb-0">').append('<thead><tr><th>이름</th><th>내용</th><th>켠 사람</th></tr></thead>'), $b = $('<tbody>').appendTo($t);
+		list.forEach(function(a) {
+			$b.append($('<tr>').append($('<td>').append($('<button type="button" class="btn btn-link btn-sm p-0 font-weight-bold">').text(a.STAFF_NM).on('click', function() { if (typeof boStaffPop === 'function') boStaffPop(a.STAFF_SQ, load); })),
+				$('<td>').text([a.AMT !== null && a.AMT !== undefined ? dpWon(a.AMT) + '원' : '', a.REFERRER_NM ? '추천인 ' + a.REFERRER_NM : (b.TARGET_CD === 'REFERRER' ? '추천인 미지정' : '')].filter(Boolean).join(' · ') || '기본 금액'),
+				$('<td class="small text-muted">').text((a.EMPLY_NM || a.EMPLY_ID) + ' · ' + a.REG_DT)));
+		});
+		bootbox.dialog({ title: b.BONUS_NM + ' · 적용 ' + list.length + '명', size: 'large', message: $('<div>').append($t, $('<div class="small text-muted mt-1">').text('이름을 누르면 그 사람 팝업이 열려요. 「상여」 탭에서 켜고 끄기 · 금액 · 회차 결정을 해요.')), buttons: { ok: { label: '닫기', className: 'btn-secondary' } } });
 	}
 
 	function edit(b) {

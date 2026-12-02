@@ -35,6 +35,9 @@ public class BoBonusService {
 	@Autowired
 	private PayTaxInfoService taxInfo;
 
+	@Autowired
+	private com.eep.bo.my.TelegramService telegram;
+
 	public Map<String, Object> list() {
 		Map<String, Object> out = new HashMap<>();
 		out.put("items", mapper.selectBonusList());
@@ -219,6 +222,164 @@ public class BoBonusService {
 			}
 		});
 		return out;
+	}
+
+	// ── 결정할 것(12/2 사용자: 담당자는 의사결정만) ──
+
+	/**
+	 * 지급 달이 된 상여·인재추천 회차 중 담당자가 아직 정하지 않은 것. 돈 계산은 그대로(급여에 이미 들어가 있음)이고 여기서는 확인·빼기·미루기만 받는다.
+	 * - 상여: 마감 안 한 달 중 이번 달까지 온 회차(조건 못 채운 것도 「만근 미달」 사실과 함께)
+	 * - 인재추천: 위와 같고, 지난 마감 달인데 지급 기록이 없는 회차(NOREC)도 다시 올린다
+	 * 지급중지·지급 확인(조정 사유가 PAID_NOTE 로 시작)·그 달 상여 ✕ 한 것은 뺀다. FACTS = 판단에 필요한 사실 [{t, bad}]
+	 */
+	@SuppressWarnings("unchecked")
+	public List<Map<String, Object>> due() {
+		String now = YearMonth.now().toString();
+		List<Map<String, Object>> out = new ArrayList<>();
+		Map<String, Map<String, Object>> byStaff = new HashMap<>();
+		mapper.selectReferralStaff().forEach(s -> byStaff.put(str(s.get("STAFF_SQ")), s));
+		Map<String, String> names = new HashMap<>();
+		mapper.selectBonusList().forEach(b -> names.put(str(b.get("BONUS_SQ")), str(b.get("BONUS_NM"))));
+		Set<String> acked = new HashSet<>();
+		mapper.selectReferralPaid().stream().filter(e -> "ACK".equals(e.get("KIND"))).forEach(e -> acked.add(e.get("STAFF_SQ") + ":" + e.get("START_YM")));
+		Map<String, Boolean> closed = new HashMap<>();
+		Map<String, Object> ref = referralItem();
+		String refSq = ref == null ? "" : str(ref.get("BONUS_SQ"));
+		// 인재추천은 referrals() 의 상태(NOREC 판정 포함)를 그대로 쓴다
+		if (ref != null) {
+			for (Map<String, Object> l : (List<Map<String, Object>>) referrals().get("links")) {
+				for (Map<String, Object> s : (List<Map<String, Object>>) l.get("steps")) {
+					String st = str(s.get("STATUS")), ym = str(s.get("YM"));
+					boolean late = "NOREC".equals(st), open = "NOW".equals(st) || ("MISS".equals(st) && !ym.isEmpty() && ym.compareTo(now) <= 0 && !closed.computeIfAbsent(ym, payroll::closed));
+					if (!(late || open) || decided(s) || acked.contains(l.get("REFERRER_SQ") + ":" + ym)) continue;
+					Map<String, Object> d = row(s, refSq, names, byStaff, l.get("REFERRER_SQ"));
+					List<Map<String, Object>> f = (List<Map<String, Object>>) d.get("FACTS");
+					if (late) fact(f, refYm(ym) + " 예정이었는데 지급 기록이 없어요", true);
+					d.put("LATE", late);
+					out.add(d);
+				}
+			}
+		}
+		for (Map<String, Object> p : payroll.bonusPlans()) {
+			String ym = str(p.get("YM"));
+			if (str(p.get("BONUS_SQ")).equals(refSq) || ym.isEmpty() || ym.compareTo(now) > 0 || Boolean.TRUE.equals(p.get("STOP")) || decided(p)) continue;
+			if (closed.computeIfAbsent(ym, payroll::closed) || acked.contains(p.get("RECIPIENT_SQ") + ":" + ym)) continue;
+			Map<String, Object> d = row(p, str(p.get("BONUS_SQ")), names, byStaff, p.get("RECIPIENT_SQ"));
+			d.put("LATE", ym.compareTo(now) < 0);
+			out.add(d);
+		}
+		out.sort((x, y) -> {
+			int c = Boolean.compare(!Boolean.TRUE.equals(x.get("LATE")), !Boolean.TRUE.equals(y.get("LATE")));
+			return c != 0 ? c : (str(x.get("RECIPIENT_NM")) + str(x.get("YM"))).compareTo(str(y.get("RECIPIENT_NM")) + str(y.get("YM")));
+		});
+		return out;
+	}
+
+	private static boolean decided(Map<String, Object> s) {
+		return str(s.get("ADJ_REASON")).startsWith(PAID_NOTE);
+	}
+
+	private static String refYm(String ym) {
+		return ym.length() < 7 ? ym : ym.substring(2, 4) + "년 " + Integer.parseInt(ym.substring(5, 7)) + "월";
+	}
+
+	private static void fact(List<Map<String, Object>> f, String t, boolean bad) {
+		Map<String, Object> m = new HashMap<>();
+		m.put("t", t);
+		m.put("bad", bad);
+		f.add(m);
+	}
+
+	/** 결정 줄 하나: 누가(받는 사람)·무엇(항목 회차)·얼마·언제 + 사실 */
+	private Map<String, Object> row(Map<String, Object> s, String bonusSq, Map<String, String> names, Map<String, Map<String, Object>> byStaff, Object recipient) {
+		Map<String, Object> d = new HashMap<>();
+		Map<String, Object> who = byStaff.getOrDefault(str(recipient), new HashMap<>()), person = byStaff.getOrDefault(str(s.get("PERSON_SQ")), new HashMap<>());
+		boolean referral = Boolean.TRUE.equals(s.get("REFERRAL"));
+		d.put("BONUS_SQ", bonusSq);
+		d.put("BONUS_NM", names.get(bonusSq));
+		d.put("STEP", s.get("STEP"));
+		d.put("MONTHS", s.get("MONTHS"));
+		d.put("PERSON_SQ", s.get("PERSON_SQ"));
+		d.put("PERSON_NM", person.get("STAFF_NM"));
+		d.put("RECIPIENT_SQ", recipient);
+		d.put("RECIPIENT_NM", who.get("STAFF_NM"));
+		d.put("AMT", s.get("AMT"));
+		d.put("YM", s.get("YM"));
+		d.put("REFERRAL", referral);
+		List<Map<String, Object>> f = new ArrayList<>();
+		boolean left = "LEFT".equals(who.get("STATUS_CD"));
+		d.put("LEFT", left);
+		if (referral) fact(f, left ? "추천인 퇴직" + (who.get("LEAVE_DT") == null ? "" : "(" + str(who.get("LEAVE_DT")).substring(0, Math.min(10, str(who.get("LEAVE_DT")).length())) + ")") : "추천인 재직 중", left);
+		else if (left) fact(f, "퇴직" + (who.get("LEAVE_DT") == null ? "" : "(" + str(who.get("LEAVE_DT")).substring(0, Math.min(10, str(who.get("LEAVE_DT")).length())) + ")"), true);
+		if (Boolean.TRUE.equals(s.get("OK"))) {
+			Object target = s.get("TARGET");
+			fact(f, target != null ? "근무 " + target + "일 채움" : str(s.get("ACHIEVE_DT")).isEmpty() ? "지급 달을 정한 회차" : str(s.get("ACHIEVE_DT")) + " 조건 채움", false);
+		} else {
+			fact(f, "못 채움: " + (s.get("WHY") == null ? "조건 미달" : s.get("WHY")) + " — 지급하면 그래도 나가요", true);
+		}
+		if (s.get("ADJ_REASON") != null) fact(f, "조정: " + s.get("ADJ_REASON"), false);
+		d.put("FACTS", f);
+		return d;
+	}
+
+	/**
+	 * 결정 하나 저장. how = PAY 지급(확인) · NEXT 다음 달로 · STOP 지급 안 함(사유 필수).
+	 * PAY 는 회차 조정에 「지급 확인」 사유와 지급 달(예정 달, 지났으면 이번 달)을 남긴다 — 조건을 못 채웠어도 그 달에 나간다.
+	 * NEXT 는 지급 달을 한 달 뒤로 옮기고(다음 달 다시 올라옴), STOP 은 회차 지급중지. 받는 사람 급여 이력에 남긴다
+	 */
+	public void decide(Object bonusSq, Object personSq, String months, String how, String reason, String loginId) {
+		String why = str(reason).trim(), now = YearMonth.now().toString();
+		require(why.length() <= 150, "사유는 150자까지 적을 수 있습니다.");
+		require("PAY".equals(how) || "NEXT".equals(how) || "STOP".equals(how), "결정이 올바르지 않습니다.");
+		require(!"STOP".equals(how) || !why.isEmpty(), "지급 안 함은 사유를 적어 주세요.");
+		Map<String, Object> p = payroll.bonusPlans().stream().filter(x -> str(x.get("BONUS_SQ")).equals(str(bonusSq)) && str(x.get("PERSON_SQ")).equals(str(personSq)) && str(x.get("MONTHS")).equals(str(months)))
+				.findFirst().orElse(null);
+		require(p != null, "회차를 찾지 못했습니다. 화면을 새로 고쳐 주세요.");
+		Map<String, Object> q = new HashMap<>();
+		q.put("BONUS_SQ", p.get("BONUS_SQ"));
+		q.put("STAFF_SQ", p.get("PERSON_SQ"));
+		q.put("MONTHS", p.get("MONTHS"));
+		q.put("EMPLY_ID", loginId);
+		String ym = str(p.get("YM")), label = str(p.get("LABEL")), what;
+		if ("STOP".equals(how)) {
+			q.put("REASON", why);
+			mapper.insertBonusStop(q);
+			what = "지급 안 함: " + why;
+		} else {
+			String base = ym.isEmpty() || ym.compareTo(now) < 0 ? now : ym;
+			String target = "PAY".equals(how) && !payroll.closed(base) ? base : YearMonth.parse(base).plusMonths(1).toString();
+			require(!payroll.closed(target), YearMonth.parse(target) + " 급여가 마감돼 있어요.");
+			String old = str(p.get("ADJ_REASON"));
+			String head = "PAY".equals(how) ? PAID_NOTE + " · " + (why.isEmpty() ? "담당자 결정" : why) : "다음 달로 미룸(" + refYm(target) + ")" + (why.isEmpty() ? "" : " · " + why);
+			String full = old.isEmpty() || old.startsWith("다음 달로") ? head : head + " · " + old;
+			q.put("AMT", Boolean.TRUE.equals(p.get("ADJ")) ? p.get("AMT") : null);
+			q.put("YM", target);
+			q.put("REASON", full.length() > 200 ? full.substring(0, 200) : full);
+			mapper.saveBonusAdj(q);
+			what = "PAY".equals(how) ? "지급 확인 · " + target + " 급여" : "다음 달로(" + target + ")";
+		}
+		payroll.change(now, p.get("RECIPIENT_SQ"), "BONUS", null, null, label + " " + what, loginId);
+	}
+
+	/**
+	 * 매달 결정할 것을 휴대폰(텔레그램, 시스템 관리자)으로 알린다. 평일 서울 09:05(= UTC 00:05) 에 보고, 그 달에 처음 결정할 것이 생긴 날 한 번만(발송 기록이 막음).
+	 * 같은 달 안에 새로 생긴 건은 화면 빨간 숫자로만 보인다
+	 */
+	@org.springframework.scheduling.annotation.Scheduled(cron = "0 5 0 * * MON-FRI")
+	public void dueNotice() {
+		try {
+			List<Map<String, Object>> d = due();
+			if (d.isEmpty()) return;
+			StringBuilder t = new StringBuilder("💰 상여 · 인재추천 결정할 것 " + d.size() + "건\n");
+			d.stream().limit(10).forEach(x -> t.append("· ").append(x.get("RECIPIENT_NM")).append(" ").append(x.get("BONUS_NM")).append(" ").append(x.get("STEP"))
+					.append(Boolean.TRUE.equals(x.get("REFERRAL")) ? "(" + x.get("PERSON_NM") + ")" : "").append(" ").append(String.format("%,d", BoPayrollService.n(x.get("AMT"))))
+					.append(Boolean.TRUE.equals(x.get("LATE")) ? " · 지난 달 미결정" : "").append("\n"));
+			if (d.size() > 10) t.append("외 ").append(d.size() - 10).append("건\n");
+			t.append("투입현황 › 「결정할 것」 탭에서 지급 · 다음 달로 · 지급 안 함 중 골라 주세요.");
+			telegram.notice("BONUS_DUE", YearMonth.now().toString(), t.toString(), "/admin/deploy/openDeployList.do?page=DUE");
+		} catch (RuntimeException e) {
+			System.out.println("BONUS_DUE_NOTICE_ERROR " + e.getClass().getSimpleName());
+		}
 	}
 
 	/** 추천인 정하기(빈 값이면 지우기 = 인재추천 끔, 이미 나간 급여는 그대로) */

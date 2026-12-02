@@ -383,6 +383,14 @@ public class TelegramService {
 				result, cut(err, 300), id, ev.kind, ev.sq, at.format(AT), msgCd);
 	}
 
+	/** 일정이 아닌 알림(상여 「결정할 것」 등)을 연결된 시스템 관리자에게. kind·key 가 같으면 한 번만 간다(발송 기록 UNIQUE). kind 는 10자까지 */
+	public void notice(String kind, String key, String text, String url) {
+		if (token() == null) return;
+		LocalDateTime at = LocalDateTime.of(2000, 1, 1, 0, 0); // key 로만 중복을 막는다
+		Ev ev = new Ev(kind, key, at, text, null, url, null);
+		for (Map<String, Object> u : users()) send(u, ev, "NOTICE", at, text);
+	}
+
 	/** 90일 지난 발송 기록은 지운다(매일 서울 04:10 = UTC 19:10) */
 	@Scheduled(cron = "0 10 19 * * *")
 	public void cleanup() {
