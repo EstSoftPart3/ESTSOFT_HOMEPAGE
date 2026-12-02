@@ -357,7 +357,7 @@
 				row('대상', $('<span>').append($('<b>').text(n + '줄')).append(document.createTextNode(' (정규 ' + (pv.COUNT_REG || 0) + ' · 프리랜서 ' + (pv.COUNT_FREE || 0) + ' · 알바 ' + (pv.COUNT_ALBA || 0) + ')'))
 					.append(pv.EXCLUDED.length ? $('<div class="small text-muted">').text('업체 몫만 있어 빠진 사람 ' + pv.EXCLUDED.length + '명: ' + pv.EXCLUDED.join(', ')) : ''));
 				row('입·퇴사', document.createTextNode('입사 ' + pv.IN_CNT + '명 · 퇴사 ' + pv.OUT_CNT + '명'));
-				row('첨부', $('<span>').text(ym.substring(0, 4) + '년 1월~' + Number(ym.substring(5)) + '월 시트 · 주민번호 전체 포함(본문 표는 뒷자리 가림)'));
+				row('첨부', $('<span>').text(ym.substring(0, 4) + '년 1월~' + Number(ym.substring(5)) + '월 시트 · 주민번호 전체 포함(본문 표에도 전체)'));
 				$('#taxPvSubject').text(pv.SUBJECT);
 				$('#taxPvFile').text(pv.FILE).attr('href', '/admin/pay/slip/taxExcel.do?YM=' + ym);
 				// 스크립트가 돌지 않는 틀 안에서만 그린다

@@ -614,10 +614,10 @@ public class PayslipService {
 		return String.join("\n", out);
 	}
 
-	/** 본문은 전달·캡쳐되기 쉬워 뒷자리를 가린다. 전체 번호는 첨부 엑셀에만 있다 */
-	static String maskRrn(String rrn) {
+	/** 본문 표의 주민번호: 가리지 않고 전체를 000000-0000000 모양으로(12/2 사용자: 보내던 메일처럼 본문에도 전체). 13자리가 아니면 적힌 그대로 */
+	static String rrnText(String rrn) {
 		String d = rrn.replaceAll("\\D", "");
-		return d.length() < 7 ? "" : d.substring(0, 6) + "-" + d.charAt(6) + "******";
+		return d.length() == 13 ? d.substring(0, 6) + "-" + d.substring(6) : rrn.trim();
 	}
 
 	private static String td(Object v, String style) {
@@ -633,7 +633,7 @@ public class PayslipService {
 			StringBuilder rows = new StringBuilder();
 			for (TaxExcel.Line l : ls) {
 				if (TaxExcel.REG.equals(l.sec) == reg) {
-					rows.append("<tr>").append(td(l.v[1], hi)).append(td(maskRrn(str(l.v[2])), in ? hi : "")).append(td(l.v[3], "")).append(td(l.v[4], in ? hi : "")).append(td(l.v[TaxExcel.LEAVE], in ? "" : hi)).append("</tr>");
+					rows.append("<tr>").append(td(l.v[1], hi)).append(td(rrnText(str(l.v[2])), in ? hi : "")).append(td(l.v[3], "")).append(td(l.v[4], in ? hi : "")).append(td(l.v[TaxExcel.LEAVE], in ? "" : hi)).append("</tr>");
 				}
 			}
 			if (rows.length() > 0) {

@@ -4,15 +4,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 세무서 메일 본문 조각(입사자·퇴사자 표, 특이사항, 주민번호 가림). 프로젝트에 JUnit 이 없어 main 으로 확인한다. 이름·번호는 모두 가짜 값이다.
+ * 세무서 메일 본문 조각(입사자·퇴사자 표, 특이사항, 주민번호 모양). 프로젝트에 JUnit 이 없어 main 으로 확인한다. 이름·번호는 모두 가짜 값이다.
  * 실행: java -cp "target/classes;target/test-classes" com.eep.bo.deploy.service.TaxMailCheck
  */
 public class TaxMailCheck {
 
 	public static void main(String[] args) {
-		same(PayslipService.maskRrn("900101-2345678"), "900101-2******", "주민번호 뒷자리 가림");
-		same(PayslipService.maskRrn("9001012345678"), "900101-2******", "줄표 없는 주민번호");
-		same(PayslipService.maskRrn(""), "", "주민번호 없음");
+		same(PayslipService.rrnText("900101-2345678"), "900101-2345678", "주민번호 전체");
+		same(PayslipService.rrnText("9001012345678"), "900101-2345678", "줄표 없는 주민번호도 같은 모양으로");
+		same(PayslipService.rrnText(""), "", "주민번호 없음");
 
 		same(PayslipService.noteHtml(" \n\n"), "", "빈 특이사항은 제목째로 빠진다");
 		String note = PayslipService.noteHtml("1. 김예시 무급 휴가\n\n박예시 <출산>휴가\n3) 끝");
@@ -26,7 +26,7 @@ public class TaxMailCheck {
 		ok(in.startsWith("<div>* 입사자</div><table"), "제목 다음에 표");
 		ok(in.indexOf("김예시") < in.indexOf("이예시"), "정규직 표가 계약직 표보다 먼저");
 		same(in.split("<table").length - 1, 2, "정규직·계약직 표 2개");
-		ok(!in.contains("2345678") && !in.contains("1234567"), "본문에 주민번호 뒷자리가 없다");
+		ok(in.contains("900101-2345678") && in.contains("940312-1234567"), "본문 표에 주민번호 전체가 들어간다");
 		ok(in.contains("background:#ffff00") && !in.contains("#ff0000"), "입사자는 노랑");
 		String out = PayslipService.peopleTable("퇴사자", ls.subList(0, 1), false);
 		ok(out.contains("background:#ff0000") && !out.contains("#ffff00"), "퇴사자는 빨강");
