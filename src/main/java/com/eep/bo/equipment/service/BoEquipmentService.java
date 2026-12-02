@@ -376,7 +376,7 @@ public class BoEquipmentService {
 		return addr;
 	}
 
-	/** 고른 대여자에게 갈 메일을 로그인한 관리자 메일로 [시험] 보낸다. 실제 링크·발송·제출 기록은 그대로. @return 받은 주소 */
+	/** 고른 대여자에게 갈 메일을 로그인한 관리자 메일로 [테스트] 보낸다. 실제 링크·발송·제출 기록은 그대로. @return 받은 주소 */
 	public String sendAuditTest(int auditSq, int staffSq, String loginId) throws javax.mail.MessagingException {
 		Map<String, Object> a = mapper.selectAuditOne(one("AUDIT_SQ", auditSq));
 		if (a == null || !"OPEN".equals(a.get("STATUS_CD"))) throw new IllegalArgumentException("진행 중인 회차만 시험할 수 있습니다.");
@@ -388,7 +388,7 @@ public class BoEquipmentService {
 		long now = System.currentTimeMillis();
 		tests.values().removeIf(v -> (long) v[2] < now);
 		tests.put(com.eep.bo.lab.service.BoLabService.hash(token), new Object[] { auditSq, staffSq, now + TEST_MILLIS });
-		mailConf.send(auditMail(a, target, addr, token, "[시험] "));
+		mailConf.send(auditMail(a, target, addr, token, "[테스트] "));
 		return addr;
 	}
 

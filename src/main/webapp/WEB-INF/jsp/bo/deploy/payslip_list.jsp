@@ -146,7 +146,7 @@
 								<div class="d-flex" style="gap:6px"><input type="email" id="taxTestTo" class="form-control form-control-sm" placeholder="받아 볼 메일 주소">
 									<button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="btnTaxTest">✉ 시험 발송</button></div>
 							</div>
-							<div class="small text-muted mt-1">시험 발송은 적은 주소로만 같은 메일(제목 앞 [시험], 첨부 포함)을 보내고, 세무서·참조로는 가지 않으며 보낸 기록에도 남지 않습니다. 마감 전에도 됩니다.</div>
+							<div class="small text-muted mt-1">시험 발송은 적은 주소로만 같은 메일(제목 앞 [테스트], 첨부 포함)을 보내고, 세무서·참조로는 가지 않으며 보낸 기록에도 남지 않습니다. 마감 전에도 됩니다.</div>
 						</div>
 						<div class="ps-mail">
 							<div class="h"><div><b>제목</b><span id="taxPvSubject"></span></div></div>

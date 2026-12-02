@@ -205,7 +205,7 @@
 		});
 	}
 
-	/** 고른 대여자에게 갈 메일을 내 메일로 [시험]. 시험 링크는 제출해도 저장되지 않는다 */
+	/** 고른 대여자에게 갈 메일을 내 메일로 [테스트]. 시험 링크는 제출해도 저장되지 않는다 */
 	function sendTest() {
 		var cnt = {};
 		rows.forEach(function(r) { if (r.STAFF_SQ) cnt[r.STAFF_SQ] = (cnt[r.STAFF_SQ] || 0) + 1; });
@@ -218,7 +218,7 @@
 		bootbox.prompt({
 			title: '나에게 시험 보내기',
 			message: $('<div class="mb-2">').append($('<div>').append('받는 사람: ', $('<b>').text(me)))
-				.append($('<div class="small text-muted">').text('고른 사람에게 갈 메일을 위 주소로 [시험] 보냅니다. 시험 링크는 하루 동안 열리고, 제출해도 저장되지 않습니다.'))
+				.append($('<div class="small text-muted">').text('고른 사람에게 갈 메일을 위 주소로 [테스트] 보냅니다. 시험 링크는 하루 동안 열리고, 제출해도 저장되지 않습니다.'))
 				.append($('<div class="mt-2">').text('누구에게 가는 메일을 시험할까요?')),
 			inputType: 'select', locale: 'ko',
 			inputOptions: ps.map(function(r) { return { text: r.HOLDER_NM + ' · ' + cnt[r.STAFF_SQ] + '대 · 원래 받는 곳 ' + (r.MAIL_ADDR || '메일 없음'), value: String(r.STAFF_SQ) }; }),

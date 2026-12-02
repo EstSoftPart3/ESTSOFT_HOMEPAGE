@@ -791,7 +791,7 @@ public class PayslipService {
 
 	/**
 	 * 미리보기와 같은 메일을 보낸다. 마감된 달만. 결과는 발송 이력(CHANNEL TAX)에 남기고, 실패하면 이유를 오류로 돌려준다.
-	 * testTo 가 있으면 시험 발송: 그 주소로만(참조 없이, 제목 앞 [시험]) 보내고 마감 전이어도 되며 이력에 남기지 않는다.
+	 * testTo 가 있으면 시험 발송: 그 주소로만(참조 없이, 제목 앞 [테스트]) 보내고 마감 전이어도 되며 이력에 남기지 않는다.
 	 */
 	public String sendTax(String ym, String testTo, String baseUrl, String loginId, java.util.function.Predicate<Object> hide) throws IOException {
 		boolean test = !str(testTo).trim().isEmpty();
@@ -808,7 +808,7 @@ public class PayslipService {
 			if (!cc.isEmpty()) {
 				m.h.setCc(cc.split("\\s*,\\s*"));
 			}
-			m.h.setSubject((test ? "[시험] " : "") + pv.get("SUBJECT"));
+			m.h.setSubject((test ? "[테스트] " : "") + pv.get("SUBJECT"));
 			m.h.setText(str(pv.get("BODY")).replaceAll("(?i)(src|href)=\"/(?!/)", "$1=\"" + Matcher.quoteReplacement(baseUrl) + "/"), true);
 			m.h.addAttachment(taxFileName(ym), new ByteArrayResource(xlsx));
 			mailConf.send(m);
