@@ -58,6 +58,8 @@ public class BoPayrollService {
 
 	/** 특고 공제 자동 계산을 시작한 달(12/1 사용자). 그 전 달 공제는 투입현황·대장에서 넣은 값 그대로(📄) */
 	static final String SP_AUTO_FROM = "2026-11";
+	/** 상조회비를 지난달 값으로 이어받기 시작하는 달(11월은 사람이 맞춰 둔 값이라 건드리지 않는다) */
+	static final String MUTUAL_FROM = "2026-12";
 	private static final Set<String> NEED_DED =new HashSet<>(Arrays.asList("REGULAR", "PROBATION", "SPECIAL", "EMP_INS"));
 	private static final String SS_IMPORT = "payImport";
 	/** 상여 칩 키워드. 이 칩의 ✕ 는 숨김이 아니라 그 달 상여 제외다 */
@@ -1099,6 +1101,19 @@ public class BoPayrollService {
 				}
 				if (diff) mapper.updatePayrollRegDed(q);
 			}
+			// 상조회비(12/2 사용자: 계약이 달라지지 않으면 계속 유지): 지난달 값을 이어받는다. 대장을 넣은 줄·사람이 고친 칸(0 포함)·지급 없는 달은 그대로
+			if (ym.compareTo(MUTUAL_FROM) >= 0 && base > 0 && (cur == null || (cur.get("LEDGER_PAY") == null && !manual(cur).contains("MUTUAL_AMT")))) {
+				for (Map<String, Object> h : hist.getOrDefault(sq, new ArrayList<>())) {
+					String ht = str(h.get("EMP_TYPE_CD"));
+					if (!m.minusMonths(1).toString().equals(str(h.get("PAY_YM"))) || !(type.equals(ht) || (PayCalc.isSalaried(type) && PayCalc.isSalaried(ht)))) continue;
+					if (n(h.get("MUTUAL_AMT")) != (cur == null ? 0 : n(cur.get("MUTUAL_AMT")))) {
+						Map<String, Object> q = one("YM", ym);
+						q.put("STAFF_SQ", staff.get("STAFF_SQ"));
+						q.put("MUTUAL_AMT", n(h.get("MUTUAL_AMT")));
+						mapper.updatePayrollMutual(q);
+					}
+				}
+			}
 			keepStaff.add(staff.get("STAFF_SQ"));
 		}
 		// 급여 줄이 없는 추천인(퇴사 등)의 이 달 인재추천비: 외부기타 줄(급여가 아닌 기타 지급, 매입에도 나감)로 넣는다
@@ -1425,7 +1440,8 @@ public class BoPayrollService {
 		Set<String> manual = manual(cur);
 		// 자동 칸(지급 칸 + 특고 공제 4칸): 값을 넣으면 수기로 고정, 빈 값이면 자동으로 되돌림
 		boolean autoLike = AUTO_FIELDS.contains(field) || ("SPECIAL".equals(cur.get("EMP_TYPE_CD")) && SP_DED.contains(field))
-				|| (PayCalc.isSalaried(str(cur.get("EMP_TYPE_CD"))) && REG_DED.contains(field));
+				|| (PayCalc.isSalaried(str(cur.get("EMP_TYPE_CD"))) && REG_DED.contains(field))
+				|| ("MUTUAL_AMT".equals(field) && ym.compareTo(MUTUAL_FROM) >= 0);
 		// 계약별 급여 줄: DEPLOY_SQ 를 보냈고 그 건이 본인 계약과 함께 있는 업체 몫 계약이면 그 줄(PAYROLL_D)에 저장한다. 아니면 지금처럼 급여 행
 		List<Map<String, Object>> ds = "MEMO".equals(field) ? new ArrayList<>() : mapper.selectPayrollDetails(q);
 		// 기본급은 직접 고치지 않는다(11/30 결정): 사유와 함께 넣는 기본급 조정으로만. 빈 값(자동으로 되돌리기)과 투입 건이 없는 급여 줄(조정을 걸 건이 없음)만 받는다

@@ -266,6 +266,11 @@
 		UPDATE TB_EEP_PAYROLL_M SET NP_AMT = #{NP_AMT}, HI_AMT = #{HI_AMT}, LTC_AMT = #{LTC_AMT}, EI_AMT = #{EI_AMT}, IT_AMT = #{IT_AMT}, LIT_AMT = #{LIT_AMT} WHERE PAY_YM = #{YM} AND STAFF_SQ = #{STAFF_SQ}
 	</update>
 
+	<!-- 상조회비: 지난달 값 이어받기 -->
+	<update id="updatePayrollMutual" parameterType="hashMap">
+		UPDATE TB_EEP_PAYROLL_M SET MUTUAL_AMT = #{MUTUAL_AMT} WHERE PAY_YM = #{YM} AND STAFF_SQ = #{STAFF_SQ}
+	</update>
+
 	<delete id="deleteEmptyPayroll" parameterType="hashMap">
 		DELETE FROM TB_EEP_PAYROLL_M
 		WHERE PAY_YM = #{YM} AND MANUAL_FIELDS = '' AND LEDGER_PAY IS NULL
