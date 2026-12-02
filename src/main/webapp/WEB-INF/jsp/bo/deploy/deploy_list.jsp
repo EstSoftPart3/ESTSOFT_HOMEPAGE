@@ -1821,7 +1821,7 @@
 		$('#cardBox').empty();
 		$(window).off('message.dpcard');
 		lazy('#dTabCardBtn', function() {
-			var $f = $('<iframe title="인사카드">').attr('src', '/admin/staff/openStaffList.do?STAFF_SQ=' + sq + '&embed=1&popup=1').appendTo($('#cardBox').empty());
+			var $f = $('<iframe title="인사카드">').attr('src', '/admin/staff/openStaffList.do?STAFF_SQ=' + sq + '&embed=1&popup=1&inline=1').appendTo($('#cardBox').empty());
 			$(window).on('message.dpcard', function(m) {
 				var d = m.originalEvent.data;
 				if (!d || !d.boPopup || m.originalEvent.source !== $f[0].contentWindow) return;
