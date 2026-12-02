@@ -155,6 +155,7 @@
 	.dp-pop-wait { position: fixed; top: 45%; left: 50%; transform: translateX(-50%); z-index: 1061; background: #111; color: #fff; border-radius: 8px; padding: 8px 16px; font-size: 13px; }
 	.dp-chip-sep { width: 1px; height: 22px; background: #c9d1db; margin: 0 4px; }
 	.pl-chip.dp-chip-st { border-color: #8aa2c0; }
+	.dp-chip-grp { display: inline-flex; align-items: center; gap: 2px; }
 	.dp-st { display: inline-block; border-radius: 8px; padding: 0 7px; font-size: 11px; font-weight: 700; margin-left: 4px; }
 	.dp-st.o { background: #2f4a6d; color: #fff; } .dp-st.r { background: #e7f0ff; color: #1c4f9c; border: 1px solid #b6cdf3; margin-left: 0; } .dp-st.w { background: #fff3e0; color: #8a5a00; border: 1px solid #f3cf8d; margin-left: 0; }
 	.dp-lv { border-radius: 9px; padding: 0 6px; font-size: 11px; font-weight: 700; margin-left: 6px; line-height: 18px; }
@@ -766,6 +767,8 @@
 			}
 			// 상여: 건마다 「이름:금액」 꼬리표, ＋ 로 여러 건(공통 dpBonusCell)
 			if (f === 'BONUS_AMT') return dpBonusCell($td, r, ym, r.STAFF_NM, pay.closed, function() { loadPay(render); });
+			// 상조회비를 안 내는 정규·수습은 노란 칸(12/2 사용자)
+			if (f === 'MUTUAL_AMT' && /^(REGULAR|PROBATION)$/.test(r.EMP_TYPE_CD) && !Number(r[f])) $td.addClass('dp-part-pay').attr('title', '상조회비를 내지 않는 사람');
 			if (!editable) return $td.text(dpWon(r[f])).append(dpDedSrcTag(r, f));
 			return hrEditable($td.addClass('edit'), { url: '/admin/pay/saveFieldData.do', key: { YM: ym, STAFF_SQ: sq }, field: f, label: r.STAFF_NM + ' ' + (c[1] || f),
 				paint: function($c, v) { $c.text(v || '').append(dpDedSrcTag(r, f)); },
@@ -1178,10 +1181,14 @@
 	}
 
 	function renderChips(groups, office, rest, idle) {
-		boChips('#chks', CHIPS.map(function(c) {
+		// 형태 칩은 두 묶음(12/2 사용자): 우리가 급여를 주는 형태 | 사업자·기타(계산서를 받거나 업체에 주는 형태). 투입현황·급여관리 같음
+		var ours = function(c) { return c[0] !== 'BIZ' && PAY_OWN.indexOf(c[0]) >= 0; };
+		var chip = function(c) {
 			var n = groups.filter(function(g) { return !g.kind && g.rows.some(function(x) { return chipOf(effType(x)) === c[0]; }); }).length;
 			return { k: c[0], name: c[1], n: n, hide: c[0] === '_NONE' && !n };
-		}).concat([$('<span class="dp-chip-sep" aria-hidden="true">'),
+		};
+		boChips('#chks', CHIPS.filter(ours).map(chip).concat([$('<span class="dp-chip-grp">').append('<span class="dp-chip-sep" aria-hidden="true"></span>').append($('<small class="text-muted">').text('사업자·기타'))])
+			.concat(CHIPS.filter(function(c) { return !ours(c); }).map(chip)).concat([$('<span class="dp-chip-sep" aria-hidden="true">'),
 			{ k: '_OFFICE', name: '내근직', n: office.length, cls: 'dp-chip-st' }, { k: '_REST', name: '휴직중', n: rest.length, cls: 'dp-chip-st' }, { k: '_IDLE', name: '대기중', n: idle.length, cls: 'dp-chip-st' }, { k: '_FUTURE', name: '투입예정', n: futureNew().length, cls: 'dp-chip-st' }, { k: '_LEAVE', name: '퇴사자', n: leaversIn().length, cls: 'dp-chip-st' }]), checked, function() {
 			render();
 		});

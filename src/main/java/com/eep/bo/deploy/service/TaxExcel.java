@@ -54,7 +54,8 @@ public final class TaxExcel {
 	}
 
 	static String section(String type) {
-		return PayCalc.isSalaried(type) ? REG : "EMP_INS".equals(type) ? ALBA : PayCalc.isOwn(type) ? FREE : null;
+		// 사업자프리는 우리에게 계산서를 끊는 사람이라 급여 엑셀에 넣지 않는다(12/2 사용자)
+		return PayCalc.isSalaried(type) ? REG : "EMP_INS".equals(type) ? ALBA : "BIZ".equals(type) ? null : PayCalc.isOwn(type) ? FREE : null;
 	}
 
 	/**
@@ -237,7 +238,8 @@ public final class TaxExcel {
 						l.v[0] = ++no;
 						for (int i = 0; i < COLS; i++) {
 							Object v = i == ETC ? etc(l) : l.v[i];
-							boolean y = l.added || l.yellow[i] || (i == ETC && !l.notes.isEmpty());
+							// 상조회비를 안 내는 정규직은 빈 칸을 노랗게(12/2 사용자)
+							boolean y = l.added || l.yellow[i] || (i == ETC && !l.notes.isEmpty()) || (i == 15 && REG.equals(l.sec) && l.v[15] instanceof Number && ((Number) l.v[15]).longValue() == 0);
 							boolean isNum = v instanceof Number;
 							if (isNum && ((Number) v).longValue() == 0 && i != 0) {
 								v = null; // 0 원은 비워 둔다(사용자 엑셀과 같게)

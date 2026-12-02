@@ -60,6 +60,8 @@ public class BoPayrollService {
 	static final String SP_AUTO_FROM = "2026-11";
 	/** 상조회비를 지난달 값으로 이어받기 시작하는 달(11월은 사람이 맞춰 둔 값이라 건드리지 않는다) */
 	static final String MUTUAL_FROM = "2026-12";
+	/** 정규·수습이 기본으로 내는 상조회비 */
+	static final long MUTUAL_DEFAULT = 20000;
 	private static final Set<String> NEED_DED =new HashSet<>(Arrays.asList("REGULAR", "PROBATION", "SPECIAL", PayCalc.FREE, PayCalc.FEE_FREE, PayCalc.REF_FREE, "EMP_INS"));
 	private static final String SS_IMPORT = "payImport";
 	/** 상여 칩 키워드. 이 칩의 ✕ 는 숨김이 아니라 그 달 상여 제외다 */
@@ -1103,15 +1105,17 @@ public class BoPayrollService {
 			}
 			// 상조회비(12/2 사용자: 계약이 달라지지 않으면 계속 유지): 지난달 값을 이어받는다. 대장을 넣은 줄·사람이 고친 칸(0 포함)·지급 없는 달은 그대로
 			if (ym.compareTo(MUTUAL_FROM) >= 0 && base > 0 && (cur == null || (cur.get("LEDGER_PAY") == null && !manual(cur).contains("MUTUAL_AMT")))) {
+				// 이어받을 지난달 줄이 없는 정규·수습(새 입사·형태 전환)은 기본으로 낸다(12/2 사용자). 안 내는 사람은 0 을 넣어 두면 그 뒤로 0 이 이어진다
+				long want = PayCalc.isSalaried(type) ? MUTUAL_DEFAULT : cur == null ? 0 : n(cur.get("MUTUAL_AMT"));
 				for (Map<String, Object> h : hist.getOrDefault(sq, new ArrayList<>())) {
 					String ht = str(h.get("EMP_TYPE_CD"));
-					if (!m.minusMonths(1).toString().equals(str(h.get("PAY_YM"))) || !(type.equals(ht) || (PayCalc.isSalaried(type) && PayCalc.isSalaried(ht)))) continue;
-					if (n(h.get("MUTUAL_AMT")) != (cur == null ? 0 : n(cur.get("MUTUAL_AMT")))) {
-						Map<String, Object> q = one("YM", ym);
-						q.put("STAFF_SQ", staff.get("STAFF_SQ"));
-						q.put("MUTUAL_AMT", n(h.get("MUTUAL_AMT")));
-						mapper.updatePayrollMutual(q);
-					}
+					if (m.minusMonths(1).toString().equals(str(h.get("PAY_YM"))) && (type.equals(ht) || (PayCalc.isSalaried(type) && PayCalc.isSalaried(ht)))) want = n(h.get("MUTUAL_AMT"));
+				}
+				if (want != (cur == null ? 0 : n(cur.get("MUTUAL_AMT")))) {
+					Map<String, Object> q = one("YM", ym);
+					q.put("STAFF_SQ", staff.get("STAFF_SQ"));
+					q.put("MUTUAL_AMT", want);
+					mapper.updatePayrollMutual(q);
 				}
 			}
 			keepStaff.add(staff.get("STAFF_SQ"));
