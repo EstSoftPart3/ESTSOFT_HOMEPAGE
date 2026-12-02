@@ -92,7 +92,7 @@ function refPending(s) { return s.STATUS === 'MISS' && s.WHY === '투입 종료'
 function refLate(s) { return s.STATUS === 'NOW' && s.YM && s.YM < moment().format('YYYY-MM'); }
 // 지급 상태 한 마디와 사유(지급 안 된 회차만)
 function refPayState(s) {
-	if (s.STATUS === 'PAID') return ['rf-ok', '지급완료', ''];
+	if (s.STATUS === 'PAID') return ['rf-ok', '지급완료', s.PAID_NOTE || '']; // PAID_NOTE = 상여 밖(업체 지급 몫 등)으로 준 경로
 	// 마감한 달인데 그 달 상여에 추천비 기록이 없는 회차(12/2: 지급완료는 마감이 아니라 실제 기록으로)
 	if (s.STATUS === 'NOREC') return ['rf-bad', '지급 기록 없음', '그 달 상여에 추천비 기록이 없어요 — 안 줬으면 지급중지, 줄 거면 조정으로 지급 달을 정해요'];
 	if (refLate(s)) return ['rf-bad', '미지급', s.YM.substring(0, 4) + '년 ' + Number(s.YM.substring(5, 7)) + '월 마감 전이라 아직 지급 처리가 안 됐어요(마감하면 지급완료)'];

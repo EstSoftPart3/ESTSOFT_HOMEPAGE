@@ -23,6 +23,8 @@ public class BoBonusService {
 
 	/** 급여 계산이 추천비를 넣기 시작한 달(추천 연결을 넣은 2026-11-30). 그 앞 달은 엑셀 이관이라 실제 기록으로 지급 여부를 본다 */
 	static final String AUTO_FROM = "2026-11";
+	/** 이 말로 시작하는 조정 사유 = 그 달 상여 기록은 없지만 다른 경로로 준 것이 확인된 회차 */
+	static final String PAID_NOTE = "지급 확인";
 
 	@Autowired
 	private BoDeployMapper mapper;
@@ -171,7 +173,11 @@ public class BoBonusService {
 					// 마감만으로는 지급완료가 아니다(12/2): 추천비를 계산해 넣기 시작한 달부터는 그 달 상여를 ✕ 하지 않았으면 지급, 그 앞(엑셀 이관)은 아래에서 실제 기록과 맞춘다
 					String rk = a.get("REFERRER_SQ") + ":" + ym;
 					st = ym.compareTo(AUTO_FROM) >= 0 && !acked.contains(rk) ? "PAID" : "NOREC";
-					if ("NOREC".equals(st)) {
+					if ("NOREC".equals(st) && str(p.get("ADJ_REASON")).startsWith(PAID_NOTE)) {
+						// shortcut: 상여 밖(업체 지급 P4H 몫 등)으로 준 회차는 조정 사유 머리말로 지급완료를 표시한다(엑셀 이관 달 정리용, DB 로만 넣음), 화면에서 넣을 일이 생기면 조정 표에 칸을 둔다
+						st = "PAID";
+						s.put("PAID_NOTE", p.get("ADJ_REASON"));
+					} else if ("NOREC".equals(st)) {
 						s.put("PERSON_NM", a.get("STAFF_NM"));
 						old.computeIfAbsent(rk, k -> new ArrayList<>()).add(s);
 					}
