@@ -94,6 +94,9 @@
 	.prj-pv .k { width: 78px; color: #8a949c; font-size: 11px; font-weight: 700; }
 	/* 급여관리와 같은 목록: 체크 칩, 고정 머리글, 위 스크롤, 정렬, 두 줄 */
 	.pl-chks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 14px; }
+	/* 인재추천 탭: 추천한 사람마다 한 줄, 회차는 상태 색 칸 */
+	.rf-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 1px 0; }
+	.rf-pill { display: inline-block; border: 1px solid currentColor; border-radius: 10px; padding: 0 7px; font-size: 11.5px; line-height: 18px; white-space: nowrap; background: #fff; }
 	.pl-scroll { max-height: calc(100vh - 140px); min-height: 320px; overflow: auto; }
 	/* 칸별 합계: 머리글 칸 아랫줄(머리글과 같이 고정) */
 	#dpHead .dp-sumv { margin: 3px -8px -4px; padding: 2px 8px; background: #eef5ff; color: #0b4a8a; font-size: 12px; font-weight: 700; white-space: nowrap; border-top: 1px solid #9cc1ea; }
@@ -1092,28 +1095,37 @@
 		return Object.keys(REF.byRef || {}).map(function(sq) {
 			var s = (REF.staff || []).filter(function(x) { return String(x.STAFF_SQ) === sq; })[0] || {}, d = staffOf(+sq), mine = depsOf(+sq);
 			var x = mine.filter(isActive)[0] || mine.slice().sort(function(a, b) { return String(b.START_DT).localeCompare(String(a.START_DT)); })[0] || null;
-			return { sq: +sq, nm: s.STAFF_NM || (REF.byRef[sq][0] || {}).REFERRER_NM, secret: d.SECRET, x: x, now: !!(x && isActive(x)), left: s.STATUS_CD === 'LEFT', links: REF.byRef[sq] };
+			return { sq: +sq, nm: s.STAFF_NM || (REF.byRef[sq][0] || {}).REFERRER_NM, secret: d.SECRET, x: x, now: !!(x && isActive(x)), left: s.STATUS_CD === 'LEFT', links: REF.byRef[sq],
+				join: d.JOIN_DT || (x && x.JOIN_DT) || '', leave: String(s.LEAVE_DT || '').substring(0, 10) };
 		}).filter(function(o) { return !o.secret || $('#showSecret').prop('checked'); })
 			.sort(function(a, b) { return (a.left - b.left) || String(a.nm).localeCompare(String(b.nm), 'ko'); });
 	}
 	function renderRefTab(list) {
-		var $t = $('<table class="table table-sm cal-table mb-0">').append('<thead><tr><th>추천인</th><th>구분</th><th>지금 형태</th><th>추천한 사람</th><th class="dp-num">받음</th><th class="dp-num">남음</th><th>다음 회차</th><th>지급 방식</th></tr></thead>');
+		var $t = $('<table class="table table-sm cal-table mb-0">').append('<thead><tr><th>추천인</th><th>구분</th><th>입사일</th><th>퇴사일</th><th>지금 형태</th><th>추천한 사람 · 회차</th><th class="dp-num">받음</th><th class="dp-num">남음</th><th>지급 방식</th></tr></thead>');
 		var $b = $('<tbody>').appendTo($t);
 		if (!list.length) boEmpty($b, '추천비를 받는 추천인이 없습니다. 추천인재 칸(💰)에서 추천인을 넣으면 여기에 모입니다.');
+		// 회차 한 칸: 회차·지급 달·금액, 색 = 상태(초록 지급완료 · 파랑 이번/다음 · 주황 퇴사 후 지급 · 회색 그 뒤 · 빨강 중지/못 채움). 마우스를 올리면 상태 글
+		function pill(s) {
+			var st = refState(s), ic = { PAID: '✓', NOW: '●', NEXT: '→', LATER: '…', STOP: '✕', MISS: '✕' }[s.STATUS] || '';
+			return $('<span class="rf-pill">').addClass(st[0]).attr('title', st[1]).text(ic + ' ' + s.STEP + (s.YM ? ' ' + refYm(s.YM) : '') + ' ' + dpWon(s.AMT));
+		}
 		list.forEach(function(o) {
-			var got = 0, rest = 0, next = null;
-			o.links.forEach(function(l) { var m = refSums(l); got += m.got; rest += m.rest; l.steps.forEach(function(s) { if (!next && (s.STATUS === 'NOW' || s.STATUS === 'NEXT')) next = { s: s, l: l }; }); });
+			var got = 0, rest = 0;
+			o.links.forEach(function(l) { var m = refSums(l); got += m.got; rest += m.rest; });
 			var tag = o.left ? ['퇴사', 'r'] : o.now ? ['계약 중', 'o'] : ['계약 없음', 'w'];
 			$b.append($('<tr>').toggleClass('dp-secret', !!o.secret)
 				.append($('<td>').append(o.secret ? $('<span title="시크릿">').text('🔒 ') : '').append($('<button type="button" class="dp-name">').text(o.nm).on('click', function() { if (o.x && !o.left) openDetail(o.x); else refPopup(o.links[0]); })))
 				.append($('<td>').append($('<span class="dp-st">').addClass(tag[1]).text(tag[0])))
+				.append($('<td>').text(o.join)).append($('<td>').text(o.leave))
 				.append($('<td>').text(o.left ? '—' : o.x ? typeLabel(o.x) : ''))
-				.append($('<td>').append(o.links.map(function(l) { return $('<button type="button" class="btn btn-link btn-sm p-0 mr-2">').text(l.STAFF_NM).on('click', function() { refPopup(l); }); })))
+				.append($('<td>').append(o.links.map(function(l) {
+					return $('<div class="rf-line">').append($('<button type="button" class="btn btn-link btn-sm p-0 mr-1 font-weight-bold">').text(l.STAFF_NM).on('click', function() { refPopup(l); }),
+						l.steps.length ? l.steps.map(pill) : $('<span class="text-muted small">').text('회차 없음'));
+				})))
 				.append($('<td class="dp-num">').text(dpWon(got))).append($('<td class="dp-num">').text(dpWon(rest)))
-				.append($('<td>').text(next ? next.l.STAFF_NM + ' ' + next.s.STEP + ' · ' + refYm(next.s.YM) + ' ' + dpWon(next.s.AMT) : '—'))
 				.append($('<td>').text(o.left ? REF_WAY[o.links[0].REFERRER_WAY || 'CORP'] : '급여(상여)')));
 		});
-		$('#altView').empty().append($('<div class="small text-muted mb-2">').text('추천비를 받는 사람만 모아 봅니다. 퇴사한 추천인도 나오고, 지급 방식(사업자 = 매입, 개인 3.3% = 급여로 3.3% 떼고)은 추천한 사람 이름을 눌러 바꿔요.')).append($t);
+		$('#altView').empty().append($('<div class="small text-muted mb-2">').html('추천비를 받는 사람만 모아 봅니다(퇴사한 추천인도). 회차: <span class="rf-ok">✓ 지급완료</span> · <span class="rf-next">● 이번 달 → 다음</span> · <span class="rf-out">퇴사 후 지급</span> · <span class="rf-mut">… 그 뒤</span> · <span class="rf-bad">✕ 중지·못 채움</span>. 지급 방식은 추천한 사람 이름을 눌러 바꿔요.')).append($t);
 	}
 	// 퇴사일이 기준월인 사람마다 마지막 투입 건
 	function leaversIn() {

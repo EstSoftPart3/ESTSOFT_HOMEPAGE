@@ -482,6 +482,8 @@
 	function fBar(t) {
 		var box = anchor(t.closest('.tbl-scroll, .table-responsive, .pl-scroll') || t), bar = box.previousElementSibling;
 		if (bar && bar.classList.contains('frz-bar') && bar._t === t) return;
+		// 표를 감싼 상자(스크롤 칸)는 그대로이고 안의 표만 새로 그린 경우: 앞의 줄을 새 표에 다시 쓴다(12/2 탭을 오갈 때 틀고정 줄이 쌓이던 것)
+		if (bar && bar.classList.contains('frz-bar') && (!bar._t || !bar._t.isConnected)) { bar._t = t; return; }
 		bar = document.createElement('div');
 		bar.className = 'frz-bar';
 		bar._t = t;
