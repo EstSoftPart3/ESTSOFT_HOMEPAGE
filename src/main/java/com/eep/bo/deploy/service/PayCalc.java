@@ -98,7 +98,7 @@ public final class PayCalc {
 
 	public static String freeDedHow(long pay) {
 		long[] d = freeDed(pay);
-		return "3.3% (일반프리·외부수수료·인재추천 개인) — 고용·산재 없음\n소득세 지급 " + won(pay) + " × 3% = " + won(d[2]) + " · 지방소득세 10% = " + won(d[3]) + "\n(10원 미만 버림)";
+		return "3.3% (일반프리·일반프리(수수료)·인재추천 개인) — 고용·산재 없음\n소득세 지급 " + won(pay) + " × 3% = " + won(d[2]) + " · 지방소득세 10% = " + won(d[3]) + "\n(10원 미만 버림)";
 	}
 
 	/** 특고·일반프리 자동 공제(같은 칸) */

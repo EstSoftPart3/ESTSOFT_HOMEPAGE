@@ -390,14 +390,13 @@
 		if (cleanQ !== payQuery) { history.replaceState(null, '', location.pathname + cleanQ + location.hash); window.dispatchEvent(new HashChangeEvent('hashchange')); }
 	}
 	// 고용형태 공통코드(HR_EMP_TYPE) 순서·이름대로 칩 하나씩. 코드에 없는 형태는 '코드 없음'
-	var CHIPS = hrAllCodes('HR_EMP_TYPE').map(function(c) { return [c.CD, c.NM, [c.CD]]; }).concat([['_NONE', '코드 없음', []]]), checked = {};
+	var CHIPS = hrAllCodes('HR_EMP_TYPE').filter(function(c) { return hrCodeParent('HR_EMP_TYPE', c.CD) === c.CD; }).map(function(c) { return [c.CD, c.NM, [c.CD]]; }).concat([['_NONE', '코드 없음', []]]), checked = {};
 	CHIPS.forEach(function(c) { checked[c[0]] = true; });
 	// 급여 모드는 급여 받는 사람이 다 보이게 내근직·휴직중·대기중도 켠 채 시작
 	if (PAY_MODE) checked._OFFICE = checked._REST = checked._IDLE = true;
 	// 순정: 고용형태 칩은 모두 켬, 내근직·휴직중·대기중·투입예정 칩은 모두 끔. 바꾼 상태는 「보기」 저장으로 남긴다(새로고침하면 고른 보기대로)
 	try { localStorage.removeItem('dpAway'); } catch (e) {}
-	// 외부수수료 지급 방식: 법인·개인사업자는 매입(업체 계산서), 개인 3.3% 는 우리가 급여로(형태 FEE_FREE 로 저장)
-	var PAY_WAY = { CORP: '법인사업자', BIZ: '개인사업자', PERSON: '개인 3.3%' };
+	// 칩 묶기(12/2): 일반프리(수수료)(FEE_FREE, 개인 3.3%)는 일반프리 칩에, 외부수수료(사업자) 칩에는 업체 계산서 건만
 	function chipOf(type) { type = hrCodeParent('HR_EMP_TYPE', type); var c = CHIPS.filter(function(c) { return c[2].indexOf(type) >= 0; })[0]; return c ? c[0] : '_NONE'; }
 	// 칸 바로 수정: 화면 칸 → [저장 칸, 입력 종류]
 	var EDIT = { EMP_TYPE_CD: ['EMP_TYPE_CD', { code: 'HR_EMP_TYPE' }], GRADE_CD: ['GRADE_CD', { code: 'HR_DEPLOY_GRADE' }], SALE_PARTNER_NM: ['SALE_PARTNER_SQ', 'SALE_YN'], BUY_PARTNER_NM: ['BUY_PARTNER_SQ', 'BUY_YN'],
@@ -1440,8 +1439,6 @@
 	}
 	function typeLabel(r) {
 		var t = r.EMP_TYPE_CD;
-		// 외부수수료는 지급 방식을 붙인다(12/2). 개인 3.3% 는 코드 이름(외부수수료 · 개인 3.3%)에 들어 있음
-		if (t === 'EXTERNAL_MCS') return typeName(t) + ' · ' + (PAY_WAY[r.PAY_WAY_CD] || PAY_WAY.CORP);
 		if (t !== 'REGULAR' && t !== 'PROBATION') return typeName(t);
 		var p = probInfo(r);
 		return typeName('REGULAR') + (p ? '(' + p.text + ')' : '');
@@ -1576,24 +1573,18 @@
 		if (r._saleSum !== undefined) $td.append($('<div class="dp-part-sum">').text('합계 ' + dpWon(r._saleSum)));
 		return $td;
 	}
-	// 외부수수료 지급 방식·업체 고르기(목록에서 바로). 사업자는 업체(매입처) 필수, 개인 3.3% 는 업체 없음 — 저장은 칸 하나씩(서버가 형태를 맞춤)
-	function extWayDialog(r, fresh) {
-		var way = r.EMP_TYPE_CD === 'FEE_FREE' ? 'PERSON' : (r.PAY_WAY_CD || 'CORP');
-		var $w = hrControl({ values: PAY_WAY }, way), $b = hrControl(partnerOptions('BUY_YN', r.BUY_PARTNER_SQ), r.BUY_PARTNER_SQ || '');
-		function sync() { var p = $w.val() === 'PERSON'; $b.prop('disabled', p); if (p) $b.val(''); }
-		$w.on('change', sync);
-		sync();
-		bootbox.dialog({ title: r.STAFF_NM + ' · 외부수수료 지급 방식 · 업체', message: $('<div>').append(
-			$('<label class="small mb-1">').text('지급 방식'), $w, $('<label class="small mb-1 mt-2">').text('업체(매입처) — 사업자일 때'), $b,
-			$('<div class="small text-muted mt-2">').text('법인·개인사업자 = 업체 계산서(매입). 개인 3.3% = 업체 없이 우리가 급여로 3.3% 떼고 지급.')),
+	// 외부수수료(사업자) 업체 고르기(목록 형태 칸에서 바로, 12/2 사용자: 지급 방식은 없애고 업체만). 업체 = 매입처(계산서 끊는 곳)
+	function extPartnerDialog(r, fresh) {
+		var $b = hrControl(partnerOptions('BUY_YN', r.BUY_PARTNER_SQ), r.BUY_PARTNER_SQ || '');
+		bootbox.dialog({ title: r.STAFF_NM + ' · 외부수수료(사업자) 업체', message: $('<div>').append(
+			$('<label class="small mb-1">').text('업체(매입처)'), $b,
+			$('<div class="small text-muted mt-2">').text('업체가 우리에게 계산서를 끊는 수수료예요. 목록에 없는 업체는 매출·매입처 화면에서 「매입」을 켜면 나와요. 개인에게 3.3% 떼고 주는 수수료는 형태를 「일반프리(수수료)」로 고르세요.')),
 			buttons: { cancel: { label: fresh ? '나중에' : '취소', className: 'btn-secondary' }, ok: { label: '저장', className: 'btn-primary', callback: function() {
-				var w = $w.val(), b = $b.val();
-				if (w !== 'PERSON' && !b) { bootbox.alert('업체(매입처)를 골라 주세요.'); return false; }
-				hrPost('/admin/deploy/saveFieldData.do', { DEPLOY_SQ: r.DEPLOY_SQ, FIELD: 'PAY_WAY_CD', VALUE: w }, function() {
-					if (w === 'PERSON' || String(b) === String(r.BUY_PARTNER_SQ || '')) return load();
-					hrPost('/admin/deploy/saveFieldData.do', { DEPLOY_SQ: r.DEPLOY_SQ, FIELD: 'BUY_PARTNER_SQ', VALUE: b }, function() { load(); });
-				});
-			} } } });
+				var b = $b.val();
+				if (!b) { bootbox.alert('업체(매입처)를 골라 주세요.'); return false; }
+				if (String(b) === String(r.BUY_PARTNER_SQ || '')) return;
+				hrPost('/admin/deploy/saveFieldData.do', { DEPLOY_SQ: r.DEPLOY_SQ, FIELD: 'BUY_PARTNER_SQ', VALUE: b }, function() { load(); });
+			} } } }).on('shown.bs.modal', function() { $b.trigger('focus'); });
 	}
 
 	function editCell($td, r, c) {
@@ -1603,14 +1594,15 @@
 		var fromYm = (field === 'SALE_PRICE' || field === 'COST_PRICE') && ym > String(r.START_DT || '').substring(0, 7) ? ym : '';
 		hrEditable($td, { url: '/admin/deploy/saveFieldData.do', key: fromYm ? { DEPLOY_SQ: r.DEPLOY_SQ, FROM_YM: fromYm } : { DEPLOY_SQ: r.DEPLOY_SQ }, field: field, type: type,
 			label: r.STAFF_NM + ' ' + c[1] + (fromYm ? ' (' + dpYmLabel(fromYm) + '부터 · 앞 달은 그대로)' : ''), target: r.STAFF_NM + (r.PRJ_NM ? ' · ' + r.PRJ_NM : ''),
-			show: function() { return r[c[0]]; }, value: function() { return field === 'EMP_TYPE_CD' ? hrCodeParent('HR_EMP_TYPE', r[field]) : r[field]; },
-			// 형태를 외부수수료로 바꾸면 지급 방식·업체를 바로 고른다(12/2)
-			saved: function(v) { load(); if (field === 'EMP_TYPE_CD' && v === 'EXTERNAL_MCS' && hrCodeParent('HR_EMP_TYPE', r.EMP_TYPE_CD) !== 'EXTERNAL_MCS') extWayDialog(r, true); },
+			show: function() { return r[c[0]]; }, value: function() { return r[field]; },
+			// 형태를 외부수수료(사업자)로 바꾸면 업체를 바로 고른다(12/2)
+			saved: function(v) { load(); if (field === 'EMP_TYPE_CD' && v === 'EXTERNAL_MCS' && r.EMP_TYPE_CD !== 'EXTERNAL_MCS') extPartnerDialog(r, true); },
 			paint: function($c, v) {
 				if (c[0] === 'EMP_TYPE_CD') {
 					paintType($c, r);
-					if (hrCodeParent('HR_EMP_TYPE', r.EMP_TYPE_CD) === 'EXTERNAL_MCS') $c.append($('<button type="button" class="btn btn-link btn-sm p-0 ml-1" title="지급 방식·업체 고르기">').text('✎업체')
-						.on('click', function(e) { e.stopPropagation(); extWayDialog(r); }));
+					// 외부수수료(사업자): 형태 옆에 업체 이름(누르면 업체 고르기)
+					if (r.EMP_TYPE_CD === 'EXTERNAL_MCS') $c.append($('<button type="button" class="btn btn-link btn-sm p-0 ml-1" title="업체(매입처) 고르기">').text('🏢 ' + (r.BUY_PARTNER_NM || '업체 고르기'))
+						.on('click', function(e) { e.stopPropagation(); extPartnerDialog(r); }));
 				}
 				else if (c[0] === 'SALE_PRICE') {
 					// 급여관리와 같은 모양: 기준월에 일부만 근무하면 일할(월 금액 취소선 + 일할 금액), 직접계약은 🤝 에만
@@ -1812,25 +1804,22 @@
 	// 칸은 4칸 격자 한 묶음으로 모으고, 단가는 색 상자 하나, 메모는 한 줄 전체
 	function detailSections() {
 		// 종류별로 상자를 나눈다(12/2 사용자: 나란히 있어 헷갈림). [제목, 칸들, 아이콘]
-		var s = [['계약 · 거래처', [['EMP_TYPE_CD', '고용형태', 3, { code: 'HR_EMP_TYPE' }], ['PAY_WAY_CD', '지급 방식', 3, { values: PAY_WAY }], ['SALE_PARTNER_SQ', '매출처', 3, { values: {} }], ['BUY_PARTNER_SQ', '매입처', 3, { values: {} }], ['GRADE_CD', '투입등급', 3, { code: 'HR_DEPLOY_GRADE' }]], '🤝'],
+		var s = [['계약 · 거래처', [['EMP_TYPE_CD', '고용형태', 3, { code: 'HR_EMP_TYPE' }], ['SALE_PARTNER_SQ', '매출처', 3, { values: {} }], ['BUY_PARTNER_SQ', '매입처', 3, { values: {} }], ['GRADE_CD', '투입등급', 3, { code: 'HR_DEPLOY_GRADE' }]], '🤝'],
 			['프로젝트', [['CLIENT_NM', '고객사', 4], ['PRJ_NM', '프로젝트', 4], ['WORK_AREA', '근무지역', 4]], '💼'],
 			['기간', [['START_DT', '투입일', 3, 'date'], ['END_DT', '철수일', 3, 'date'], ['PROB_END_DT', '수습해제일', 3, 'date'], ['LEAVE_DT', '퇴사일(인사카드)', 3, 'date']], '📅']];
 		if (data.canPay) s.push(['단가 🔒', [['SALE_PRICE', '월 매출단가(투입 전체)', 3], ['COST_PRICE', '월 계약단가(투입 전체)', 3]], '💰']);
 		return s;
 	}
 
-	// 지급 방식 칸: 고용형태가 외부수수료일 때만. 사업자면 매입처(업체)를 고르고, 개인 3.3% 면 매입처 없음(서버가 형태를 FEE_FREE 로 저장)
+	// 일반프리(수수료)는 개인에게 우리가 급여로 주므로 매입처(업체)가 없다(서버도 비움)
 	function payWayInit(r) {
-		var $t = $('#detailForm [name=EMP_TYPE_CD]'), $w = $('#detailForm [name=PAY_WAY_CD]'), $b = $('#detailForm [name=BUY_PARTNER_SQ]');
-		$t.find('option').filter(function() { return this.value === 'FEE_FREE'; }).remove();
-		if (r.EMP_TYPE_CD === 'FEE_FREE') { $t.val('EXTERNAL_MCS'); $w.val('PERSON'); } else $w.val(r.PAY_WAY_CD || 'CORP');
+		var $t = $('#detailForm [name=EMP_TYPE_CD]'), $b = $('#detailForm [name=BUY_PARTNER_SQ]');
 		function show() {
-			var ext = $t.val() === 'EXTERNAL_MCS', person = ext && $w.val() === 'PERSON';
-			$w.closest('.mb-2').toggle(ext);
-			$b.prop('disabled', person).attr('title', person ? '개인 3.3% 는 업체가 없습니다(우리가 급여로 지급)' : '');
+			var person = $t.val() === 'FEE_FREE';
+			$b.prop('disabled', person).attr('title', person ? '일반프리(수수료)는 업체가 없습니다(우리가 급여로 3.3% 떼고 지급)' : '');
 			if (person) $b.val('');
 		}
-		$t.add($w).off('change.way').on('change.way', show);
+		$t.off('change.way').on('change.way', show);
 		show();
 	}
 

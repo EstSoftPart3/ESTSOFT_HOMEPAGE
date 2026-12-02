@@ -178,7 +178,7 @@ public class BoDeployService {
 	// ── 바로 수정·수정이력·메모 ──
 
 	/** 수정이력에 남기는 칸. 단가는 급여 권한이 있을 때만 남기고 보여 준다 */
-	static final List<String> TRACK = Arrays.asList("EMP_TYPE_CD", "PAY_WAY_CD","SALE_PARTNER_SQ", "BUY_PARTNER_SQ", "CLIENT_NM", "PRJ_NM", "WORK_AREA", "GRADE_CD",
+	static final List<String> TRACK = Arrays.asList("EMP_TYPE_CD", "SALE_PARTNER_SQ", "BUY_PARTNER_SQ", "CLIENT_NM", "PRJ_NM", "WORK_AREA", "GRADE_CD",
 			"START_DT", "END_DT", "PROB_END_DT", "SALE_PRICE", "COST_PRICE", "MEMO", "CLIENT_DIRECT_CD", "CLIENT_DIRECT_AMT", "OFFICE_YN", "REST_FROM_DT", "REST_TO_DT");
 	static final List<String> PRICES = Arrays.asList("SALE_PRICE", "COST_PRICE", "CLIENT_DIRECT_CD", "CLIENT_DIRECT_AMT", "SALE_ADJ", "BASE_ADJ");
 	/** 고객사 직접계약: 매출단가 옆 아이콘 팝업에서만 고친다(saveDirect) */
@@ -384,18 +384,12 @@ public class BoDeployService {
 	 * PERSON 개인 3.3% 는 우리가 급여로 주므로 형태를 FEE_FREE 로 저장한다(급여·세무 계산이 이 형태로 돈다). 그 밖의 형태는 지급 방식 없음
 	 */
 	static void payWay(Map<String, Object> p) {
-		String type = text(p, "EMP_TYPE_CD"), way = text(p, "PAY_WAY_CD");
-		boolean ext = "EXTERNAL_MCS".equals(type) || PayCalc.FEE_FREE.equals(type);
-		if (ext && "PERSON".equals(way)) {
-			type = PayCalc.FEE_FREE;
-		} else if (ext && ("CORP".equals(way) || "BIZ".equals(way))) {
-			type = "EXTERNAL_MCS";
-		}
+		// 12/2 뒤에 정리: 지급 방식 고르기는 없앴다. 형태가 곧 방식 — 외부수수료(사업자) EXTERNAL_MCS = 업체 계산서, 일반프리(수수료) FEE_FREE = 개인 3.3%
+		String type = text(p, "EMP_TYPE_CD");
 		if (PayCalc.FEE_FREE.equals(type)) {
 			p.put("BUY_PARTNER_SQ", ""); // 개인이라 업체(매입처) 없음
 		}
-		p.put("EMP_TYPE_CD", type);
-		p.put("PAY_WAY_CD", "EXTERNAL_MCS".equals(type) ? ("BIZ".equals(way) ? "BIZ" : "CORP") : "");
+		p.put("PAY_WAY_CD", "EXTERNAL_MCS".equals(type) ? "CORP" : "");
 	}
 
 	/** 철수일만 늘린다. 단가는 급여 권한자가 넣었을 때만 바꾸고, 메모는 덧붙인다 */
