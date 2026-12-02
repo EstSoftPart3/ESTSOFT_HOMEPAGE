@@ -114,8 +114,8 @@ public final class TaxExcel {
 				l.v[2] = str(s.get("RRN"));
 				l.v[3] = REG.equals(sec) ? "정규직" : "계약직";
 				if (join != null) {
-					// 입사일은 모두 적는다(12/1 사용자). 그해 입사는 월/일, 그 전 해 입사는 연도까지
-					l.v[4] = join.getYear() == m.getYear() ? md(join) : join.toString();
+					// 입사일은 모두 적고, 퇴사일과 같은 월/일 모양으로 통일한다(12/2 사용자)
+					l.v[4] = md(join);
 				}
 				if (leave != null && YearMonth.from(leave).equals(m)) {
 					l.v[LEAVE] = md(leave);
@@ -189,6 +189,15 @@ public final class TaxExcel {
 			sec.setFont(bold);
 			head.setFont(bold);
 			head.setAlignment(HorizontalAlignment.CENTER);
+			// 퇴사자 줄: 이름부터 기타까지 빨간 바탕(흰 글자)
+			Font white = wb.createFont();
+			white.setColor(IndexedColors.WHITE.getIndex());
+			CellStyle textR = cell(wb, false, false), numR = cell(wb, true, false);
+			for (CellStyle s : new CellStyle[] { textR, numR }) {
+				s.setFillForegroundColor(IndexedColors.RED.getIndex());
+				s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+				s.setFont(white);
+			}
 			head.setFillForegroundColor(IndexedColors.PALE_BLUE.getIndex());
 			head.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 			for (Map<String, Object> mo : months) {
@@ -234,7 +243,8 @@ public final class TaxExcel {
 								v = null; // 0 원은 비워 둔다(사용자 엑셀과 같게)
 							}
 							Cell c = row.createCell(FIRST_COL + i);
-							c.setCellStyle(isNum ? (y ? numY : num) : (y ? textY : text));
+							boolean red = l.v[LEAVE] != null && i >= 1; // 번호 칸은 그대로
+							c.setCellStyle(red ? (isNum ? numR : textR) : isNum ? (y ? numY : num) : (y ? textY : text));
 							if (v instanceof Number) {
 								c.setCellValue(((Number) v).doubleValue());
 							} else if (v != null) {

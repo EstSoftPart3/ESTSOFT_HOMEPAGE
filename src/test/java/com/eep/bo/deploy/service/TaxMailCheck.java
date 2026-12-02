@@ -64,7 +64,32 @@ public class TaxMailCheck {
 		same(noteOf(oct, "늦은입사"), "", "10/31 까지 수습 → 10월에는 없다");
 		same(noteOf(nov, "늦은입사"), "수습해제", "11월에 수습해제");
 		same(nov.get(2).v[4], "7/20", "올해 입사한 정규직은 입사일이 있다");
-		same(nov.get(1).v[4], "2025-04-07", "그 전 해 입사는 연도까지 적는다");
+		same(nov.get(1).v[4], "4/7", "그 전 해 입사도 월/일로 통일");
+		// 퇴사자 줄은 이름부터 기타까지 빨간 바탕, 번호 칸과 다른 사람 줄은 그대로
+		staff.get("4").put("LEAVE_DT", "2026-11-10");
+		java.util.Map<String, Object> mo = new java.util.HashMap<>();
+		mo.put("YM", "2026-11");
+		mo.put("CLOSED", true);
+		mo.put("LINES", TaxExcel.lines("2026-11", rows, staff));
+		try (org.apache.poi.xssf.usermodel.XSSFWorkbook wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(TaxExcel.build(java.util.Arrays.asList(mo))))) {
+			short redIdx = org.apache.poi.ss.usermodel.IndexedColors.RED.getIndex();
+			int reds = 0;
+			for (org.apache.poi.ss.usermodel.Row row : wb.getSheetAt(0)) {
+				org.apache.poi.ss.usermodel.Cell nm = row.getCell(3);
+				if (nm == null || nm.getCellTypeEnum() != org.apache.poi.ss.usermodel.CellType.STRING) continue;
+				boolean left = "작년입사".equals(nm.getStringCellValue());
+				for (int c = 2; c <= 18; c++) {
+					org.apache.poi.ss.usermodel.Cell cell = row.getCell(c);
+					boolean red = cell != null && cell.getCellStyle().getFillForegroundColor() == redIdx;
+					ok(red == (left && c >= 3), nm.getStringCellValue() + " 줄 " + c + "번 칸 빨강 여부");
+					if (red) reds++;
+				}
+			}
+			same(reds, 16, "퇴사자 한 줄의 이름~기타 16칸");
+		} catch (java.io.IOException e) {
+			throw new AssertionError(e);
+		}
+		staff.get("4").remove("LEAVE_DT");
 		rows.get(3).put("BASE_AMT", 9999999L);
 		List<TaxExcel.Line> nov2 = TaxExcel.lines("2026-11", rows, staff);
 		TaxExcel.compare(nov2, oct);
