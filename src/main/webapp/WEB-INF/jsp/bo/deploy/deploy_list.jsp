@@ -1106,7 +1106,7 @@
 		if (!list.length) boEmpty($b, '추천비를 받는 추천인이 없습니다. 추천인재 칸(💰)에서 추천인을 넣으면 여기에 모입니다.');
 		// 회차 한 칸: 회차·지급 달·금액, 색 = 상태(초록 지급완료 · 파랑 이번/다음 · 주황 퇴사 후 지급 · 회색 그 뒤 · 빨강 중지/못 채움). 마우스를 올리면 상태 글
 		function pill(s) {
-			var st = refState(s), ic = refLate(s) ? '!' : { PAID: '✓', NOW: '●', NEXT: '→', LATER: '…', STOP: '✕', MISS: '✕' }[s.STATUS] || '';
+			var st = refState(s), ic = refLate(s) ? '!' : refPending(s) ? '…' : { PAID: '✓', NOW: '●', NEXT: '→', LATER: '…', STOP: '✕', MISS: '✕' }[s.STATUS] || '';
 			return $('<span class="rf-pill">').addClass(st[0]).attr('title', st[1]).text(ic + ' ' + s.STEP + (s.YM ? ' ' + refYm(s.YM) : '') + ' ' + dpWon(s.AMT));
 		}
 		list.forEach(function(o) {
