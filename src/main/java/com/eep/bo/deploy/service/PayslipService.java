@@ -838,7 +838,8 @@ public class PayslipService {
 		String to = String.join(", ", mailConf.to(MailConfService.TAX));
 		// 참조: 정해 둔 주소 + (켜 두면) 보내는 사람 본인. 받는 주소와 겹치면 뺀다
 		java.util.Set<String> ccs = new java.util.LinkedHashSet<>();
-		for (String a : str(cc.get("CC")).split("\\s*,\\s*")) {
+		// ⚙ 보내는 메일 설정의 참조도 함께(12/2 사용자: 모든 메일 설정에 참조)
+		for (String a : (str(cc.get("CC")) + "," + str(mailConf.accountInfo(MailConfService.TAX).get("CC"))).split("\\s*,\\s*")) {
 			ccs.add(a.trim());
 		}
 		if ("Y".equals(cc.get("CC_SELF"))) {
@@ -933,9 +934,8 @@ public class PayslipService {
 		try {
 			MailConfService.Mail m = mailConf.create(MailConfService.TAX, true);
 			m.h.setTo(to.split("\\s*,\\s*"));
-			if (!cc.isEmpty()) {
-				m.h.setCc(cc.split("\\s*,\\s*"));
-			}
+			// 미리보기의 참조(탭의 참조 + ⚙ 보내는 메일 설정의 참조)로 통째로 바꾼다. 시험 발송은 참조 없이
+			m.h.setCc(cc.isEmpty() ? new String[0] : cc.split("\\s*,\\s*"));
 			m.h.setSubject((test ? "[테스트] " : "") + pv.get("SUBJECT"));
 			m.h.setText(str(pv.get("BODY")).replaceAll("(?i)(src|href)=\"/(?!/)", "$1=\"" + Matcher.quoteReplacement(baseUrl) + "/"), true);
 			m.h.addAttachment(taxFileName(ym), new ByteArrayResource(xlsx));
