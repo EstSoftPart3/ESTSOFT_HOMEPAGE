@@ -27,7 +27,7 @@
 	.dp-b.soon { background: #f6d27c; color: #4f3800; } .dp-b.urgent { background: #eda3a3; color: #5a1010; } .dp-b.past { background: #d7dde2; color: #444; }
 	.dp-b.open { background: linear-gradient(90deg, #9fd8e8 80%, rgba(159,216,232,.15)); }
 	.dp-today { position: absolute; top: 0; bottom: 0; width: 2px; background: #0b6e8a; z-index: 2; }
-	.dp-views { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+	.dp-views { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 	.dp-views button { border: 1px solid rgba(17,17,17,.15); background: #fff; border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: 13px; color: #444; }
 	.dp-views button b { margin-left: 5px; }
 	.dp-views button.warn b { color: #7a5600; } .dp-views button.bad b { color: #a32020; }
@@ -233,7 +233,8 @@
 					</div>
 					</c:if>
 					<div id="payMain">
-					<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 체크 칩·검색·도구, 2줄 상태 탭, 3줄 시크릿·드롭다운. dp-act 는 투입 현황 탭에서만 --%>
+					<%-- 보기 탭(목록 자체를 바꾸는 상위 선택, 12/2 사용자: 거르기 상자 밖 위로). 그 아래 검색필터(bo-flt, 공통): 1줄 체크 칩·검색·도구, 2줄 시크릿·드롭다운. dp-act 는 투입 현황 탭에서만 --%>
+					<div class="dp-views" id="views" role="tablist" aria-label="보기"></div>
 					<div class="bo-flt">
 						<div class="flt-row">
 							<div class="pl-chks flt-chk dp-act" id="chks" role="group" aria-label="고용형태"></div>
@@ -246,7 +247,6 @@
 								<button type="button" class="btn btn-sm btn-outline-secondary" id="btnResetCols">컬럼 순서 초기화</button>
 							</div>
 						</div>
-						<div class="flt-row"><div class="dp-views flt-tabs" id="views" role="tablist" aria-label="보기"></div></div>
 						<div class="flt-row">
 							<div id="secretBox" data-nosum hidden><label class="dp-secret-chip"><input type="checkbox" class="dp-secret-chk pl-chk" id="showSecret" value="SECRET" autocomplete="off"> 🔒 시크릿 <b id="secretCnt"></b></label></div>
 							<select class="form-control form-control-sm dp-filter dp-act" data-field="CLIENT_NM" aria-label="고객사"></select>
@@ -1274,7 +1274,6 @@
 		$('#ymBox').toggleClass('d-flex', showYm).toggleClass('d-none', !showYm);
 		$('#mainPanel, .dp-act').toggle(page === 'ACTIVE');
 		$('#altPanel').toggle(page !== 'ACTIVE');
-		$('#views').toggleClass('flt-keep', page !== 'ACTIVE'); // 칩·검색이 없는 탭은 접혀도 탭을 남긴다
 		$('#btnAdd').toggle(page === 'ACTIVE');
 		if (page === 'IDLE') return renderIdle(idle);
 		if (page === 'REF') return renderRefTab(refList());
