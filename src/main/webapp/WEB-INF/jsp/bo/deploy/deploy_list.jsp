@@ -220,20 +220,7 @@
 					<c:if test="${payMode}">
 					<%-- 급여 모드 화면 탭: 급여관리(이 표) · 급여명세서 · 세무서 자료(뒤 둘은 payslip_list.jsp 를 틀 안에 띄운다) --%>
 					<div class="cate-tabs px-3 pt-2" id="payTabs" role="tablist" aria-label="급여 화면 구분"></div>
-					<iframe id="payFrame" title="급여명세서·세무서 자료" style="display:none;width:100%;height:calc(100vh - 150px);min-height:480px;border:0"></iframe>
-					<%-- P4H 원천세 탭: 그 달 P4H 계약(업체 지급)만 추린 목록 = 엑셀에 들어갈 줄 --%>
-					<div id="payP4h" class="px-3 pt-3" style="display:none">
-						<div class="d-flex align-items-center flex-wrap mb-2" style="gap:8px">
-							<b id="p4hTitle"></b><span class="small text-muted">P4H 계약으로 업체에 주는 사람 · 금액 0원은 빠짐 · 엑셀에는 주민번호·계좌 전체가 들어갑니다</span>
-							<button type="button" class="btn btn-sm btn-outline-secondary ml-auto" id="btnP4h"><i class="fas fa-file-excel"></i> 엑셀 내려받기</button>
-						</div>
-						<div class="table-responsive">
-							<table class="table table-sm table-bordered table-hover mb-0" style="white-space:nowrap">
-								<thead class="thead-light text-center"><tr><th scope="col">순번</th><th scope="col">구분</th><th scope="col">이름</th><th scope="col">주민번호</th><th scope="col">근무월</th><th scope="col">금액</th><th scope="col">예상 계약기간</th><th scope="col">지급 계좌번호</th></tr></thead>
-								<tbody id="p4hBody"></tbody>
-							</table>
-						</div>
-					</div>
+					<iframe id="payFrame" title="급여명세서·세무서 자료·P4H 원천세" style="display:none;width:100%;height:calc(100vh - 150px);min-height:480px;border:0"></iframe>
 					</c:if>
 					<div id="payMain">
 					<%-- 보기 탭(목록 자체를 바꾸는 상위 선택, 12/2 사용자: 거르기 상자 밖 위로). 그 아래 검색필터(bo-flt, 공통): 1줄 체크 칩·검색·도구, 2줄 시크릿·드롭다운. dp-act 는 투입 현황 탭에서만 --%>
@@ -518,7 +505,6 @@
 		});
 		$('#btnImport').on('click', function() { payPop(0, 0, true); });
 		$('#btnSev').on('click', function() { sevList(); });
-		$('#btnP4h').on('click', function() { location.href = '/admin/pay/p4hTaxExcel.do?YM=' + encodeURIComponent(ym); });
 		$('#payTabs').on('click', '.cate-tab', function() { payTabShow($(this).attr('data-tab')); });
 		// 달을 바꾸면 틀 안 화면도 그 달로(ym 이 바뀐 뒤에 돌게 한 박자 늦춘다)
 		$('#ym, #prevYm, #nextYm').on('change click', function() { setTimeout(function() { payTabShow(payTab); }, 0); });
@@ -532,42 +518,19 @@
 	// 화면 탭: 급여관리(이 표) / 급여명세서 / 세무서 자료. 뒤 둘은 같은 달로 틀 안에 띄우고, 표로 돌아오면 급여를 다시 읽는다(그사이 마감이 바뀌었을 수 있다)
 	var payTab = 'main', payFrameSrc = '';
 	function payTabShow(key) {
-		var back = payTab !== 'main' && key === 'main', main = key === 'main', p4h = key === 'p4h';
+		var back = payTab !== 'main' && key === 'main', main = key === 'main';
 		payTab = key;
 		$('#payTabs').empty().append(hrTab('main', '급여관리', '', main)).append(hrTab('tax', '세무서 자료', '', key === 'tax')).append(hrTab('slip', '급여명세서', '', key === 'slip'))
-			.append(hrTab('p4h', 'P4H 원천세', p4hCnt, p4h));
+			.append(hrTab('p4h', 'P4H 원천세', window.p4hCnt, key === 'p4h'));
 		$('#payMain').toggle(main);
 		$('#btnImport, #btnClose').toggle(main);
-		var src = main || p4h ? '' : '/admin/pay/slip/openPayslipList.do?embed=1&page=' + key + '&ym=' + ym;
+		var src = main ? '' : '/admin/pay/slip/openPayslipList.do?embed=1&page=' + key + '&ym=' + ym;
 		if (src !== payFrameSrc) $('#payFrame').attr('src', (payFrameSrc = src) || 'about:blank');
-		$('#payFrame').toggle(!main && !p4h);
-		$('#payP4h').toggle(p4h);
-		if (p4h) loadP4h();
+		$('#payFrame').toggle(!main);
 		if (back && data) loadPay(render);
 	}
-	// P4H 원천세 탭: 엑셀에 들어갈 줄을 표로(주민번호·계좌는 가린 값). 탭 건수는 읽은 뒤에 붙는다
-	var p4hCnt = '';
-	function loadP4h() {
-		var at = ym;
-		hrPost('/admin/pay/p4hTaxData.do', { YM: at }, function(res) {
-			if (at !== ym) return; // 그 사이 달을 바꿨으면 버린다
-			var r = res.result, sum = 0, $b = $('#p4hBody').empty();
-			$b.append('<tr class="table-secondary text-center"><td></td><td>수수료</td><td colspan="3"></td><td class="text-right">' + dpWon(r.FEE) + '</td><td colspan="2"></td></tr>');
-			$.each(r.rows, function(i, x) {
-				sum += Number(x.AMT);
-				// 전월과 비교: 새로 들어온 사람(N)은 줄 전체, 아니면 달라진 칸(2 금액·3 계약기간·4 계좌)만 노란색
-				var mk = String(x.MARK || ''), nw = mk === 'N', y = function(k) { return nw || mk.indexOf(k) >= 0 ? ' style="background:#fff3c4"' : ''; }, t = nw ? ' title="전월에 없던 사람"' : '';
-				$b.append('<tr class="text-center"' + t + '><td' + y('N') + '>' + (i + 1) + '</td><td' + y('N') + '>원천세</td><td' + y('N') + '>' + dpEsc(x.STAFF_NM) + '</td><td' + y('N') + '>' + dpEsc(x.RRN) + '</td><td' + y('N') + '>' + dpEsc(r.YYMM) + '</td><td class="text-right"' + y('2') + '>' + dpWon(x.AMT)
-					+ '</td><td' + y('3') + '>' + dpEsc(x.TERM) + '</td><td class="text-left"' + y('4') + '>' + dpEsc(x.ACCOUNT) + '</td></tr>');
-			});
-			if (!r.rows.length) $b.append('<tr><td colspan="8" class="text-center text-muted py-4">이 달에 P4H 계약으로 지급하는 사람이 없습니다.</td></tr>');
-			else $b.append('<tr class="font-weight-bold text-center"><td colspan="5">합계 (수수료 제외)</td><td class="text-right">' + dpWon(sum) + '</td><td colspan="2"></td></tr>');
-			$('#p4hTitle').text(dpYmLabel(ym) + ' P4H 원천세 ' + r.rows.length + '명');
-			$('#btnP4h').prop('disabled', !r.rows.length);
-			p4hCnt = r.rows.length;
-			$('#payTabs .cate-tab[data-tab=p4h] .cnt').text(p4hCnt);
-		});
-	}
+	// P4H 원천세 탭의 인원 수: 틀 안 화면(payslip_list.jsp)이 목록을 읽은 뒤 넣어 준다
+	window.p4hCnt = '';
 	// 그 달 마감 상태·지급일자
 	function payHead(res) {
 		$('#payDt').val(res.PAY_DT || '');

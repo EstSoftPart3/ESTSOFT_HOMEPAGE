@@ -36,7 +36,7 @@ import common.util.RrnCipher;
 public class MailConfService {
 
 	public static final String APPLY = "APPLY", CONSULT = "CONSULT", SIGNUP = "SIGNUP", GRANT_REQ = "GRANT_REQ", GRANT = "GRANT", PAYSLIP = "PAYSLIP", PAYSLIP_TEST = "PAYSLIP_TEST",
-			TAX = "TAX", LAB_REQ = "LAB_REQ", LAB_RESEND = "LAB_RESEND", LAB_CLOSE = "LAB_CLOSE", LAB_CEO = "LAB_CEO";
+			TAX = "TAX", P4H = "P4H", LAB_REQ = "LAB_REQ", LAB_RESEND = "LAB_RESEND", LAB_CLOSE = "LAB_CLOSE", LAB_CEO = "LAB_CEO";
 
 	/** 메일 목록: 코드, 묶음, 이름, 언제, 받는 사람(null 이면 화면에서 정한다) */
 	static final String[][] USES = {
@@ -48,6 +48,7 @@ public class MailConfService {
 			{ PAYSLIP, "급여", "급여명세서", "명세서 발송", "직원 인사카드 개인 메일" },
 			{ PAYSLIP_TEST, "급여", "명세서 시험 발송", "급여 ⚙ 시험 발송", "내 계정 메일" },
 			{ TAX, "급여", "세무서 급여 자료", "세무서 자료 발송", null },
+			{ P4H, "급여", "P4H 원천세 자료", "P4H 원천세 발송", null },
 			{ LAB_REQ, "연구일지", "승인 요청", "제출·단계 승인", "다음 결재자" },
 			{ LAB_RESEND, "연구일지", "승인 요청 다시 보내기", "상세 버튼", "지금 결재자" },
 			{ LAB_CLOSE, "연구일지", "마감 메일", "마감 후 드라이브 업로드", "그 달 연구원" },

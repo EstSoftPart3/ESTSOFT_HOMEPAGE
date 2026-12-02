@@ -27,6 +27,16 @@
 		ORDER BY HIST_SQ DESC LIMIT 1
 	</select>
 
+	<!-- 세무서 자료와 같은 방식의 다른 메일(P4H 원천세): 문구는 KIND_CD, 보낸 기록은 CHANNEL 로 나눈다 -->
+	<select id="selectMailConf" parameterType="string" resultType="hashMap">
+		SELECT SUMMARY AS TO_ADDR, SUBJECT, BODY, DATE_FORMAT(REG_DT, '%Y-%m-%d %H:%i') AS REG_DT FROM TB_EEP_PAYSLIP_CONF_H WHERE KIND_CD = #{kind} ORDER BY HIST_SQ DESC LIMIT 1
+	</select>
+	<select id="selectMailLogs" parameterType="string" resultType="hashMap">
+		SELECT L.PAY_YM, L.TO_ADDR, L.RESULT, L.ERROR_MSG, DATE_FORMAT(L.REG_DT, '%Y-%m-%d %H:%i') AS REG_DT
+			, (SELECT E.EMPLY_NM FROM TB_EEP_EMPLY_M E WHERE E.EMPLY_ID = L.EMPLY_ID LIMIT 1) AS EMPLY_NM
+		FROM TB_EEP_PAYSLIP_LOG_H L WHERE L.CHANNEL = #{channel} ORDER BY L.LOG_SQ DESC LIMIT 50
+	</select>
+
 	<select id="selectTaxLogs" resultType="hashMap">
 		SELECT L.PAY_YM, L.TO_ADDR, L.RESULT, L.ERROR_MSG, DATE_FORMAT(L.REG_DT, '%Y-%m-%d %H:%i') AS REG_DT
 			, (SELECT E.EMPLY_NM FROM TB_EEP_EMPLY_M E WHERE E.EMPLY_ID = L.EMPLY_ID LIMIT 1) AS EMPLY_NM
@@ -53,7 +63,7 @@
 	<select id="selectConfHist" resultType="hashMap">
 		SELECT H.HIST_SQ, H.KIND_CD, H.SUMMARY, DATE_FORMAT(H.REG_DT, '%Y-%m-%d %H:%i') AS REG_DT, H.EMPLY_ID
 			, (SELECT E.EMPLY_NM FROM TB_EEP_EMPLY_M E WHERE E.EMPLY_ID = H.EMPLY_ID LIMIT 1) AS EMPLY_NM
-		FROM TB_EEP_PAYSLIP_CONF_H H WHERE H.KIND_CD NOT LIKE 'TAX%' ORDER BY H.HIST_SQ DESC LIMIT 50
+		FROM TB_EEP_PAYSLIP_CONF_H H WHERE H.KIND_CD NOT LIKE 'TAX%' AND H.KIND_CD &lt;&gt; 'P4H' ORDER BY H.HIST_SQ DESC LIMIT 50
 	</select>
 
 	<select id="selectConfHistOne" parameterType="hashMap" resultType="hashMap">

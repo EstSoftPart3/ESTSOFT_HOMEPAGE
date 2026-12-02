@@ -27,7 +27,6 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 public final class P4hExcel {
 
 	static final String TYPE = "ETC_P4H";
-	static final long FEE = 100000; // 매달 P4H 수수료(예시 파일 고정 값)
 	private static final String[] HEAD = { "순번", "구분", "이름", "주민번호", "근무월", "금액", "실수령금액", "원천세 신고 여부", "지급명세서 신고 여부", "예상 계약기간 참고", "지급 계좌번호" };
 	private static final double[] WIDTH = { 7.5, 5.9, 5.2, 8.8, 8.8, 16.1, 8.9, 11.7, 17.4, 28.1, 19.6, 18.6, 24.6 }; // A~M
 	private static final int C0 = 2; // C 칸부터 (A·B 는 사용자 엑셀의 확인용 칸)
@@ -139,7 +138,7 @@ public final class P4hExcel {
 			}
 			Row fee = sh.createRow(7);
 			for (int i = 0; i < HEAD.length; i++) {
-				put(fee, C0 + i, i == 1 ? "수수료" : i == 5 ? (Object) FEE : "", i == 5 ? greyMoney : grey);
+				put(fee, C0 + i, i == 1 ? "수수료" : i == 5 ? (Object) PayCalc.P4H_FEE : "", i == 5 ? greyMoney : grey);
 			}
 			sh.addMergedRegion(new CellRangeAddress(7, 7, C0 + 2, C0 + 4));
 			sh.addMergedRegion(new CellRangeAddress(7, 7, C0 + 6, C0 + 10));

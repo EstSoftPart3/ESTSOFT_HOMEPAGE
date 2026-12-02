@@ -32,7 +32,10 @@ public final class PayCalc {
 			{ "SP_ACC_BP", "특고 산재보험 본인 요율(0.01%, 28 = 0.28%)", 0L, 1000L }, { "SP_EI_MIN", "특고 고용보험 제외(보수가 이 금액 미만이면 0)", 0L, 10000000L },
 			{ "SP_EI_FLOOR", "특고 고용보험 보수 하한", 0L, 10000000L },
 			{ "REG_NP_R", "정규 국민연금 본인 요율(0.001%, 4750 = 4.75%)", 0L, 20000L }, { "REG_HI_R", "정규 건강보험 본인 요율(0.001%, 3595 = 3.595%)", 0L, 20000L },
-			{ "REG_LTC_R", "정규 장기요양 본인 요율(보수 대비 0.0001%, 4724 = 0.4724%)", 0L, 200000L }, { "REG_EI_R", "정규 고용보험 본인 요율(0.001%, 900 = 0.9%)", 0L, 20000L } };
+			{ "REG_LTC_R", "정규 장기요양 본인 요율(보수 대비 0.0001%, 4724 = 0.4724%)", 0L, 200000L }, { "REG_EI_R", "정규 고용보험 본인 요율(0.001%, 900 = 0.9%)", 0L, 20000L },
+			{ "P4H_FEE", "P4H 수수료(월, 원천세 자료 첫 줄)", 0L, 10000000L } };
+	// P4H 원천세 data sheet 의 수수료 줄(P4H 원천세 탭 「수수료 설정」)
+	static volatile long P4H_FEE = 100000L;
 	// 정규·수습 4대보험 본인 요율(0.001% 단위, 26.10 급여대장: 연금 2,160,000 → 102,600 · 건강 77,650 · 요양 10,200 · 고용 과세급여 × 0.9%)
 	static volatile long REG_NP_R = 4750L, REG_HI_R = 3595L, REG_LTC_R = 4724L, REG_EI_R = 900L;
 
@@ -50,6 +53,7 @@ public final class PayCalc {
 			case "REG_HI_R": REG_HI_R = v; break;
 			case "REG_LTC_R": REG_LTC_R = v; break;
 			case "REG_EI_R": REG_EI_R = v; break;
+			case "P4H_FEE": P4H_FEE = v; break;
 			default: break;
 		}
 	}
@@ -67,6 +71,7 @@ public final class PayCalc {
 			case "REG_HI_R": return REG_HI_R;
 			case "REG_LTC_R": return REG_LTC_R;
 			case "REG_EI_R": return REG_EI_R;
+			case "P4H_FEE": return P4H_FEE;
 			default: return PRORATE_UNIT;
 		}
 	}

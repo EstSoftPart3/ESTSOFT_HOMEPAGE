@@ -1,0 +1,7 @@
+-- P4H 원천세 메일(급여관리 › P4H 원천세 탭): 메일 설정에 메일 코드 한 줄. 받는 사람은 화면(시스템관리 › 메일 설정)에서 넣는다.
+-- 문구는 TB_EEP_PAYSLIP_CONF_H(KIND_CD 'P4H'), 보낸 기록은 TB_EEP_PAYSLIP_LOG_H(CHANNEL 'P4H'), 수수료는 TB_EEP_PAYROLL_PARAM_M(P4H_FEE) — 모두 있는 표라 구조 변경 없음.
+-- 되돌리기: DELETE FROM TB_EEP_MAIL_USE_M WHERE USE_CD = 'P4H';
+
+INSERT IGNORE INTO TB_EEP_MAIL_USE_M (USE_CD, ACC_SQ, TO_LIST) VALUES ('P4H', 1, NULL);
+
+SELECT USE_CD, ACC_SQ, FROM_NM FROM TB_EEP_MAIL_USE_M WHERE USE_CD = 'P4H';

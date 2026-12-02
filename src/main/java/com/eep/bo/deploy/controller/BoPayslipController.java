@@ -148,6 +148,25 @@ public class BoPayslipController {
 		return run(() -> service.p4hList(ym, secret.view(loginId(session))::hides));
 	}
 
+	@RequestMapping(value = "/admin/pay/p4hMailSaveData.do", method = RequestMethod.POST)
+	public ModelAndView p4hMailSaveData(@RequestParam("SUBJECT") String subject, @RequestParam("BODY") String body, HttpSession session) {
+		return run(() -> {
+			service.saveP4hMailConf(subject, body, loginId(session));
+			return "OK";
+		});
+	}
+
+	@RequestMapping(value = "/admin/pay/p4hMailPreviewData.do", method = RequestMethod.POST)
+	public ModelAndView p4hMailPreviewData(@RequestParam("YM") String ym, HttpSession session) {
+		return run(() -> service.p4hPreview(ym, secret.view(loginId(session))::hides));
+	}
+
+	/** TEST_TO 가 있으면 그 주소로만 시험 발송 */
+	@RequestMapping(value = "/admin/pay/p4hMailSendData.do", method = RequestMethod.POST)
+	public ModelAndView p4hMailSendData(@RequestParam("YM") String ym, @RequestParam(value = "TEST_TO", defaultValue = "") String testTo, HttpServletRequest request, HttpSession session) {
+		return run(() -> service.sendP4h(ym, testTo, baseUrl(request), loginId(session), secret.view(loginId(session))::hides));
+	}
+
 	/** P4H 원천세 data sheet(고른 달 1장). 주민번호·계좌가 들어가므로 급여관리 권한(/admin/pay/**) 주소로 둔다 */
 	@RequestMapping(value = "/admin/pay/p4hTaxExcel.do", method = RequestMethod.GET)
 	public void p4hTaxExcel(@RequestParam("YM") String ym, HttpSession session, HttpServletResponse response) throws IOException {

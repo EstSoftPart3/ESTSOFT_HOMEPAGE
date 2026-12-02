@@ -7,6 +7,8 @@ import java.util.Map;
 public interface BoPayslipMapper {
 	public List<Map<String, Object>> selectStaffInfo();							//STAFF_SQ, 이름·직급·부서·입사일·개인 메일·주민번호(암호문)
 	public List<Map<String, Object>> selectP4hStaff(String ym);					//그 달 P4H 계약이 있는 사람의 주민번호·은행·계좌(암호문)
+	public Map<String, Object> selectMailConf(String kind);						//KIND_CD 의 마지막 문구(P4H 원천세 메일)
+	public List<Map<String, Object>> selectMailLogs(String channel);			//CHANNEL 의 보낸 기록 50건
 	public String selectEmplyEmail(Map<String, Object> param);					//EMPLY_ID 의 계정 메일(시험 발송 받는 곳)
 	public Map<String, Object> selectConf();									//메일 문구 SUBJECT, BODY (계정은 BoMailMapper)
 	public int updateConfBody(Map<String, Object> param);						//SUBJECT, BODY

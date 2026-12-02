@@ -559,13 +559,134 @@ public class PayslipService {
 		}
 		Map<String, Object> out = new HashMap<>();
 		out.put("rows", rows);
-		out.put("FEE", P4hExcel.FEE);
+		out.put("FEE", PayCalc.P4H_FEE);
 		out.put("YYMM", P4hExcel.yymm(ym));
+		out.put("CLOSED", payroll.closed(ym));
+		out.put("mail", p4hMailConf());
 		return out;
+	}
+
+	// ── P4H 원천세 메일: 세무서 자료와 같은 방식(문구는 설정 이력 표의 P4H 줄, 받는 곳·참조·계정은 메일 설정, 보낸 기록은 CHANNEL P4H) ──
+
+	static final List<String> P4H_VARS = Arrays.asList("귀속월", "회사명", "담당자 연락처", "인원");
+	static final String P4H_SUBJECT = "[이에스티소프트] {귀속월} 원천세 자료";
+	static final String P4H_BODY = "<p>안녕하세요. {회사명} 입니다.<br>{귀속월} 원천세 자료 전달드립니다.</p>"
+			+ "<p>대상은 {인원}명이며, 첨부 엑셀에서 전월과 달라진 부분(새로 들어온 분, 금액·계약기간·계좌 변경)은 노란색으로 표시했습니다.<br>확인하신 뒤 실수령금액과 신고 여부를 회신 부탁드립니다.</p>"
+			+ "<p>감사합니다.<br>문의: 경영지원팀 {담당자 연락처}</p>";
+
+	/** 문구·받는 곳·계정 상태·보낸 기록. 메일 설정에 P4H 메일이 아직 없으면 error 에 이유만 담는다(목록은 그대로 보이게) */
+	public Map<String, Object> p4hMailConf() {
+		Map<String, Object> out = new HashMap<>(), c = mapper.selectMailConf("P4H");
+		c = c == null ? new HashMap<>() : c;
+		out.put("SUBJECT", str(c.get("SUBJECT")).isEmpty() ? P4H_SUBJECT : c.get("SUBJECT"));
+		out.put("BODY", str(c.get("BODY")).isEmpty() ? P4H_BODY : c.get("BODY"));
+		out.put("REG_DT", c.get("REG_DT"));
+		out.put("DEFAULT_SUBJECT", P4H_SUBJECT);
+		out.put("DEFAULT_BODY", P4H_BODY);
+		out.put("VARS", P4H_VARS);
+		out.put("logs", mapper.selectMailLogs("P4H"));
+		try {
+			Map<String, Object> mail = mailConf.accountInfo(MailConfService.P4H);
+			out.put("TO_ADDR", String.join(", ", mailConf.to(MailConfService.P4H)));
+			for (String k : new String[] { "ACC_NM", "FROM_ADDR", "CC", "CONTACT" }) out.put(k, mail.get(k));
+			out.put("ready", "Y".equals(mail.get("VERIFIED_YN")));
+		} catch (IllegalArgumentException e) {
+			out.put("error", e.getMessage());
+			out.put("ready", false);
+		}
+		return out;
+	}
+
+	public void saveP4hMailConf(String subject, String body, String loginId) {
+		String s = str(subject).trim(), b = clean(str(body));
+		require(!s.isEmpty() && s.length() <= 300, "제목을 1~300자로 입력해 주세요.");
+		require(!b.replaceAll("(?s)<[^>]*>|&nbsp;|\\s", "").isEmpty() && b.length() <= 200000, "메일 내용을 입력해 주세요.");
+		for (String text : new String[] { s, b }) {
+			Matcher m = VAR.matcher(text);
+			while (m.find()) {
+				require(P4H_VARS.contains(m.group(1)), "쓸 수 없는 값입니다: {" + m.group(1) + "}. 넣을 수 있는 값은 " + P4H_VARS + " 입니다.");
+			}
+		}
+		String to = String.join(", ", mailConf.to(MailConfService.P4H));
+		hist("P4H", to.isEmpty() ? "-" : to, s, b, loginId);
+	}
+
+	/** 실제로 나갈 메일 그대로: 받는 곳·참조·제목·본문·첨부 이름 */
+	public Map<String, Object> p4hPreview(String ym, java.util.function.Predicate<Object> hide) {
+		java.time.YearMonth m = java.time.YearMonth.parse(ym);
+		Map<String, Object> c = p4hMailConf(), out = new HashMap<>();
+		require(c.get("error") == null, str(c.get("error")));
+		int n = p4hLines(ym, hide, true).size();
+		Map<String, String> v = new LinkedHashMap<>();
+		v.put("귀속월", ym.substring(0, 4) + "년 " + m.getMonthValue() + "월");
+		v.put("회사명", COMPANY);
+		v.put("담당자 연락처", str(c.get("CONTACT")));
+		v.put("인원", String.valueOf(n));
+		boolean sent = mapper.selectMailLogs("P4H").stream().anyMatch(l -> ym.equals(str(l.get("PAY_YM"))) && "OK".equals(l.get("RESULT")));
+		out.put("TO", c.get("TO_ADDR"));
+		out.put("CC", str(c.get("CC")));
+		out.put("SUBJECT", (sent ? "[정정] " : "") + fill(str(c.get("SUBJECT")), v, false));
+		out.put("BODY", fill(str(c.get("BODY")), v, true));
+		out.put("FILE", P4hExcel.fileName(ym));
+		out.put("COUNT", n);
+		out.put("CLOSED", payroll.closed(ym));
+		out.put("SENT", sent);
+		out.put("ready", c.get("ready"));
+		return out;
+	}
+
+	/**
+	 * 미리보기와 같은 메일에 원천세 엑셀을 붙여 보낸다. 마감된 달만, 결과는 발송 이력(CHANNEL P4H).
+	 * testTo 가 있으면 시험 발송: 그 주소로만(참조 없이, 제목 앞 [테스트]) 보내고 마감 전이어도 되며 이력에 남기지 않는다.
+	 */
+	public String sendP4h(String ym, String testTo, String baseUrl, String loginId, java.util.function.Predicate<Object> hide) throws IOException {
+		boolean test = !str(testTo).trim().isEmpty();
+		require(test || payroll.closed(ym), "마감된 달만 보낼 수 있습니다. 급여관리에서 먼저 마감해 주세요(내려받기·시험 발송은 언제든 됩니다).");
+		Map<String, Object> pv = p4hPreview(ym, hide);
+		require(Boolean.TRUE.equals(pv.get("ready")), NOT_VERIFIED);
+		require(((Integer) pv.get("COUNT")) > 0, "이 달에 P4H 계약으로 지급하는 사람이 없습니다.");
+		String to = test ? testTo.trim() : str(pv.get("TO")), error = null;
+		require(!test || EMAIL.matcher(to).matches(), "시험으로 받을 메일 주소를 확인해 주세요.");
+		require(!to.isEmpty(), "받는 주소가 없습니다. 「⚙ 보내는 메일 설정」에서 넣어 주세요.");
+		byte[] xlsx = p4hExcel(ym, hide);
+		try {
+			MailConfService.Mail m = mailConf.create(MailConfService.P4H, true);
+			m.h.setTo(to.split("\\s*,\\s*"));
+			if (test) {
+				m.h.setCc(new String[0]); // 시험 발송은 적은 주소로만
+				m.h.setBcc(new String[0]);
+			}
+			m.h.setSubject((test ? "[테스트] " : "") + pv.get("SUBJECT"));
+			m.h.setText(str(pv.get("BODY")).replaceAll("(?i)(src|href)=\"/(?!/)", "$1=\"" + Matcher.quoteReplacement(baseUrl) + "/"), true);
+			m.h.addAttachment(P4hExcel.fileName(ym), new ByteArrayResource(xlsx));
+			mailConf.send(m);
+		} catch (IllegalArgumentException e) {
+			error = e.getMessage();
+		} catch (Exception e) {
+			error = reason(e);
+		}
+		if (test) {
+			require(error == null, error);
+			return to;
+		}
+		String cc = str(pv.get("CC"));
+		to += cc.isEmpty() ? "" : " (참조 " + cc + ")";
+		Map<String, Object> log = new HashMap<>();
+		log.put("YM", ym);
+		log.put("STAFF_SQ", 0);
+		log.put("CHANNEL", "P4H");
+		log.put("TO_ADDR", to.substring(0, Math.min(200, to.length())));
+		log.put("RESULT", error == null ? "OK" : "FAIL");
+		log.put("ERROR_MSG", error == null ? null : error.substring(0, Math.min(300, error.length())));
+		log.put("EMPLY_ID", loginId);
+		mapper.insertLog(log);
+		require(error == null, error);
+		return to;
 	}
 
 	@SuppressWarnings("unchecked")
 	private List<Object[]> p4hLines(String ym, java.util.function.Predicate<Object> hide, boolean mask) {
+		payroll.loadParams(); // 수수료(P4H_FEE): 마감된 달만 열면 기준값을 읽은 적이 없을 수 있다
 		// 전월과 비교해 추가·변경 표시(노란색), 새로 들어온 사람은 맨 아래
 		return P4hExcel.mark(p4hRaw(ym, hide, mask), p4hRaw(java.time.YearMonth.parse(ym).minusMonths(1).toString(), hide, mask));
 	}
