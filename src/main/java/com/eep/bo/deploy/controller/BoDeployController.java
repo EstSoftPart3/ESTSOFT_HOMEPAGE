@@ -72,7 +72,7 @@ public class BoDeployController {
 	public ModelAndView deployListData(HttpSession session) {
 		String id = loginId(session);
 		SecretFilter.View v = secret.view(id);
-		Map<String, Object> out = v.filterMap(deployService.deployList(canPay(id)), "all", "current", "memoCounts", "chgCounts");
+		Map<String, Object> out = v.filterMap(deployService.deployList(canPay(id)), "all", "current", "memoCounts", "chgCounts", "payCounts");
 		// 월별 단가도 볼 수 있는 투입 건 것만(시크릿)
 		java.util.Set<String> seen = new java.util.HashSet<>();
 		((List<Map<String, Object>>) out.get("all")).forEach(r -> seen.add(String.valueOf(r.get("DEPLOY_SQ"))));

@@ -512,6 +512,11 @@
 		SELECT STAFF_SQ, COUNT(*) AS CNT FROM TB_EEP_DEPLOY_MEMO_R GROUP BY STAFF_SQ
 	</select>
 
+	<!-- 투입 상세 급여이력 탭 건수: 사람별 급여 달 수 -->
+	<select id="selectPayMonthCounts" resultType="hashMap">
+		SELECT STAFF_SQ, COUNT(*) AS CNT FROM TB_EEP_PAYROLL_M GROUP BY STAFF_SQ
+	</select>
+
 	<!-- 급여 계산 기준값 (sql/payroll_param.sql) -->
 	<select id="selectPayrollParams" resultType="hashMap">
 		SELECT P.PARAM_K, P.PARAM_V, P.UPDT_EMPLY_ID, DATE_FORMAT(P.UPDT_DT, '%Y-%m-%d %H:%i') AS UPDT_DT

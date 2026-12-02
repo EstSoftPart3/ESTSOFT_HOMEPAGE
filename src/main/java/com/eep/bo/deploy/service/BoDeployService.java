@@ -138,6 +138,7 @@ public class BoDeployService {
 		out.put("canPay", canPay);
 		out.put("memoCounts", mapper.selectDeployMemoCounts());
 		out.put("chgCounts", mapper.selectDeployChangeCounts());
+		out.put("payCounts", canPay ? mapper.selectPayMonthCounts() : new ArrayList<>());
 		return out;
 	}
 

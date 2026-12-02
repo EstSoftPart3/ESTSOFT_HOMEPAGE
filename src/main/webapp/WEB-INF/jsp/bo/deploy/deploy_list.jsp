@@ -270,11 +270,11 @@
 							<li class="nav-item"><a class="nav-link active" id="dTabInfoBtn" data-toggle="tab" href="#dTabInfo" role="tab" aria-controls="dTabInfo" aria-selected="true">투입정보</a></li>
 							<li class="nav-item d-none" aria-hidden="true"><a class="nav-link" id="dTabHistBtn" data-toggle="tab" href="#dTabHist" role="tab" aria-controls="dTabHist" aria-selected="false">투입이력 <b id="histCnt"></b></a></li>
 							<li class="nav-item"><a class="nav-link" id="dTabCtrBtn" data-toggle="tab" href="#dTabCtr" role="tab" aria-controls="dTabCtr" aria-selected="false">계약이력 <b id="ctrCnt"></b></a></li>
-							<li class="nav-item dp-pay-only" id="dTabRaiseLi"><a class="nav-link" id="dTabRaiseBtn" data-toggle="tab" href="#dTabRaise" role="tab" aria-controls="dTabRaise" aria-selected="false">연봉인상</a></li>
-							<li class="nav-item dp-pay-only"><a class="nav-link" id="dTabPayBtn" data-toggle="tab" href="#dTabPay" role="tab" aria-controls="dTabPay" aria-selected="false">급여이력</a></li>
+							<li class="nav-item dp-pay-only" id="dTabRaiseLi"><a class="nav-link" id="dTabRaiseBtn" data-toggle="tab" href="#dTabRaise" role="tab" aria-controls="dTabRaise" aria-selected="false">연봉인상 <b id="raiseCnt"></b></a></li>
+							<li class="nav-item dp-pay-only"><a class="nav-link" id="dTabPayBtn" data-toggle="tab" href="#dTabPay" role="tab" aria-controls="dTabPay" aria-selected="false">급여이력 <b id="payCnt"></b></a></li>
 							<li class="nav-item"><a class="nav-link" id="dTabMemoBtn" data-toggle="tab" href="#dTabMemo" role="tab" aria-controls="dTabMemo" aria-selected="false">메모 <b id="memoCnt"></b></a></li>
 							<li class="nav-item"><a class="nav-link" id="dTabPrjBtn" data-toggle="tab" href="#dTabPrj" role="tab" aria-controls="dTabPrj" aria-selected="false">프로젝트 이력 <b id="prjCnt"></b></a></li>
-							<li class="nav-item"><a class="nav-link" id="dTabRefBtn" data-toggle="tab" href="#dTabRef" role="tab" aria-controls="dTabRef" aria-selected="false">추천인</a></li>
+							<li class="nav-item"><a class="nav-link" id="dTabRefBtn" data-toggle="tab" href="#dTabRef" role="tab" aria-controls="dTabRef" aria-selected="false">추천인 <b id="refCnt"></b></a></li>
 							<li class="nav-item"><a class="nav-link" id="dTabChgBtn" data-toggle="tab" href="#dTabChg" role="tab" aria-controls="dTabChg" aria-selected="false">수정이력 <b id="chgCnt"></b></a></li>
 							<li class="nav-item"><a class="nav-link" id="dTabVacBtn" data-toggle="tab" href="#dTabVac" role="tab" aria-controls="dTabVac" aria-selected="false">휴가 · 휴직 <b id="vacCnt"></b></a></li>
 						</ul>
@@ -1593,8 +1593,14 @@
 		// 탭 건수는 없으면 0(12/2 사용자). 계약이력은 열기 전에도 건수를 미리 센다
 		$('#memoCnt').text(Number(counts(data.memoCounts)[sq] || 0));
 		$('#prjCnt').text(prjCount(sq) || 0);
-		$('#ctrCnt').text('…');
-		ctrLoad(sq).done(function(cs) { $('#ctrCnt').text(ctrRows(cs, deps).length); }).fail(function() { $('#ctrCnt').text(0); });
+		$('#ctrCnt, #raiseCnt').text('…');
+		// 연봉인상 = 정규·수습 계약의 급여 변경 줄 수
+		ctrLoad(sq).done(function(cs) {
+			$('#ctrCnt').text(ctrRows(cs, deps).length);
+			$('#raiseCnt').text(salContracts(cs).reduce(function(n, c) { return n + (c.CHANGES || []).length; }, 0));
+		}).fail(function() { $('#ctrCnt, #raiseCnt').text(0); });
+		$('#payCnt').text(Number(counts(data.payCounts)[sq] || 0)); // 급여 달 수
+		$('#refCnt').text(typeof REF !== 'undefined' && REF.ready ? ((REF.byPerson[sq] || {}).REFERRER_SQ ? 1 : 0) + (REF.byRef[sq] || []).length : 0); // 추천인 + 추천한 사람
 		$('#ctrLink').attr('href', '/admin/staff/openStaffList.do?STAFF_SQ=' + sq);
 		$('#ctrBody, #ctrChips, #ctrFlow, #raiseBox, #payHistBox, #memoBox, #prjBox, #chgBox').empty();
 		ctrCache = {};
