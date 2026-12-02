@@ -21,6 +21,23 @@
 	.rf-list button:hover, .rf-list button:focus { background: #eef9fc; }
 	.rf-list small { color: #8a949c; margin-left: 6px; }
 	@media (hover: none) { .rf-add { opacity: 1; } }
+	/* 투입 상세 추천인 탭 카드(한눈에 보기 + 회차별 지급 결정) */
+	.rf-board { width: 460px; max-width: 100%; border: 1px solid #e3e7eb; border-radius: 12px; background: #fff; overflow: hidden; }
+	.rf-bh { display: flex; align-items: center; gap: 10px; padding: 10px 14px; color: #fff; background: var(--rf); }
+	.rf-bh b { font-size: 14px; } .rf-bh small { opacity: .85; display: block; }
+	.rf-bh .tot { margin-left: auto; text-align: right; font-weight: 700; font-size: 15px; } .rf-bh .tot small { font-weight: 400; }
+	.rf-meter { height: 6px; background: rgba(255,255,255,.35); } .rf-meter i { display: block; height: 100%; background: #fff; }
+	.rf-row { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: center; padding: 10px 14px; border-top: 1px solid #f0f2f4; }
+	.rf-row .st { font-weight: 700; } .rf-row .st small { display: block; color: #6b7480; font-weight: 400; }
+	.rf-bar { height: 8px; border-radius: 4px; background: #eef1f4; overflow: hidden; } .rf-bar i { display: block; height: 100%; border-radius: 4px; background: var(--rf); }
+	.rf-bar.ok i { background: #16a34a; } .rf-bar.bad i { background: #dc3545; } .rf-bar.off i { background: #b9c2ca; }
+	.rf-cap { font-size: 11.5px; color: #6b7480; margin-top: 3px; } .rf-cap.bad { color: #dc3545; font-weight: 700; } .rf-cap.ok { color: #16a34a; font-weight: 700; }
+	.rf-seg { display: inline-flex; border: 1px solid #cfd6dc; border-radius: 16px; overflow: hidden; }
+	.rf-seg button { border: 0; background: #fff; color: #6b7480; font-size: 12px; padding: 3px 10px; cursor: pointer; }
+	.rf-seg button.on.pay { background: #16a34a; color: #fff; } .rf-seg button.on.no { background: #dc3545; color: #fff; }
+	.rf-done { font-size: 12px; color: #16a34a; font-weight: 700; white-space: nowrap; }
+	.rf-why { grid-column: 2 / 4; font-size: 11.5px; color: #dc3545; margin-top: -4px; }
+	.rf-bf { display: flex; gap: 6px; justify-content: flex-end; padding: 8px 14px; background: #fafbfc; border-top: 1px solid #f0f2f4; }
 </style>
 <script>
 var REF = { base: '/admin/deploy', links: [], staff: [], byPerson: {}, byRef: {}, redraw: null, ready: false };
@@ -76,6 +93,46 @@ function refCard(l, head) {
 	h += '</div><div class="dp-sec"><div class="s"><span>받음 ' + dpWon(sm.got) + ' · 남음 ' + dpWon(sm.rest) + '</span><span>받는 사람 ' + dpEsc(l.REFERRER_NM || '—') + '</span></div>';
 	if (l.REFERRER_LEFT) h += '<div class="s"><span class="rf-out">퇴사한 추천인 · 외부기타 지급</span><span></span></div>';
 	return h + '<div class="s"><span>누르면 지급 · 지급중지</span><span></span></div></div></div>';
+}
+// 투입 상세 추천인 탭: 회차마다 진행 막대(근무 일수·날짜) + 「지급 / 지급 안 함」. 지급 안 함 = 지급중지(사유 필수, 그 회차는 급여 상여에서 빠짐)
+function refBoard(l, kind) {
+	var sm = refSums(l), all = sm.got + sm.rest, today = moment();
+	var $c = $('<div class="rf-board">').css('--rf', kind === 'by' ? '#0e7490' : '#7c3aed');
+	$c.append($('<div class="rf-bh">').append($('<div>').append($('<b>').text(kind === 'by' ? (l.REFERRER_NM || '추천인 미지정') + ' → ' + l.STAFF_NM : l.STAFF_NM + ' 추천'),
+			$('<small>').text((l.BASE_DT ? refDt(l.BASE_DT) + ' 투입' : '투입 기록 없음') + ' · 받는 사람 ' + (l.REFERRER_NM || '—') + (l.REFERRER_LEFT ? ' (퇴사 · 외부기타)' : ''))),
+		$('<div class="tot">').text(dpWon(sm.got)).append($('<small>').text(' / ' + dpWon(all) + ' 받음'))),
+		$('<div class="rf-meter">').append($('<i>').css('width', (all ? Math.round(sm.got * 100 / all) : 0) + '%')));
+	if (!l.REFERRER_SQ) $c.append($('<div class="rf-row">').append($('<div class="rf-cap bad" style="grid-column:1/4">').text('추천인이 비어 있어 지급되지 않습니다.')));
+	l.steps.forEach(function(s) {
+		var st = refState(s), pct = 0, cap = st[1], barCls = '', capCls = '';
+		if (s.STATUS === 'PAID') { pct = 100; barCls = capCls = 'ok'; cap = refYm(s.YM) + ' ' + (s.OUT ? '외부기타' : '급여') + '로 지급 완료'; }
+		else if (s.TARGET) { // 누적 근무 조건: 근무한 날 / 채울 날
+			var w = Number(s.WORKED || 0), t = Number(s.TARGET), left = Math.max(0, t - w);
+			pct = Math.min(100, Math.round(w * 100 / t));
+			cap = '근무 ' + w + ' / ' + t + '일 · ' + pct + '%' + (s.STATUS === 'MISS' ? ' — ' + (s.WHY || '못 채움') + '으로 ' + left + '일 모자람' : left ? ' · ' + left + '일 남음' : '') + (s.YM && s.STATUS !== 'MISS' ? ' → ' + refYm(s.YM) + ' 급여' : '');
+		} else if (s.ACHIEVE_DT && l.BASE_DT) { // 날짜 조건: 투입일 ~ 달성일
+			var a = moment(l.BASE_DT), z = moment(s.ACHIEVE_DT);
+			pct = z.isAfter(a) ? Math.max(0, Math.min(100, Math.round(today.diff(a, 'days') * 100 / z.diff(a, 'days')))) : 100;
+			cap = refDt(s.ACHIEVE_DT) + ' 달성 · ' + pct + '%' + (s.YM ? ' → ' + refYm(s.YM) + ' 급여' : '');
+		} else if (s.STATUS === 'NOW') pct = 100;
+		if (s.STATUS === 'MISS') barCls = capCls = 'bad';
+		if (s.STATUS === 'STOP') { barCls = 'off'; capCls = ''; }
+		var $act;
+		if (s.STATUS === 'PAID') $act = $('<span class="rf-done">').text('✓ 지급');
+		else if (s.STATUS === 'MISS') $act = $('<button type="button" class="btn btn-xs btn-outline-secondary py-0">').text('조정').attr('title', '그래도 줄 거면 지급 달을 정해요').on('click', function() { refAdj(l, s); });
+		else {
+			var stopped = s.STATUS === 'STOP';
+			$act = $('<div class="rf-seg" role="group">').attr('aria-label', s.STEP + ' 지급 여부').append(
+				$('<button type="button" class="pay">').toggleClass('on', !stopped).attr('aria-pressed', !stopped).text('지급').on('click', function() { if (stopped) refStop(l, s.STEP, s.MONTHS, false); }),
+				$('<button type="button" class="no">').toggleClass('on', stopped).attr('aria-pressed', stopped).text('지급 안 함').on('click', function() { if (!stopped) refStop(l, s.STEP, s.MONTHS, true); }));
+		}
+		var $row = $('<div class="rf-row">').append($('<div class="st">').text(s.STEP).append($('<small>').text(dpWon(s.AMT) + (s.ADJ ? ' · 조정' : ''))),
+			$('<div>').append($('<div class="rf-bar">').addClass(barCls).append($('<i>').css('width', pct + '%')), $('<div class="rf-cap">').addClass(capCls).text(cap)), $act);
+		if (s.STATUS === 'STOP') $row.append($('<div class="rf-why">').text('지급 안 함 · ' + (s.STOP_REASON || '') + (s.STOP_BY ? ' (' + s.STOP_BY + ')' : '')));
+		$c.append($row);
+	});
+	$c.append($('<div class="rf-bf">').append($('<button type="button" class="btn btn-sm btn-outline-primary">').text('자세히 · 회차 조정').on('click', function() { refPopup(l); })));
+	return $c;
 }
 function refNameBtn(l, kind) {
 	var nm = kind === 'by' ? l.REFERRER_NM : l.STAFF_NM, off = refStopped(l);

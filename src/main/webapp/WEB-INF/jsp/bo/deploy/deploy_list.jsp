@@ -393,7 +393,17 @@
 			if (x) openDetail(x); else if (/[?&]add=1\b/.test(q)) $('#btnAdd').click();
 		});
 		if (PAY_MODE) payModeInit();
-		refLoad('/admin/deploy', function() { if (data) render(); });
+		refLoad('/admin/deploy', function() {
+			if (data) render();
+			// 지급·지급 안 함 뒤 상세 팝업의 추천인 칸·카드·건수도 새로
+			var d = window.dpCurDetail;
+			if (d && $('#detailModal').is(':visible')) {
+				refByCell($('#refBy').empty(), d.STAFF_SQ, d.STAFF_NM);
+				refPickCell($('#refPick').empty(), d.STAFF_SQ, d.STAFF_NM);
+				paintRefCards(d.STAFF_SQ);
+				loadPay(render); // 상여(인재추천)가 빠지거나 다시 들어간 급여
+			}
+		});
 		$('#views').on('click', 'button', function() { page = $(this).attr('data-page'); render(); });
 		// 시크릿은 들어올 때·새로고침 때 늘 꺼진 채 시작(브라우저가 체크 상태를 되살려도 끈다)
 		$('#showSecret').prop('checked', false).on('change', function() { render(); });
@@ -1588,6 +1598,14 @@
 				$.post('/admin/deploy/saveDetailTabsData.do', { ORDER: order.join(',') });
 			});
 	}
+	// 추천인 탭 카드: 마우스 올림 없이 회차별 진행·지급 결정(12/2 사용자, referral.jspf refBoard)
+	function paintRefCards(sq) {
+		var $cards = $('#refCards').empty();
+		if (typeof REF === 'undefined' || !REF.ready) return;
+		var mine = REF.byPerson[sq];
+		if (mine && mine.REFERRER_SQ) $cards.append(refBoard(mine, 'by'));
+		(REF.byRef[sq] || []).forEach(function(l) { $cards.append(refBoard(l, 'pick')); });
+	}
 	function detailTabs(r, deps) {
 		window.dpCurDetail = r;
 		var sq = r.STAFF_SQ, s = staffOf(sq);
@@ -1611,15 +1629,7 @@
 		$('#chgCnt').text(Number(counts(data.chgCounts)[sq] || 0));
 		refByCell($('#refBy').empty(), sq, r.STAFF_NM);
 		refPickCell($('#refPick').empty(), sq, r.STAFF_NM);
-		// 회차별 지급 카드를 마우스 올림 없이 바로(12/2 사용자). 누르면 지급·지급중지 창
-		var $cards = $('#refCards').empty();
-		if (typeof REF !== 'undefined' && REF.ready) {
-			var mine = REF.byPerson[sq], list = (mine && mine.REFERRER_SQ ? [[mine, 'by']] : []).concat((REF.byRef[sq] || []).map(function(l) { return [l, 'pick']; }));
-			list.forEach(function(x) {
-				$($.parseHTML(refCard(x[0], x[1]))).css({ boxShadow: 'none', cursor: 'pointer' }).attr({ tabindex: 0, role: 'button', 'aria-label': x[0].STAFF_NM + ' 추천비 지급 상태' })
-					.on('click keydown', function(e) { if (e.type === 'keydown' && e.key !== 'Enter') return; refPopup(x[0]); }).appendTo($cards);
-			});
-		}
+		paintRefCards(sq);
 		var once = {};
 		function lazy(btn, fn) { $(btn).off('shown.bs.tab.dt').on('shown.bs.tab.dt', function() { if (!once[btn]) { once[btn] = 1; fn(); } }); }
 		lazy('#dTabCtrBtn', function() { contractTab(r, deps); });
