@@ -456,7 +456,7 @@
 			data = res.data;
 			hrSetCodes(data.codes);
 			// 급여 모드의 칸 순서는 따로 저장한다(급여 달 자료와 같이 온다, loadPay)
-			applyOrder(PAY_MODE ? payColumns || [] : data.columns || []);
+			applyOrder(lsOrder() || (PAY_MODE ? payColumns || [] : data.columns || [])); // 보기에 담긴 칸 순서(이 브라우저 col: 값)가 먼저, 없으면 계정 저장값
 			$('.dp-pay-only').toggle(!!data.canPay);
 			if (window.dpCurDetail) $('#dTabRaiseLi').toggle(!!data.canPay && PAY_SAL(dpCurDetail.EMP_TYPE_CD));
 			arrangeTabs(data.detailTabs || []);
@@ -493,7 +493,7 @@
 			pay = { by: {}, closed: !!res.result.closed, sev: res.result.SEVERANCE || [] };
 			res.result.rows.forEach(function(r) { pay.by[r.STAFF_SQ] = r; });
 			if (PAY_MODE) {
-				if (!payColumns) { payColumns = res.result.columns || []; applyOrder(payColumns); }
+				if (!payColumns) { payColumns = res.result.columns || []; applyOrder(lsOrder() || payColumns); }
 				payHead(res.result);
 			}
 			done();
@@ -596,11 +596,18 @@
 		return c.concat([['P_PROFIT', 'Σ 영업이익', 'p', ['p', '손익']], ['P_FLAG', '확인 사항'], ['P_LINK', '메모·이력']]);
 	}
 	// 급여 칸 묶음 자리: 묶음 바로 앞 투입 칸 키('' = 맨 앞, 저장 없으면 계약단가 뒤, 그 칸도 없으면 맨 뒤). 묶음째로만 옮기고 이 브라우저에 기억
+	// 칸 순서·급여 묶음 자리는 이 브라우저의 col: 키에도 같이 둔다(12/2) — 「보기」(bo-view.js)가 col: 값을 담아 자동 저장하므로 보기마다 칸 순서가 따라온다
+	var COL_KEY = 'col:' + location.pathname + ':dp', PAYAT_KEY = 'col:' + location.pathname + ':payAt';
+	function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+	function lsSet(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+	function lsOrder() { var v = lsGet(COL_KEY); return v ? v.split(',') : null; }
+	function colToast() { var $t = $('<div class="vw-toast" role="status">').text('칸 순서를 저장했어요 · 지금 보기에도 같이 저장돼요').appendTo(document.body); setTimeout(function() { $t.remove(); }, 2000); }
 	var payAt = null;
-	try { payAt = localStorage.getItem('dpPayAt'); } catch (e) {}
+	// 저장값은 앞에 '=' 를 붙인다('' = 맨 앞도 값이라 빈 글자와 구분). 예전 키(dpPayAt)는 처음 한 번 읽어 온다
+	payAt = lsGet(PAYAT_KEY) !== null ? lsGet(PAYAT_KEY).substring(1) : lsGet('dpPayAt');
 	function payKeys() { return payCols().map(function(c) { return c[0]; }); }
 	function payPos() { var i = order.indexOf(payAt === null ? 'COST_PRICE' : payAt); return payAt === '' ? 0 : i < 0 ? order.length : i + 1; }
-	function setPayAt(k) { payAt = k; try { if (k === null) localStorage.removeItem('dpPayAt'); else localStorage.setItem('dpPayAt', k); } catch (e) {} }
+	function setPayAt(k) { payAt = k; lsSet(PAYAT_KEY, k === null ? null : '=' + k); lsSet('dpPayAt', k); }
 	function payUrl(sq, tab) { return '/admin/pay/openPayList.do?ym=' + ym + '&open=' + sq + (tab ? '&tab=' + tab : ''); }
 	function togText() { return '급여 · ' + Number(ym.substring(5)) + '월 ' + (pay.closed ? '마감' : '작성중') + (payOpen ? ' ▾ 접기' : ' ▸ 펼치기'); }
 	function payTogBtn() {
@@ -1699,13 +1706,17 @@
 	}
 	function arrangeAll() { $('#dpHead tr, #dpBody tr').each(function() { arrange($(this)); }); }
 
-	function saveOrder(val) { if (PAY_MODE) payColumns = val ? val.split(',') : []; $.post(PAY_MODE ? '/admin/pay/saveColumnsData.do' : '/admin/deploy/saveColumnsData.do', { ORDER: val }); }
+	function saveOrder(val) {
+		if (PAY_MODE) payColumns = val ? val.split(',') : [];
+		lsSet(COL_KEY, val || null);
+		$.post(PAY_MODE ? '/admin/pay/saveColumnsData.do' : '/admin/deploy/saveColumnsData.do', { ORDER: val }).done(colToast);
+	}
 
 	// 투입 칸은 한 칸씩(순서는 계정에), 급여 칸은 어느 칸을 끌어도 묶음째로(자리는 이 브라우저에) 옮긴다
 	function move(from, to, after) {
 		var fp = /^P_/.test(from), tp = /^P_/.test(to), i = order.indexOf(to);
 		if (fp && tp) return;
-		if (fp) { setPayAt(after ? to : i > 0 ? order[i - 1] : ''); return arrangeAll(); }
+		if (fp) { setPayAt(after ? to : i > 0 ? order[i - 1] : ''); colToast(); return arrangeAll(); }
 		// 묶음 바로 앞 칸을 빼면 묶음은 그 앞 칸 뒤에 그대로 남는다
 		if (from === (payAt === null ? 'COST_PRICE' : payAt)) { var j = order.indexOf(from); setPayAt(j > 0 ? order[j - 1] : ''); }
 		order.splice(order.indexOf(from), 1);
