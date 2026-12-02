@@ -28,8 +28,9 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
  */
 public final class TaxExcel {
 
-	static final String REG = "<정규직>", FREE = "<프리랜서>", ALBA = "<고용보험 아르바이트>";
-	static final String[] SECTIONS = { REG, FREE, ALBA };
+	// FREE = 특수고용(소프트웨어 프리랜서), GEN = 일반프리(3.3%, 소프트웨어 아님 — 12/2 사용자: 따로 구분)
+	static final String REG = "<정규직>", FREE = "<프리랜서>", GEN = "<일반 프리랜서>", ALBA = "<고용보험 아르바이트>";
+	static final String[] SECTIONS = { REG, FREE, GEN, ALBA };
 	private static final String[] REG_HEAD = { "번호", "이름", "주민번호", "근무형태", "입사일", "퇴사일", "기본급", "식대", "연구개발", "운전보조", "자녀보육", "상여", "수습", "수습급여", "기타공제", "상조회비", "기타" };
 	private static final String[] FREE_HEAD = { "번호", "이름", "주민번호", "근무형태", "입사일", "퇴사일", "급여", "-", "-", "-", "-", "상여", "-", "기준급여", "-", "-", "기타" };
 	static final int PAY = 6, BONUS = 11, PROB = 12, STD = 13, LEAVE = 5, ETC = 16, COLS = 17;
@@ -55,7 +56,7 @@ public final class TaxExcel {
 
 	static String section(String type) {
 		// 사업자프리는 우리에게 계산서를 끊는 사람이라 급여 엑셀에 넣지 않는다(12/2 사용자)
-		return PayCalc.isSalaried(type) ? REG : "EMP_INS".equals(type) ? ALBA : "BIZ".equals(type) ? null : PayCalc.isOwn(type) ? FREE : null;
+		return PayCalc.isSalaried(type) ? REG : "EMP_INS".equals(type) ? ALBA : "BIZ".equals(type) ? null : PayCalc.isFree33(type) ? GEN : PayCalc.isOwn(type) ? FREE : null;
 	}
 
 	/**
@@ -143,7 +144,7 @@ public final class TaxExcel {
 					// 급여 = 그 달 실제 지급(상여 빼고), 기준급여 = 월 계약단가
 					l.v[PAY] = isMain ? BoPayrollService.n(r.get("PAY_TOTAL")) - bonus - others : e.getValue();
 					l.v[STD] = stdBySec.getOrDefault(sec, isMain ? BoPayrollService.n(r.get("COST_PRICE")) : 0L);
-					l.v[ETC] = ALBA.equals(sec) ? "경영지원 아르바이트(소프트웨어X)" : "소프트웨어 프리랜서";
+					l.v[ETC] = ALBA.equals(sec) ? "경영지원 아르바이트(소프트웨어X)" : GEN.equals(sec) ? "일반 프리랜서(소프트웨어X)" : "소프트웨어 프리랜서";
 				}
 				l.v[BONUS] = bonus;
 				out.add(l);

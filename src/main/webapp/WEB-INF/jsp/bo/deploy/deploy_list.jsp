@@ -387,7 +387,8 @@
 	var payQuery = '';
 	if (PAY_MODE) {
 		var ymParam = /[?&]ym=(\d{4}-\d{2})\b/.exec(location.search);
-		if (ymParam) ym = ymParam[1];
+		// 처음 열 때: 지난달 급여 지급일자 전이면 지난달(서버가 정해 준 달)
+		ym = ymParam ? ymParam[1] : '${payYm}' || ym;
 		payQuery = location.search;
 		var cleanQ = payQuery.replace(/([?&])(open|tab|import)=[^&]*/g, '$1').replace(/[?&]+$/, '').replace(/\?&+/, '?').replace(/&{2,}/g, '&');
 		if (cleanQ !== payQuery) { history.replaceState(null, '', location.pathname + cleanQ + location.hash); window.dispatchEvent(new HashChangeEvent('hashchange')); }

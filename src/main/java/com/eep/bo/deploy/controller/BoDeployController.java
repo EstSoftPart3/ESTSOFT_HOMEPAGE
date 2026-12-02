@@ -356,7 +356,12 @@ public class BoDeployController {
 	@RequestMapping(PAY_PAGE)
 	public ModelAndView openPayList() {
 		// 급여관리 = 투입현황 화면의 급여 모드(같은 표·같은 기능, 프로젝트 칸만 빼고 급여 칸을 늘 펼침)
-		return new ModelAndView("bo/deploy/deploy_list").addObject("payMode", true);
+		// 처음 열 때의 달(12/2 사용자): 지난달 급여 지급일자 전이면 지난달, 지급일부터는 이번 달. 세무서 자료·급여명세서 탭도 이 달을 따른다
+		java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+		java.time.YearMonth prev = java.time.YearMonth.from(today).minusMonths(1);
+		String payDt = String.valueOf(payrollService.payDates(prev.toString(), prev.toString()).get(0).get("PAY_DT"));
+		String ym = today.isBefore(java.time.LocalDate.parse(payDt.substring(0, 10))) ? prev.toString() : java.time.YearMonth.from(today).toString();
+		return new ModelAndView("bo/deploy/deploy_list").addObject("payMode", true).addObject("payYm", ym);
 	}
 
 	/** 예전 급여관리 화면. 급여 모드가 급여 상세 팝업·공제 불러오기를 이 화면 위 팝업(?embed=1&popup=1)으로 띄운다 */
