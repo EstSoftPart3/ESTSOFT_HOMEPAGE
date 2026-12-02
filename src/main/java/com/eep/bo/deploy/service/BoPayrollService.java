@@ -507,7 +507,9 @@ public class BoPayrollService {
 			// 중간정산했으면 그 다음 날부터 센다
 			LocalDate[] now = SeveranceService.afterMid(service(cs.get(sq), r.get("JOIN_DT"), m0), mids.get(sq)),
 					before = SeveranceService.afterMid(service(cs.get(sq), r.get("JOIN_DT"), m0.minusMonths(1)), mids.get(sq));
-			r.put("LEAVING", leaving(cs.get(sq), m0));
+			// 퇴사 = 인사카드 퇴사일이 이 달인 사람만(12/2 사용자: 철수와 퇴사는 다름 — 계약이 끝나도 퇴사가 아니면 퇴직금 자동 줄 없음)
+			LocalDate lv = PayCalc.date(r.get("LEAVE_DT"));
+			r.put("LEAVING", lv != null && YearMonth.from(lv).equals(m0) ? lv.toString() : null);
 			Map<String, Object> a = now == null ? null : PayCalc.legalRetire(now[0], now[1], p);
 			if (a == null) {
 				continue;

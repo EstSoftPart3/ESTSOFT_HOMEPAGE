@@ -133,6 +133,13 @@
 	@media (max-width: 700px) { .dp-rz-allow { grid-template-columns: 1fr 1fr; } .dp-rz-card { grid-template-columns: 1fr; } }
 	.dp-dtabs .nav-link { font-weight: 700; color: #555; padding: 6px 12px; } .dp-dtabs .nav-link b { background: #eef1f4; border-radius: 9px; padding: 0 6px; margin-left: 3px; font-size: 11px; }
 	.dp-office-sw .custom-control-label { color: #2f4a6d; }
+	.dp-sevsheet { border: 1px solid #f0c9c9; border-radius: 10px; padding: 12px 14px; background: #fff; }
+	.dp-sevsheet .hd { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 2px solid #c0392b; margin-bottom: 6px; }
+	.dp-sevsheet .hd b { font-size: 16px; color: #a32020; display: block; } .dp-sevsheet .hd small { color: #6b7480; } .dp-sevsheet .hd .src { margin-left: auto; font-size: 12px; color: #6b7480; }
+	.dp-sevsheet .sec { font-size: 12px; font-weight: 700; color: #a32020; margin: 10px 0 2px; }
+	.dp-sevsheet table { width: 100%; font-size: 13px; } .dp-sevsheet th { font-weight: 400; color: #555; padding: 4px 0; width: 40%; } .dp-sevsheet td { padding: 4px 0; border-bottom: 1px dotted #eee; }
+	.dp-sevsheet .net { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: #fde4e4; color: #a32020; }
+	.dp-sevsheet .net b { font-size: 20px; }
 	.dp-fsec { border: 1px solid #e3e7eb; border-radius: 10px; padding: 8px 12px 2px; margin-bottom: 10px; background: #fff; }
 	.dp-fsec:nth-child(2) { background: #fbfcfe; } .dp-fsec:nth-child(3) { background: #fffdf7; }
 	.dp-fsec-h { font-weight: 700; color: #2f4a6d; font-size: 13px; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px dashed #e3e7eb; }
@@ -797,8 +804,54 @@
 		}));
 		return $tr.append($('<td data-c="_ACT">'));
 	}
-	// 퇴직금 등록·수정 창. s = 저장된 줄·자동 줄·새로({STAFF_SQ} 만), staff = 고를 직원(새로 등록할 때), after = 저장·삭제 뒤
+	// 퇴직금 줄을 누르면: 정산서 모양으로 보기(정산 내역 · 원본 명세서 탭). 고치는 칸은 없고(첨부·자동 계산으로 채워짐) 자동 줄 저장·삭제·직접 고치기만
 	function sevPopup(s, staff, after) {
+		if (!s.SEV_SQ && !s.AUTO) return sevForm(s, staff, after); // 새로 등록
+		var a = moment(s.START_DT), z = moment(s.END_DT), days = z.diff(a, 'days') + 1, mon = z.clone().add(1, 'day').diff(a, 'months');
+		var ded = Number(s.IT_AMT || 0) + Number(s.LIT_AMT || 0), net = Number(s.AMT || 0) - ded;
+		function row(k, v, cls) { return $('<tr>').append($('<th>').text(k), $('<td class="text-right">').addClass(cls || '').text(v)); }
+		var $sheet = $('<div class="dp-sevsheet">').append(
+			$('<div class="hd">').append($('<div>').append($('<b>').text(sevKind(s) + ' 정산서'), $('<small>').text(s.STAFF_NM + ' · 귀속 ' + dpYmLabel(s.PAY_YM || '') + (s.PAY_DT ? ' · 지급 ' + s.PAY_DT : ''))),
+				$('<span class="src">').text(s.AUTO ? '🧮 자동 계산 · 저장 전' : SEV_SRC[s.SRC_CD] || '')),
+			$('<div class="sec">').text('근속'),
+			$('<table>').append(row('정산 기간', s.START_DT + ' ~ ' + s.END_DT), row('재직 일수', days.toLocaleString('ko-KR') + '일 (' + (mon >= 12 ? Math.floor(mon / 12) + '년 ' : '') + (mon % 12) + '개월)'),
+				s.AVG_WAGE ? row('1일 평균임금', Number(s.AVG_WAGE).toLocaleString('ko-KR', { maximumFractionDigits: 2 }) + '원') : null,
+				s.AVG_WAGE ? row('산식', '평균임금 × 30일 × 재직 ' + days.toLocaleString('ko-KR') + '일 ÷ 365', 'text-muted small') : null),
+			$('<div class="sec">').text('지급 · 공제'),
+			$('<table>').append(row('퇴직금', dpWon(s.AMT) + '원', 'font-weight-bold'), row('퇴직소득세', '− ' + dpWon(s.IT_AMT) + '원'), row('지방소득세', '− ' + dpWon(s.LIT_AMT) + '원'), row('공제 계', '− ' + dpWon(ded) + '원')),
+			$('<div class="net">').append($('<span>').text('차인지급액'), $('<b>').text(dpWon(net) + '원')),
+			s.MEMO ? $('<div class="small text-muted mt-2">').text('메모 · ' + s.MEMO) : null,
+			$('<div class="small text-muted mt-2">').text('급여와 따로 지급(급여 행·명세서·4대보험 아님) · 영업이익에서 빼지 않음' + (s.UPDT_DT ? ' · ' + s.UPDT_DT + ' ' + (s.UPDT_EMPLY_ID || '') : '')));
+		var $box = $('<div>'), hasFile = !!s.FILE_SQ;
+		var $tabs = $('<ul class="nav nav-tabs mb-2">').append($('<li class="nav-item">').append($('<a class="nav-link active" href="#">').text('정산 내역')));
+		if (hasFile) $tabs.append($('<li class="nav-item">').append($('<a class="nav-link" href="#">').text('📄 원본 명세서')));
+		var $file = $('<div>').hide();
+		$tabs.on('click', 'a', function(e) {
+			e.preventDefault();
+			var i = $(this).parent().index();
+			$tabs.find('a').removeClass('active').eq(i).addClass('active');
+			$sheet.toggle(i === 0); $file.toggle(i === 1);
+			if (i === 1 && !$file.children().length) $file.append($('<iframe title="퇴직금산정 명세서">').attr('src', '/admin/pay/sevFile.do?FILE_SQ=' + s.FILE_SQ + (s.FILE_PAGE ? '#page=' + s.FILE_PAGE : '')).css({ width: '100%', height: '70vh', border: '1px solid #e3e7eb', borderRadius: 8 }),
+				$('<a class="small" target="_blank" rel="noopener">').attr('href', '/admin/pay/sevFile.do?FILE_SQ=' + s.FILE_SQ).text('새 탭에서 열기'));
+		});
+		var $act = $('<div class="bo-actions mt-2">');
+		if (s.SEV_SQ) $act.append($('<button type="button" class="btn btn-sm btn-outline-danger mr-auto">삭제</button>').on('click', function() {
+			bootbox.confirm(s.STAFF_NM + ' ' + sevKind(s) + ' ' + dpWon(s.AMT) + '원을 지울까요? 수정이력에 남습니다.', function(ok) {
+				if (ok) hrPost('/admin/pay/sevDeleteData.do', { SEV_SQ: s.SEV_SQ }, function() { $('#dpInfo').modal('hide'); loadPay(render); if (after) after(); });
+			});
+		}));
+		$act.append($('<button type="button" class="btn btn-sm btn-link text-muted ml-auto">직접 고치기</button>').on('click', function() { $('#dpInfo').one('hidden.bs.modal', function() { sevForm(s, staff, after); }).modal('hide'); }));
+		if (s.AUTO) $act.append($('<button type="button" class="btn btn-sm btn-primary">이대로 저장</button>').on('click', function() {
+			hrPost('/admin/pay/sevSaveData.do', { SEV_SQ: '', STAFF_SQ: s.STAFF_SQ, KIND_CD: s.KIND_CD, PAY_YM: s.PAY_YM, START_DT: s.START_DT, END_DT: s.END_DT, PAY_DT: s.PAY_DT, AMT: s.AMT, IT_AMT: s.IT_AMT, LIT_AMT: s.LIT_AMT,
+				TAX_AUTO: 'Y', MEMO: '', SRC_CD: 'AUTO', AVG_WAGE: s.AVG_WAGE || '', FILE_SQ: '', FILE_PAGE: '' }, function() { $('#dpInfo').modal('hide'); loadPay(render); if (after) after(); });
+		}));
+		$box.append($tabs, $sheet, $file, $act);
+		var $dlg = $('#dpInfo .modal-dialog').css('max-width', hasFile ? '760px' : '520px');
+		$('#dpInfo').one('hidden.bs.modal', function() { $dlg.css('max-width', ''); });
+		dpInfo(s.STAFF_NM + ' · ' + sevKind(s), $box);
+	}
+	// 퇴직금 등록·수정 창(칸 입력). s = 저장된 줄·자동 줄·새로({STAFF_SQ} 만), staff = 고를 직원(새로 등록할 때), after = 저장·삭제 뒤
+	function sevForm(s, staff, after) {
 		var isNew = !s.SEV_SQ, pdf = s.SRC_CD === 'PDF', $box = $('<div>');
 		function inp(id, v, type) { return $('<input class="form-control form-control-sm">').attr({ id: id, type: type || 'text' }).val(v === null || v === undefined ? '' : v); }
 		function num(id, v) { return inp(id, v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString('ko-KR')).addClass('text-right').attr('inputmode', 'numeric'); }
