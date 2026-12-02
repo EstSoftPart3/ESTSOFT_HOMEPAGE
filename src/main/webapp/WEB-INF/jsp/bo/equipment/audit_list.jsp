@@ -24,6 +24,7 @@
 				<div class="card-header d-flex align-items-center">
 					<h3 class="card-title bTitle"><b>전수조사</b></h3>
 					<div class="bo-actions">
+						<button type="button" class="btn btn-sm btn-outline-secondary ms-gear" onclick="mailSender.open('전수조사', ['EQP_AUDIT']);">⚙ 보내는 메일 설정</button>
 						<label for="newYm" class="sr-only">조사 월</label>
 						<%-- 새 회차를 만들 달(목록을 거르는 달이 아니라 월별 화면으로 보지 않는다) --%>
 						<input type="month" id="newYm" class="form-control form-control-sm" style="width:160px;" data-notmonth>
@@ -84,6 +85,7 @@
 			<%@ include file="/WEB-INF/jsp/bo/boinclude/page_close.jspf"%>
 
 	<%@ include file="/WEB-INF/jsp/bo/boinclude/page_script.jspf"%>
+	<%@ include file="/WEB-INF/jsp/bo/boinclude/include_mail_sender.jspf"%>
 
 	<script>
 	var TYPE = hrCodeMap('EQP_TYPE');

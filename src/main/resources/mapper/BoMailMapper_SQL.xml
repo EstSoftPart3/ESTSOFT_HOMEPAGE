@@ -16,7 +16,7 @@
 	</select>
 
 	<select id="selectAccountOfUse" parameterType="string" resultType="hashMap">
-		SELECT <include refid="account"/>, U.FROM_NM AS USE_FROM_NM FROM TB_EEP_MAIL_USE_M U JOIN TB_EEP_MAIL_ACCOUNT_M A ON A.ACC_SQ = U.ACC_SQ WHERE U.USE_CD = #{useCd}
+		SELECT <include refid="account"/>, U.FROM_NM AS USE_FROM_NM, U.REPLY_TO AS USE_REPLY_TO, U.BCC AS USE_BCC, U.CONTACT AS USE_CONTACT FROM TB_EEP_MAIL_USE_M U JOIN TB_EEP_MAIL_ACCOUNT_M A ON A.ACC_SQ = U.ACC_SQ WHERE U.USE_CD = #{useCd}
 	</select>
 
 	<insert id="insertAccount" parameterType="hashMap" useGeneratedKeys="true" keyProperty="ACC_SQ">
@@ -37,8 +37,13 @@
 	</update>
 
 	<select id="selectUses" resultType="hashMap">
-		SELECT U.USE_CD, U.ACC_SQ, U.FROM_NM, U.TO_LIST FROM TB_EEP_MAIL_USE_M U
+		SELECT U.USE_CD, U.ACC_SQ, U.FROM_NM, U.TO_LIST, U.REPLY_TO, U.BCC, U.CONTACT FROM TB_EEP_MAIL_USE_M U
 	</select>
+
+	<!-- 각 화면 ⚙ 에서: 계정·보내는 이름·답장·숨은 참조·연락처(NULL = 계정 값). 받는 사람은 건드리지 않는다 -->
+	<update id="updateUseSender" parameterType="hashMap">
+		UPDATE TB_EEP_MAIL_USE_M SET ACC_SQ = #{ACC_SQ}, FROM_NM = #{FROM_NM}, REPLY_TO = #{REPLY_TO}, BCC = #{BCC}, CONTACT = #{CONTACT}, UPDT_EMPLY_ID = #{EMPLY_ID} WHERE USE_CD = #{USE_CD}
+	</update>
 
 	<update id="updateUse" parameterType="hashMap">
 		UPDATE TB_EEP_MAIL_USE_M SET ACC_SQ = #{ACC_SQ}, FROM_NM = #{FROM_NM}, TO_LIST = NULLIF(#{TO_LIST}, ''), UPDT_EMPLY_ID = #{EMPLY_ID} WHERE USE_CD = #{USE_CD}

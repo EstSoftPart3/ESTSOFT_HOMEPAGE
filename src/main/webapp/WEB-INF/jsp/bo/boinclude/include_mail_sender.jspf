@@ -1,0 +1,124 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 각 화면의 「⚙ 보내는 메일 설정」 공통 창(plans/mail-conf-screen-spec.html). page_script.jspf 다음에 넣는다.
+     mailSender.open('화면 이름', ['메일 코드', …]) 로 창을 열거나, mailSender.render(폼 자리, 메일 코드들, 이력 자리, 저장 뒤 할 일) 로 다른 창 안에 그린다.
+     슈퍼관리자는 모든 계정, 그 밖에는 본인 계정(보내는 주소 = 내 회사 메일)만 고른다. 서버(BoMailSenderController·MailConfService.saveSender)도 같은 기준으로 막는다. --%>
+<style>
+	.ms-form { display: grid; grid-template-columns: 130px 1fr; gap: 8px 12px; align-items: center; }
+	.ms-form > label { margin: 0; color: #5f6b75; font-weight: 400; }
+	.ms-hint { font-size: 12px; color: #5f6b75; margin-top: 3px; }
+	.ms-note { margin-top: 10px; padding: 7px 10px; border-radius: 8px; background: #fff5dc; color: #7a5600; font-weight: 600; font-size: 12.5px; }
+	.ms-pill { display: inline-block; border-radius: 10px; padding: 0 8px; font-size: 12px; } .ms-pill.ok { background: #d3f9d8; color: #2b8a3e; } .ms-pill.bad { background: #ffe3e3; color: #c92a2a; }
+	@media (max-width: 767px) { .ms-form { grid-template-columns: 1fr; } }
+</style>
+<div class="modal fade" id="msModal" tabindex="-1" role="dialog" aria-labelledby="msTitle" aria-hidden="true">
+	<div class="modal-dialog modal-lg" role="document">
+		<div class="modal-content">
+			<div class="modal-header"><h5 class="modal-title" id="msTitle">⚙ 보내는 메일 설정</h5><button type="button" class="close" data-dismiss="modal" aria-label="닫기"><span aria-hidden="true">&times;</span></button></div>
+			<div class="cate-tabs" id="msTabs" role="tablist" aria-label="설정 구분" style="padding:8px 16px 0">
+				<button type="button" class="cate-tab active" role="tab" data-tab="form" aria-selected="true"><span>보내는 계정</span><span class="cnt"></span></button>
+				<button type="button" class="cate-tab" role="tab" data-tab="hist" aria-selected="false"><span>설정 이력</span><span class="cnt" id="msHistCnt"></span></button>
+			</div>
+			<div class="modal-body">
+				<div data-ms="form" id="msForm"></div>
+				<div data-ms="hist" id="msHist" hidden></div>
+			</div>
+		</div>
+	</div>
+</div>
+<script>
+var mailSender = (function() {
+	var DEF_NM = '주식회사 이에스티소프트';
+	var st = {}; // el, uses, hist, saved, data, cur
+
+	function post(url, d, ok) {
+		$.post(url, d, function(res) { if (res.error) bootbox.alert(res.error); else ok(res.result); }).fail(function() { bootbox.alert('서버에 연결하지 못했습니다.'); });
+	}
+	function acc(sq) { return st.data.accounts.filter(function(a) { return String(a.ACC_SQ) === String(sq); })[0]; }
+	function addr(a) { return (a.ACC_NM || '') + ' <' + (a.FROM_ADDR || '주소 없음') + '>'; }
+	function input(id, v, ph, max) { return $('<input class="form-control form-control-sm">').attr({ id: id, maxlength: max, placeholder: ph }).val(v || ''); }
+	function pill(a) {
+		return a.VERIFIED_YN === 'Y' ? $('<span class="ms-pill ok">').text('연결됨' + (a.VERIFIED_DT ? ' · ' + a.VERIFIED_DT : '')) : $('<span class="ms-pill bad">').text(a.VERIFY_MSG ? '실패 · ' + a.VERIFY_MSG : '연결 확인 필요');
+	}
+
+	function load() {
+		post('/admin/my/mailSenderData.do', { USES: st.uses.join(',') }, function(r) {
+			st.data = r;
+			if (!r.uses.some(function(u) { return u.USE_CD === st.cur; })) st.cur = r.uses[0].USE_CD;
+			paint();
+			paintHist();
+		});
+	}
+
+	function paint() {
+		var d = st.data, u = d.uses.filter(function(x) { return x.USE_CD === st.cur; })[0], $f = $('<div class="ms-form">');
+		var mine = d.mine === null || d.mine === undefined ? '' : String(d.mine), useMine = !d.superUser && mine && String(u.ACC_SQ) !== mine;
+		if (d.uses.length > 1) {
+			var $sel = $('<select class="form-control form-control-sm" id="msUse">').append(d.uses.map(function(x) { return $('<option>').val(x.USE_CD).text(x.NM + ' (' + x.WHEN + ')'); })).val(st.cur)
+				.on('change', function() { st.cur = this.value; paint(); });
+			$f.append('<label for="msUse">메일</label>').append($sel);
+		}
+		// 본인 계정으로 바꿀 때는 답장·숨은 참조·연락처도 내 계정 값으로 채운다
+		var base = useMine ? acc(mine) : u;
+		var $acc;
+		if (d.superUser) {
+			$acc = $('<select class="form-control form-control-sm" id="msAcc">').append(d.accounts.map(function(a) { return $('<option>').val(a.ACC_SQ).text(addr(a)); })).val(String(u.ACC_SQ))
+				.on('change', function() { var a = acc(this.value); $('#msReply').val(a.REPLY_TO || ''); $('#msBcc').val(a.BCC || ''); $('#msContact').val(a.CONTACT || ''); $('#msState').empty().append(pill(a)); });
+		} else if (mine) {
+			$acc = $('<div>').append($('<select class="form-control form-control-sm" id="msAcc" disabled>').append($('<option>').val(mine).text('🔒 내 계정 · ' + addr(acc(mine)))))
+				.append(useMine ? $('<div class="ms-hint">').append('지금은 「' + $('<i>').text(u.ACC_NM).html() + '」 계정으로 나갑니다. <b>저장하면 내 계정으로 바뀝니다.</b>') : '');
+		} else {
+			$acc = $('<div>').text('지금: ' + addr(u));
+		}
+		$f.append('<label for="msAcc">보내는 계정</label>').append($acc)
+			.append('<label for="msName">보내는 이름</label>').append(input('msName', u.FROM_NM || DEF_NM, '', 100))
+			.append('<label for="msReply">답장 받을 주소</label>').append(input('msReply', base.REPLY_TO, '비우면 보내는 주소', 200))
+			.append('<label for="msBcc">숨은 참조</label>').append(input('msBcc', base.BCC, '없음', 200))
+			.append('<label for="msContact">담당자 연락처</label>').append(input('msContact', base.CONTACT, '없음', 100))
+			.append('<label>연결 상태</label>').append($('<div id="msState">').append(pill(useMine ? acc(mine) : u)));
+		var $box = $('<div>').append($f).append($('<div class="ms-hint mt-2">').text('답장·숨은 참조·연락처는 이 메일에만 저장됩니다. 같은 계정을 쓰는 다른 메일은 그대로입니다.'));
+		if (!d.superUser && !mine) {
+			$f.find('input').prop('disabled', true);
+			$box.append($('<div class="ms-note">').append('내 회사 메일(' + $('<i>').text(d.myMail || '없음').html() + ')로 등록된 보내는 계정이 없어 바꿀 수 없습니다.<br>① Google 계정 › 보안 › 2단계 인증 › <b>앱 비밀번호</b>(영문 16자리)를 만들고<br>② 슈퍼관리자에게 시스템관리 › 메일 설정에 등록을 요청해 주세요.'));
+		} else {
+			$box.append($('<div class="ms-note">').append('앱 비밀번호·새 계정·받는 사람은 시스템관리 › 메일 설정에서 합니다. ' + (d.superUser ? '<a href="/admin/system/mail/openMailConf.do" target="_blank" rel="noopener">메일 설정 열기 ›</a>' : '다른 계정은 슈퍼관리자만 고를 수 있습니다.')));
+		}
+		var $btn = $('<div class="d-flex justify-content-end mt-2" style="gap:6px">')
+			.append($('<button type="button" class="btn btn-sm btn-outline-secondary">되돌리기</button>').on('click', paint))
+			.append($('<button type="button" class="btn btn-sm btn-primary" id="msSave">저장</button>').prop('disabled', !d.superUser && !mine).on('click', save));
+		$(st.el).empty().append($box).append($btn);
+	}
+
+	function save() {
+		post('/admin/my/saveMailSenderData.do', { USE_CD: st.cur, ACC_SQ: $('#msAcc').val(), FROM_NM: $('#msName').val(), REPLY_TO: $('#msReply').val(), BCC: $('#msBcc').val(), CONTACT: $('#msContact').val() }, function() {
+			load();
+			if (typeof st.saved === 'function') st.saved();
+			bootbox.alert('저장했습니다. 다음에 보내는 메일부터 적용됩니다.');
+		});
+	}
+
+	function paintHist() {
+		$('#msHistCnt').text(st.data.hist.length || '');
+		if (!st.hist) return;
+		var $t = $('<tbody>');
+		st.data.hist.forEach(function(h) { $t.append($('<tr>').append($('<td class="text-nowrap">').text(h.REG_DT)).append($('<td class="text-nowrap">').text(h.EMPLY_NM || h.EMPLY_ID || '')).append($('<td>').text(h.TARGET + ' · ' + h.SUMMARY))); });
+		if (!st.data.hist.length) $t.append('<tr><td colspan="3" class="cal-empty">아직 바꾼 기록이 없습니다.</td></tr>');
+		$(st.hist).empty().append($('<div class="table-responsive" style="max-height:50vh">').append($('<table class="table table-sm cal-table mb-0"><thead><tr><th>일시</th><th>누가</th><th>무엇을</th></tr></thead></table>').append($t)));
+	}
+
+	function tab(key) {
+		$('#msTabs .cate-tab').each(function() { var on = $(this).attr('data-tab') === key; $(this).toggleClass('active', on).attr('aria-selected', on); });
+		$('#msModal [data-ms]').each(function() { $(this).prop('hidden', $(this).attr('data-ms') !== key); });
+	}
+	$(document).on('click', '#msTabs .cate-tab', function() { tab($(this).attr('data-tab')); });
+
+	return {
+		render: function(el, uses, histEl, saved) { st = { el: el, uses: uses, hist: histEl, saved: saved, cur: uses[0] }; load(); },
+		open: function(title, uses) {
+			st = { el: '#msForm', uses: uses, hist: '#msHist', cur: uses[0] };
+			$('#msTitle').text('⚙ 보내는 메일 설정 · ' + title);
+			tab('form');
+			post('/admin/my/mailSenderData.do', { USES: uses.join(',') }, function(r) { st.data = r; paint(); paintHist(); $('#msModal').modal('show'); });
+		}
+	};
+})();
+</script>

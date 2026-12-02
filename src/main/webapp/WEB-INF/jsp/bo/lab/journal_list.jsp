@@ -48,7 +48,8 @@
 
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_open.jspf"%>
 				<%-- 연구일지는 '연구소 관리' 메뉴 안의 화면이다: 연구팀 → 연구과제(이 화면) → 연구일지(이 화면) --%>
-				<div class="card-header"><h3 class="card-title bTitle"><b>연구소 관리</b></h3></div>
+				<div class="card-header d-flex align-items-center"><h3 class="card-title bTitle"><b>연구소 관리</b></h3>
+					<div class="bo-actions"><button type="button" class="btn btn-sm btn-outline-secondary ms-gear" onclick="mailSender.open('연구일지', ['LAB_REQ', 'LAB_RESEND', 'LAB_CLOSE', 'LAB_CEO']);">⚙ 보내는 메일 설정</button></div></div>
 				<div class="card-body">
 					<div class="lab-crumb small text-muted mb-1" id="crumb"></div>
 					<div class="lab-view" id="viewProject" style="display:none;"></div>
@@ -114,6 +115,7 @@
 	</div>
 
 	<%@ include file="/WEB-INF/jsp/bo/boinclude/page_script.jspf"%>
+	<%@ include file="/WEB-INF/jsp/bo/boinclude/include_mail_sender.jspf"%>
 	<script>$(function() { hrDriveGear('LAB'); }); // 드라이브 폴더·파일 이름 규칙 ⚙</script>
 	<script>
 	var STATUS = { DRAFT: '작성 중', SUBMITTED: '결재 중', APPROVED: '결재 완료', CLOSED: '마감' };

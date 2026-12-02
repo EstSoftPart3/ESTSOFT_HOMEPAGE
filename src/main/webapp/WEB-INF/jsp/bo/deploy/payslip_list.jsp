@@ -171,15 +171,10 @@
 				<div class="cate-tabs" id="confTabs" role="tablist" aria-label="설정 구분"></div>
 				<div class="modal-body">
 					<div data-pane="account">
-						<div class="ps-form">
-							<label>보내는 계정</label><div id="cAccount"></div>
-							<label>보내는 사람</label><div id="cFrom"></div>
-							<label>답장 · 숨은 참조</label><div id="cReplyBcc"></div>
-							<label>담당자 연락처</label><div id="cContact"></div>
-							<label>연결 상태</label><div id="cVerified"></div>
-						</div>
-						<div class="ps-note mt-3 mx-0">보내는 계정(Gmail·앱 비밀번호·답장·숨은 참조·연락처)은 <b>시스템관리 › 메일 설정</b>에서 바꿉니다.
-							<c:choose><c:when test="${superUser}"><a href="/admin/system/mail/openMailConf.do" class="ml-1">메일 설정 열기 ›</a></c:when><c:otherwise><span class="ml-1">바꿀 일이 있으면 슈퍼관리자에게 요청해 주세요.</span></c:otherwise></c:choose></div>
+						<%-- 공통 조각 include_mail_sender.jspf 가 그린다 --%>
+						<div id="psSender"></div>
+						<div class="small text-muted mt-3 mb-1">이 메일 설정 이력</div>
+						<div id="psSenderHist"></div>
 					</div>
 					<div data-pane="body" hidden>
 						<div class="ps-two">
@@ -214,6 +209,7 @@
 	</div>
 
 	<%@ include file="/WEB-INF/jsp/bo/boinclude/page_script.jspf"%>
+	<%@ include file="/WEB-INF/jsp/bo/boinclude/include_mail_sender.jspf"%>
 
 	<script>
 	var TYPE_NM = { REGULAR: '정규', PROBATION: '수습', SPECIAL: '특고프리', BIZ: '사업자프리', EMP_INS: '고용보험알바', ETC: '기타계약', EXTERNAL: '외부업체' };
@@ -248,6 +244,7 @@
 		$('#btnDefault').on('click', function() { bootbox.confirm('제목과 내용을 처음 기본 문구로 바꿀까요? 저장을 눌러야 반영됩니다.', function(ok) { if (ok) setBody(conf.DEFAULT_SUBJECT, conf.DEFAULT_BODY); }); });
 		$('#cSubject').on('input', paintPreview);
 		$('#confModal').on('hidden.bs.modal', function() { clearInterval(pvTimer); load(); });
+		$('#msModal').on('hidden.bs.modal', function() { if (page === 'tax') loadTax(); });
 		$('#pageTabs').on('click', '.cate-tab', function() { showPage($(this).attr('data-tab')); });
 		$('#btnTaxXl').on('click', function() { window.open('/admin/pay/slip/taxExcel.do?YM=' + ym, '_blank'); });
 		$('#btnTaxSave').on('click', saveTax);
@@ -302,7 +299,7 @@
 			$('#taxSent').attr('class', 'dp-pill ' + (!last ? (pv.CLOSED ? 'warn' : '') : last.RESULT === 'OK' ? 'ok' : 'bad'))
 				.text(!last ? (pv.CLOSED ? '마감됨 · 세무서 미발송' : '작성중 · 미발송') : (last.RESULT === 'OK' ? '📧 보냄 ' : '📧 실패 ') + last.REG_DT);
 			$('#tTo').text(taxConf.TO_ADDR || '없음 (메일 설정에서 넣어 주세요)');
-			$('#tAccount').text('보내는 계정: ' + (taxConf.ACC_NM || '') + ' <' + (taxConf.FROM_ADDR || '') + '> · 답장·숨은 참조도 그 계정 설정을 씁니다(시스템관리 › 메일 설정).');
+			$('#tAccount').text('보내는 계정: ' + (taxConf.ACC_NM || '') + ' <' + (taxConf.FROM_ADDR || '') + '> · 계정·답장·숨은 참조는 위 「⚙ 보내는 메일 설정」에서 바꿉니다.');
 			$('#tSubject').val(taxConf.SUBJECT);
 			$('#tBody').val(htmlText(taxConf.BODY));
 			$('#tSaved').text(taxConf.REG_DT ? '저장 ' + taxConf.REG_DT : '아직 저장 전 (기본 문구)');
@@ -533,22 +530,20 @@
 	// ── 보내는 메일 설정 ──
 
 	function openConf() {
+		// 세무서 자료 탭은 세무서 메일의 보내는 설정만(문구는 탭 안에서 고친다)
+		if (page === 'tax') { mailSender.open('세무서 급여 자료', ['TAX']); return; }
 		hrPost('/admin/pay/slip/confData.do', {}, function(res) {
 			conf = res.result;
 			$('#cVars').empty().append(conf.VARS.map(function(v) { return $('<button type="button" class="ps-var">').text('{' + v + '}').on('click', function() { insertVar('{' + v + '}'); }); }));
 			$('#cSubject').val(conf.SUBJECT);
 			paintConf();
 			showConfTab('account');
+			mailSender.render('#psSender', ['PAYSLIP', 'PAYSLIP_TEST'], '#psSenderHist', reloadConf);
 			$('#confModal').modal('show');
 		});
 	}
 
 	function paintConf() {
-		$('#cAccount').text(conf.ACC_NM || '');
-		$('#cFrom').text((conf.FROM_NM || '') + ' <' + (conf.FROM_ADDR || '주소 없음') + '>');
-		$('#cReplyBcc').text((conf.REPLY_TO || '(보내는 주소)') + ' · ' + (conf.BCC || '없음'));
-		$('#cContact').text(conf.CONTACT || '없음');
-		$('#cVerified').empty().append(conf.VERIFIED_YN === 'Y' ? $('<span class="dp-pill ok">').text('연결됨 · ' + (conf.VERIFIED_DT || '')) : $('<span class="dp-pill bad">').text(conf.VERIFY_MSG ? '실패 · ' + conf.VERIFY_MSG : '연결 확인 필요'));
 		var $h = $('#histBody').empty();
 		conf.hist.forEach(function(h) {
 			var $act = $('<td>');

@@ -127,8 +127,11 @@ public class MailConfService {
 		Map<String, Object> a = mapper.selectAccountOfUse(use);
 		if (a == null) throw new IllegalArgumentException("메일 설정에 '" + use + "' 메일이 없습니다. 시스템관리 › 메일 설정을 확인해 주세요.");
 		if (!str(a.get("USE_FROM_NM")).isEmpty()) a.put("FROM_NM", a.get("USE_FROM_NM")); // 보내는 이름은 메일마다, 비면 계정 값
+		for (String k : SENDER_KEYS) if (a.get("USE_" + k) != null) a.put(k, a.get("USE_" + k)); // 답장·숨은 참조·연락처: NULL 이면 계정 값, '' 이면 없음
 		return a;
 	}
+
+	private static final String[] SENDER_KEYS = { "REPLY_TO", "BCC", "CONTACT" };
 
 	/** 1번 계정에 앱 비밀번호가 없으면 서버 설정 파일 계정 */
 	private boolean server(Map<String, Object> a) {
@@ -387,6 +390,98 @@ public class MailConfService {
 		mapper.updateAccount(q);
 		hist(accNm + " 계정", String.join(", ", changed), loginId);
 		return cur.get("ACC_SQ");
+	}
+
+	// ── 각 화면의 ⚙ 보내는 메일 설정(plans/mail-conf-screen-spec.html). 화면 권한은 컨트롤러가 거른다 ──
+
+	/** 보내는 계정을 고를 수 있는지: 슈퍼관리자는 모든 계정, 그 밖에는 본인 계정만 */
+	static boolean canPick(boolean superUser, String accSq, String mineSq) {
+		return superUser || (!mineSq.isEmpty() && mineSq.equals(accSq));
+	}
+
+	/** 본인 계정 = 보내는 주소가 로그인 계정의 회사 메일과 같은 계정. 없으면 null */
+	private Map<String, Object> mine(String loginId) {
+		String my = str(mapper.selectMyMail(loginId)).trim();
+		if (my.isEmpty()) return null;
+		for (Map<String, Object> a : mapper.selectAccounts()) if (my.equalsIgnoreCase(fromAddr(a).trim())) return a;
+		return null;
+	}
+
+	private Map<String, Object> pickable(Map<String, Object> a) {
+		Map<String, Object> v = new HashMap<>();
+		for (String k : new String[] { "ACC_SQ", "ACC_NM", "REPLY_TO", "BCC", "CONTACT", "VERIFIED_YN" }) v.put(k, a.get(k));
+		v.put("FROM_ADDR", fromAddr(a));
+		return v;
+	}
+
+	/** 그 메일들의 지금 보내는 설정 + 고를 수 있는 계정 + 이 메일들의 설정 이력 */
+	public Map<String, Object> senders(List<String> uses, String loginId, boolean superUser) {
+		List<Map<String, Object>> list = new ArrayList<>();
+		List<String> names = new ArrayList<>();
+		for (String use : uses) {
+			String[] d = def(use);
+			Map<String, Object> v = accountInfo(use);
+			v.keySet().removeIf(k -> k.startsWith("USE_"));
+			v.put("USE_CD", d[0]);
+			v.put("NM", d[2]);
+			v.put("WHEN", d[3]);
+			list.add(v);
+			names.add(d[2]);
+		}
+		Map<String, Object> my = mine(loginId);
+		List<Map<String, Object>> accs = new ArrayList<>();
+		if (superUser) for (Map<String, Object> a : mapper.selectAccounts()) accs.add(pickable(a));
+		else if (my != null) accs.add(pickable(my));
+		List<Map<String, Object>> hist = new ArrayList<>();
+		for (Map<String, Object> h : mapper.selectHist()) if (names.contains(str(h.get("TARGET")))) hist.add(h);
+		Map<String, Object> out = new HashMap<>();
+		out.put("uses", list);
+		out.put("accounts", accs);
+		out.put("mine", my == null ? null : my.get("ACC_SQ"));
+		out.put("myMail", mapper.selectMyMail(loginId));
+		out.put("superUser", superUser);
+		out.put("hist", hist);
+		return out;
+	}
+
+	/** 화면에서 저장: 그 메일의 계정·보내는 이름·답장·숨은 참조·연락처만. 받는 사람·앱 비밀번호는 시스템관리 › 메일 설정에서 */
+	public void saveSender(Map<String, Object> p, String loginId, boolean superUser) {
+		String use = str(p.get("USE_CD"));
+		String[] def = def(use);
+		String accSq = str(p.get("ACC_SQ"));
+		Map<String, Object> acc = null;
+		for (Map<String, Object> a : mapper.selectAccounts()) if (str(a.get("ACC_SQ")).equals(accSq)) acc = a;
+		require(acc != null, "보내는 계정을 골라 주세요.");
+		Map<String, Object> my = mine(loginId);
+		require(canPick(superUser, accSq, my == null ? "" : str(my.get("ACC_SQ"))),
+				my == null ? "내 회사 메일로 등록된 보내는 계정이 없어 바꿀 수 없습니다. 슈퍼관리자에게 등록을 요청해 주세요." : "본인 계정만 고를 수 있습니다.");
+		String name = str(p.get("FROM_NM")).trim(), reply = str(p.get("REPLY_TO")).trim(), bcc = str(p.get("BCC")).trim(), contact = str(p.get("CONTACT")).trim();
+		require(!name.isEmpty() && name.length() <= 100, "보내는 이름을 1~100자로 입력해 주세요.");
+		require(reply.isEmpty() || EMAIL.matcher(reply).matches() && reply.length() <= 200, "답장 받을 주소를 확인해 주세요.");
+		require(bcc.isEmpty() || EMAIL.matcher(bcc).matches() && bcc.length() <= 200, "숨은 참조 주소를 확인해 주세요.");
+		require(contact.length() <= 100, "담당자 연락처는 100자까지입니다.");
+		Map<String, Object> old = accountInfo(use);
+		String[] now = { reply, bcc, contact }, label = { "답장", "숨은 참조", "연락처" };
+		List<String> changed = new ArrayList<>();
+		if (!accSq.equals(str(old.get("ACC_SQ")))) changed.add("보내는 계정 " + old.get("ACC_NM") + " → " + acc.get("ACC_NM"));
+		if (!name.equals(str(old.get("FROM_NM")))) changed.add("보내는 이름 " + or(old.get("FROM_NM")) + " → " + name);
+		Map<String, Object> q = new HashMap<>();
+		for (int i = 0; i < SENDER_KEYS.length; i++) {
+			String k = SENDER_KEYS[i];
+			if (!now[i].equals(str(old.get(k)))) changed.add(label[i] + " " + or(old.get(k)) + " → " + or(now[i]));
+			q.put(k, now[i].equals(str(acc.get(k))) ? null : now[i]); // 계정 값과 같으면 계정을 따른다
+		}
+		if (changed.isEmpty()) return;
+		q.put("USE_CD", use);
+		q.put("ACC_SQ", acc.get("ACC_SQ"));
+		q.put("FROM_NM", name);
+		q.put("EMPLY_ID", loginId);
+		mapper.updateUseSender(q);
+		hist(def[2], "(화면) " + String.join(" · ", changed), loginId);
+	}
+
+	private static String or(Object v) {
+		return str(v).isEmpty() ? "없음" : str(v);
 	}
 
 	/** Gmail 에 로그인만 해 본다. 결과는 계정 연결 상태와 이력에 남기고, 실패면 이유를 오류로 돌려준다 */

@@ -12,6 +12,7 @@ public interface BoMailMapper {
 	public int updateVerified(Map<String, Object> param);						//ACC_SQ, VERIFIED_YN, VERIFY_MSG
 	public List<Map<String, Object>> selectUses();								//USE_CD, ACC_SQ, TO_LIST
 	public int updateUse(Map<String, Object> param);							//USE_CD, ACC_SQ, TO_LIST, EMPLY_ID
+	public int updateUseSender(Map<String, Object> param);						//USE_CD, ACC_SQ, FROM_NM, REPLY_TO·BCC·CONTACT(null = 계정 값), EMPLY_ID
 	public List<Map<String, Object>> selectUsers();								//받는 사람·보내는 계정 고르기용 계정 목록
 	public List<Map<String, Object>> selectUserMails(List<String> ids);			//EMPLY_ID → EMPLY_NM, EMPLY_EMAIL
 	public String selectMyMail(String emplyId);

@@ -156,6 +156,7 @@
 	<h3 class="card-title bTitle"><b>모집 관리</b></h3>
 	<div class="bo-actions">
 		<button type="button" class="btn btn-sm btn-outline-primary" id="calBtn" title="구글 캘린더(est.part2)의 모집·인터뷰 가져오기 — 매일 09~18시 매시 배치 때도 자동">📅 캘린더</button>
+		<button type="button" class="btn btn-sm btn-outline-secondary ms-gear" onclick="mailSender.open('모집 관리', ['RECRUIT_INTV']);">⚙ 보내는 메일 설정</button>
 		<button type="button" class="btn btn-sm btn-primary" id="addBtn">+ 모집 등록</button>
 	</div>
 </div>
@@ -203,6 +204,7 @@
 </div>
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_close.jspf"%>
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_script.jspf"%>
+<%@ include file="/WEB-INF/jsp/bo/boinclude/include_mail_sender.jspf"%>
 <script>
 var PATH = location.pathname, D = null, VIEW = 'cal', ST_CHK = { OPEN: true, APPLY: true, FILLED: true, CLOSED: false, MISS: false }, PP_CHK = { WAIT: true, FUTURE: true, SOON: true };
 var STATUS = { OPEN: '모집중', APPLY: '지원 진행', FILLED: '충원 완료', CLOSED: '마감' };

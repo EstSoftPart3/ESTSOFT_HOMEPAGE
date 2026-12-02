@@ -37,6 +37,7 @@
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_open.jspf"%>
 				<div class="card-header d-flex align-items-center"><h3 class="card-title bTitle"><b>계정관리</b></h3>
 					<div class="bo-actions">
+						<button type="button" class="btn btn-sm btn-outline-secondary ms-gear" onclick="mailSender.open('계정관리', ['GRANT', 'GRANT_REQ']);">⚙ 보내는 메일 설정</button>
 						<button type="button" class="btn btn-sm btn-outline-secondary" onclick="downloadCsv();"><i class="fas fa-file-excel" aria-hidden="true"></i> 엑셀 내려받기</button>
 						<button type="button" class="btn btn-sm btn-primary" onclick="openIssue();"><i class="fas fa-plus" aria-hidden="true"></i> 계정 발급</button>
 					</div>
@@ -153,6 +154,7 @@
 	</div>
 
 	<%@ include file="/WEB-INF/jsp/bo/boinclude/page_script.jspf"%>
+	<%@ include file="/WEB-INF/jsp/bo/boinclude/include_mail_sender.jspf"%>
 	<script>
 	hrFillSelect('#cSex', 'MEM_GENDER', ['', '']);
 	var data = { accounts: [], pending: [], roles: [] }, tab = 'staff', leftOnly = false, card = null, pendingPick = null, done = [];
