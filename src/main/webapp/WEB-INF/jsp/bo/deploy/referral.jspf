@@ -66,18 +66,32 @@ function refDt(d) { return d ? d.substring(2, 4) + '/' + Number(d.substring(5, 7
 var REF_WAY = { CORP: '법인사업자', BIZ: '개인사업자', PERSON: '개인 3.3%' };
 function refOutNm(way) { return way === 'PERSON' ? '개인 3.3%' : '사업자 지급'; }
 // 회차 상태 글자와 색. OUT = 추천인이 퇴사해 급여 밖(지급 방식대로)으로 나감
+// 추천비는 급여가 아니라 「급여」 글자는 빼고(12/2), 퇴사한 추천인 몫만 지급 방식을 붙인다
 function refState(s) {
-	var pay = s.OUT ? refOutNm(s.WAY) : '급여';
+	var pay = s.OUT ? ' ' + refOutNm(s.WAY) : '';
+	if (refLate(s)) return ['rf-bad', refYm(s.YM) + pay + ' 미지급'];
 	switch (s.STATUS) {
-		case 'PAID': return ['rf-ok', refYm(s.YM) + ' ' + pay + ' 지급완료'];
-		case 'NOW': return [s.OUT ? 'rf-out' : 'rf-next', refYm(s.YM) + ' ' + pay + ' (이번 달)'];
-		case 'NEXT': return [s.OUT ? 'rf-out' : 'rf-next', (s.ACHIEVE_DT && !s.ADJ ? '~' + refDt(s.ACHIEVE_DT) + ' → ' : '') + refYm(s.YM) + ' ' + pay];
-		case 'LATER': return ['rf-mut', (s.ACHIEVE_DT && !s.ADJ ? '~' + refDt(s.ACHIEVE_DT) + ' → ' : '') + refYm(s.YM) + ' ' + pay];
+		case 'PAID': return ['rf-ok', refYm(s.YM) + pay + ' 지급완료'];
+		case 'NOW': return [s.OUT ? 'rf-out' : 'rf-next', refYm(s.YM) + pay + ' 지급 예정(이번 달)'];
+		case 'NEXT': return [s.OUT ? 'rf-out' : 'rf-next', (s.ACHIEVE_DT && !s.ADJ ? '~' + refDt(s.ACHIEVE_DT) + ' → ' : '') + refYm(s.YM) + pay + ' 지급 예정'];
+		case 'LATER': return ['rf-mut', (s.ACHIEVE_DT && !s.ADJ ? '~' + refDt(s.ACHIEVE_DT) + ' → ' : '') + refYm(s.YM) + pay + ' 지급 예정'];
 		case 'STOP': return ['rf-bad', '중지 · ' + (s.STOP_REASON || '')];
 		default:
 			var left = s.TARGET ? Math.max(0, Number(s.TARGET) - Number(s.WORKED || 0)) : 0;
 			return ['rf-bad', (s.WHY || '못 채움') + (left ? ' · ' + left + '일 남음' : '')];
 	}
+}
+// 지급 예정 달이 지났는데 아직 지급완료(그 달 마감)가 아닌 회차
+function refLate(s) { return s.STATUS === 'NOW' && s.YM && s.YM < moment().format('YYYY-MM'); }
+// 지급 상태 한 마디와 사유(지급 안 된 회차만)
+function refPayState(s) {
+	if (s.STATUS === 'PAID') return ['rf-ok', '지급완료', ''];
+	if (refLate(s)) return ['rf-bad', '미지급', s.YM.substring(0, 4) + '년 ' + Number(s.YM.substring(5, 7)) + '월 마감 전이라 아직 지급 처리가 안 됐어요(마감하면 지급완료)'];
+	if (s.STATUS === 'NOW') return ['rf-next', '이번 달 지급', ''];
+	if (s.STATUS === 'NEXT' || s.STATUS === 'LATER') return [s.STATUS === 'NEXT' ? 'rf-next' : 'rf-mut', '지급 예정', s.ACHIEVE_DT && !s.ADJ ? refDt(s.ACHIEVE_DT) + ' 근무 채우면 지급' : ''];
+	if (s.STATUS === 'STOP') return ['rf-bad', '지급중지', s.STOP_REASON || '사유 없음'];
+	var left = s.TARGET ? Math.max(0, Number(s.TARGET) - Number(s.WORKED || 0)) : 0;
+	return ['rf-bad', '지급 안 함', (s.WHY || '조건 못 채움') + (left ? ' · ' + left + '일 남음' : '')];
 }
 function refSums(l) {
 	var got = 0, rest = 0;
@@ -109,15 +123,15 @@ function refBoard(l, kind) {
 	if (!l.REFERRER_SQ) $c.append($('<div class="rf-row">').append($('<div class="rf-cap bad" style="grid-column:1/4">').text('추천인이 비어 있어 지급되지 않습니다.')));
 	l.steps.forEach(function(s) {
 		var st = refState(s), pct = 0, cap = st[1], barCls = '', capCls = '';
-		if (s.STATUS === 'PAID') { pct = 100; barCls = capCls = 'ok'; cap = refYm(s.YM) + ' ' + (s.OUT ? refOutNm(s.WAY) : '급여') + '로 지급 완료'; }
+		if (s.STATUS === 'PAID') { pct = 100; barCls = capCls = 'ok'; cap = refYm(s.YM) + (s.OUT ? ' ' + refOutNm(s.WAY) : '') + ' 지급완료'; }
 		else if (s.TARGET) { // 누적 근무 조건: 근무한 날 / 채울 날
 			var w = Number(s.WORKED || 0), t = Number(s.TARGET), left = Math.max(0, t - w);
 			pct = Math.min(100, Math.round(w * 100 / t));
-			cap = (w >= t ? '근무 ' + t + '일 채움 ✓' : '근무 ' + w + ' / ' + t + '일 · ' + pct + '%') +(s.STATUS === 'MISS' ? ' — ' + (s.WHY || '못 채움') + '으로 ' + left + '일 모자람' : left ? ' · ' + left + '일 남음' : '') + (s.YM && s.STATUS !== 'MISS' ? ' → ' + refYm(s.YM) + ' 급여' : '');
+			cap = (w >= t ? '근무 ' + t + '일 채움 ✓' : '근무 ' + w + ' / ' + t + '일 · ' + pct + '%') +(s.STATUS === 'MISS' ? ' — ' + (s.WHY || '못 채움') + '으로 ' + left + '일 모자람' : left ? ' · ' + left + '일 남음' : '') + (s.YM && s.STATUS !== 'MISS' ? ' → ' + refYm(s.YM) + ' 지급 예정' : '');
 		} else if (s.ACHIEVE_DT && l.BASE_DT) { // 날짜 조건: 투입일 ~ 달성일
 			var a = moment(l.BASE_DT), z = moment(s.ACHIEVE_DT);
 			pct = z.isAfter(a) ? Math.max(0, Math.min(100, Math.round(today.diff(a, 'days') * 100 / z.diff(a, 'days')))) : 100;
-			cap = refDt(s.ACHIEVE_DT) + ' 달성 · ' + pct + '%' + (s.YM ? ' → ' + refYm(s.YM) + ' 급여' : '');
+			cap = refDt(s.ACHIEVE_DT) + ' 달성 · ' + pct + '%' + (s.YM ? ' → ' + refYm(s.YM) + ' 지급 예정' : '');
 		} else if (s.STATUS === 'NOW') pct = 100;
 		if (s.STATUS === 'MISS') barCls = capCls = 'bad';
 		if (s.STATUS === 'STOP') { barCls = 'off'; capCls = ''; }
@@ -185,15 +199,17 @@ function refPick(title, self, done, self2) {
 }
 // 지급 · 지급중지 창
 function refPopup(l) {
-	var $t = $('<table class="table table-sm cal-table rf-step mb-2">').append('<thead><tr><th>회차</th><th class="dp-num">금액</th><th>지급</th><th>상태</th><th></th></tr></thead>'), $b = $('<tbody>').appendTo($t);
+	// 회차 · 금액 · 지급 예정(달) · 지급 상태 · 사유(지급 안 된 회차만: 예정 달이 지났는데 미지급·중지·조건 못 채움)
+	var $t = $('<table class="table table-sm cal-table rf-step mb-2">').append('<thead><tr><th>회차</th><th class="dp-num">금액</th><th>지급 예정</th><th>지급 상태</th><th>사유</th><th></th></tr></thead>'), $b = $('<tbody>').appendTo($t);
 	l.steps.forEach(function(s) {
-		var st = refState(s), $act = $('<td class="text-nowrap">');
+		var st = refPayState(s), $act = $('<td class="text-nowrap">');
 		if (s.STATUS === 'STOP') $act.append($('<button type="button" class="btn btn-sm btn-outline-success py-0">').text('지급').on('click', function() { refStop(l, s.STEP, s.MONTHS, false); }));
 		else if (s.STATUS !== 'PAID' && s.STATUS !== 'MISS') $act.append($('<button type="button" class="btn btn-sm btn-outline-danger py-0">').text(s.OUT ? '삭제' : '지급중지').on('click', function() { refStop(l, s.STEP, s.MONTHS, true); }));
 		if (l.REFERRER_SQ) $act.append(' ').append($('<button type="button" class="btn btn-sm btn-outline-primary py-0">').text('조정').attr('title', s.STATUS === 'PAID' ? '실제로 안 나간 회차면 열린 지급 달로 옮겨요' : '').on('click', function() { refAdj(l, s); }));
-		$b.append($('<tr>').toggleClass('table-danger', s.STATUS === 'STOP').append($('<td>').text(s.STEP),
+		$b.append($('<tr>').toggleClass('table-danger', s.STATUS === 'STOP').toggleClass('table-warning', refLate(s)).append($('<td>').text(s.STEP),
 			$('<td class="dp-num">').text(dpWon(s.AMT)).append(s.ADJ ? $('<div class="small text-primary">').text('조정 · ' + (s.ADJ_REASON || '')) : ''),
-			$('<td>').text(s.YM ? refYm(s.YM) + (s.OUT ? ' ' + refOutNm(s.WAY) : '') : '—'), $('<td>').addClass(st[0]).text(st[1]), $act));
+			$('<td>').text(s.YM ? s.YM.substring(0, 4) + '년 ' + Number(s.YM.substring(5, 7)) + '월' + (s.OUT ? ' · ' + refOutNm(s.WAY) : '') : '—'),
+			$('<td>').addClass(st[0]).text(st[1]), $('<td class="small">').addClass(st[2] && st[0] === 'rf-bad' ? 'text-danger' : 'text-muted').text(st[2]), $act));
 	});
 	if (!l.steps.length) $b.append($('<tr>').append($('<td colspan="5" class="text-muted">').text(l.REFERRER_SQ ? '투입 기록이 없어 회차를 셀 수 없습니다.' : '추천인을 넣으면 회차가 생깁니다.')));
 	var sm = refSums(l), $m = $('<div>').append(

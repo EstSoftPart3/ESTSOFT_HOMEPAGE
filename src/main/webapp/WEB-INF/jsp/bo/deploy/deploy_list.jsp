@@ -1106,7 +1106,7 @@
 		if (!list.length) boEmpty($b, '추천비를 받는 추천인이 없습니다. 추천인재 칸(💰)에서 추천인을 넣으면 여기에 모입니다.');
 		// 회차 한 칸: 회차·지급 달·금액, 색 = 상태(초록 지급완료 · 파랑 이번/다음 · 주황 퇴사 후 지급 · 회색 그 뒤 · 빨강 중지/못 채움). 마우스를 올리면 상태 글
 		function pill(s) {
-			var st = refState(s), ic = { PAID: '✓', NOW: '●', NEXT: '→', LATER: '…', STOP: '✕', MISS: '✕' }[s.STATUS] || '';
+			var st = refState(s), ic = refLate(s) ? '!' : { PAID: '✓', NOW: '●', NEXT: '→', LATER: '…', STOP: '✕', MISS: '✕' }[s.STATUS] || '';
 			return $('<span class="rf-pill">').addClass(st[0]).attr('title', st[1]).text(ic + ' ' + s.STEP + (s.YM ? ' ' + refYm(s.YM) : '') + ' ' + dpWon(s.AMT));
 		}
 		list.forEach(function(o) {
@@ -1123,9 +1123,9 @@
 						l.steps.length ? l.steps.map(pill) : $('<span class="text-muted small">').text('회차 없음'));
 				})))
 				.append($('<td class="dp-num">').text(dpWon(got))).append($('<td class="dp-num">').text(dpWon(rest)))
-				.append($('<td>').text(o.left ? REF_WAY[o.links[0].REFERRER_WAY || 'CORP'] : '급여(상여)')));
+				.append($('<td>').text(o.left ? REF_WAY[o.links[0].REFERRER_WAY || 'CORP'] : '상여')));
 		});
-		$('#altView').empty().append($('<div class="small text-muted mb-2">').html('추천비를 받는 사람만 모아 봅니다(퇴사한 추천인도). 회차: <span class="rf-ok">✓ 지급완료</span> · <span class="rf-next">● 이번 달 → 다음</span> · <span class="rf-out">퇴사 후 지급</span> · <span class="rf-mut">… 그 뒤</span> · <span class="rf-bad">✕ 중지·못 채움</span>. 지급 방식은 추천한 사람 이름을 눌러 바꿔요.')).append($t);
+		$('#altView').empty().append($('<div class="small text-muted mb-2">').html('추천비를 받는 사람만 모아 봅니다(퇴사한 추천인도). 회차: <span class="rf-ok">✓ 지급완료</span> · <span class="rf-next">● 이번 달 → 다음</span> · <span class="rf-out">퇴사 후 지급</span> · <span class="rf-mut">… 그 뒤</span> · <span class="rf-bad">! 예정 달 지났는데 미지급 · ✕ 중지·못 채움</span>. 지급 방식은 추천한 사람 이름을 눌러 바꿔요.')).append($t);
 	}
 	// 퇴사일이 기준월인 사람마다 마지막 투입 건
 	function leaversIn() {
