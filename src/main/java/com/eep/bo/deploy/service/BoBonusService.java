@@ -202,7 +202,8 @@ public class BoBonusService {
 					memo.append(e.get("MEMO")).append(' ');
 				}
 			}
-			list.sort(Comparator.comparing(s -> memo.indexOf(str(s.get("PERSON_NM"))) < 0));
+			// Comparator.comparing(인터페이스 static) 은 Spring 3.2 의 ASM 이 못 읽어 기동 실패 → 람다로
+			list.sort((x, y) -> Boolean.compare(memo.indexOf(str(x.get("PERSON_NM"))) < 0, memo.indexOf(str(y.get("PERSON_NM"))) < 0));
 			for (Map<String, Object> s : list) {
 				long amt = BoPayrollService.n(s.get("AMT"));
 				if (amt <= sum) {
