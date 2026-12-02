@@ -1071,9 +1071,12 @@
 			});
 		}
 		// 퇴사자 칩: 인사카드 퇴사일이 기준월인 사람만 모아 본다. 그 달 투입이 없는(먼저 철수한) 사람은 마지막 투입 건 한 줄
+		// 다른 칩(형태·내근·휴직)이 꺼져 있어도 퇴사자는 모두
 		if (checked._LEAVE && !anyChip) {
-			leaversIn().forEach(function(x) { if (!by[x.STAFF_SQ]) { by[x.STAFF_SQ] = [x]; groups.push({ top: x, rows: [x], leaves: [], kind: 'LEAVE' }); } });
-			groups = groups.filter(function(g) { return leavingIn(g.top); });
+			var lg = monthGroups(true).filter(function(g) { return leavingIn(g.top); }), has = {};
+			lg.forEach(function(g) { has[g.top.STAFF_SQ] = 1; });
+			leaversIn().forEach(function(x) { if (!has[x.STAFF_SQ] && matches(x, kw, true)) lg.push({ top: x, rows: [x], leaves: [], kind: 'LEAVE' }); });
+			return lg;
 		}
 		return groups.filter(function(g) { return g.kind ? matches(g.top, kw, true) : g.rows.some(function(x) { return matches(x, kw, anyChip); }); });
 	}
