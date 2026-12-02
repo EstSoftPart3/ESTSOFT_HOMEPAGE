@@ -18,6 +18,8 @@ public final class PayCalc {
 	public static final String FREE = "FREE";
 	/** 외부수수료(개인): 성격은 수수료(영업이익 수수료 칸)지만 계산서가 없어 우리가 급여로 3.3% 떼고 준다 */
 	public static final String FEE_FREE = "FEE_FREE";
+	/** 인재추천 · 개인 3.3%: 퇴사한 추천인에게 우리가 급여로 3.3% 떼고 주는 추천비(사업자면 EXTERNAL_ETC 「인재추천」, 매입) */
+	public static final String REF_FREE = "REF_FREE";
 	// 엑셀 시트 위쪽 고정값(R1, R2). 급여관리 계산기 버튼에서 고치고 TB_EEP_PAYROLL_PARAM_M 에서 읽는다(BoPayrollService.loadParams)
 	static volatile long PROBATION_PAY = 2160000L;
 	static volatile long MEAL = 200000L;
@@ -96,7 +98,7 @@ public final class PayCalc {
 
 	public static String freeDedHow(long pay) {
 		long[] d = freeDed(pay);
-		return "3.3% (일반프리·외부수수료 개인) — 고용·산재 없음\n소득세 지급 " + won(pay) + " × 3% = " + won(d[2]) + " · 지방소득세 10% = " + won(d[3]) + "\n(10원 미만 버림)";
+		return "3.3% (일반프리·외부수수료·인재추천 개인) — 고용·산재 없음\n소득세 지급 " + won(pay) + " × 3% = " + won(d[2]) + " · 지방소득세 10% = " + won(d[3]) + "\n(10원 미만 버림)";
 	}
 
 	/** 특고·일반프리 자동 공제(같은 칸) */
@@ -106,7 +108,7 @@ public final class PayCalc {
 
 	/** 3.3% 만 떼는 형태: 일반프리·외부수수료(개인) */
 	public static boolean isFree33(String type) {
-		return FREE.equals(type) || FEE_FREE.equals(type);
+		return FREE.equals(type) || FEE_FREE.equals(type) || REF_FREE.equals(type);
 	}
 
 	public static long[] freelanceDed(String type, long pay) {

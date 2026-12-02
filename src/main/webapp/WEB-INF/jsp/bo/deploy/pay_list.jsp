@@ -200,7 +200,7 @@
 	<script>
 	var TYPE_NM = hrCodeMap('HR_EMP_TYPE');
 	// 체크 칩: [키, 이름, 고용형태들]. 고용형태는 공통코드(HR_EMP_TYPE) 순서·이름대로, 코드에 없는 형태는 '코드 없음'
-	var CHIPS = [['_FLAG', '확인 필요']].concat(hrAllCodes('HR_EMP_TYPE').map(function(c) { return [c.CD, c.NM, [c.CD]]; })).concat([['_NONE', '코드 없음', []]]);
+	var CHIPS = [['_FLAG', '확인 필요']].concat(hrChipCodes('HR_EMP_TYPE').map(function(c) { return [c.CD, c.NM, [c.CD]]; })).concat([['_NONE', '코드 없음', []]]);
 	var ALLOW = [['MEAL_AMT', '식대'], ['RESEARCH_AMT', '연구비'], ['DRIVE_AMT', '운전보조'], ['CHILD_AMT', '자녀보육'], ['BONUS_AMT', '상여'], ['FUEL_AMT', '유류비']];
 	var DED = [['NP_AMT', '국민연금'], ['HI_AMT', '건강보험'], ['LTC_AMT', '장기요양'], ['EI_AMT', '고용보험'], ['ACC_AMT', '산재'], ['IT_AMT', '소득세'], ['LIT_AMT', '지방소득세'], ['_SETTLE', '정산'], ['MUTUAL_AMT', '상조회비'], ['ETC_DED', '기타공제']];
 	var SETTLES = ['NP_SETTLE', 'HI_SETTLE', 'EI_SETTLE', 'LTC_SETTLE', 'IT_SETTLE', 'LIT_SETTLE'];
@@ -686,7 +686,7 @@
 
 	// 다른 계약: 정규·수습 직원에게 함께 걸린 기타·외부 계약(매입처에 주는 돈). 우리 급여·급여명세서에 들어가지 않는다
 	// 본인 계약(급여로 본인에게): 정규·수습·특고프리·일반프리·사업자프리·고용보험알바. 그 밖(기타계약·외부)은 업체 몫
-	var OWN = ['REGULAR', 'PROBATION', 'SPECIAL', 'FREE', 'FEE_FREE', 'BIZ', 'EMP_INS'];
+	var OWN = ['REGULAR', 'PROBATION', 'SPECIAL', 'FREE', 'FEE_FREE', 'REF_FREE', 'BIZ', 'EMP_INS'];
 	function isOwnT(t) { return OWN.indexOf(t) >= 0; }
 	function isFeeT(t) { return String(t || '').indexOf('EXTERNAL_MCS') === 0; }
 	function isOther(r, d) { var t = typeOf(d) || r.EMP_TYPE_CD; return !isOwnT(t) && r.DETAILS.some(function(x) { return isOwnT(typeOf(x)); }); }

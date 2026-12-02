@@ -52,6 +52,7 @@ function refLoad(base, redraw) {
 		REF.byPerson = {};
 		REF.byRef = {};
 		REF.links.forEach(function(l) {
+			(l.steps || []).forEach(function(s) { s.WAY = l.REFERRER_WAY; });
 			REF.byPerson[l.STAFF_SQ] = l;
 			if (l.REFERRER_SQ) (REF.byRef[l.REFERRER_SQ] = REF.byRef[l.REFERRER_SQ] || []).push(l);
 		});
@@ -61,9 +62,12 @@ function refLoad(base, redraw) {
 }
 function refYm(ym) { return ym ? ym.substring(2, 4) + '/' + Number(ym.substring(5, 7)) : ''; }
 function refDt(d) { return d ? d.substring(2, 4) + '/' + Number(d.substring(5, 7)) + '/' + Number(d.substring(8, 10)) : ''; }
-// 회차 상태 글자와 색. OUT = 추천인이 퇴사해 외부기타로 나감
+// 퇴사한 추천인에게 주는 지급 방식(12/2): 사업자 = 인재추천(매입), 개인 3.3% = 급여로 3.3% 떼고
+var REF_WAY = { CORP: '법인사업자', BIZ: '개인사업자', PERSON: '개인 3.3%' };
+function refOutNm(way) { return way === 'PERSON' ? '개인 3.3%' : '사업자 지급'; }
+// 회차 상태 글자와 색. OUT = 추천인이 퇴사해 급여 밖(지급 방식대로)으로 나감
 function refState(s) {
-	var pay = s.OUT ? '외부기타' : '급여';
+	var pay = s.OUT ? refOutNm(s.WAY) : '급여';
 	switch (s.STATUS) {
 		case 'PAID': return ['rf-ok', refYm(s.YM) + ' ' + pay + ' 지급완료'];
 		case 'NOW': return [s.OUT ? 'rf-out' : 'rf-next', refYm(s.YM) + ' ' + pay + ' (이번 달)'];
@@ -91,7 +95,7 @@ function refCard(l, head) {
 		h += '<div><span>' + dpEsc(s.STEP) + ' · ' + dpWon(s.AMT) + '</span><span class="' + st[0] + '">' + dpEsc(st[1]) + '</span></div>';
 	});
 	h += '</div><div class="dp-sec"><div class="s"><span>받음 ' + dpWon(sm.got) + ' · 남음 ' + dpWon(sm.rest) + '</span><span>받는 사람 ' + dpEsc(l.REFERRER_NM || '—') + '</span></div>';
-	if (l.REFERRER_LEFT) h += '<div class="s"><span class="rf-out">퇴사한 추천인 · 외부기타 지급</span><span></span></div>';
+	if (l.REFERRER_LEFT) h += '<div class="s"><span class="rf-out">퇴사한 추천인 · ' + refOutNm(l.REFERRER_WAY) + '</span><span></span></div>';
 	return h + '<div class="s"><span>누르면 지급 · 지급중지</span><span></span></div></div></div>';
 }
 // 투입 상세 추천인 탭: 회차마다 진행 막대(근무 일수·날짜) + 「지급 / 지급 안 함」. 지급 안 함 = 지급중지(사유 필수, 그 회차는 급여 상여에서 빠짐)
@@ -99,13 +103,13 @@ function refBoard(l, kind) {
 	var sm = refSums(l), all = sm.got + sm.rest, today = moment();
 	var $c = $('<div class="rf-board">').css('--rf', kind === 'by' ? '#0e7490' : '#7c3aed');
 	$c.append($('<div class="rf-bh">').append($('<div>').append($('<b>').text(kind === 'by' ? (l.REFERRER_NM || '추천인 미지정') + ' → ' + l.STAFF_NM : l.STAFF_NM + ' 추천'),
-			$('<small>').text((l.BASE_DT ? refDt(l.BASE_DT) + ' 투입' : '투입 기록 없음') + ' · 받는 사람 ' + (l.REFERRER_NM || '—') + (l.REFERRER_LEFT ? ' (퇴사 · 외부기타)' : ''))),
+			$('<small>').text((l.BASE_DT ? refDt(l.BASE_DT) + ' 투입' : '투입 기록 없음') + ' · 받는 사람 ' + (l.REFERRER_NM || '—') + (l.REFERRER_LEFT ? ' (퇴사 · ' + refOutNm(l.REFERRER_WAY) + ')' : ''))),
 		$('<div class="tot">').text(dpWon(sm.got)).append($('<small>').text(' / ' + dpWon(all) + ' 받음'))),
 		$('<div class="rf-meter">').append($('<i>').css('width', (all ? Math.round(sm.got * 100 / all) : 0) + '%')));
 	if (!l.REFERRER_SQ) $c.append($('<div class="rf-row">').append($('<div class="rf-cap bad" style="grid-column:1/4">').text('추천인이 비어 있어 지급되지 않습니다.')));
 	l.steps.forEach(function(s) {
 		var st = refState(s), pct = 0, cap = st[1], barCls = '', capCls = '';
-		if (s.STATUS === 'PAID') { pct = 100; barCls = capCls = 'ok'; cap = refYm(s.YM) + ' ' + (s.OUT ? '외부기타' : '급여') + '로 지급 완료'; }
+		if (s.STATUS === 'PAID') { pct = 100; barCls = capCls = 'ok'; cap = refYm(s.YM) + ' ' + (s.OUT ? refOutNm(s.WAY) : '급여') + '로 지급 완료'; }
 		else if (s.TARGET) { // 누적 근무 조건: 근무한 날 / 채울 날
 			var w = Number(s.WORKED || 0), t = Number(s.TARGET), left = Math.max(0, t - w);
 			pct = Math.min(100, Math.round(w * 100 / t));
@@ -189,11 +193,27 @@ function refPopup(l) {
 		if (l.REFERRER_SQ) $act.append(' ').append($('<button type="button" class="btn btn-sm btn-outline-primary py-0">').text('조정').attr('title', s.STATUS === 'PAID' ? '실제로 안 나간 회차면 열린 지급 달로 옮겨요' : '').on('click', function() { refAdj(l, s); }));
 		$b.append($('<tr>').toggleClass('table-danger', s.STATUS === 'STOP').append($('<td>').text(s.STEP),
 			$('<td class="dp-num">').text(dpWon(s.AMT)).append(s.ADJ ? $('<div class="small text-primary">').text('조정 · ' + (s.ADJ_REASON || '')) : ''),
-			$('<td>').text(s.YM ? refYm(s.YM) + (s.OUT ? ' 외부기타' : '') : '—'), $('<td>').addClass(st[0]).text(st[1]), $act));
+			$('<td>').text(s.YM ? refYm(s.YM) + (s.OUT ? ' ' + refOutNm(s.WAY) : '') : '—'), $('<td>').addClass(st[0]).text(st[1]), $act));
 	});
 	if (!l.steps.length) $b.append($('<tr>').append($('<td colspan="5" class="text-muted">').text(l.REFERRER_SQ ? '투입 기록이 없어 회차를 셀 수 없습니다.' : '추천인을 넣으면 회차가 생깁니다.')));
 	var sm = refSums(l), $m = $('<div>').append(
-		$('<div class="mb-2 small text-muted">').text('추천인 ' + (l.REFERRER_NM || '미지정') + (l.REFERRER_LEFT ? ' (퇴사 · 외부기타로 지급)' : '') + ' · 받음 ' + dpWon(sm.got) + ' · 남음 ' + dpWon(sm.rest) + (l.SET_BY ? ' · ' + l.SET_BY + ' ' + (l.SET_DT || '') + ' 지정' : '')), $t);
+		$('<div class="mb-2 small text-muted">').text('추천인 ' + (l.REFERRER_NM || '미지정') + (l.REFERRER_LEFT ? ' (퇴사 · ' + refOutNm(l.REFERRER_WAY) + ')' : '') + ' · 받음 ' + dpWon(sm.got) + ' · 남음 ' + dpWon(sm.rest) + (l.SET_BY ? ' · ' + l.SET_BY + ' ' + (l.SET_DT || '') + ' 지정' : '')), $t);
+	// 퇴사한 추천인: 지급 방식(외부수수료처럼). 사업자 = 인재추천으로 매입, 개인 3.3% = 우리가 급여로 3.3% 떼고(세무서 엑셀 프리랜서)
+	if (l.REFERRER_LEFT && l.REFERRER_SQ) {
+		var $seg = $('<div class="btn-group btn-group-sm ml-2" role="group" aria-label="추천비 지급 방식">');
+		$.each(REF_WAY, function(k, v) {
+			$seg.append($('<button type="button" class="btn">').addClass((l.REFERRER_WAY || 'CORP') === k ? 'btn-primary' : 'btn-outline-primary').text(v).on('click', function() {
+				$.post('/admin/pay/saveRefWayData.do', { STAFF_SQ: l.REFERRER_SQ, WAY: k }).done(function(res) {
+					if (res && res.error) return bootbox.alert(res.error);
+					bootbox.hideAll();
+					refLoad(REF.base);
+					if (typeof loadPay === 'function' && typeof render === 'function') loadPay(render); // 투입현황·급여관리: 그 달 추천비 줄 형태가 바뀜
+				}).fail(function() { bootbox.alert('바꾸지 못했습니다(급여 권한이 필요해요).'); });
+			}));
+		});
+		$m.prepend($('<div class="mb-2 d-flex align-items-center flex-wrap">').append($('<b class="small">').text(l.REFERRER_NM + ' 추천비 지급 방식'), $seg,
+			$('<span class="small text-muted ml-2">').text('사업자면 매입처로, 개인 3.3% 면 우리가 급여로 3.3% 떼고 줘요')));
+	}
 	bootbox.dialog({ title: (l.REFERRER_NM || '추천인 미지정') + ' → ' + l.STAFF_NM + ' · 인재추천', size: 'large', message: $m, buttons: {
 		add: { label: '＋ 회차 추가', className: 'btn-outline-primary' + (l.REFERRER_SQ ? '' : ' d-none'), callback: function() { refAdj(l, null); return false; } },
 		all: { label: '남은 회차 모두 중지', className: 'btn-outline-danger' + (l.steps.some(function(s) { return s.STATUS !== 'PAID' && s.STATUS !== 'STOP' && s.STATUS !== 'MISS'; }) ? '' : ' d-none'), callback: function() { refStop(l, '남은 회차 모두', 'ALL', true); return false; } },

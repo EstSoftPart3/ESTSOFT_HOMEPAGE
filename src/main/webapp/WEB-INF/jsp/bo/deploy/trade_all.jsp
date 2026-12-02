@@ -141,7 +141,7 @@
 	var ym = moment().format('YYYY-MM'), pay = { rows: [], closed: false }, lines = { SALE: [], BUY: [] }, partners = [], types = { SALE: [], BUY: [] }, tradeClosed = false;
 	var items = [], view = 'ALL', sortKey = 'NAME', sortDir = 1, formKind = 'SALE', today = moment().startOf('day');
 	// 체크 칩: 고용형태(공통코드) + 일반 건 + 확인 필요
-	var CHIPS = hrAllCodes('HR_EMP_TYPE').map(function(c) { return [c.CD, c.NM]; }).concat([['_NONE', '코드 없음'], ['_GEN', '일반 건'], ['_FLAG', '확인 필요']]), checked = {};
+	var CHIPS = hrChipCodes('HR_EMP_TYPE').map(function(c) { return [c.CD, c.NM]; }).concat([['_NONE', '코드 없음'], ['_GEN', '일반 건'], ['_FLAG', '확인 필요']]), checked = {};
 	CHIPS.forEach(function(c) { checked[c[0]] = true; });
 	// 묶음: [키, 이름, 칸 수]. 접으면 대표 칸 하나만 남는다(투입 프로젝트 · 매출 실매출 · 매입 매입액 · 급여 실지급 · 손익 영업이익)
 	var BANDS = [['dep', '투입', 5], ['sale', '매출', 4], ['buy', '매입', 2], ['pay', '급여', 4], ['pl', '손익', 3]], fold = {};

@@ -23,6 +23,9 @@ public class BoBonusService {
 	@Autowired
 	private BoPayrollService payroll;
 
+	@Autowired
+	private PayTaxInfoService taxInfo;
+
 	public Map<String, Object> list() {
 		Map<String, Object> out = new HashMap<>();
 		out.put("items", mapper.selectBonusList());
@@ -127,6 +130,7 @@ public class BoBonusService {
 				.forEach(p -> plans.computeIfAbsent(str(p.get("PERSON_SQ")), k -> new ArrayList<>()).add(p));
 		String now = YearMonth.now().toString(), first = Objects.toString(mapper.selectFirstPayYm(), now);
 		Map<String, Boolean> closed = new HashMap<>();
+		Map<String, String> ways = taxInfo.refWays();
 		for (Map<String, Object> a : mapper.selectBonusApplies()) {
 			if (!str(a.get("BONUS_SQ")).equals(str(item.get("BONUS_SQ")))) {
 				continue;
@@ -139,6 +143,7 @@ public class BoBonusService {
 			l.put("REFERRER_SQ", a.get("REFERRER_SQ"));
 			l.put("REFERRER_NM", ref == null ? null : ref.get("STAFF_NM"));
 			l.put("REFERRER_LEFT", ref != null && "LEFT".equals(ref.get("STATUS_CD")));
+			l.put("REFERRER_WAY", ways.getOrDefault(str(a.get("REFERRER_SQ")), "CORP")); // 퇴사한 추천인에게 주는 지급 방식(12/2)
 			l.put("SET_BY", a.get("EMPLY_NM") == null ? a.get("EMPLY_ID") : a.get("EMPLY_NM"));
 			l.put("SET_DT", a.get("REG_DT"));
 			List<Map<String, Object>> steps = new ArrayList<>();

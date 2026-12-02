@@ -373,7 +373,7 @@
 	var PAY_HIDE = ['SALE_PARTNER_NM', 'BUY_PARTNER_NM', 'PRJ_NM', 'GRADE_CD', 'START_DT', 'END_DT', 'REMAIN', 'HOME_AREA', 'WORK_AREA', 'CLIENT_NM', 'PRJ'];
 	var data = null, order = [], view = 'table', drag = null, page = 'ACTIVE', prjCache = {};
 	// 관리자 홈 바로가기: ?page=IDLE(대기 현황) · ENDING(철수 임박)
-	var pageParam = /[?&]page=(IDLE|ENDING|FUTURE|OFFICE|REST)\b/.exec(location.search);
+	var pageParam = /[?&]page=(IDLE|ENDING|FUTURE|OFFICE|REST|REF)\b/.exec(location.search);
 	if (pageParam && !PAY_MODE) page = pageParam[1];
 	// 기준월과 체크 칩(급여관리와 같은 구분). [키, 이름, 고용형태들]
 	var ym = moment().format('YYYY-MM'), sortKey = 'JOIN_DT', sortDir = 1;
@@ -482,7 +482,7 @@
 	var PAY_ALLOW = [['MEAL_AMT', '식대'], ['RESEARCH_AMT', '연구비'], ['DRIVE_AMT', '운전보조'], ['CHILD_AMT', '자녀보육'], ['BONUS_AMT', '상여'], ['FUEL_AMT', '유류비']];
 	var PAY_DED = [['NP_AMT', '국민연금'], ['HI_AMT', '건강보험'], ['LTC_AMT', '장기요양'], ['EI_AMT', '고용보험'], ['ACC_AMT', '산재'], ['IT_AMT', '소득세'], ['LIT_AMT', '지방소득세'], ['_SETTLE', '정산'], ['MUTUAL_AMT', '상조회비'], ['ETC_DED', '기타공제']];
 	var PAY_PL = [['REAL_SALE', '실매출'], ['BUY', '기타'], ['FEE', '수수료'], ['COMPANY', '회사부담'], ['RETIRE_ACC', '퇴직적립']];
-	var PAY_OWN = ['REGULAR', 'PROBATION', 'SPECIAL', 'FREE', 'FEE_FREE', 'BIZ', 'EMP_INS'];
+	var PAY_OWN = ['REGULAR', 'PROBATION', 'SPECIAL', 'FREE', 'FEE_FREE', 'REF_FREE', 'BIZ', 'EMP_INS'];
 	function loadPay(done) {
 		var want = ym;
 		if (!data.canPay) return done();
@@ -1069,13 +1069,15 @@
 			var idleSq = {}; idleInMonth().forEach(function(o) { idleSq[o.s.STAFF_SQ] = 1; });
 			Object.keys(pay.by).forEach(function(k) {
 				var p = pay.by[k];
-				if (by[p.STAFF_SQ] || kindOf(p.STAFF_SQ) || idleSq[p.STAFF_SQ] || !showSecret(p) || (!anyChip && !checked[chipOf(p.EMP_TYPE_CD)])) return;
+				// 퇴사한 추천인의 추천비 줄(인재추천)은 급여를 받는 사람이라 형태 칩과 상관없이 늘 보인다
+				var refRow = hrCodeParent('HR_EMP_TYPE', p.EMP_TYPE_CD) === 'EXTERNAL_ETC';
+				if (by[p.STAFF_SQ] || kindOf(p.STAFF_SQ) || idleSq[p.STAFF_SQ] || !showSecret(p) || (!anyChip && !refRow && !checked[chipOf(p.EMP_TYPE_CD)])) return;
 				var r = { STAFF_SQ: p.STAFF_SQ, STAFF_NM: p.STAFF_NM, SECRET: p.SECRET, JOIN_DT: p.JOIN_DT, EMP_TYPE_CD: p.EMP_TYPE_CD, PSEUDO: true, STATE: '', START_DT: '', END_DT: '' };
 				groups.push({ top: r, rows: [r], leaves: [], kind: 'PAYONLY' });
 			});
 		}
 		// 퇴사자 칩: 인사카드 퇴사일이 기준월인 사람만 모아 본다. 그 달 투입이 없는(먼저 철수한) 사람은 마지막 투입 건 한 줄
-		// 다른 칩(형태·내근·휴직)이 꺼져 있어도 퇴사자는 모두
+		// 퇴사자 칩: 다른 칩(형태·내근·휴직)이 꺼져 있어도 그 달 퇴사자는 모두
 		if (checked._LEAVE && !anyChip) {
 			var lg = monthGroups(true).filter(function(g) { return leavingIn(g.top); }), has = {};
 			lg.forEach(function(g) { has[g.top.STAFF_SQ] = 1; });
@@ -1085,6 +1087,34 @@
 		return groups.filter(function(g) { return g.kind ? matches(g.top, kw, true) : g.rows.some(function(x) { return matches(x, kw, anyChip); }); });
 	}
 	function leavingIn(x) { return String(x.LEAVE_DT || '').substring(0, 7) === ym; }
+	// 인재추천 탭(12/2, 예전 외부기타): 추천비를 받는 추천인 모두 — 퇴사했거나 계약 중이 아니어도. { s 인사, x 진행 중(없으면 마지막) 투입, links 추천한 사람들, left 퇴사 }
+	function refList() {
+		return Object.keys(REF.byRef || {}).map(function(sq) {
+			var s = (REF.staff || []).filter(function(x) { return String(x.STAFF_SQ) === sq; })[0] || {}, d = staffOf(+sq), mine = depsOf(+sq);
+			var x = mine.filter(isActive)[0] || mine.slice().sort(function(a, b) { return String(b.START_DT).localeCompare(String(a.START_DT)); })[0] || null;
+			return { sq: +sq, nm: s.STAFF_NM || (REF.byRef[sq][0] || {}).REFERRER_NM, secret: d.SECRET, x: x, now: !!(x && isActive(x)), left: s.STATUS_CD === 'LEFT', links: REF.byRef[sq] };
+		}).filter(function(o) { return !o.secret || $('#showSecret').prop('checked'); })
+			.sort(function(a, b) { return (a.left - b.left) || String(a.nm).localeCompare(String(b.nm), 'ko'); });
+	}
+	function renderRefTab(list) {
+		var $t = $('<table class="table table-sm cal-table mb-0">').append('<thead><tr><th>추천인</th><th>구분</th><th>지금 형태</th><th>추천한 사람</th><th class="dp-num">받음</th><th class="dp-num">남음</th><th>다음 회차</th><th>지급 방식</th></tr></thead>');
+		var $b = $('<tbody>').appendTo($t);
+		if (!list.length) boEmpty($b, '추천비를 받는 추천인이 없습니다. 추천인재 칸(💰)에서 추천인을 넣으면 여기에 모입니다.');
+		list.forEach(function(o) {
+			var got = 0, rest = 0, next = null;
+			o.links.forEach(function(l) { var m = refSums(l); got += m.got; rest += m.rest; l.steps.forEach(function(s) { if (!next && (s.STATUS === 'NOW' || s.STATUS === 'NEXT')) next = { s: s, l: l }; }); });
+			var tag = o.left ? ['퇴사', 'r'] : o.now ? ['계약 중', 'o'] : ['계약 없음', 'w'];
+			$b.append($('<tr>').toggleClass('dp-secret', !!o.secret)
+				.append($('<td>').append(o.secret ? $('<span title="시크릿">').text('🔒 ') : '').append($('<button type="button" class="dp-name">').text(o.nm).on('click', function() { if (o.x && !o.left) openDetail(o.x); else refPopup(o.links[0]); })))
+				.append($('<td>').append($('<span class="dp-st">').addClass(tag[1]).text(tag[0])))
+				.append($('<td>').text(o.left ? '—' : o.x ? typeLabel(o.x) : ''))
+				.append($('<td>').append(o.links.map(function(l) { return $('<button type="button" class="btn btn-link btn-sm p-0 mr-2">').text(l.STAFF_NM).on('click', function() { refPopup(l); }); })))
+				.append($('<td class="dp-num">').text(dpWon(got))).append($('<td class="dp-num">').text(dpWon(rest)))
+				.append($('<td>').text(next ? next.l.STAFF_NM + ' ' + next.s.STEP + ' · ' + refYm(next.s.YM) + ' ' + dpWon(next.s.AMT) : '—'))
+				.append($('<td>').text(o.left ? REF_WAY[o.links[0].REFERRER_WAY || 'CORP'] : '급여(상여)')));
+		});
+		$('#altView').empty().append($('<div class="small text-muted mb-2">').text('추천비를 받는 사람만 모아 봅니다. 퇴사한 추천인도 나오고, 지급 방식(사업자 = 매입, 개인 3.3% = 급여로 3.3% 떼고)은 추천한 사람 이름을 눌러 바꿔요.')).append($t);
+	}
 	// 퇴사일이 기준월인 사람마다 마지막 투입 건
 	function leaversIn() {
 		var seen = {};
@@ -1211,7 +1241,7 @@
 
 	function renderViews(idle, ending, office, rest) {
 		var active = data.current.filter(function(r) { return r.STATE === 'ACTIVE' && showSecret(r) && !away(r.STAFF_SQ); }).length;
-		$('#views').empty().append([['ACTIVE', '투입 현황', active, ''], ['IDLE', '대기 현황', idle.length, 'warn'], ['ENDING', '철수 임박', ending.length, 'bad'], ['FUTURE', '투입 예정', futureList().length, ''], ['OFFICE', '내근직', office.length, ''], ['REST', '휴직', rest.length, '']].map(function(v) {
+		$('#views').empty().append([['ACTIVE', '투입 현황', active, ''], ['IDLE', '대기 현황', idle.length, 'warn'], ['ENDING', '철수 임박', ending.length, 'bad'], ['FUTURE', '투입 예정', futureList().length, ''], ['OFFICE', '내근직', office.length, ''], ['REST', '휴직', rest.length, ''], ['REF', '인재추천', refList().length, '']].map(function(v) {
 			return $('<button type="button" role="tab">').addClass(v[3]).attr({ 'data-page': v[0], 'aria-selected': page === v[0] }).text(v[1]).append($('<b>').text(v[2]));
 		}));
 	}
@@ -1235,6 +1265,7 @@
 		$('#views').toggleClass('flt-keep', page !== 'ACTIVE'); // 칩·검색이 없는 탭은 접혀도 탭을 남긴다
 		$('#btnAdd').toggle(page === 'ACTIVE');
 		if (page === 'IDLE') return renderIdle(idle);
+		if (page === 'REF') return renderRefTab(refList());
 		if (page === 'ENDING') return renderEnding(ending);
 		if (page === 'FUTURE') return renderFuture(futureList());
 		if (page === 'OFFICE') return renderOffice(office);
@@ -1534,6 +1565,26 @@
 		if (r._saleSum !== undefined) $td.append($('<div class="dp-part-sum">').text('합계 ' + dpWon(r._saleSum)));
 		return $td;
 	}
+	// 외부수수료 지급 방식·업체 고르기(목록에서 바로). 사업자는 업체(매입처) 필수, 개인 3.3% 는 업체 없음 — 저장은 칸 하나씩(서버가 형태를 맞춤)
+	function extWayDialog(r, fresh) {
+		var way = r.EMP_TYPE_CD === 'FEE_FREE' ? 'PERSON' : (r.PAY_WAY_CD || 'CORP');
+		var $w = hrControl({ values: PAY_WAY }, way), $b = hrControl(partnerOptions('BUY_YN', r.BUY_PARTNER_SQ), r.BUY_PARTNER_SQ || '');
+		function sync() { var p = $w.val() === 'PERSON'; $b.prop('disabled', p); if (p) $b.val(''); }
+		$w.on('change', sync);
+		sync();
+		bootbox.dialog({ title: r.STAFF_NM + ' · 외부수수료 지급 방식 · 업체', message: $('<div>').append(
+			$('<label class="small mb-1">').text('지급 방식'), $w, $('<label class="small mb-1 mt-2">').text('업체(매입처) — 사업자일 때'), $b,
+			$('<div class="small text-muted mt-2">').text('법인·개인사업자 = 업체 계산서(매입). 개인 3.3% = 업체 없이 우리가 급여로 3.3% 떼고 지급.')),
+			buttons: { cancel: { label: fresh ? '나중에' : '취소', className: 'btn-secondary' }, ok: { label: '저장', className: 'btn-primary', callback: function() {
+				var w = $w.val(), b = $b.val();
+				if (w !== 'PERSON' && !b) { bootbox.alert('업체(매입처)를 골라 주세요.'); return false; }
+				hrPost('/admin/deploy/saveFieldData.do', { DEPLOY_SQ: r.DEPLOY_SQ, FIELD: 'PAY_WAY_CD', VALUE: w }, function() {
+					if (w === 'PERSON' || String(b) === String(r.BUY_PARTNER_SQ || '')) return load();
+					hrPost('/admin/deploy/saveFieldData.do', { DEPLOY_SQ: r.DEPLOY_SQ, FIELD: 'BUY_PARTNER_SQ', VALUE: b }, function() { load(); });
+				});
+			} } } });
+	}
+
 	function editCell($td, r, c) {
 		var e = EDIT[c[0]], field = e[0], type = e[1] === 'SALE_YN' || e[1] === 'BUY_YN' ? partnerOptions(e[1], r[field]) : e[1];
 		if (c[2]) $td.addClass('dp-num');
@@ -1541,9 +1592,15 @@
 		var fromYm = (field === 'SALE_PRICE' || field === 'COST_PRICE') && ym > String(r.START_DT || '').substring(0, 7) ? ym : '';
 		hrEditable($td, { url: '/admin/deploy/saveFieldData.do', key: fromYm ? { DEPLOY_SQ: r.DEPLOY_SQ, FROM_YM: fromYm } : { DEPLOY_SQ: r.DEPLOY_SQ }, field: field, type: type,
 			label: r.STAFF_NM + ' ' + c[1] + (fromYm ? ' (' + dpYmLabel(fromYm) + '부터 · 앞 달은 그대로)' : ''), target: r.STAFF_NM + (r.PRJ_NM ? ' · ' + r.PRJ_NM : ''),
-			show: function() { return r[c[0]]; }, value: function() { return r[field]; }, saved: function() { load(); },
+			show: function() { return r[c[0]]; }, value: function() { return field === 'EMP_TYPE_CD' ? hrCodeParent('HR_EMP_TYPE', r[field]) : r[field]; },
+			// 형태를 외부수수료로 바꾸면 지급 방식·업체를 바로 고른다(12/2)
+			saved: function(v) { load(); if (field === 'EMP_TYPE_CD' && v === 'EXTERNAL_MCS' && hrCodeParent('HR_EMP_TYPE', r.EMP_TYPE_CD) !== 'EXTERNAL_MCS') extWayDialog(r, true); },
 			paint: function($c, v) {
-				if (c[0] === 'EMP_TYPE_CD') paintType($c, r);
+				if (c[0] === 'EMP_TYPE_CD') {
+					paintType($c, r);
+					if (hrCodeParent('HR_EMP_TYPE', r.EMP_TYPE_CD) === 'EXTERNAL_MCS') $c.append($('<button type="button" class="btn btn-link btn-sm p-0 ml-1" title="지급 방식·업체 고르기">').text('✎업체')
+						.on('click', function(e) { e.stopPropagation(); extWayDialog(r); }));
+				}
 				else if (c[0] === 'SALE_PRICE') {
 					// 급여관리와 같은 모양: 기준월에 일부만 근무하면 일할(월 금액 취소선 + 일할 금액), 직접계약은 🤝 에만
 					// 매출단가 칸은 월 단가 그대로(직접계약 뺀 우리 매출), 일할은 옆 실매출 칸에

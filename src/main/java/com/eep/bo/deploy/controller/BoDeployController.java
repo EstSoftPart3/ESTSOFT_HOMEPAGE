@@ -505,6 +505,18 @@ public class BoDeployController {
 		});
 	}
 
+	/** 퇴사한 추천인 추천비 지급 방식(CORP 법인사업자·BIZ 개인사업자 = 매입, PERSON 개인 3.3% = 급여) (12/2) */
+	@RequestMapping(value = "/admin/pay/saveRefWayData.do", method = RequestMethod.POST)
+	public ModelAndView saveRefWayData(@RequestParam("STAFF_SQ") int staffSq, @RequestParam("WAY") String way, HttpSession session) {
+		return run(() -> {
+			String id = loginId(session);
+			if (!canPay(id)) throw new IllegalArgumentException("급여 권한이 있어야 고칠 수 있습니다.");
+			secret.view(id).guard(staffSq);
+			taxInfo.saveRefWay(staffSq, way, id);
+			return "OK";
+		});
+	}
+
 	/** 정규직 소득세(간이세액표) 공제대상가족·자녀 수 */
 	@RequestMapping(value = "/admin/pay/saveTaxFamilyData.do", method = RequestMethod.POST)
 	public ModelAndView saveTaxFamilyData(@RequestParam("STAFF_SQ") int staffSq, @RequestParam("FAMILY_CNT") int fam, @RequestParam("CHILD_CNT") int child, HttpSession session) {

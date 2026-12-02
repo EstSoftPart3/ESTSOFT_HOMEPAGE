@@ -60,7 +60,7 @@ public class BoPayrollService {
 	static final String SP_AUTO_FROM = "2026-11";
 	/** 상조회비를 지난달 값으로 이어받기 시작하는 달(11월은 사람이 맞춰 둔 값이라 건드리지 않는다) */
 	static final String MUTUAL_FROM = "2026-12";
-	private static final Set<String> NEED_DED =new HashSet<>(Arrays.asList("REGULAR", "PROBATION", "SPECIAL", PayCalc.FREE, PayCalc.FEE_FREE, "EMP_INS"));
+	private static final Set<String> NEED_DED =new HashSet<>(Arrays.asList("REGULAR", "PROBATION", "SPECIAL", PayCalc.FREE, PayCalc.FEE_FREE, PayCalc.REF_FREE, "EMP_INS"));
 	private static final String SS_IMPORT = "payImport";
 	/** 상여 칩 키워드. 이 칩의 ✕ 는 숨김이 아니라 그 달 상여 제외다 */
 	static final String BONUS_K = "상여";
@@ -1117,6 +1117,7 @@ public class BoPayrollService {
 			keepStaff.add(staff.get("STAFF_SQ"));
 		}
 		// 급여 줄이 없는 추천인(퇴사 등)의 이 달 인재추천비: 외부기타 줄(급여가 아닌 기타 지급, 매입에도 나감)로 넣는다
+		Map<String, String> refWays = taxInfo.refWays(); // 12/2: 개인 3.3% 면 REF_FREE(급여로 3.3%), 아니면 인재추천(사업자, 매입)
 		Set<String> kept = new HashSet<>();
 		keepStaff.forEach(k -> kept.add(String.valueOf(k)));
 		plans.forEach((sq, list) -> {
@@ -1128,13 +1129,14 @@ public class BoPayrollService {
 			Map<String, Object> auto = new HashMap<>();
 			auto.put("YM", ym);
 			auto.put("STAFF_SQ", Integer.valueOf(sq));
-			auto.put("EMP_TYPE_CD", REFERRAL_TYPE);
+			String rt = "PERSON".equals(refWays.get(sq)) ? PayCalc.REF_FREE : REFERRAL_TYPE;
+			auto.put("EMP_TYPE_CD", rt);
 			auto.put("BASE_AMT", cur != null && manual(cur).contains("BASE_AMT") ? n(cur.get("BASE_AMT")) : amt);
 			auto.put("MEAL_AMT", 0L);
 			auto.put("BONUS_AMT", 0L);
 			if (cur == null) {
 				mapper.insertPayroll(auto);
-			} else if (!REFERRAL_TYPE.equals(cur.get("EMP_TYPE_CD")) || n(cur.get("BASE_AMT")) != n(auto.get("BASE_AMT")) || n(cur.get("MEAL_AMT")) != 0 || n(cur.get("BONUS_AMT")) != 0) {
+			} else if (!rt.equals(cur.get("EMP_TYPE_CD")) || n(cur.get("BASE_AMT")) != n(auto.get("BASE_AMT")) || n(cur.get("MEAL_AMT")) != 0 || n(cur.get("BONUS_AMT")) != 0) {
 				mapper.updatePayrollAuto(auto);
 			}
 			keepStaff.add(auto.get("STAFF_SQ"));
@@ -1318,6 +1320,9 @@ public class BoPayrollService {
 			if (PayCalc.FEE_FREE.equals(type)) {
 				fee += pay;
 				payCost = 0;
+			} else if (PayCalc.REF_FREE.equals(type)) { // 인재추천 · 개인 3.3%: 사업자 추천비처럼 기타 칸으로
+				buy += pay;
+				payCost = 0;
 			}
 			r.put("BUY", buy);
 			r.put("FEE", fee);
@@ -1334,7 +1339,7 @@ public class BoPayrollService {
 			r.put("SALE_PRICE", latest == null ? 0 : n(latest.get("SALE_PRICE")));
 			r.put("COST_PRICE", latest == null ? 0 : n(latest.get("COST_PRICE")));
 			r.put("BASE_HOW", baseHow(r, ds));
-			r.put("REF_ONLY", ds.isEmpty() && REFERRAL_TYPE.equals(type));
+			r.put("REF_ONLY", ds.isEmpty() && (REFERRAL_TYPE.equals(type) || PayCalc.REF_FREE.equals(type)));
 		}
 		return rows;
 	}
@@ -1377,7 +1382,8 @@ public class BoPayrollService {
 					d.append(b.get("LABEL")).append(" ").append(won(n(b.get("AMT")))).append(" (").append(b.get("ACHIEVE_DT")).append(" 달성)\n");
 				}
 			}
-			flag(f, REFERRAL_K, d + "급여 줄이 없어 외부기타로 지급합니다(기타 칸, 매입에도 나감).\n✕ 를 누르면 사유를 적고 이 달 추천비를 지웁니다.");
+			flag(f, REFERRAL_K, d + (PayCalc.REF_FREE.equals(r.get("EMP_TYPE_CD")) ? "급여 줄이 없어 인재추천 · 개인 3.3% 로 지급합니다(3.3% 떼고, 세무서 엑셀 프리랜서).\n"
+					: "급여 줄이 없어 인재추천(사업자)으로 지급합니다(기타 칸, 매입에도 나감).\n") + "지급 방식은 추천 창(💰)에서 바꿉니다. ✕ 를 누르면 사유를 적고 이 달 추천비를 지웁니다.");
 		}
 		StringBuilder miss = new StringBuilder();
 		for (Map<String, Object> b : plan) {
