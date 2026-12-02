@@ -494,7 +494,7 @@
 	function payTabShow(key) {
 		var back = payTab !== 'main' && key === 'main', main = key === 'main', p4h = key === 'p4h';
 		payTab = key;
-		$('#payTabs').empty().append(hrTab('main', '급여관리', '', main)).append(hrTab('slip', '급여명세서', '', key === 'slip')).append(hrTab('tax', '세무서 자료', '', key === 'tax'))
+		$('#payTabs').empty().append(hrTab('main', '급여관리', '', main)).append(hrTab('tax', '세무서 자료', '', key === 'tax')).append(hrTab('slip', '급여명세서', '', key === 'slip'))
 			.append(hrTab('p4h', 'P4H 원천세', p4hCnt, p4h));
 		$('#payMain').toggle(main);
 		$('#btnImport, #btnClose').toggle(main);
