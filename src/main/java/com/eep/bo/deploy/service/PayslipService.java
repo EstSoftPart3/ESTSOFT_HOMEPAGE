@@ -412,7 +412,7 @@ public class PayslipService {
 	static final String TAX_SUBJECT = "[이에스티소프트] {귀속월} 급여 자료";
 	static final String TAX_BODY = "<p>안녕하세요. {회사명} 입니다.<br>{귀속월} 급여자료 전달드립니다.</p>"
 			+ "<p>{입사자 표}</p><p>{퇴사자 표}</p><p>{특이사항}</p>"
-			+ "<p>첨부 엑셀은 그해 1월부터 {귀속월}까지 달마다 시트로 담았고, 전월과 달라진 칸은 노란색으로 표시했습니다.</p>"
+			+ "<p>첨부 엑셀은 {귀속월} 한 달 치이고, 전월과 달라진 칸은 노란색으로 표시했습니다.</p>"
 			+ "<p>감사합니다.<br>문의: 경영지원팀 {담당자 연락처}</p>";
 
 	public static String taxFileName(String ym) {
@@ -436,7 +436,8 @@ public class PayslipService {
 	/** hide: 이 사람을 빼야 하는지(시크릿 직원을 시크릿이 아닌 계정이 받을 때) */
 	@SuppressWarnings("unchecked")
 	public byte[] taxExcel(String ym, java.util.function.Predicate<Object> hide) throws IOException {
-		java.time.YearMonth end = java.time.YearMonth.parse(ym), m = end.withMonth(1);
+		// 그 달 시트 하나만(12/2 사용자: 여러 달이 있으면 헷갈림). 노란 칸은 지금처럼 전월과 비교
+		java.time.YearMonth end = java.time.YearMonth.parse(ym), m = end;
 		Map<String, Map<String, Object>> staff = taxStaff();
 		List<TaxExcel.Line> prev = taxLines(m.minusMonths(1).toString(), staff, hide);
 		List<Map<String, Object>> months = new ArrayList<>();

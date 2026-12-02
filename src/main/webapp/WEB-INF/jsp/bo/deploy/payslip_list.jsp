@@ -318,7 +318,7 @@
 
 	function paintTaxRange() {
 		var y = ym.substring(0, 4), m = Number(ym.substring(5));
-		$('#taxRange').empty().append($('<b>').text(y + '년 1월 ~ ' + m + '월')).append(document.createTextNode(' · 달마다 시트(최근 달이 앞) · 전월과 달라진 칸은 노란색, 신규·퇴사·기본급 변경·수습 종료는 기타 칸에 적습니다'));
+		$('#taxRange').empty().append($('<b>').text(y + '년 ' + m + '월')).append(document.createTextNode(' · 그 달 시트 하나 · 전월과 달라진 칸은 노란색, 신규·퇴사·기본급 변경·수습 종료는 기타 칸에 적습니다'));
 		var note = !monthClosed ? dpYmLabel(ym) + '은 아직 작성중이라 보낼 수 없습니다(내려받기·미리보기·시험 발송은 지금 값으로 됩니다).' : taxConf && !taxConf.ready ? '보내는 계정의 연결 확인이 안 됐습니다. 시스템관리 › 메일 설정에서 연결 확인을 해 주세요.' : taxConf && !taxConf.TO_ADDR ? '받는 주소가 없습니다. 시스템관리 › 메일 설정의 「세무서 급여 자료」에서 넣어 주세요.' : '';
 		$('#taxNote').prop('hidden', !note).text(note);
 		$('#btnTaxSend').prop('disabled', !taxConf); // 미리보기는 언제든. 보낼 수 있는지는 미리보기 창에서 막는다
