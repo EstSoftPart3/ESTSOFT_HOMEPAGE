@@ -109,7 +109,7 @@ function refBoard(l, kind) {
 		else if (s.TARGET) { // 누적 근무 조건: 근무한 날 / 채울 날
 			var w = Number(s.WORKED || 0), t = Number(s.TARGET), left = Math.max(0, t - w);
 			pct = Math.min(100, Math.round(w * 100 / t));
-			cap = '근무 ' + w + ' / ' + t + '일 · ' + pct + '%' + (s.STATUS === 'MISS' ? ' — ' + (s.WHY || '못 채움') + '으로 ' + left + '일 모자람' : left ? ' · ' + left + '일 남음' : '') + (s.YM && s.STATUS !== 'MISS' ? ' → ' + refYm(s.YM) + ' 급여' : '');
+			cap = (w >= t ? '근무 ' + t + '일 채움 ✓' : '근무 ' + w + ' / ' + t + '일 · ' + pct + '%') +(s.STATUS === 'MISS' ? ' — ' + (s.WHY || '못 채움') + '으로 ' + left + '일 모자람' : left ? ' · ' + left + '일 남음' : '') + (s.YM && s.STATUS !== 'MISS' ? ' → ' + refYm(s.YM) + ' 급여' : '');
 		} else if (s.ACHIEVE_DT && l.BASE_DT) { // 날짜 조건: 투입일 ~ 달성일
 			var a = moment(l.BASE_DT), z = moment(s.ACHIEVE_DT);
 			pct = z.isAfter(a) ? Math.max(0, Math.min(100, Math.round(today.diff(a, 'days') * 100 / z.diff(a, 'days')))) : 100;
