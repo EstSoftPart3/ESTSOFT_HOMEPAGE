@@ -90,6 +90,7 @@ public class MailConfService {
 			h.setFrom(fromAddr(a));
 		}
 		if (!str(a.get("REPLY_TO")).isEmpty()) h.setReplyTo(str(a.get("REPLY_TO")));
+		if (!str(a.get("CC")).isEmpty()) h.setCc(str(a.get("CC")).split("\\s*,\\s*")); // 보내는 곳이 setCc 를 따로 부르면 그 값으로 바뀐다(세무서 메일)
 		if (!str(a.get("BCC")).isEmpty()) h.setBcc(str(a.get("BCC")));
 		return new Mail(h, s, a.get("ACC_SQ"));
 	}
@@ -131,7 +132,8 @@ public class MailConfService {
 		return a;
 	}
 
-	private static final String[] SENDER_KEYS = { "REPLY_TO", "BCC", "CONTACT" };
+	// CC 는 계정에 칸이 없어 메일마다만 정한다(비면 참조 없음)
+	private static final String[] SENDER_KEYS = { "REPLY_TO", "CC", "BCC", "CONTACT" };
 
 	/** 1번 계정에 앱 비밀번호가 없으면 서버 설정 파일 계정 */
 	private boolean server(Map<String, Object> a) {
@@ -455,13 +457,13 @@ public class MailConfService {
 		Map<String, Object> my = mine(loginId);
 		require(canPick(superUser, accSq, my == null ? "" : str(my.get("ACC_SQ"))),
 				my == null ? "내 회사 메일로 등록된 보내는 계정이 없어 바꿀 수 없습니다. 슈퍼관리자에게 등록을 요청해 주세요." : "본인 계정만 고를 수 있습니다.");
-		String name = str(p.get("FROM_NM")).trim(), reply = str(p.get("REPLY_TO")).trim(), bcc = str(p.get("BCC")).trim(), contact = str(p.get("CONTACT")).trim();
+		String name = str(p.get("FROM_NM")).trim(), reply = str(p.get("REPLY_TO")).trim(), cc = ccList(str(p.get("CC"))), bcc = str(p.get("BCC")).trim(), contact = str(p.get("CONTACT")).trim();
 		require(!name.isEmpty() && name.length() <= 100, "보내는 이름을 1~100자로 입력해 주세요.");
 		require(reply.isEmpty() || EMAIL.matcher(reply).matches() && reply.length() <= 200, "답장 받을 주소를 확인해 주세요.");
 		require(bcc.isEmpty() || EMAIL.matcher(bcc).matches() && bcc.length() <= 200, "숨은 참조 주소를 확인해 주세요.");
 		require(contact.length() <= 100, "담당자 연락처는 100자까지입니다.");
 		Map<String, Object> old = accountInfo(use);
-		String[] now = { reply, bcc, contact }, label = { "답장", "숨은 참조", "연락처" };
+		String[] now = { reply, cc, bcc, contact }, label = { "답장", "참조", "숨은 참조", "연락처" };
 		List<String> changed = new ArrayList<>();
 		if (!accSq.equals(str(old.get("ACC_SQ")))) changed.add("보내는 계정 " + old.get("ACC_NM") + " → " + acc.get("ACC_NM"));
 		if (!name.equals(str(old.get("FROM_NM")))) changed.add("보내는 이름 " + or(old.get("FROM_NM")) + " → " + name);
@@ -478,6 +480,20 @@ public class MailConfService {
 		q.put("EMPLY_ID", loginId);
 		mapper.updateUseSender(q);
 		hist(def[2], "(화면) " + String.join(" · ", changed), loginId);
+	}
+
+	/** 참조 칸: 쉼표·띄어쓰기로 여러 주소, 형식 확인, 10개까지 → "a@x, b@y" */
+	static String ccList(String raw) {
+		List<String> out = new ArrayList<>();
+		for (String t : raw.trim().split("[,;\\s]+")) {
+			if (t.isEmpty() || out.contains(t)) continue;
+			require(EMAIL.matcher(t).matches(), "참조 주소를 확인해 주세요: " + t);
+			out.add(t);
+		}
+		require(out.size() <= 10, "참조는 10명까지입니다.");
+		String joined = String.join(", ", out);
+		require(joined.length() <= 1000, "참조가 너무 깁니다.");
+		return joined;
 	}
 
 	private static String or(Object v) {
