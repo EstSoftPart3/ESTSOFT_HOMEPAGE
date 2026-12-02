@@ -245,7 +245,7 @@
 						</div>
 						<div class="flt-row"><div class="dp-views flt-tabs" id="views" role="tablist" aria-label="보기"></div></div>
 						<div class="flt-row">
-							<div id="secretBox" data-nosum hidden><label class="dp-secret-chip"><input type="checkbox" class="dp-secret-chk" id="showSecret" autocomplete="off"> 🔒 시크릿 <b id="secretCnt"></b></label></div>
+							<div id="secretBox" data-nosum hidden><label class="dp-secret-chip"><input type="checkbox" class="dp-secret-chk pl-chk" id="showSecret" value="SECRET" autocomplete="off"> 🔒 시크릿 <b id="secretCnt"></b></label></div>
 							<select class="form-control form-control-sm dp-filter dp-act" data-field="CLIENT_NM" aria-label="고객사"></select>
 							<select class="form-control form-control-sm dp-filter dp-act" data-field="SALE_PARTNER_NM" aria-label="매출처"></select>
 							<select class="form-control form-control-sm dp-filter dp-act" data-field="WORK_AREA" aria-label="근무지역"></select>
@@ -434,7 +434,7 @@
 			}
 		});
 		$('#views').on('click', 'button', function() { page = $(this).attr('data-page'); render(); });
-		// 시크릿은 들어올 때·새로고침 때 늘 꺼진 채 시작(브라우저가 체크 상태를 되살려도 끈다)
+		// 시크릿은 꺼진 채 시작(브라우저가 체크 상태를 되살려도 끈다). 켜고 「보기」 저장하면 그 보기를 쓸 때 켜진다(pl-chk, bo-view.js)
 		$('#showSecret').prop('checked', false).on('change', function() { render(); });
 		$('#keyword').on('input', render);
 		$(document).on('change', '.dp-filter', render);
@@ -1070,7 +1070,19 @@
 				groups.push({ top: r, rows: [r], leaves: [], kind: 'PAYONLY' });
 			});
 		}
+		// 퇴사자 칩: 인사카드 퇴사일이 기준월인 사람만 모아 본다. 그 달 투입이 없는(먼저 철수한) 사람은 마지막 투입 건 한 줄
+		if (checked._LEAVE && !anyChip) {
+			leaversIn().forEach(function(x) { if (!by[x.STAFF_SQ]) { by[x.STAFF_SQ] = [x]; groups.push({ top: x, rows: [x], leaves: [], kind: 'LEAVE' }); } });
+			groups = groups.filter(function(g) { return leavingIn(g.top); });
+		}
 		return groups.filter(function(g) { return g.kind ? matches(g.top, kw, true) : g.rows.some(function(x) { return matches(x, kw, anyChip); }); });
+	}
+	function leavingIn(x) { return String(x.LEAVE_DT || '').substring(0, 7) === ym; }
+	// 퇴사일이 기준월인 사람마다 마지막 투입 건
+	function leaversIn() {
+		var seen = {};
+		return data.all.filter(function(x) { return showSecret(x) && leavingIn(x); }).sort(function(a, b) { return String(b.START_DT).localeCompare(String(a.START_DT)); })
+			.filter(function(x) { return seen[x.STAFF_SQ] ? false : (seen[x.STAFF_SQ] = 1); });
 	}
 	// 기준월에 걸친 투입이 없고 다음 달에 시작하는 투입 건(사람마다 첫 건)
 	function futureNew() {
@@ -1113,7 +1125,7 @@
 			var n = groups.filter(function(g) { return !g.kind && g.rows.some(function(x) { return chipOf(effType(x)) === c[0]; }); }).length;
 			return { k: c[0], name: c[1], n: n, hide: c[0] === '_NONE' && !n };
 		}).concat([$('<span class="dp-chip-sep" aria-hidden="true">'),
-			{ k: '_OFFICE', name: '내근직', n: office.length, cls: 'dp-chip-st' }, { k: '_REST', name: '휴직중', n: rest.length, cls: 'dp-chip-st' }, { k: '_IDLE', name: '대기중', n: idle.length, cls: 'dp-chip-st' }, { k: '_FUTURE', name: '투입예정', n: futureNew().length, cls: 'dp-chip-st' }]), checked, function() {
+			{ k: '_OFFICE', name: '내근직', n: office.length, cls: 'dp-chip-st' }, { k: '_REST', name: '휴직중', n: rest.length, cls: 'dp-chip-st' }, { k: '_IDLE', name: '대기중', n: idle.length, cls: 'dp-chip-st' }, { k: '_FUTURE', name: '투입예정', n: futureNew().length, cls: 'dp-chip-st' }, { k: '_LEAVE', name: '퇴사자', n: leaversIn().length, cls: 'dp-chip-st' }]), checked, function() {
 			render();
 		});
 	}
