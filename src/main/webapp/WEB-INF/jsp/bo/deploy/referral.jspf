@@ -63,8 +63,11 @@ function refLoad(base, redraw) {
 function refYm(ym) { return ym ? ym.substring(2, 4) + '/' + Number(ym.substring(5, 7)) : ''; }
 function refDt(d) { return d ? d.substring(2, 4) + '/' + Number(d.substring(5, 7)) + '/' + Number(d.substring(8, 10)) : ''; }
 // 퇴사한 추천인에게 주는 지급 방식(12/2): 사업자 = 인재추천(매입), 개인 3.3% = 급여로 3.3% 떼고
-var REF_WAY = { CORP: '법인사업자', BIZ: '개인사업자', PERSON: '개인 3.3%' };
-function refOutNm(way) { return way === 'PERSON' ? '개인 3.3%' : '사업자 지급'; }
+// 12/2 사용자: 기본은 상여, 퇴직하면 개인(3.3%) · 사업자(계산서) 중 고른다
+var REF_WAY = { PERSON: '개인(3.3%)', CORP: '사업자(계산서)' };
+function refOutNm(way) { return way === 'PERSON' ? '개인(3.3%)' : '사업자(계산서)'; }
+// 못 채운 까닭: 퇴직은 「중도퇴사(재직기간 N일 남음)」
+function refWhy(s, left) { return s.WHY === '퇴직' ? '중도퇴사' + (left ? '(재직기간 ' + left + '일 남음)' : '') : (s.WHY || '못 채움') + (left ? ' · ' + left + '일 남음' : ''); }
 // 회차 상태 글자와 색. OUT = 추천인이 퇴사해 급여 밖(지급 방식대로)으로 나감
 // 추천비는 급여가 아니라 「급여」 글자는 빼고(12/2), 퇴사한 추천인 몫만 지급 방식을 붙인다
 function refState(s) {
@@ -79,7 +82,7 @@ function refState(s) {
 		case 'MISS': if (refPending(s)) return ['rf-mut', '지급 예정 · 연장되면'];
 		default:
 			var left = s.TARGET ? Math.max(0, Number(s.TARGET) - Number(s.WORKED || 0)) : 0;
-			return ['rf-bad', (s.WHY || '못 채움') + (left ? ' · ' + left + '일 남음' : '')];
+			return ['rf-bad', refWhy(s, left)];
 	}
 }
 // 지금 철수일까지로는 근무 일수가 모자라지만 퇴사는 아닌 회차(12/2 사용자: 연장될 수 있으니 「지급 안 함」이 아니라 지급 예정). 철수일이 늘면 회차가 다시 계산된다
@@ -95,7 +98,7 @@ function refPayState(s) {
 	if (s.STATUS === 'STOP') return ['rf-bad', '지급중지', s.STOP_REASON || '사유 없음'];
 	var left = s.TARGET ? Math.max(0, Number(s.TARGET) - Number(s.WORKED || 0)) : 0;
 	if (refPending(s)) return ['rf-mut', '지급 예정', '근무 ' + left + '일 더 채우면 지급 — 지금 철수일까지로는 모자라 지급 달은 연장되면 정해져요'];
-	return ['rf-bad', '지급 안 함', (s.WHY || '조건 못 채움') + (left ? ' · ' + left + '일 남음' : '')];
+	return ['rf-bad', '지급 안 함', refWhy(s, left)];
 }
 function refSums(l) {
 	var got = 0, rest = 0;
@@ -131,7 +134,7 @@ function refBoard(l, kind) {
 		else if (s.TARGET) { // 누적 근무 조건: 근무한 날 / 채울 날
 			var w = Number(s.WORKED || 0), t = Number(s.TARGET), left = Math.max(0, t - w);
 			pct = Math.min(100, Math.round(w * 100 / t));
-			cap = (w >= t ? '근무 ' + t + '일 채움 ✓' : '근무 ' + w + ' / ' + t + '일 · ' + pct + '%') +(refPending(s) ? ' · ' + left + '일 남음 — 지금 철수일까지로는 모자람(연장되면 지급)' : s.STATUS === 'MISS' ? ' — ' + (s.WHY || '못 채움') + '으로 ' + left + '일 모자람' : left ? ' · ' + left + '일 남음' : '') + (s.YM && s.STATUS !== 'MISS' ? ' → ' + refYm(s.YM) + ' 지급 예정' : '');
+			cap = (w >= t ? '근무 ' + t + '일 채움 ✓' : '근무 ' + w + ' / ' + t + '일 · ' + pct + '%') +(refPending(s) ? ' · ' + left + '일 남음 — 지금 철수일까지로는 모자람(연장되면 지급)' : s.STATUS === 'MISS' ? ' — ' + refWhy(s, left) : left ? ' · ' + left + '일 남음' : '') + (s.YM && s.STATUS !== 'MISS' ? ' → ' + refYm(s.YM) + ' 지급 예정' : '');
 		} else if (s.ACHIEVE_DT && l.BASE_DT) { // 날짜 조건: 투입일 ~ 달성일
 			var a = moment(l.BASE_DT), z = moment(s.ACHIEVE_DT);
 			pct = z.isAfter(a) ? Math.max(0, Math.min(100, Math.round(today.diff(a, 'days') * 100 / z.diff(a, 'days')))) : 100;
@@ -218,16 +221,15 @@ function refPopup(l) {
 	if (!l.steps.length) $b.append($('<tr>').append($('<td colspan="5" class="text-muted">').text(l.REFERRER_SQ ? '투입 기록이 없어 회차를 셀 수 없습니다.' : '추천인을 넣으면 회차가 생깁니다.')));
 	var sm = refSums(l), $m = $('<div>').append(
 		$('<div class="mb-2 small text-muted">').text('추천인 ' + (l.REFERRER_NM || '미지정') + (l.REFERRER_LEFT ? ' (퇴사 · ' + refOutNm(l.REFERRER_WAY) + ')' : '') + ' · 받음 ' + dpWon(sm.got) + ' · 남음 ' + dpWon(sm.rest) + (l.SET_BY ? ' · ' + l.SET_BY + ' ' + (l.SET_DT || '') + ' 지정' : '')), $t);
-	// 지급 방식: 재직 중이면 상여(그 달 급여의 상여 칸). 퇴사하면 외부수수료처럼 사업자(인재추천으로 매입) · 개인 3.3%(우리가 급여로 3.3% 떼고, 세무서 엑셀 프리랜서)
-	// 재직 중에 사업자·개인 3.3% 를 눌러 두면 퇴사한 뒤 그 방식으로 나간다
+	// 지급 방식(12/2): 상여 · 개인(3.3%) · 사업자(계산서). 재직 중이면 상여만(나머지 잠김), 퇴직하면 상여는 잠기고 개인·사업자 중 하나를 고른다(처음엔 사업자)
 	if (l.REFERRER_SQ) {
-		var $seg = $('<div class="btn-group btn-group-sm ml-2" role="group" aria-label="추천비 지급 방식">'), outWay = l.REFERRER_WAY || 'CORP';
+		var $seg = $('<div class="btn-group btn-group-sm ml-2" role="group" aria-label="추천비 지급 방식">'), outWay = l.REFERRER_WAY === 'PERSON' ? 'PERSON' : 'CORP';
 		$seg.append($('<button type="button" class="btn">').addClass(l.REFERRER_LEFT ? 'btn-outline-secondary' : 'btn-primary').prop('disabled', !!l.REFERRER_LEFT)
-			.attr('title', l.REFERRER_LEFT ? '퇴사해서 급여가 없어 상여로 줄 수 없어요' : '재직 중이라 그 달 급여의 상여 칸으로 나가요').text('상여(재직 중)'));
+			.attr('title', l.REFERRER_LEFT ? '퇴직해서 급여가 없어 상여로 줄 수 없어요' : '재직 중이라 그 달 급여의 상여 칸으로 나가요').text('상여'));
 		$.each(REF_WAY, function(k, v) {
-			var on = l.REFERRER_LEFT && outWay === k, after = !l.REFERRER_LEFT && outWay === k;
-			$seg.append($('<button type="button" class="btn">').addClass(on ? 'btn-primary' : after ? 'btn-outline-primary active' : 'btn-outline-primary').text(v + (after ? ' (퇴사 시)' : ''))
-				.attr('title', l.REFERRER_LEFT ? '' : '퇴사하면 이 방식으로 줘요').on('click', function() {
+			var on = l.REFERRER_LEFT && outWay === k;
+			$seg.append($('<button type="button" class="btn">').addClass(on ? 'btn-primary' : l.REFERRER_LEFT ? 'btn-outline-primary' : 'btn-outline-secondary').text(v).prop('disabled', !l.REFERRER_LEFT)
+				.attr('title', l.REFERRER_LEFT ? '' : '퇴직하면 고를 수 있어요').on('click', function() {
 				$.post('/admin/pay/saveRefWayData.do', { STAFF_SQ: l.REFERRER_SQ, WAY: k }).done(function(res) {
 					if (res && res.error) return bootbox.alert(res.error);
 					bootbox.hideAll();
@@ -237,7 +239,7 @@ function refPopup(l) {
 			}));
 		});
 		$m.prepend($('<div class="mb-2 d-flex align-items-center flex-wrap">').append($('<b class="small">').text(l.REFERRER_NM + ' 추천비 지급 방식'), $seg,
-			$('<span class="small text-muted ml-2">').text(l.REFERRER_LEFT ? '사업자면 매입처로, 개인 3.3% 면 우리가 급여로 3.3% 떼고 줘요' : '재직 중엔 상여로. 오른쪽은 퇴사한 뒤 줄 방식이에요')));
+			$('<span class="small text-muted ml-2">').text(l.REFERRER_LEFT ? '퇴직 — 개인(3.3%)이면 우리가 3.3% 떼고, 사업자면 계산서 받고(매입) 줘요' : '재직 중이라 상여로 줘요. 퇴직하면 개인·사업자를 고를 수 있어요')));
 	}
 	bootbox.dialog({ title: (l.REFERRER_NM || '추천인 미지정') + ' → ' + l.STAFF_NM + ' · 인재추천', size: 'large', message: $m, buttons: {
 		add: { label: '＋ 회차 추가', className: 'btn-outline-primary' + (l.REFERRER_SQ ? '' : ' d-none'), callback: function() { refAdj(l, null); return false; } },

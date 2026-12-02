@@ -1123,7 +1123,7 @@
 						l.steps.length ? l.steps.map(pill) : $('<span class="text-muted small">').text('회차 없음'));
 				})))
 				.append($('<td class="dp-num">').text(dpWon(got))).append($('<td class="dp-num">').text(dpWon(rest)))
-				.append($('<td>').text(o.left ? REF_WAY[o.links[0].REFERRER_WAY || 'CORP'] : '상여')));
+				.append($('<td>').text(o.left ? refOutNm(o.links[0].REFERRER_WAY) : '상여')));
 		});
 		$('#altView').empty().append($('<div class="small text-muted mb-2">').html('추천비를 받는 사람만 모아 봅니다(퇴사한 추천인도). 회차: <span class="rf-ok">✓ 지급완료</span> · <span class="rf-next">● 이번 달 → 다음</span> · <span class="rf-out">퇴사 후 지급</span> · <span class="rf-mut">… 그 뒤</span> · <span class="rf-bad">! 예정 달 지났는데 미지급 · ✕ 중지·못 채움</span>. 지급 방식은 추천한 사람 이름을 눌러 바꿔요.')).append($t);
 	}
