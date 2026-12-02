@@ -102,6 +102,7 @@
 	#histBody tr.cur td { background: #f3f8ff; }
 	#dpBody td.dp-days, #dpHead th[data-c=P_DAYS] { text-align: center; padding-left: 2px !important; padding-right: 2px !important; min-width: 0; width: 1%; white-space: nowrap; }
 	#dpBody td.dp-days.part { background: #fff3c4 !important; color: #8a5a00; font-weight: 700; }
+	#dpBody tr.dp-sev > td { background: #fde2e1 !important; color: #a32020; }
 	#dpBody td.dp-part-pay { background: #fff3c4 !important; color: #8a5a00; font-weight: 700; }
 	/* 정규·수습 급여: 투입정보 급여 상자, 계약이력 흐름(최근이 왼쪽, 가로로 밀어 봄)·표, 연봉인상 탭 */
 	.dp-sal { display: flex; gap: 18px; align-items: flex-end; flex-wrap: wrap; padding: 4px 6px 10px; }
@@ -979,6 +980,9 @@
 			if (leaves.length < rows.length) rows = rows.filter(function(x) { return !isLeave(x); }); else leaves = [];
 			var now = rows.filter(function(x) { return !moment(x.START_DT).isAfter(ref) && (!x.END_DT || !moment(x.END_DT).isBefore(ref)); })[0];
 			if (now) rows = [now].concat(rows.filter(function(x) { return x !== now; }));
+			// 퇴직금 줄은 급여 줄 아래로(12/2 사용자, 줄 전체 빨강)
+			var sev = rows.filter(isSevRow);
+			if (sev.length && sev.length < rows.length) rows = rows.filter(function(x) { return !isSevRow(x); }).concat(sev);
 			return { top: rows[0], rows: rows, leaves: leaves, kind: kindOf(k) };
 		}).filter(Boolean);
 		if (checked._IDLE) idleInMonth().forEach(function(o) {
@@ -1320,8 +1324,10 @@
 		return $c.append(document.createTextNode(typeName('REGULAR')), $('<span class="dp-prob">').addClass(p.tone).attr('title', p.rel ? p.rel.format('YYYY-MM-DD') + ' 수습 만 3개월 — 「수습해제」를 눌러야 정규 급여' : '').text('(' + p.text + ')'), p.done ? null : probReleaseBtn(r));
 	}
 
+	// 퇴직금 투입 건(프로젝트명 「퇴직금」, 엑셀에서 옮긴 퇴직금 지급 줄)
+	function isSevRow(x) { return /퇴직금/.test(String(x.PRJ_NM || '')); }
 	function viewRow(r, g, child) {
-		var $tr = $('<tr>').toggleClass('dp-secret', !!r.SECRET).toggleClass('dp-sub', !!child), rm = remain(r);
+		var $tr = $('<tr>').toggleClass('dp-secret', !!r.SECRET).toggleClass('dp-sub', !!child).toggleClass('dp-sev', isSevRow(r)), rm = remain(r);
 		// 매출이 있는 줄이 둘 이상(같은 정규직에서 프로젝트만 바뀐 사람 등)이면 윗줄 매출단가 아래에 작게 그 달 매출 합계
 		if (!child) {
 			var sales = g.rows.filter(function(x) { return !x.PSEUDO && Number(x.SALE_PRICE); }).map(function(x) { return saleOf(x).amt; });
@@ -1651,7 +1657,7 @@
 	function detailSections() {
 		var s = [['이 투입 건', [['EMP_TYPE_CD', '고용형태', 3, { code: 'HR_EMP_TYPE' }], ['SALE_PARTNER_SQ', '매출처', 3, { values: {} }], ['BUY_PARTNER_SQ', '매입처', 3, { values: {} }], ['GRADE_CD', '투입등급', 3, { code: 'HR_DEPLOY_GRADE' }],
 			['CLIENT_NM', '고객사', 3], ['PRJ_NM', '프로젝트', 3], ['WORK_AREA', '근무지역', 3], ['PROB_END_DT', '수습해제일', 3, 'date'],
-			['START_DT', '투입일', 3, 'date'], ['END_DT', '철수일', 3, 'date']]]];
+			['START_DT', '투입일', 3, 'date'], ['END_DT', '철수일', 3, 'date'], ['LEAVE_DT', '퇴사일(인사카드)', 3, 'date']]]];
 		if (data.canPay) s.push(['단가 🔒', [['SALE_PRICE', '월 매출단가(투입 전체)', 3], ['COST_PRICE', '월 계약단가(투입 전체)', 3]]]);
 		return s;
 	}
@@ -2168,7 +2174,12 @@
 		var p = {};
 		$('#detailForm').serializeArray().forEach(function(x) { p[x.name] = x.value; });
 		delete p.STAFF_NM; // 내근직·휴직 기간은 보내지 않아 서버가 지금 값을 지킨다(내근직은 맨 위 토글, 휴직은 인사카드 휴가)
-		hrPost('/admin/deploy/saveDeployData.do', p, function() { $('#detailModal').modal('hide'); load(); });
+		// 퇴사일은 인사카드 칸: 바뀌었으면 인사카드에 먼저 저장(급여·상여·세무 자료가 같은 값을 씀)
+		var leave = p.LEAVE_DT || '', cur = window.dpCurDetail ? String(dpCurDetail.LEAVE_DT || '').substring(0, 10) : leave;
+		delete p.LEAVE_DT;
+		function deploy() { hrPost('/admin/deploy/saveDeployData.do', p, function() { $('#detailModal').modal('hide'); load(); }); }
+		if (leave !== cur) hrPost('/admin/staff/saveStaffFieldData.do', { STAFF_SQ: p.STAFF_SQ, FIELD: 'LEAVE_DT', VALUE: leave }, deploy);
+		else deploy();
 	}
 
 	// 철수 처리: 철수일(기본 오늘)을 넣고 대기 현황 탭으로 옮겨 보여 준다. 철수일이 오늘이면 그날부터 대기로 본다
