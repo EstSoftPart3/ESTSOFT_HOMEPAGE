@@ -646,7 +646,13 @@
 	var stale = false;
 	window.addEventListener('storage', function(e) { if (e.key === 'boChangedAt') stale = true; });
 	setInterval(function() {
-		if (!stale || document.hidden || !window.innerWidth || $('.hm-pop, .modal.show').length) return;
+		if (!stale) return;
+		// 홈이 창 자체(첫 화면)이면 다시 읽기가 창 전체 새로고침이 되어 열어 둔 탭들이 모두 처음으로 돌아간다 → 알림만
+		if (window.top === window) {
+			$('#hmStale').length || $('a[href="/admin/home.do"]').first().parent().html('<b id="hmStale" class="text-danger">다른 화면에서 바뀐 내용이 있어요</b> · <a href="/admin/home.do">새로고침</a>');
+			return;
+		}
+		if (document.hidden || !window.innerWidth || $('.hm-pop, .modal.show').length) return;
 		try { if (calendar) sessionStorage.setItem('hmCalDate', moment(calendar.getDate()).format('YYYY-MM-DD')); } catch (x) {}
 		location.reload();
 	}, 1000);
