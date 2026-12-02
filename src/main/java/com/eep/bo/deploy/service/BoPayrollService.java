@@ -60,7 +60,7 @@ public class BoPayrollService {
 	static final String SP_AUTO_FROM = "2026-11";
 	/** 상조회비를 지난달 값으로 이어받기 시작하는 달(11월은 사람이 맞춰 둔 값이라 건드리지 않는다) */
 	static final String MUTUAL_FROM = "2026-12";
-	private static final Set<String> NEED_DED =new HashSet<>(Arrays.asList("REGULAR", "PROBATION", "SPECIAL", PayCalc.FREE, "EMP_INS"));
+	private static final Set<String> NEED_DED =new HashSet<>(Arrays.asList("REGULAR", "PROBATION", "SPECIAL", PayCalc.FREE, PayCalc.FEE_FREE, "EMP_INS"));
 	private static final String SS_IMPORT = "payImport";
 	/** 상여 칩 키워드. 이 칩의 ✕ 는 숨김이 아니라 그 달 상여 제외다 */
 	static final String BONUS_K = "상여";
@@ -1313,6 +1313,12 @@ public class BoPayrollService {
 			r.put("NET", pay - ded);
 			r.put("REAL_SALE", sale);
 			r.put("COMPANY", company);
+			// 외부수수료(개인): 급여로 3.3% 떼고 주지만 영업이익에서는 수수료로 센다(지급계와 두 번 빼지 않음)
+			long payCost = pay;
+			if (PayCalc.FEE_FREE.equals(type)) {
+				fee += pay;
+				payCost = 0;
+			}
 			r.put("BUY", buy);
 			r.put("FEE", fee);
 			// 투입현황에서 내근직으로 켠 건만 있는 사람(임원·내근)은 엑셀처럼 영업이익에서 뺀다. 급여·공제는 그대로
@@ -1322,7 +1328,7 @@ public class BoPayrollService {
 			long retireAcc = "REGULAR".equals(type) || "PROBATION".equals(type)
 					? Math.round((n(r.get("BASE_AMT")) + n(r.get("MEAL_AMT")) + n(r.get("RESEARCH_AMT")) + n(r.get("BONUS_AMT")) + n(r.get("FUEL_AMT"))) / 10.0) : 0;
 			r.put("RETIRE_ACC", retireAcc);
-			r.put("PROFIT", office ? 0 : sale - pay - company - buy - fee - retireAcc);
+			r.put("PROFIT", office ? 0 : sale - payCost - company - buy - fee - retireAcc);
 			r.put("WORK_DAYS", Math.min(days, totalDays));
 			r.put("TOTAL_DAYS", totalDays);
 			r.put("SALE_PRICE", latest == null ? 0 : n(latest.get("SALE_PRICE")));

@@ -82,6 +82,8 @@ public class PayCalcCheck {
 		same(java.util.Arrays.toString(PayCalc.specialDed(0)), "[0, 0, 0, 0]", "지급 0");
 		same(java.util.Arrays.toString(PayCalc.freelanceDed(PayCalc.FREE, 300000)), "[0, 0, 9000, 900]", "일반프리 30만 3.3%(최선영)");
 		same(String.valueOf(PayCalc.isOwn(PayCalc.FREE)), "true", "일반프리는 본인 계약");
+		same(java.util.Arrays.toString(PayCalc.freelanceDed(PayCalc.FEE_FREE, 300000)), "[0, 0, 9000, 900]", "외부수수료(개인) 30만 3.3%(최선영)");
+		same(PayCalc.isOwn(PayCalc.FEE_FREE) + "/" + PayCalc.isFee(PayCalc.FEE_FREE), "true/false", "외부수수료(개인)는 급여로 지급(업체 수수료 아님)");
 		// 「수습해제」 버튼(12월에 누름 = 11/30 저장) → 12월부터 정규, 11월은 수습
 		same(PayCalc.released(LocalDate.parse("2026-11-30"), java.time.YearMonth.parse("2026-12")), true, "버튼 누른 달 정규");
 		same(PayCalc.released(LocalDate.parse("2026-11-30"), java.time.YearMonth.parse("2026-11")), false, "버튼 전 달 수습");
