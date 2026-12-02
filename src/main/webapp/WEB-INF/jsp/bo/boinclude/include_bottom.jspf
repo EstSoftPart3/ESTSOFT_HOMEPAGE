@@ -134,6 +134,31 @@ $(document).on('focusin', 'textarea.enter-send', function() {
 	var p = this.getAttribute('placeholder') || '';
 	if (/Enter/.test(p)) this.setAttribute('placeholder', p.replace(/\s*·\s*Enter.*$/, '') + ' · 작성 후 버튼으로 보내기');
 });
+// 공통 직원 팝업(12/2): 어느 화면에서 열어도 투입현황의 같은 팝업(인사카드·투입정보·계약·급여·추천인 탭)을 이 화면 위에 띄운다.
+// 투입현황을 ?staff=번호&embed=1&popup=1 로 투명하게 열어 팝업만 보이게 하고, 닫히면 onClose(없으면 화면의 load)로 다시 읽는다
+function boStaffPop(sq, onClose) {
+	var $wait = $('<div role="status">').text('직원 정보 불러오는 중…').css({ position: 'fixed', left: '50%', top: '40%', transform: 'translateX(-50%)', zIndex: 2101, background: '#fff', padding: '10px 16px', borderRadius: 8, boxShadow: '0 4px 14px rgba(0,0,0,.2)' }).appendTo('body');
+	var $f = $('<iframe title="직원 정보">').attr('src', '/admin/deploy/openDeployList.do?staff=' + sq + '&embed=1&popup=1')
+		.css({ position: 'fixed', inset: 0, width: '100%', height: '100%', border: 0, zIndex: 2100, background: 'transparent' }).appendTo('body');
+	function done() { $(window).off('message.bostaff'); $f.remove(); $wait.remove(); }
+	$(window).off('message.bostaff').on('message.bostaff', function(m) {
+		var d = m.originalEvent.data;
+		if (!d || !d.boPopup || m.originalEvent.source !== $f[0].contentWindow) return;
+		if (d.boPopup === 'open') { $wait.remove(); $f[0].focus(); }
+		else if (d.boPopup === 'close') { done(); if (onClose) onClose(); else if (typeof load === 'function') load(); }
+		else if (d.boPopup === 'empty') { done(); bootbox.alert('직원 정보를 열 수 없어요(투입현황·직원관리 권한을 확인해 주세요).'); }
+	});
+}
+// 화면 곳곳의 「인사카드」 링크(직원관리 ?STAFF_SQ=)는 새 탭 대신 공통 직원 팝업으로. Ctrl·가운데 클릭은 그대로 새 탭, 팝업 안(in-pop)에서는 그대로
+$(document).on('click', 'a[href*="/admin/staff/openStaffList.do?STAFF_SQ="]', function(e) {
+	if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0 || document.documentElement.classList.contains('in-pop')) return;
+	var m = /STAFF_SQ=(\d+)/.exec(this.getAttribute('href'));
+	if (!m || /[?&](VIEW|DOC_SQ|FILE_SQ)=/.test(this.getAttribute('href'))) return;
+	e.preventDefault();
+	// 투입현황에서 직원 팝업이 이미 떠 있으면 그 팝업의 인사카드 탭으로
+	if ($('#detailModal').hasClass('show') && $('#dTabCardBtn').length) { $('#dTabCardBtn').tab('show'); return; }
+	boStaffPop(m[1]);
+});
 // 업로드 공통(com.common.upload.Upload): 서버가 용량을 줄였으면 응답의 uploaded 를 잠깐 띄운다
 $(document).ajaxSuccess(function(e, xhr) {
 	var r = xhr.responseJSON, msg = r && r.uploaded;

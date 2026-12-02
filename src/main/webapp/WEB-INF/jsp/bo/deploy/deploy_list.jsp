@@ -133,6 +133,10 @@
 	@media (max-width: 700px) { .dp-rz-allow { grid-template-columns: 1fr 1fr; } .dp-rz-card { grid-template-columns: 1fr; } }
 	.dp-dtabs .nav-link { font-weight: 700; color: #555; padding: 6px 12px; } .dp-dtabs .nav-link b { background: #eef1f4; border-radius: 9px; padding: 0 6px; margin-left: 3px; font-size: 11px; }
 	.dp-office-sw .custom-control-label { color: #2f4a6d; }
+	.dp-fsec { border: 1px solid #e3e7eb; border-radius: 10px; padding: 8px 12px 2px; margin-bottom: 10px; background: #fff; }
+	.dp-fsec:nth-child(2) { background: #fbfcfe; } .dp-fsec:nth-child(3) { background: #fffdf7; }
+	.dp-fsec-h { font-weight: 700; color: #2f4a6d; font-size: 13px; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px dashed #e3e7eb; }
+	.dp-cardbox iframe { width: 100%; height: 72vh; border: 0; border-radius: 8px; background: #fff; }
 	/* 급여 모드(급여관리): 투입 전용 탭·추가·타임라인·프로젝트 필터는 숨긴다. 급여 상세 팝업은 투명 틀로 위에 */
 	.pay-mode #views, .pay-mode #btnAdd, .pay-mode .dp-filter, .pay-mode .flt-tool .btn-group { display: none !important; }
 	.dp-pop { position: fixed; top: 0; left: 0; width: 100%; height: 100%; border: 0; z-index: 1060; background: transparent; }
@@ -274,7 +278,9 @@
 				<form id="detailForm" onsubmit="saveDetail(); return false;">
 					<input type="hidden" name="DEPLOY_SQ"><input type="hidden" name="STAFF_SQ"><input type="hidden" name="STAFF_NM">
 					<div class="modal-body">
+						<div class="small text-muted text-right" style="margin:-4px 2px 2px" title="탭을 끌어다 놓으면 순서가 바뀌고, 계정마다 저장돼요">⇄ 탭은 끌어서 순서를 바꿀 수 있어요 · 계정마다 저장</div>
 						<ul class="nav nav-tabs dp-dtabs" role="tablist">
+							<li class="nav-item"><a class="nav-link" id="dTabCardBtn" data-toggle="tab" href="#dTabCard" role="tab" aria-controls="dTabCard" aria-selected="false">인사카드</a></li>
 							<li class="nav-item"><a class="nav-link active" id="dTabInfoBtn" data-toggle="tab" href="#dTabInfo" role="tab" aria-controls="dTabInfo" aria-selected="true">투입정보</a></li>
 							<li class="nav-item d-none" aria-hidden="true"><a class="nav-link" id="dTabHistBtn" data-toggle="tab" href="#dTabHist" role="tab" aria-controls="dTabHist" aria-selected="false">투입이력 <b id="histCnt"></b></a></li>
 							<li class="nav-item"><a class="nav-link" id="dTabCtrBtn" data-toggle="tab" href="#dTabCtr" role="tab" aria-controls="dTabCtr" aria-selected="false">계약이력 <b id="ctrCnt"></b></a></li>
@@ -307,6 +313,7 @@
 								<div class="small text-muted mt-1">인사카드의 우리 계약(정규·수습·특고 등)과, 따로 맺은 P4H·외부·고객사 직접계약 건을 함께 보여요. 칩으로 골라 봅니다. 계약 고치기는 <a id="ctrLink" target="_blank" rel="noopener">인사카드 계약</a>에서.</div>
 							</div>
 							<div class="tab-pane fade" id="dTabRaise" role="tabpanel" aria-labelledby="dTabRaiseBtn"><div id="raiseBox"></div></div>
+							<div class="tab-pane fade" id="dTabCard" role="tabpanel" aria-labelledby="dTabCardBtn"><div id="cardBox" class="dp-cardbox"></div></div>
 							<div class="tab-pane fade" id="dTabPay" role="tabpanel" aria-labelledby="dTabPayBtn"><div id="payHistBox"></div></div>
 							<div class="tab-pane fade" id="dTabMemo" role="tabpanel" aria-labelledby="dTabMemoBtn"><div id="memoBox"></div></div>
 							<div class="tab-pane fade" id="dTabPrj" role="tabpanel" aria-labelledby="dTabPrjBtn"><div id="prjBox"></div></div>
@@ -398,6 +405,13 @@
 			}
 			var q = location.search, o = /[?&]open=(\d+)\b/.exec(q), x = o && data.all.filter(function(d) { return d.DEPLOY_SQ === +o[1]; })[0];
 			if (/[?&]view=timeline\b/.test(q)) $('[data-view=timeline]').click();
+			// ?staff=직원번호: 다른 화면의 공통 직원 팝업(boStaffPop). 그 사람의 진행 중(없으면 마지막) 투입 건으로 열고, 투입 건이 없으면 인사카드만
+			var so = /[?&]staff=(\d+)\b/.exec(q);
+			if (so && !x) {
+				var mine = data.all.filter(function(d) { return d.STAFF_SQ === +so[1]; }).sort(function(a, b) { return String(b.START_DT).localeCompare(String(a.START_DT)); });
+				x = mine.filter(function(d) { return !moment(d.START_DT).isAfter(today) && (!d.END_DT || !moment(d.END_DT).isBefore(today)); })[0] || mine[0];
+				if (!x) { location.replace('/admin/staff/openStaffList.do?STAFF_SQ=' + so[1] + '&embed=1&popup=1'); return; }
+			}
 			if (x) openDetail(x); else if (/[?&]add=1\b/.test(q)) $('#btnAdd').click();
 		});
 		if (PAY_MODE) payModeInit();
@@ -1655,18 +1669,20 @@
 	// 상세 팝업 칸 묶음: [섹션 제목, 칸들]
 	// 칸은 4칸 격자 한 묶음으로 모으고, 단가는 색 상자 하나, 메모는 한 줄 전체
 	function detailSections() {
-		var s = [['이 투입 건', [['EMP_TYPE_CD', '고용형태', 3, { code: 'HR_EMP_TYPE' }], ['SALE_PARTNER_SQ', '매출처', 3, { values: {} }], ['BUY_PARTNER_SQ', '매입처', 3, { values: {} }], ['GRADE_CD', '투입등급', 3, { code: 'HR_DEPLOY_GRADE' }],
-			['CLIENT_NM', '고객사', 3], ['PRJ_NM', '프로젝트', 3], ['WORK_AREA', '근무지역', 3], ['PROB_END_DT', '수습해제일', 3, 'date'],
-			['START_DT', '투입일', 3, 'date'], ['END_DT', '철수일', 3, 'date'], ['LEAVE_DT', '퇴사일(인사카드)', 3, 'date']]]];
-		if (data.canPay) s.push(['단가 🔒', [['SALE_PRICE', '월 매출단가(투입 전체)', 3], ['COST_PRICE', '월 계약단가(투입 전체)', 3]]]);
+		// 종류별로 상자를 나눈다(12/2 사용자: 나란히 있어 헷갈림). [제목, 칸들, 아이콘]
+		var s = [['계약 · 거래처', [['EMP_TYPE_CD', '고용형태', 3, { code: 'HR_EMP_TYPE' }], ['SALE_PARTNER_SQ', '매출처', 3, { values: {} }], ['BUY_PARTNER_SQ', '매입처', 3, { values: {} }], ['GRADE_CD', '투입등급', 3, { code: 'HR_DEPLOY_GRADE' }]], '🤝'],
+			['프로젝트', [['CLIENT_NM', '고객사', 4], ['PRJ_NM', '프로젝트', 4], ['WORK_AREA', '근무지역', 4]], '💼'],
+			['기간', [['START_DT', '투입일', 3, 'date'], ['END_DT', '철수일', 3, 'date'], ['PROB_END_DT', '수습해제일', 3, 'date'], ['LEAVE_DT', '퇴사일(인사카드)', 3, 'date']], '📅']];
+		if (data.canPay) s.push(['단가 🔒', [['SALE_PRICE', '월 매출단가(투입 전체)', 3], ['COST_PRICE', '월 계약단가(투입 전체)', 3]], '💰']);
 		return s;
 	}
 
 	function openDetail(r) {
 		$('#detailFields').empty();
 		detailSections().forEach(function(s, i) {
-			if (s[0]) $('<div class="col-12 hr-section">').text(s[0]).append(i ? '' : $('<span class="dp-st ml-2" id="detailState">')).appendTo('#detailFields');
-			var $box = s[0] === '단가 🔒' ? $('<div class="col-12 form-row dp-money mx-0">').appendTo('#detailFields') : $('#detailFields');
+			var $sec = $('<div class="col-12 dp-fsec">').appendTo('#detailFields');
+			$('<div class="dp-fsec-h">').text((s[2] ? s[2] + ' ' : '') + s[0]).append(i ? '' : $('<span class="dp-st ml-2" id="detailState">')).appendTo($sec);
+			var $box = $('<div class="form-row">').addClass(s[0] === '단가 🔒' ? 'dp-money mx-0' : '').appendTo($sec);
 			hrBuildFields($box, s[1]);
 		});
 		[['SALE_PARTNER_SQ', 'SALE_YN'], ['BUY_PARTNER_SQ', 'BUY_YN']].forEach(function(x) {
@@ -1746,7 +1762,9 @@
 	function tabKey(li) { var m = /^dTab(\w+)Btn$/.exec($(li).children('a').attr('id') || ''); return m ? m[1].toUpperCase() : ''; }
 	function arrangeTabs(saved) {
 		var $ul = $('.dp-dtabs'), lis = $ul.children('li').get();
-		if (saved.length) lis.sort(function(a, b) { var i = saved.indexOf(tabKey(a)), j = saved.indexOf(tabKey(b)); return (i < 0 ? 99 + lis.indexOf(a) : i) - (j < 0 ? 99 + lis.indexOf(b) : j); });
+		// 저장한 순서에 없는 탭은 뒤로, 새로 생긴 인사카드 탭(12/2)은 맨 앞으로
+		function at(li, i) { return i >= 0 ? i : tabKey(li) === 'CARD' ? -1 : 99 + lis.indexOf(li); }
+		if (saved.length) lis.sort(function(a, b) { return at(a, saved.indexOf(tabKey(a))) - at(b, saved.indexOf(tabKey(b))); });
 		lis.forEach(function(li) { $ul.append(li); });
 		if ($ul.data('dragOn')) return;
 		$ul.data('dragOn', 1);
@@ -1799,6 +1817,18 @@
 		refPickCell($('#refPick').empty(), sq, r.STAFF_NM);
 		paintRefCards(sq);
 		var once = {};
+		// 인사카드 탭: 직원관리 인사카드를 이 탭 안에 띄운다(같은 화면이라 고치면 직원관리와 같이 반영). 닫으면 다시 연다
+		$('#cardBox').empty();
+		$(window).off('message.dpcard');
+		lazy('#dTabCardBtn', function() {
+			var $f = $('<iframe title="인사카드">').attr('src', '/admin/staff/openStaffList.do?STAFF_SQ=' + sq + '&embed=1&popup=1').appendTo($('#cardBox').empty());
+			$(window).on('message.dpcard', function(m) {
+				var d = m.originalEvent.data;
+				if (!d || !d.boPopup || m.originalEvent.source !== $f[0].contentWindow) return;
+				if (d.boPopup === 'close') $f.attr('src', $f.attr('src'));
+				else if (d.boPopup === 'empty') $('#cardBox').html('<div class="text-muted p-3">인사카드를 열 수 없어요(직원관리 권한이 없거나 목록에 없는 직원).</div>');
+			});
+		});
 		function lazy(btn, fn) { $(btn).off('shown.bs.tab.dt').on('shown.bs.tab.dt', function() { if (!once[btn]) { once[btn] = 1; fn(); } }); }
 		lazy('#dTabCtrBtn', function() { contractTab(r, deps); });
 		lazy('#dTabPayBtn', function() { payYearTab(sq, moment().format('YYYY'), String(s.JOIN_DT || r.JOIN_DT || r.START_DT || '').substring(0, 4)); });

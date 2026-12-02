@@ -126,6 +126,8 @@
 	};
 	function can(k) { return HOME.cards.indexOf(k) >= 0; }
 	// 직원 이름은 직원관리 권한이 있으면 인사카드로, 없으면 투입현황으로
+	// 공통 직원 팝업(12/2): 투입현황 권한이 있으면 투입현황 팝업(인사카드 탭 포함), 없으면 인사카드
+	function staffPopUrl(sq) { return can('DEPLOY') ? URL.deploy + '?staff=' + sq : URL.staff + '?STAFF_SQ=' + sq; }
 	function staffHref(sq) { return can('STAFF') ? URL.staff + '?STAFF_SQ=' + sq : URL.deploy; }
 	function link(text, href, cls) { return $('<a>').attr('href', href).addClass(cls || 'hm-link').text(text); }
 	function pill(text, tone) { return $('<span class="hm-pill">').addClass(tone || '').text(text); }
@@ -677,7 +679,7 @@
 			kpi('staff', '재직 인원', work.length, '정규직 ' + reg + ' · 프리 ' + free, URL.staff);
 			(res.list || []).forEach(function(r) {
 				var info = [['소속', r.ORG_NM], ['부서', r.DEPT_NM], ['직급', r.POSITION_NM], ['입사일', r.JOIN_DT], ['퇴사일', r.LEAVE_DT]];
-				var sp = can('STAFF') ? URL.staff + '?STAFF_SQ=' + r.STAFF_SQ : null; // 인사카드 팝업
+				var sp = can('STAFF') || can('DEPLOY') ? staffPopUrl(r.STAFF_SQ) : null; // 인사카드 팝업
 				calAdd('JOIN', r.JOIN_DT, r.STAFF_NM, staffHref(r.STAFF_SQ), null, info, sp);
 				calAdd('LEAVE', r.LEAVE_DT, r.STAFF_NM, staffHref(r.STAFF_SQ), null, info, sp);
 			});
@@ -691,7 +693,7 @@
 			(res.list || []).forEach(function(v) {
 				var info = [['직원', v.STAFF_NM + (v.ORG_NM ? ' · ' + v.ORG_NM : '')], ['기간', vacPeriod(v)], ['종류', vacTypeName(v.VAC_CD)], ['구분', v.PAID_YN === 'Y' ? '유급' : '무급'], ['메모', v.MEMO]];
 				calAdd('VAC', v.START_DT, v.STAFF_NM + ' ' + vacTypeName(v.VAC_CD) + (v.PAID_YN === 'Y' ? '' : '(무급)'), staffHref(v.STAFF_SQ), null, info,
-					URL.staff + '?STAFF_SQ=' + v.STAFF_SQ, v.END_DT || today.format('YYYY-MM-DD'));
+					staffPopUrl(v.STAFF_SQ), v.END_DT || today.format('YYYY-MM-DD'));
 			});
 			calPaint();
 		});
@@ -874,7 +876,7 @@
 	// 메모가 달린 대상으로 간다. 교육생·투입은 목록까지만
 	function memoHref(m) {
 		switch (m.TARGET_CD) {
-			case 'STAFF': return URL.staff + '?STAFF_SQ=' + m.TARGET_SQ;
+			case 'STAFF': return staffPopUrl(m.TARGET_SQ);
 			case 'INTV': return URL.intv + '?INTV_SQ=' + m.TARGET_SQ;
 			case 'EQP': return URL.eqp + '?EQP_SQ=' + m.TARGET_SQ;
 			case 'LAB_TEAM': return URL.lab + '#t=' + m.TARGET_SQ;

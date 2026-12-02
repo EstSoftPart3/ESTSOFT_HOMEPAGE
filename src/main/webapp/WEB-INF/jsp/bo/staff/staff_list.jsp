@@ -669,7 +669,10 @@
 			cols.forEach(function(c) {
 				var $td = $('<td>');
 				if (c[0] === 'STAFF_NM') {
-					$td.append(r.SECRET ? $('<span title="시크릿">').text('🔒 ') : '').append($('<button type="button" class="st-name">').text(r.STAFF_NM).on('click', function() { openCard(r.STAFF_SQ); }));
+					$td.append(r.SECRET ? $('<span title="시크릿">').text('🔒 ') : '').append($('<button type="button" class="st-name">').text(r.STAFF_NM).on('click', function() {
+						// 이름은 공통 직원 팝업(투입현황 팝업 + 인사카드 탭, 12/2). 그 팝업 안의 인사카드 탭(in-pop)에서는 이 카드 그대로
+						if (document.documentElement.classList.contains('in-pop') || typeof boStaffPop !== 'function') openCard(r.STAFF_SQ); else boStaffPop(r.STAFF_SQ, load);
+					}));
 					copyable($td, r, 'STAFF_NM');
 				} else if (c[0] === '_TENURE') {
 					$td.text(tenure(r));
