@@ -554,6 +554,7 @@ public class PayslipService {
 			r.put("AMT", l[2]);
 			r.put("TERM", l[3]);
 			r.put("ACCOUNT", l[4]);
+			r.put("MARK", l[7]);
 			rows.add(r);
 		}
 		Map<String, Object> out = new HashMap<>();
@@ -565,6 +566,12 @@ public class PayslipService {
 
 	@SuppressWarnings("unchecked")
 	private List<Object[]> p4hLines(String ym, java.util.function.Predicate<Object> hide, boolean mask) {
+		// 전월과 비교해 추가·변경 표시(노란색), 새로 들어온 사람은 맨 아래
+		return P4hExcel.mark(p4hRaw(ym, hide, mask), p4hRaw(java.time.YearMonth.parse(ym).minusMonths(1).toString(), hide, mask));
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<Object[]> p4hRaw(String ym, java.util.function.Predicate<Object> hide, boolean mask) {
 		List<Map<String, Object>> rows = new ArrayList<>((List<Map<String, Object>>) payroll.month(ym).get("rows"));
 		rows.removeIf(r -> hide.test(r.get("STAFF_SQ")));
 		Map<String, Map<String, Object>> staff = new HashMap<>();

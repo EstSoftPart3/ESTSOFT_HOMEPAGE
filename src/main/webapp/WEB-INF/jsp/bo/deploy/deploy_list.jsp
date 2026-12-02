@@ -555,8 +555,10 @@
 			$b.append('<tr class="table-secondary text-center"><td></td><td>수수료</td><td colspan="3"></td><td class="text-right">' + dpWon(r.FEE) + '</td><td colspan="2"></td></tr>');
 			$.each(r.rows, function(i, x) {
 				sum += Number(x.AMT);
-				$b.append('<tr class="text-center"><td>' + (i + 1) + '</td><td>원천세</td><td>' + dpEsc(x.STAFF_NM) + '</td><td>' + dpEsc(x.RRN) + '</td><td>' + dpEsc(r.YYMM) + '</td><td class="text-right">' + dpWon(x.AMT)
-					+ '</td><td>' + dpEsc(x.TERM) + '</td><td class="text-left">' + dpEsc(x.ACCOUNT) + '</td></tr>');
+				// 전월과 비교: 새로 들어온 사람(N)은 줄 전체, 아니면 달라진 칸(2 금액·3 계약기간·4 계좌)만 노란색
+				var mk = String(x.MARK || ''), nw = mk === 'N', y = function(k) { return nw || mk.indexOf(k) >= 0 ? ' style="background:#fff3c4"' : ''; }, t = nw ? ' title="전월에 없던 사람"' : '';
+				$b.append('<tr class="text-center"' + t + '><td' + y('N') + '>' + (i + 1) + '</td><td' + y('N') + '>원천세</td><td' + y('N') + '>' + dpEsc(x.STAFF_NM) + '</td><td' + y('N') + '>' + dpEsc(x.RRN) + '</td><td' + y('N') + '>' + dpEsc(r.YYMM) + '</td><td class="text-right"' + y('2') + '>' + dpWon(x.AMT)
+					+ '</td><td' + y('3') + '>' + dpEsc(x.TERM) + '</td><td class="text-left"' + y('4') + '>' + dpEsc(x.ACCOUNT) + '</td></tr>');
 			});
 			if (!r.rows.length) $b.append('<tr><td colspan="8" class="text-center text-muted py-4">이 달에 P4H 계약으로 지급하는 사람이 없습니다.</td></tr>');
 			else $b.append('<tr class="font-weight-bold text-center"><td colspan="5">합계 (수수료 제외)</td><td class="text-right">' + dpWon(sum) + '</td><td colspan="2"></td></tr>');

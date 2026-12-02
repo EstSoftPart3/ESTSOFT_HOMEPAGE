@@ -72,7 +72,7 @@ public final class P4hExcel {
 			}
 			Map<String, Object> s = staff.getOrDefault(String.valueOf(r.get("STAFF_SQ")), new HashMap<>());
 			String a = from == null ? "" : yymm(from.toString()), b = to == null ? "" : yymm(to.toString());
-			out.add(new Object[] { r.get("STAFF_NM"), s.get("RRN"), amt, a.equals(b) ? a : a + "~" + b, s.get("ACCOUNT"), from });
+			out.add(new Object[] { r.get("STAFF_NM"), s.get("RRN"), amt, a.equals(b) ? a : a + "~" + b, s.get("ACCOUNT"), from, String.valueOf(r.get("STAFF_SQ")), "" });
 		}
 		// Comparator.comparing(인터페이스 정적 메서드)은 쓰지 않는다: 운영 Spring 의 클래스 스캔(ASM 4)이 못 읽어 기동이 실패한다
 		out.sort((x, y) -> {
@@ -80,6 +80,34 @@ public final class P4hExcel {
 			return p.equals(q) ? String.valueOf(x[0]).compareTo(String.valueOf(y[0])) : p.compareTo(q);
 		});
 		return out;
+	}
+
+	/**
+	 * 전월 줄과 비교해 표시를 l[7] 에 적는다(12/2 사용자: 추가·변경은 노란색). "N" = 새로 들어온 사람(줄 전체), 그 밖에는 달라진 칸의 번호(2 금액·3 계약기간·4 계좌).
+	 * 새로 들어온 사람은 맨 아래로 보낸다(나머지 순서는 그대로).
+	 */
+	static List<Object[]> mark(List<Object[]> cur, List<Object[]> prev) {
+		Map<Object, Object[]> p = new HashMap<>();
+		prev.forEach(l -> p.put(l[6], l));
+		List<Object[]> old = new ArrayList<>(), added = new ArrayList<>();
+		for (Object[] l : cur) {
+			Object[] b = p.get(l[6]);
+			if (b == null) {
+				l[7] = "N";
+				added.add(l);
+				continue;
+			}
+			StringBuilder m = new StringBuilder();
+			for (int i = 2; i <= 4; i++) {
+				if (!String.valueOf(l[i]).equals(String.valueOf(b[i]))) {
+					m.append(i);
+				}
+			}
+			l[7] = m.toString();
+			old.add(l);
+		}
+		old.addAll(added);
+		return old;
 	}
 
 	static byte[] build(String ym, List<Object[]> lines) throws IOException {
@@ -115,12 +143,16 @@ public final class P4hExcel {
 			}
 			sh.addMergedRegion(new CellRangeAddress(7, 7, C0 + 2, C0 + 4));
 			sh.addMergedRegion(new CellRangeAddress(7, 7, C0 + 6, C0 + 10));
+			CellStyle midY = yellow(wb, mid), leftY = yellow(wb, left), moneyY = yellow(wb, money);
 			int no = 0;
 			for (Object[] l : lines) {
 				Row row = sh.createRow(8 + no);
 				Object[] v = { ++no, "원천세", l[0], l[1], Integer.parseInt(yymm(ym)), l[2], "", "", "", l[3], l[4] };
+				String m = String.valueOf(l[7]);
 				for (int i = 0; i < v.length; i++) {
-					put(row, C0 + i, v[i] == null ? "" : v[i], i == 5 ? money : i == 0 || i == 10 ? left : mid);
+					// 새로 들어온 사람은 줄 전체, 아니면 전월과 달라진 칸(금액 5·계약기간 9·계좌 10)만 노란색
+					boolean y = m.equals("N") || (i == 5 && m.contains("2")) || (i == 9 && m.contains("3")) || (i == 10 && m.contains("4"));
+					put(row, C0 + i, v[i] == null ? "" : v[i], i == 5 ? (y ? moneyY : money) : i == 0 || i == 10 ? (y ? leftY : left) : y ? midY : mid);
 				}
 			}
 			wb.write(bos);
@@ -150,6 +182,14 @@ public final class P4hExcel {
 		if (format != 0) {
 			s.setDataFormat(format);
 		}
+		return s;
+	}
+
+	private static CellStyle yellow(XSSFWorkbook wb, CellStyle base) {
+		CellStyle s = wb.createCellStyle();
+		s.cloneStyleFrom(base);
+		s.setFillForegroundColor(IndexedColors.YELLOW.getIndex());
+		s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 		return s;
 	}
 
