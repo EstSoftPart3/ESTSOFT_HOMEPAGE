@@ -75,6 +75,7 @@ function refState(s) {
 	if (refLate(s)) return ['rf-bad', refYm(s.YM) + pay + ' 미지급'];
 	switch (s.STATUS) {
 		case 'PAID': return ['rf-ok', refYm(s.YM) + pay + ' 지급완료'];
+		case 'NOREC': return ['rf-bad', refYm(s.YM) + ' 지급 기록 없음'];
 		case 'NOW': return [s.OUT ? 'rf-out' : 'rf-next', refYm(s.YM) + pay + ' 지급 예정(이번 달)'];
 		case 'NEXT': return [s.OUT ? 'rf-out' : 'rf-next', (s.ACHIEVE_DT && !s.ADJ ? '~' + refDt(s.ACHIEVE_DT) + ' → ' : '') + refYm(s.YM) + pay + ' 지급 예정'];
 		case 'LATER': return ['rf-mut', (s.ACHIEVE_DT && !s.ADJ ? '~' + refDt(s.ACHIEVE_DT) + ' → ' : '') + refYm(s.YM) + pay + ' 지급 예정'];
@@ -92,6 +93,8 @@ function refLate(s) { return s.STATUS === 'NOW' && s.YM && s.YM < moment().forma
 // 지급 상태 한 마디와 사유(지급 안 된 회차만)
 function refPayState(s) {
 	if (s.STATUS === 'PAID') return ['rf-ok', '지급완료', ''];
+	// 마감한 달인데 그 달 상여에 추천비 기록이 없는 회차(12/2: 지급완료는 마감이 아니라 실제 기록으로)
+	if (s.STATUS === 'NOREC') return ['rf-bad', '지급 기록 없음', '그 달 상여에 추천비 기록이 없어요 — 안 줬으면 지급중지, 줄 거면 조정으로 지급 달을 정해요'];
 	if (refLate(s)) return ['rf-bad', '미지급', s.YM.substring(0, 4) + '년 ' + Number(s.YM.substring(5, 7)) + '월 마감 전이라 아직 지급 처리가 안 됐어요(마감하면 지급완료)'];
 	if (s.STATUS === 'NOW') return ['rf-next', '이번 달 지급', ''];
 	if (s.STATUS === 'NEXT' || s.STATUS === 'LATER') return [s.STATUS === 'NEXT' ? 'rf-next' : 'rf-mut', '지급 예정', s.ACHIEVE_DT && !s.ADJ ? refDt(s.ACHIEVE_DT) + ' 근무 채우면 지급' : ''];
@@ -102,7 +105,7 @@ function refPayState(s) {
 }
 function refSums(l) {
 	var got = 0, rest = 0;
-	l.steps.forEach(function(s) { if (s.STATUS === 'PAID') got += Number(s.AMT); else if (s.STATUS !== 'STOP' && (s.STATUS !== 'MISS' || refPending(s))) rest += Number(s.AMT); });
+	l.steps.forEach(function(s) { if (s.STATUS === 'PAID') got += Number(s.AMT); else if (s.STATUS !== 'STOP' && s.STATUS !== 'NOREC' && (s.STATUS !== 'MISS' || refPending(s))) rest += Number(s.AMT); });
 	return { got: got, rest: rest };
 }
 // 남은 회차가 모두 중지면 이름에 줄을 긋는다
@@ -131,6 +134,7 @@ function refBoard(l, kind) {
 	l.steps.forEach(function(s) {
 		var st = refState(s), pct = 0, cap = st[1], barCls = '', capCls = '';
 		if (s.STATUS === 'PAID') { pct = 100; barCls = capCls = 'ok'; cap = refYm(s.YM) + (s.OUT ? ' ' + refOutNm(s.WAY) : '') + ' 지급완료'; }
+		else if (s.STATUS === 'NOREC') { pct = 100; barCls = capCls = 'bad'; }
 		else if (s.TARGET) { // 누적 근무 조건: 근무한 날 / 채울 날
 			var w = Number(s.WORKED || 0), t = Number(s.TARGET), left = Math.max(0, t - w);
 			pct = Math.min(100, Math.round(w * 100 / t));

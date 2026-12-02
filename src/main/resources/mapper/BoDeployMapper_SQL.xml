@@ -454,6 +454,16 @@
 		SELECT STAFF_SQ, STAFF_NM, DEPT_NM, ORG_NM, STATUS_CD, LEAVE_DT FROM TB_EEP_HR_STAFF_M ORDER BY STAFF_NM, STAFF_SQ
 	</select>
 
+	<!-- 추천비를 실제로 준 기록: LINE 상여 줄(종류·메모에 「추천」) · OUT 퇴사한 추천인 줄 · ACK 그 달 상여 ✕ -->
+	<select id="selectReferralPaid" resultType="hashMap">
+		SELECT 'LINE' AS KIND, STAFF_SQ, START_YM, IFNULL(END_YM, '9999-12') AS END_YM, AMT, CONCAT(KIND_NM, ' ', IFNULL(MEMO, '')) AS MEMO
+		FROM TB_EEP_PAY_BONUS_R WHERE KIND_NM LIKE '%추천%' OR MEMO LIKE '%추천%'
+		UNION ALL
+		SELECT 'OUT', STAFF_SQ, PAY_YM, PAY_YM, BASE_AMT, '' FROM TB_EEP_PAYROLL_M WHERE EMP_TYPE_CD IN ('EXTERNAL_ETC', 'REF_FREE')
+		UNION ALL
+		SELECT 'ACK', STAFF_SQ, PAY_YM, PAY_YM, 0, '' FROM TB_EEP_PAYROLL_ACK_R WHERE FLAG_K = '상여'
+	</select>
+
 	<select id="selectFirstPayYm" resultType="string">
 		SELECT MIN(PAY_YM) FROM TB_EEP_PAYROLL_M
 	</select>

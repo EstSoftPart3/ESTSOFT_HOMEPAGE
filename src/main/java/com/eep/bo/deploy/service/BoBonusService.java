@@ -2,8 +2,12 @@ package com.eep.bo.deploy.service;
 
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -16,6 +20,9 @@ import com.eep.mapper.BoDeployMapper;
 /** 상여관리(조건)와 직원관리의 상여 적용 토글. 금액 계산은 BonusCalc, 급여 반영은 BoPayrollService.sync */
 @Service
 public class BoBonusService {
+
+	/** 급여 계산이 추천비를 넣기 시작한 달(추천 연결을 넣은 2026-11-30). 그 앞 달은 엑셀 이관이라 실제 기록으로 지급 여부를 본다 */
+	static final String AUTO_FROM = "2026-11";
 
 	@Autowired
 	private BoDeployMapper mapper;
@@ -110,7 +117,7 @@ public class BoBonusService {
 	/**
 	 * 투입현황·급여관리·직원관리의 추천인·추천인재 칸.
 	 * links: 추천 연결마다 { STAFF_SQ 추천인재, REFERRER_SQ 추천인, 이름·퇴사, steps: 회차 [{MONTHS, STEP, AMT, ACHIEVE_DT, YM, STATUS, WHY, STOP_*}] }
-	 * STATUS: PAID 지급완료 · NOW 이번 달 · NEXT 다음 회차 · LATER 그 뒤 · STOP 중지 · MISS 못 채움(퇴직·투입 종료). OUT = 추천인 급여 줄이 없어 외부기타로 나감
+	 * STATUS: PAID 지급완료 · NOREC 마감한 달인데 지급 기록 없음 · NOW 이번 달 · NEXT 다음 회차 · LATER 그 뒤 · STOP 중지 · MISS 못 채움(퇴직·투입 종료). OUT = 추천인 급여 줄이 없어 외부기타로 나감
 	 */
 	public Map<String, Object> referrals() {
 		Map<String, Object> out = new HashMap<>();
@@ -131,6 +138,10 @@ public class BoBonusService {
 		String now = YearMonth.now().toString(), first = Objects.toString(mapper.selectFirstPayYm(), now);
 		Map<String, Boolean> closed = new HashMap<>();
 		Map<String, String> ways = taxInfo.refWays();
+		List<Map<String, Object>> paid = mapper.selectReferralPaid();
+		Set<String> acked = new HashSet<>();
+		paid.stream().filter(e -> "ACK".equals(e.get("KIND"))).forEach(e -> acked.add(e.get("STAFF_SQ") + ":" + e.get("START_YM")));
+		Map<String, List<Map<String, Object>>> old = new LinkedHashMap<>();
 		for (Map<String, Object> a : mapper.selectBonusApplies()) {
 			if (!str(a.get("BONUS_SQ")).equals(str(item.get("BONUS_SQ")))) {
 				continue;
@@ -157,7 +168,13 @@ public class BoBonusService {
 				} else if (!Boolean.TRUE.equals(p.get("OK"))) {
 					st = "MISS";
 				} else if (ym.compareTo(first) < 0 || closed.computeIfAbsent(ym, payroll::closed)) {
-					st = "PAID";
+					// 마감만으로는 지급완료가 아니다(12/2): 추천비를 계산해 넣기 시작한 달부터는 그 달 상여를 ✕ 하지 않았으면 지급, 그 앞(엑셀 이관)은 아래에서 실제 기록과 맞춘다
+					String rk = a.get("REFERRER_SQ") + ":" + ym;
+					st = ym.compareTo(AUTO_FROM) >= 0 && !acked.contains(rk) ? "PAID" : "NOREC";
+					if ("NOREC".equals(st)) {
+						s.put("PERSON_NM", a.get("STAFF_NM"));
+						old.computeIfAbsent(rk, k -> new ArrayList<>()).add(s);
+					}
 				} else if (ym.compareTo(now) <= 0) {
 					st = "NOW";
 				} else if (!next) {
@@ -174,6 +191,26 @@ public class BoBonusService {
 			l.put("steps", steps);
 			links.add(l);
 		}
+		// 엑셀 이관 달: 추천인의 그 달 기록 금액 안에서 회차를 지급완료로(메모에 추천인재 이름이 있는 회차부터). 남는 회차는 NOREC(지급 기록 없음)
+		old.forEach((rk, list) -> {
+			String sq = rk.substring(0, rk.indexOf(':')), ym = rk.substring(rk.indexOf(':') + 1);
+			long sum = 0;
+			StringBuilder memo = new StringBuilder();
+			for (Map<String, Object> e : paid) {
+				if (!"ACK".equals(e.get("KIND")) && str(e.get("STAFF_SQ")).equals(sq) && ym.compareTo(str(e.get("START_YM"))) >= 0 && ym.compareTo(str(e.get("END_YM"))) <= 0) {
+					sum += BoPayrollService.n(e.get("AMT"));
+					memo.append(e.get("MEMO")).append(' ');
+				}
+			}
+			list.sort(Comparator.comparing(s -> memo.indexOf(str(s.get("PERSON_NM"))) < 0));
+			for (Map<String, Object> s : list) {
+				long amt = BoPayrollService.n(s.get("AMT"));
+				if (amt <= sum) {
+					sum -= amt;
+					s.put("STATUS", "PAID");
+				}
+			}
+		});
 		return out;
 	}
 
