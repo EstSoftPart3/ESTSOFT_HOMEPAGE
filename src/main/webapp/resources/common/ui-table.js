@@ -481,9 +481,9 @@
 	// 표 위 오른쪽 '📌 틀고정' 버튼과 메뉴
 	function fBar(t) {
 		var box = anchor(t.closest('.tbl-scroll, .table-responsive, .pl-scroll') || t), bar = box.previousElementSibling;
-		// 같은 상자 둘레에 남은 예전 줄(표를 새로 그렸거나 위 스크롤 줄이 끼어 자리가 바뀐 것)은 지운다(12/2 틀고정 줄이 겹쳐 보이던 것)
-		[].forEach.call(box.parentNode.children, function (x) {
-			if (x !== bar && x.classList.contains('frz-bar') && (x._t === t || !x._t || !x._t.isConnected)) x.remove();
+		// 같은 표를 가리키는 다른 줄(표를 감싼 상자가 나중에 바뀌어 다른 자리에 붙은 것)과 주인 없는 줄은 지운다(12/2 틀고정 줄이 겹쳐 보이던 것)
+		[].forEach.call(document.querySelectorAll('.frz-bar'), function (x) {
+			if (x !== bar && (x._t === t || !x._t || !x._t.isConnected)) x.remove();
 		});
 		if (bar && bar.classList.contains('frz-bar') && bar._t === t) return;
 		// 표를 감싼 상자(스크롤 칸)는 그대로이고 안의 표만 새로 그린 경우: 앞의 줄을 새 표에 다시 쓴다
