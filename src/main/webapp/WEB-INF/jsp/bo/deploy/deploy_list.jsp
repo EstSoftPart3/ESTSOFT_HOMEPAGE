@@ -307,7 +307,8 @@
 								<table class="table table-sm cal-table mb-0" data-nofrz data-nopick>
 									<tbody><tr><th style="width:140px">추천인</th><td id="refBy"></td></tr><tr><th>추천인재 💰</th><td id="refPick"></td></tr></tbody>
 								</table>
-								<div class="small text-muted mt-1">추천인 = 이 사람을 추천한 사람, 추천인재 = 이 사람이 추천한 사람(추천비는 이 사람이 받음). 이름을 누르면 회차별 지급, ＋ 로 넣어요.</div>
+								<div class="d-flex flex-wrap mt-2" id="refCards" style="gap:10px"></div>
+								<div class="small text-muted mt-1">추천인 = 이 사람을 추천한 사람, 추천인재 = 이 사람이 추천한 사람(추천비는 이 사람이 받음). 카드를 누르면 지급·지급중지, ＋ 로 넣어요.</div>
 							</div>
 							<div class="tab-pane fade" id="dTabVac" role="tabpanel" aria-labelledby="dTabVacBtn">
 								<table class="table table-sm cal-table mb-0" data-nofrz data-nopick>
@@ -1610,6 +1611,15 @@
 		$('#chgCnt').text(Number(counts(data.chgCounts)[sq] || 0));
 		refByCell($('#refBy').empty(), sq, r.STAFF_NM);
 		refPickCell($('#refPick').empty(), sq, r.STAFF_NM);
+		// 회차별 지급 카드를 마우스 올림 없이 바로(12/2 사용자). 누르면 지급·지급중지 창
+		var $cards = $('#refCards').empty();
+		if (typeof REF !== 'undefined' && REF.ready) {
+			var mine = REF.byPerson[sq], list = (mine && mine.REFERRER_SQ ? [[mine, 'by']] : []).concat((REF.byRef[sq] || []).map(function(l) { return [l, 'pick']; }));
+			list.forEach(function(x) {
+				$($.parseHTML(refCard(x[0], x[1]))).css({ boxShadow: 'none', cursor: 'pointer' }).attr({ tabindex: 0, role: 'button', 'aria-label': x[0].STAFF_NM + ' 추천비 지급 상태' })
+					.on('click keydown', function(e) { if (e.type === 'keydown' && e.key !== 'Enter') return; refPopup(x[0]); }).appendTo($cards);
+			});
+		}
 		var once = {};
 		function lazy(btn, fn) { $(btn).off('shown.bs.tab.dt').on('shown.bs.tab.dt', function() { if (!once[btn]) { once[btn] = 1; fn(); } }); }
 		lazy('#dTabCtrBtn', function() { contractTab(r, deps); });
