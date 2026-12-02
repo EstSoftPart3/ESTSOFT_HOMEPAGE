@@ -212,9 +212,9 @@
 	<%@ include file="/WEB-INF/jsp/bo/boinclude/include_mail_sender.jspf"%>
 
 	<script>
-	var TYPE_NM = { REGULAR: '정규', PROBATION: '수습', SPECIAL: '특고프리', BIZ: '사업자프리', EMP_INS: '고용보험알바', ETC: '기타계약', EXTERNAL: '외부업체' };
+	var TYPE_NM = { REGULAR: '정규', PROBATION: '수습', SPECIAL: '특고프리', FREE: '일반프리', BIZ: '사업자프리', EMP_INS: '고용보험알바', ETC: '기타계약', EXTERNAL: '외부업체' };
 	// 체크 칩: 고용형태 [키, 이름, 형태들] + 발송 상태
-	var TYPES = [['REGULAR', '정규', ['REGULAR']], ['PROBATION', '수습', ['PROBATION']], ['SPECIAL', '특고프리', ['SPECIAL']], ['BIZ', '사업자·기타', ['BIZ', 'EMP_INS', 'ETC']], ['EXTERNAL', '외부업체', ['EXTERNAL']]];
+	var TYPES = [['REGULAR', '정규', ['REGULAR']], ['PROBATION', '수습', ['PROBATION']], ['SPECIAL', '특고프리', ['SPECIAL']], ['FREE', '일반프리', ['FREE']],['BIZ', '사업자·기타', ['BIZ', 'EMP_INS', 'ETC']], ['EXTERNAL', '외부업체', ['EXTERNAL']]];
 	var SENT = [['NONE', '미발송'], ['OK', '보냄'], ['FAIL', '실패']];
 	var ym = moment().subtract(1, 'months').format('YYYY-MM'), rows = [], monthClosed = false, ready = false, secretViewer = false, checked = { _SECRET: false }, picked = {}, sortKey = 'STAFF_NM', sortDir = 1;
 	var conf = null, confTab = 'account', oEditors = [], editorReady = false, pvTimer = null, sending = false;

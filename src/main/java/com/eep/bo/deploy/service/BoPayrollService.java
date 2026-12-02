@@ -60,7 +60,7 @@ public class BoPayrollService {
 	static final String SP_AUTO_FROM = "2026-11";
 	/** 상조회비를 지난달 값으로 이어받기 시작하는 달(11월은 사람이 맞춰 둔 값이라 건드리지 않는다) */
 	static final String MUTUAL_FROM = "2026-12";
-	private static final Set<String> NEED_DED =new HashSet<>(Arrays.asList("REGULAR", "PROBATION", "SPECIAL", "EMP_INS"));
+	private static final Set<String> NEED_DED =new HashSet<>(Arrays.asList("REGULAR", "PROBATION", "SPECIAL", PayCalc.FREE, "EMP_INS"));
 	private static final String SS_IMPORT = "payImport";
 	/** 상여 칩 키워드. 이 칩의 ✕ 는 숨김이 아니라 그 달 상여 제외다 */
 	static final String BONUS_K = "상여";
@@ -1055,10 +1055,10 @@ public class BoPayrollService {
 				}
 			}
 			// 특고 공제 자동(12/1): 대장을 넣은 줄(LEDGER_PAY)은 대장 값, 사람이 고친 칸(수기)은 그 값을 둔다
-			if ("SPECIAL".equals(type) && ym.compareTo(SP_AUTO_FROM) >= 0 && (cur == null || cur.get("LEDGER_PAY") == null)) {
+			if (PayCalc.isFreelance(type) && ym.compareTo(SP_AUTO_FROM) >= 0 && (cur == null || cur.get("LEDGER_PAY") == null)) {
 				long pay = 0;
 				for (String f : AUTO_FIELDS) pay += n(auto.get(f));
-				long[] sd = PayCalc.specialDed(pay);
+				long[] sd = PayCalc.freelanceDed(type, pay);
 				Set<String> manual = cur == null ? new HashSet<>() : manual(cur);
 				Map<String, Object> q = one("YM", ym);
 				q.put("STAFF_SQ", staff.get("STAFF_SQ"));
@@ -1304,10 +1304,10 @@ public class BoPayrollService {
 			r.put("DETAILS", ds);
 			// 공제 출처: 대장을 넣은 줄 = FILE(📄), 특고 자동 = AUTO(🧮). 수기 칸은 MANUAL_FIELDS 로 화면이 가린다
 			boolean autoMonth = r.get("LEDGER_PAY") == null && str(r.get("PAY_YM")).compareTo(SP_AUTO_FROM) >= 0;
-			boolean spAuto = "SPECIAL".equals(type) && autoMonth, regAuto = PayCalc.isSalaried(type) && autoMonth;
+			boolean spAuto = PayCalc.isFreelance(type) && autoMonth, regAuto = PayCalc.isSalaried(type) && autoMonth;
 			r.put("DED_SRC", spAuto || regAuto ? "AUTO" : r.get("LEDGER_PAY") != null || (ded != 0 && str(r.get("PAY_YM")).compareTo(SP_AUTO_FROM) < 0) ? "FILE" : "");
 			if (spAuto || regAuto) r.put("DED_AUTO", spAuto ? SP_DED : REG_DED);
-			if (spAuto) r.put("DED_HOW", PayCalc.specialDedHow(pay));
+			if (spAuto) r.put("DED_HOW", PayCalc.freelanceDedHow(type, pay));
 			r.put("PAY_TOTAL", pay);
 			r.put("DED_TOTAL", ded);
 			r.put("NET", pay - ded);
@@ -1439,7 +1439,7 @@ public class BoPayrollService {
 		Map<String, Object> cur = found.get(0);
 		Set<String> manual = manual(cur);
 		// 자동 칸(지급 칸 + 특고 공제 4칸): 값을 넣으면 수기로 고정, 빈 값이면 자동으로 되돌림
-		boolean autoLike = AUTO_FIELDS.contains(field) || ("SPECIAL".equals(cur.get("EMP_TYPE_CD")) && SP_DED.contains(field))
+		boolean autoLike = AUTO_FIELDS.contains(field) || (PayCalc.isFreelance(str(cur.get("EMP_TYPE_CD"))) && SP_DED.contains(field))
 				|| (PayCalc.isSalaried(str(cur.get("EMP_TYPE_CD"))) && REG_DED.contains(field))
 				|| ("MUTUAL_AMT".equals(field) && ym.compareTo(MUTUAL_FROM) >= 0);
 		// 계약별 급여 줄: DEPLOY_SQ 를 보냈고 그 건이 본인 계약과 함께 있는 업체 몫 계약이면 그 줄(PAYROLL_D)에 저장한다. 아니면 지금처럼 급여 행
@@ -1558,7 +1558,7 @@ public class BoPayrollService {
 			r.put("SYSTEM_PAY", pay == null ? null : pay.get("PAY_TOTAL"));
 			// 사업소득대장(특고): 자동 계산과 다른 공제 칸
 			if (!PayLedgerParser.KIND_PAY.equals(r.get("SRC_CD"))) {
-				long[] sd = PayCalc.specialDed(n(r.get("LEDGER_PAY")));
+				long[] sd = PayCalc.freelanceDed(pay == null ? "SPECIAL" : str(pay.get("EMP_TYPE_CD")), n(r.get("LEDGER_PAY")));
 				List<String> diff = new ArrayList<>();
 				String[] nm = { "고용", "산재", "소득세", "지방세" };
 				for (int i = 0; i < SP_DED.size(); i++) if (n(r.get(SP_DED.get(i))) != sd[i]) diff.add(nm[i] + " " + won(n(r.get(SP_DED.get(i)))) + " (자동 " + won(sd[i]) + ")");
