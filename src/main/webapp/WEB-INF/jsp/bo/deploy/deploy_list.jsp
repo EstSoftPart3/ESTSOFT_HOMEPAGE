@@ -29,11 +29,7 @@
 	.dp-b.soon { background: #f6d27c; color: #4f3800; } .dp-b.urgent { background: #eda3a3; color: #5a1010; } .dp-b.past { background: #d7dde2; color: #444; }
 	.dp-b.open { background: linear-gradient(90deg, #9fd8e8 80%, rgba(159,216,232,.15)); }
 	.dp-today { position: absolute; top: 0; bottom: 0; width: 2px; background: #0b6e8a; z-index: 2; }
-	.dp-views { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
-	.dp-views button { border: 1px solid rgba(17,17,17,.15); background: #fff; border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: 13px; color: #444; }
-	.dp-views button b { margin-left: 5px; }
-	.dp-views button.warn b { color: #7a5600; } .dp-views button.bad b { color: #a32020; }
-	.dp-views button[aria-selected=true] { background: #111; border-color: #111; color: #fff; } .dp-views button[aria-selected=true] b { color: #fff; }
+	#views button.warn b { color: #7a5600; } #views button.bad b { color: #a32020; } /* 보기 탭 모양은 공통 .tab-main */
 	.dp-prj { border: 1px solid #b9dbe6; background: #f3fbfd; color: #0b6e8a; border-radius: 10px; padding: 0 8px; font-size: 11.5px; font-weight: 700; }
 	.dp-prj.zero { opacity: .45; }
 	.prj-side .sc-stack { grid-template-columns: 1fr; }
@@ -224,12 +220,12 @@
 				<div class="card-body">
 					<c:if test="${payMode}">
 					<%-- 급여 모드 화면 탭: 급여관리(이 표) · 급여명세서 · 세무서 자료(뒤 둘은 payslip_list.jsp 를 틀 안에 띄운다) --%>
-					<div class="cate-tabs px-3 pt-2" id="payTabs" role="tablist" aria-label="급여 화면 구분"></div>
+					<div class="cate-tabs tab-main" id="payTabs" role="tablist" aria-label="급여 화면 구분"></div>
 					<iframe id="payFrame" title="급여명세서·세무서 자료·P4H 원천세" style="display:none;width:100%;height:calc(100vh - 150px);min-height:480px;border:0"></iframe>
 					</c:if>
 					<div id="payMain">
 					<%-- 보기 탭(목록 자체를 바꾸는 상위 선택, 12/2 사용자: 거르기 상자 밖 위로). 그 아래 검색필터(bo-flt, 공통): 1줄 체크 칩·검색·도구, 2줄 시크릿·드롭다운. dp-act 는 투입 현황 탭에서만 --%>
-					<div class="dp-views" id="views" role="tablist" aria-label="보기"></div>
+					<div class="tab-main" id="views" role="tablist" aria-label="보기"></div>
 					<div class="bo-flt">
 						<div class="flt-row">
 							<div class="pl-chks flt-chk dp-act" id="chks" role="group" aria-label="고용형태"></div>

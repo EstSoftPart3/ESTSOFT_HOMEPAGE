@@ -68,9 +68,9 @@
 								<button type="button" class="btn btn-sm btn-primary" id="btnDmSend">👁 미리보기 후 보내기</button>
 							</div>
 						</div>
-						<div class="cate-tabs px-3" id="dmTabs" role="tablist" aria-label="목록·메일 설정·보낸 기록"></div>
+						<div class="cate-tabs tab-main mx-3" id="dmTabs" role="tablist" aria-label="목록·메일 설정·보낸 기록"></div>
 						<div class="px-3 pt-2 pb-3" data-dm="list">
-							<div class="cate-tabs mb-2" id="dmChips" role="tablist" aria-label="구분" hidden></div>
+							<div class="cate-tabs tab-sub mb-2" id="dmChips" role="tablist" aria-label="구분" hidden></div>
 							<div class="table-responsive pl-scroll">
 								<table class="table table-sm table-bordered table-hover mb-0 dm-list">
 									<thead class="thead-light text-center" id="dmHead"></thead>
