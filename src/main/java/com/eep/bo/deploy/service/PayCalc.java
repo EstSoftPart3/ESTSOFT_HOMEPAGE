@@ -186,6 +186,11 @@ public final class PayCalc {
 		return workDays(start, end, ym);
 	}
 
+	/** 정규직 입사·퇴사 달 기본: 월 급여 × 근무일 ÷ 전체일, 식대는 없다(12/3 사용자: 식대 비과세를 빼지 않고 기본급만) */
+	public static long leaveMonth(long cost, int days, int total) {
+		return dayRound(cost, days, total);
+	}
+
 	/** 월 금액 × 일수 ÷ 월 일수, 원 단위 반올림(엑셀은 소수까지 두고 원으로 보여 줌 — 12/1 사용자: 엑셀과 같게) */
 	static long dayRound(long monthly, long days, int total) {
 		return (monthly * days * 2 + total) / (2L * total);
