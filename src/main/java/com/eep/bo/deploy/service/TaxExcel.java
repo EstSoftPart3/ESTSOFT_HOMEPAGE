@@ -119,8 +119,10 @@ public final class TaxExcel {
 					// 입사일은 모두 적고, 퇴사일과 같은 월/일 모양으로 통일한다(12/2 사용자)
 					l.v[4] = md(join);
 				}
-				if (leave != null && YearMonth.from(leave).equals(m)) {
-					l.v[LEAVE] = md(leave);
+				// 정규 계약을 끝내고 다른 형태(특고 등)로 재계약한 사람은 인사카드 퇴사일이 비어 있다: 정규직 줄에는 정규 계약 종료일을 퇴사일로(12/3 사용자, 정하륜)
+				LocalDate lv = leave != null ? leave : REG.equals(sec) ? PayCalc.date(s.get("REG_LEAVE_DT")) : null;
+				if (lv != null && YearMonth.from(lv).equals(m)) {
+					l.v[LEAVE] = md(lv);
 				}
 				long bonus = isMain ? BoPayrollService.n(r.get("BONUS_AMT")) : 0;
 				if (REG.equals(sec)) {

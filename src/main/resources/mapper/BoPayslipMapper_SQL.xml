@@ -7,7 +7,11 @@
 <mapper namespace="com.eep.mapper.BoPayslipMapper">
 
 	<select id="selectStaffInfo" resultType="hashMap">
-		SELECT STAFF_SQ, STAFF_NM, RRN_ENC, POSITION_NM, DEPT_NM, ORG_NM, JOIN_DT, LEAVE_DT, EMAIL FROM TB_EEP_HR_STAFF_M
+		SELECT S.STAFF_SQ, S.STAFF_NM, S.RRN_ENC, S.POSITION_NM, S.DEPT_NM, S.ORG_NM, S.JOIN_DT, S.LEAVE_DT, S.EMAIL
+			<!-- 정규·수습 계약이 끝난 뒤 다른 형태로 재계약한 사람의 정규 계약 종료일(세무서 엑셀 정규직 줄의 퇴사일) -->
+			, (SELECT MAX(C.END_DT) FROM TB_EEP_HR_CONTRACT_M C WHERE C.STAFF_SQ = S.STAFF_SQ AND C.EMP_TYPE_CD IN ('REGULAR', 'PROBATION') AND IFNULL(C.END_DT, '') &lt;&gt; ''
+				AND EXISTS (SELECT 1 FROM TB_EEP_HR_CONTRACT_M N WHERE N.STAFF_SQ = C.STAFF_SQ AND N.EMP_TYPE_CD NOT IN ('REGULAR', 'PROBATION') AND N.START_DT &gt; C.END_DT)) AS REG_LEAVE_DT
+		FROM TB_EEP_HR_STAFF_M S
 	</select>
 	<!-- P4H 원천세 엑셀: 그 달 P4H 계약이 있는 사람의 주민번호·계좌(암호문) -->
 	<select id="selectP4hStaff" parameterType="string" resultType="hashMap">
