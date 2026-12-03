@@ -316,7 +316,7 @@ public class BoBonusService {
 		else if (left) fact(f, "퇴직" + (who.get("LEAVE_DT") == null ? "" : "(" + str(who.get("LEAVE_DT")).substring(0, Math.min(10, str(who.get("LEAVE_DT")).length())) + ")"), true);
 		if (Boolean.TRUE.equals(s.get("OK")) || Boolean.TRUE.equals(s.get("MET"))) {
 			Object target = s.get("TARGET");
-			fact(f, target != null ? "근무 " + target + "일 채움" : str(s.get("ACHIEVE_DT")).isEmpty() ? "지급 달을 정한 회차" : str(s.get("ACHIEVE_DT")) + " 조건 채움", false);
+			fact(f, target != null ? "근무 " + (str(s.get("WORK_SPAN")).isEmpty() ? target + "일" : s.get("WORK_SPAN")) + " — 채움" :str(s.get("ACHIEVE_DT")).isEmpty() ? "지급 달을 정한 회차" : str(s.get("ACHIEVE_DT")) + " 조건 채움", false);
 		} else {
 			fact(f, "못 채움: " + (s.get("WHY") == null ? "조건 미달" : s.get("WHY")) + " — 지급하면 그래도 나가요", true);
 		}

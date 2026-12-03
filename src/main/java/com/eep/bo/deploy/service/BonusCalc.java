@@ -122,6 +122,7 @@ public final class BonusCalc {
 					why = achieve != null ? null : PayCalc.date(ds.get(0).get("LEAVE_DT")) != null ? "퇴직" : "투입 종료";
 					m.put("TARGET", target);
 					m.put("WORKED", worked(base, today, ds));
+					m.put("WORK_SPAN", span(base, today, ds)); // 12/3 사용자: 「N일 채움」 대신 근무 기간·총 개월·일
 				} else {
 					achieve = base.plusMonths(months);
 					why = check(cond, months, base, achieve, ds);
@@ -253,6 +254,35 @@ public final class BonusCalc {
 			n += covered(ds, d) ? 1 : 0;
 		}
 		return n;
+	}
+
+	/**
+	 * 기준일부터 오늘(그 전에 끝났으면 마지막 근무일)까지 근무한 기간을 「25.7.1~25.12.31 · 6개월 0일」로. 끊긴 기간은 「, 」로 잇는다.
+	 * 개월·일은 근무 일수를 기준일부터 이어 셈(회차 기준 TARGET 과 같은 셈이라 184일 = 6개월 0일)
+	 */
+	static String span(LocalDate base, LocalDate today, List<Map<String, Object>> ds) {
+		StringBuilder b = new StringBuilder();
+		LocalDate from = null, prev = null;
+		int n = 0;
+		for (LocalDate d = base; !d.isAfter(today); d = d.plusDays(1)) {
+			if (covered(ds, d)) {
+				n++;
+				if (from == null) from = d;
+				prev = d;
+			} else if (from != null) {
+				b.append(b.length() > 0 ? ", " : "").append(dt(from)).append("~").append(dt(prev));
+				from = null;
+			}
+		}
+		if (from != null) b.append(b.length() > 0 ? ", " : "").append(dt(from)).append("~").append(prev.equals(today) ? "근무 중" : dt(prev));
+		if (n == 0) return "";
+		java.time.Period p = java.time.Period.between(base, base.plusDays(n));
+		long months = p.toTotalMonths();
+		return b + " · " + (months > 0 ? months + "개월 " : "") + p.getDays() + "일";
+	}
+
+	private static String dt(LocalDate d) {
+		return (d.getYear() % 100) + "." + d.getMonthValue() + "." + d.getDayOfMonth();
 	}
 
 	/** day 뒤에 근무할 날이 남아 있는지(투입 시작이 뒤에 있거나 끝이 없는 투입·재직) */
