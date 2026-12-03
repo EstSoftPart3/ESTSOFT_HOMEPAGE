@@ -76,7 +76,7 @@ function refState(s) {
 	switch (s.STATUS) {
 		case 'PAID': return ['rf-ok', refYm(s.YM) + pay + ' 지급완료'];
 		case 'NOREC': return ['rf-bad', refYm(s.YM) + ' 지급 기록 없음'];
-		case 'NOW': return [s.OUT ? 'rf-out' : 'rf-next', refYm(s.YM) + pay + ' 지급 예정(이번 달)'];
+		case 'NOW': return [s.OUT ? 'rf-out' : 'rf-next', refYm(s.YM) + pay + (s.WAIT ? ' 결정 대기' : ' 지급 예정(이번 달)')];
 		case 'NEXT': return [s.OUT ? 'rf-out' : 'rf-next', (s.ACHIEVE_DT && !s.ADJ ? '~' + refDt(s.ACHIEVE_DT) + ' → ' : '') + refYm(s.YM) + pay + ' 지급 예정'];
 		case 'LATER': return ['rf-mut', (s.ACHIEVE_DT && !s.ADJ ? '~' + refDt(s.ACHIEVE_DT) + ' → ' : '') + refYm(s.YM) + pay + ' 지급 예정'];
 		case 'STOP': return ['rf-bad', '중지 · ' + (s.STOP_REASON || '')];
@@ -96,7 +96,8 @@ function refPayState(s) {
 	// 마감한 달인데 그 달 상여에 추천비 기록이 없는 회차(12/2: 지급완료는 마감이 아니라 실제 기록으로)
 	if (s.STATUS === 'NOREC') return ['rf-bad', '지급 기록 없음', '그 달 상여에 추천비 기록이 없어요 — 안 줬으면 지급중지, 줄 거면 조정으로 지급 달을 정해요'];
 	if (refLate(s)) return ['rf-bad', '미지급', s.YM.substring(0, 4) + '년 ' + Number(s.YM.substring(5, 7)) + '월 마감 전이라 아직 지급 처리가 안 됐어요(마감하면 지급완료)'];
-	if (s.STATUS === 'NOW') return ['rf-next', '이번 달 지급', ''];
+	// WAIT = 지급 달이 됐지만 담당자가 「지급」을 누르기 전이라 급여에 아직 안 들어감(12/3)
+	if (s.STATUS === 'NOW') return s.WAIT ? ['rf-next', '결정 대기', '확인사항 탭이나 여기서 「지급」을 누르면 이 달 급여에 들어가요'] : ['rf-next', '이번 달 지급', ''];
 	if (s.STATUS === 'NEXT' || s.STATUS === 'LATER') return [s.STATUS === 'NEXT' ? 'rf-next' : 'rf-mut', '지급 예정', s.ACHIEVE_DT && !s.ADJ ? refDt(s.ACHIEVE_DT) + ' 근무 채우면 지급' : ''];
 	if (s.STATUS === 'STOP') return ['rf-bad', '지급중지', s.STOP_REASON || '사유 없음'];
 	var left = s.TARGET ? Math.max(0, Number(s.TARGET) - Number(s.WORKED || 0)) : 0;

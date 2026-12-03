@@ -605,8 +605,26 @@ public class BoPayrollService {
 		return plans(mapper.selectDeployList());
 	}
 
+	/**
+	 * 12/3 사용자: DECIDE_FROM 달부터 상여·추천비 회차는 담당자가 「지급」(조정 사유가 「지급 확인」)을 눌러야 급여에 들어간다.
+	 * 그 전에는 OK=false · WAIT=true(결정 대기), 조건을 채웠는지는 MET 에 둔다. 결정 없이 마감한 달의 회차도 WAIT 로 남아 「지급 기록 없음」으로 다시 올라온다.
+	 * 그 앞 달(이미 마감·이관된 달)과 지급중지는 그대로
+	 */
+	static final String DECIDE_FROM = "2026-12";
+
 	private List<Map<String, Object>> plans(List<Map<String, Object>> deploys) {
-		return BonusCalc.plans(mapper.selectBonusList(), mapper.selectBonusApplies(), deploys, mapper.selectBonusStops(), mapper.selectBonusAdjs(), LocalDate.now());
+		List<Map<String, Object>> out = BonusCalc.plans(mapper.selectBonusList(), mapper.selectBonusApplies(), deploys, mapper.selectBonusStops(), mapper.selectBonusAdjs(), LocalDate.now());
+		for (Map<String, Object> p : out) {
+			String ym = str(p.get("YM"));
+			if (ym.compareTo(DECIDE_FROM) < 0 || Boolean.TRUE.equals(p.get("STOP")) || str(p.get("ADJ_REASON")).startsWith(BoBonusService.PAID_NOTE)) {
+				continue;
+			}
+			p.put("MET", Boolean.TRUE.equals(p.get("OK")));
+			p.put("OK", false);
+			p.put("WAIT", true);
+			if (Boolean.TRUE.equals(p.get("MET"))) p.put("WHY", "결정 대기");
+		}
+		return out;
 	}
 
 	public void payDate(String ym, String date, String loginId) {
@@ -1391,7 +1409,7 @@ public class BoPayrollService {
 		}
 		StringBuilder miss = new StringBuilder();
 		for (Map<String, Object> b : plan) {
-			if (str(b.get("YM")).equals(r.get("PAY_YM")) && !Boolean.TRUE.equals(b.get("OK")) && !Boolean.TRUE.equals(b.get("STOP"))) {
+			if (str(b.get("YM")).equals(r.get("PAY_YM")) && !Boolean.TRUE.equals(b.get("OK")) && !Boolean.TRUE.equals(b.get("STOP")) && !Boolean.TRUE.equals(b.get("WAIT"))) { // 결정 대기는 확인사항 탭에서
 				miss.append(b.get("LABEL")).append(" ").append(won(n(b.get("AMT")))).append("\n").append(b.get("WHY")).append("\n");
 			}
 		}

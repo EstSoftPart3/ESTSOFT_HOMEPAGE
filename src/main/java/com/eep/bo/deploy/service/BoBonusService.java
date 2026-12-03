@@ -170,13 +170,15 @@ public class BoBonusService {
 				String st;
 				if (Boolean.TRUE.equals(p.get("STOP"))) {
 					st = "STOP";
-				} else if (!Boolean.TRUE.equals(p.get("OK"))) {
+				} else if (!Boolean.TRUE.equals(p.get("OK")) && !Boolean.TRUE.equals(p.get("MET"))) { // MET = 조건은 채웠고 결정 대기(급여에서 빠져 있음)
 					st = "MISS";
 				} else if (ym.compareTo(first) < 0 || closed.computeIfAbsent(ym, payroll::closed)) {
 					// 마감만으로는 지급완료가 아니다(12/2): 추천비를 계산해 넣기 시작한 달부터는 그 달 상여를 ✕ 하지 않았으면 지급, 그 앞(엑셀 이관)은 아래에서 실제 기록과 맞춘다
 					String rk = a.get("REFERRER_SQ") + ":" + ym;
 					st = ym.compareTo(AUTO_FROM) >= 0 && !acked.contains(rk) ? "PAID" : "NOREC";
-					if ("NOREC".equals(st) && str(p.get("ADJ_REASON")).startsWith(PAID_NOTE)) {
+					if (Boolean.TRUE.equals(p.get("WAIT"))) {
+						st = "NOREC"; // 결정 없이 마감 — 급여에 안 들어갔다(12/3)
+					} else if ("NOREC".equals(st) && str(p.get("ADJ_REASON")).startsWith(PAID_NOTE)) {
 						// shortcut: 상여 밖(업체 지급 P4H 몫 등)으로 준 회차는 조정 사유 머리말로 지급완료를 표시한다(엑셀 이관 달 정리용, DB 로만 넣음), 화면에서 넣을 일이 생기면 조정 표에 칸을 둔다
 						st = "PAID";
 						s.put("PAID_NOTE", p.get("ADJ_REASON"));
@@ -263,7 +265,8 @@ public class BoBonusService {
 		for (Map<String, Object> p : payroll.bonusPlans()) {
 			String ym = str(p.get("YM"));
 			if (str(p.get("BONUS_SQ")).equals(refSq) || ym.isEmpty() || ym.compareTo(now) > 0 || Boolean.TRUE.equals(p.get("STOP")) || decided(p)) continue;
-			if (closed.computeIfAbsent(ym, payroll::closed) || acked.contains(p.get("RECIPIENT_SQ") + ":" + ym)) continue;
+			// 마감한 달은 결정 없이 마감된 것(WAIT)만 다시 올린다
+			if ((closed.computeIfAbsent(ym, payroll::closed) && !Boolean.TRUE.equals(p.get("WAIT"))) || acked.contains(p.get("RECIPIENT_SQ") + ":" + ym)) continue;
 			Map<String, Object> d = row(p, str(p.get("BONUS_SQ")), names, byStaff, p.get("RECIPIENT_SQ"));
 			d.put("LATE", ym.compareTo(now) < 0);
 			out.add(d);
@@ -311,7 +314,7 @@ public class BoBonusService {
 		d.put("LEFT", left);
 		if (referral) fact(f, left ? "추천인 퇴직" + (who.get("LEAVE_DT") == null ? "" : "(" + str(who.get("LEAVE_DT")).substring(0, Math.min(10, str(who.get("LEAVE_DT")).length())) + ")") : "추천인 재직 중", left);
 		else if (left) fact(f, "퇴직" + (who.get("LEAVE_DT") == null ? "" : "(" + str(who.get("LEAVE_DT")).substring(0, Math.min(10, str(who.get("LEAVE_DT")).length())) + ")"), true);
-		if (Boolean.TRUE.equals(s.get("OK"))) {
+		if (Boolean.TRUE.equals(s.get("OK")) || Boolean.TRUE.equals(s.get("MET"))) {
 			Object target = s.get("TARGET");
 			fact(f, target != null ? "근무 " + target + "일 채움" : str(s.get("ACHIEVE_DT")).isEmpty() ? "지급 달을 정한 회차" : str(s.get("ACHIEVE_DT")) + " 조건 채움", false);
 		} else {
@@ -375,8 +378,8 @@ public class BoBonusService {
 					.append(Boolean.TRUE.equals(x.get("REFERRAL")) ? "(" + x.get("PERSON_NM") + ")" : "").append(" ").append(String.format("%,d", BoPayrollService.n(x.get("AMT"))))
 					.append(Boolean.TRUE.equals(x.get("LATE")) ? " · 지난 달 미결정" : "").append("\n"));
 			if (d.size() > 10) t.append("외 ").append(d.size() - 10).append("건\n");
-			t.append("투입현황 › 「확인사항」 탭에서 지급 · 다음 달로 · 지급 안 함 중 골라 주세요.");
-			telegram.notice("BONUS_DUE", YearMonth.now().toString(), t.toString(), "/admin/deploy/openDeployList.do?page=DUE");
+			t.append("투입현황 › 「상여」 탭에서 지급 · 다음 달로 · 지급 안 함 중 골라 주세요. 「지급」을 눌러야 급여에 들어가요.");
+			telegram.notice("BONUS_DUE", YearMonth.now().toString(), t.toString(), "/admin/deploy/openDeployList.do?page=BONUS");
 		} catch (RuntimeException e) {
 			System.out.println("BONUS_DUE_NOTICE_ERROR " + e.getClass().getSimpleName());
 		}
