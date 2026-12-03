@@ -1409,8 +1409,45 @@ public class BoPayrollService {
 			flag(f, "대장차", "대장 지급합계 " + won(n(r.get("LEDGER_PAY"))) + "\n화면 지급계 " + won(n(r.get("PAY_TOTAL"))) + "\n차이 " + signed(n(r.get("LEDGER_PAY")) - n(r.get("PAY_TOTAL")))
 					+ "\n대장이 맞으면 해당 지급 칸을 고치세요.");
 		}
+		odd(f, r);
 		r.put("FLAGS", f);
 		return f;
+	}
+
+	/**
+	 * 「확인사항」 탭의 이상한 것(12/3 사용자): 매출 0 · 영업이익 마이너스 · 업체/단가 빠짐. 다른 확인 사항처럼 ✕(확인 완료)로 그 달에서 숨긴다.
+	 * 내근직·그 달 근무가 없는 줄(대기·추천비만)·휴가/퇴직금 건은 뺀다. 단가 빠짐은 본인에게 주는 프리 형태만(정규는 계약 급여, 업체 몫은 0원이 정상일 수 있음)
+	 */
+	@SuppressWarnings("unchecked")
+	private static void odd(List<Map<String, Object>> f, Map<String, Object> r) {
+		List<Map<String, Object>> ds = (List<Map<String, Object>>) r.getOrDefault("DETAILS", new ArrayList<>());
+		if (!Boolean.TRUE.equals(r.get("OFFICE")) && !ds.isEmpty() && n(r.get("WORK_DAYS")) > 0) {
+			long out = n(r.get("PAY_TOTAL")) + n(r.get("BUY")) + (PayCalc.FEE_FREE.equals(r.get("EMP_TYPE_CD")) ? 0 : n(r.get("FEE")));
+			if (n(r.get("REAL_SALE")) == 0 && out > 0) {
+				flag(f, "매출0", "이번 달 실매출이 0원인데 나가는 돈이 " + won(out) + " 있습니다.\n매출단가·매출처가 빠졌는지 보고, 맞으면 ✕(확인)을 누르세요.");
+			} else if (n(r.get("PROFIT")) < 0) {
+				flag(f, "손익마이너스", "영업이익 " + signed(n(r.get("PROFIT"))) + "\n실매출 " + won(n(r.get("REAL_SALE"))) + " − 나가는 돈 " + won(out) + " − 회사부담·적립\n단가가 맞는지 보고, 맞으면 ✕(확인)을 누르세요.");
+			}
+		}
+		List<String> noPartner = new ArrayList<>(), noCost = new ArrayList<>();
+		for (Map<String, Object> d : ds) {
+			String t = str(d.get("DEPLOY_TYPE")), prj = str(d.get("PRJ_NM"));
+			if (prj.contains("휴가") || prj.contains("퇴직금")) {
+				continue;
+			}
+			if ("EXTERNAL_MCS".equals(t) && str(d.get("BUY_PARTNER_NM")).isEmpty()) {
+				noPartner.add(label(d));
+			}
+			if (n(d.get("COST_PRICE")) == 0 && PayCalc.isOwn(t) && !PayCalc.isSalaried(t)) {
+				noCost.add(label(d));
+			}
+		}
+		if (!noPartner.isEmpty()) {
+			flag(f, "업체없음", "외부수수료(사업자)인데 업체(매입처)가 없습니다.\n" + String.join("\n", noPartner) + "\n형태 칸의 🏢 를 눌러 업체를 고르세요.");
+		}
+		if (!noCost.isEmpty()) {
+			flag(f, "단가0", "계약단가가 0원입니다.\n" + String.join("\n", noCost) + "\n계약단가를 넣거나, 맞으면 ✕(확인)을 누르세요.");
+		}
 	}
 
 	static final String CHANGE_K = "변동";

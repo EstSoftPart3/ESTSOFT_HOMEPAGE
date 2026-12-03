@@ -18,7 +18,7 @@
 						<ol class="mb-0 mt-1 pl-3">
 							<li>여기서 <b>조건</b>(기준일·단계·금액)을 정해요.</li>
 							<li><b>누구에게</b>: 어디서든 직원 이름을 눌러 뜨는 팝업의 <b>「상여」 탭</b>에서 켜고 꺼요(직원관리 목록 칩도 그대로 됩니다). 적용 인원 숫자를 눌러도 명단에서 바로 열려요.</li>
-							<li><b>지급 달이 되면</b> 투입현황 <a href="/admin/deploy/openDeployList.do?page=DUE">「결정할 것」</a> 탭에 올라와요. 담당자는 <b>지급 · 다음 달로 · 지급 안 함</b> 중 하나만 고르면 돼요(매달 초 휴대폰 알림).</li>
+							<li><b>지급 달이 되면</b> 투입현황 <a href="/admin/deploy/openDeployList.do?page=DUE">「확인사항」</a> 탭에 올라와요. 담당자는 <b>지급 · 다음 달로 · 지급 안 함</b> 중 하나만 고르면 돼요(매달 초 휴대폰 알림).</li>
 						</ol></div>
 					<div class="cal-panel">
 						<div class="table-responsive">
@@ -108,7 +108,7 @@
 		});
 	}
 
-	// 이번 달 결정 대기 건수(급여 권한이 없으면 칸이 빈다) → 투입현황 「결정할 것」 탭
+	// 이번 달 결정 대기 건수(급여 권한이 없으면 칸이 빈다) → 투입현황 「확인사항」 탭
 	function dueN(b) {
 		if (!due) return '';
 		var n = due.filter(function(d) { return String(d.BONUS_SQ) === String(b.BONUS_SQ); }).length;

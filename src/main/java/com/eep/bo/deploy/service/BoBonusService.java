@@ -370,12 +370,12 @@ public class BoBonusService {
 		try {
 			List<Map<String, Object>> d = due();
 			if (d.isEmpty()) return;
-			StringBuilder t = new StringBuilder("💰 상여 · 인재추천 결정할 것 " + d.size() + "건\n");
+			StringBuilder t = new StringBuilder("💰 상여 · 인재추천 확인사항 " + d.size() + "건\n");
 			d.stream().limit(10).forEach(x -> t.append("· ").append(x.get("RECIPIENT_NM")).append(" ").append(x.get("BONUS_NM")).append(" ").append(x.get("STEP"))
 					.append(Boolean.TRUE.equals(x.get("REFERRAL")) ? "(" + x.get("PERSON_NM") + ")" : "").append(" ").append(String.format("%,d", BoPayrollService.n(x.get("AMT"))))
 					.append(Boolean.TRUE.equals(x.get("LATE")) ? " · 지난 달 미결정" : "").append("\n"));
 			if (d.size() > 10) t.append("외 ").append(d.size() - 10).append("건\n");
-			t.append("투입현황 › 「결정할 것」 탭에서 지급 · 다음 달로 · 지급 안 함 중 골라 주세요.");
+			t.append("투입현황 › 「확인사항」 탭에서 지급 · 다음 달로 · 지급 안 함 중 골라 주세요.");
 			telegram.notice("BONUS_DUE", YearMonth.now().toString(), t.toString(), "/admin/deploy/openDeployList.do?page=DUE");
 		} catch (RuntimeException e) {
 			System.out.println("BONUS_DUE_NOTICE_ERROR " + e.getClass().getSimpleName());

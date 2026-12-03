@@ -752,7 +752,7 @@
 	function payFlags($td, r) {
 		if (!r.FLAGS.length) return $td;
 		if (!payOpen) {
-			var $n = $('<span class="dp-pill" tabindex="0">').addClass(r.FLAGS.some(function(f) { return /공제없음|대장차/.test(f.K); }) ? 'bad' : 'warn').text(r.FLAGS.length).attr('aria-label', '확인 사항 ' + r.FLAGS.map(function(f) { return f.L || f.K; }).join(', '));
+			var $n = $('<span class="dp-pill" tabindex="0">').addClass(r.FLAGS.some(function(f) { return DP_BAD_FLAG.test(f.K); }) ? 'bad' : 'warn').text(r.FLAGS.length).attr('aria-label', '확인 사항 ' + r.FLAGS.map(function(f) { return f.L || f.K; }).join(', '));
 			dpHover($n, $n, function() { return '<div class="dp-card sm"><div class="dp-card-top">확인 사항 ' + r.FLAGS.length + '건</div><div class="dp-sec">' + r.FLAGS.map(function(f) { return dpLine(f.L || f.K, '') + '<div><span class="dp-mute" style="white-space:normal">' + dpEsc(f.D) + '</span><span></span></div>'; }).join('') + '</div></div>'; });
 			return $td.append($n);
 		}
@@ -1171,8 +1171,52 @@
 				(function next() { if (i < ok.length) hrPost('/admin/pay/bonusDecideData.do', { BONUS_SQ: ok[i].BONUS_SQ, PERSON_SQ: ok[i].PERSON_SQ, MONTHS: ok[i].MONTHS, HOW: 'PAY' }, function() { i++; next(); }); else { dueLoad(); refLoad(REF.base); loadPay(render); } })();
 			});
 		});
-		$('#altView').empty().append($('<div class="d-flex align-items-center flex-wrap mb-2" style="gap:8px">').append($('<div class="small text-muted">').html(
+		$('#altView').empty().append($('<h6 class="font-weight-bold mb-1">').text('💰 복지 · 상여 결정 ' + DUE.list.length + '건'))
+			.append($('<div class="d-flex align-items-center flex-wrap mb-2" style="gap:8px">').append($('<div class="small text-muted">').html(
 			'지급 달이 된 상여 · 인재추천이에요. 금액은 이미 계산돼 그 달 급여에 들어가 있고, 여기서는 <b>지급</b>(확인) · <b>다음 달로</b>(한 달 미룸) · <b>지급 안 함</b>(사유) 중 하나만 고르면 돼요. 빨간 사실(퇴직 · 조건 못 채움 · 기록 없음)은 살펴보고 정해 주세요. 노란 줄 = 지난 달에 정하지 않은 것. 합계 ' + dpWon(sum) + '원.'), $all)).append($t);
+		renderOdd();
+	}
+	// ── 확인사항 탭 아래 묶음(12/3 사용자): 기준월 급여 줄에 걸린 이상한 것·확인 사항을 사람별로 모아, 바로 「확인(문제 없음)」 또는 「수정」 ──
+	// 상여·퇴사한 추천인 칩은 위 묶음(결정)과 인재추천 탭이 맡으므로 뺀다. 확인 = 급여 칸 ✕ 와 같은 저장(그 달에서 숨김)
+	function oddList() {
+		var out = [];
+		Object.keys(pay.by || {}).forEach(function(k) {
+			var r = pay.by[k];
+			if (!showSecret(r)) return;
+			(r.FLAGS || []).forEach(function(f) { if (f.K !== '상여' && f.K !== '퇴사한 추천인' && f.K !== '변동') out.push({ r: r, f: f }); });
+		});
+		// 빨간 것(꼭 봐야 하는 것) 먼저, 그다음 이름
+		return out.sort(function(a, b) { return (DP_BAD_FLAG.test(b.f.K) - DP_BAD_FLAG.test(a.f.K)) || String(a.r.STAFF_NM).localeCompare(String(b.r.STAFF_NM), 'ko'); });
+	}
+	function renderOdd() {
+		var list = oddList(), bad = list.filter(function(o) { return DP_BAD_FLAG.test(o.f.K); }).length;
+		var $t = $('<table class="table table-sm cal-table mb-0">').append('<thead><tr><th>성명</th><th>형태</th><th>확인 사항</th><th>내용</th><th>처리</th></tr></thead>'), $b = $('<tbody>').appendTo($t);
+		if (!list.length) boEmpty($b, dpYmLabel(ym) + ' 급여에 확인할 것이 없어요.');
+		function ack(o, done) { hrPost('/admin/pay/ackData.do', { YM: ym, STAFF_SQ: o.r.STAFF_SQ, FLAG_K: o.f.K }, done); }
+		list.forEach(function(o) {
+			var $act = $('<td class="text-nowrap">');
+			if (!pay.closed) $act.append($('<button type="button" class="btn btn-sm btn-success py-0">').text('확인').attr('title', '문제 없음 — 이 달 확인 사항에서 숨겨요').on('click', function() { ack(o, function() { loadPay(render); }); }), ' ');
+			$act.append($('<button type="button" class="btn btn-sm btn-outline-primary py-0">').text('수정').attr('title', '이 사람 팝업을 열어 단가·업체·급여를 고쳐요').on('click', function() { if (typeof boStaffPop === 'function') boStaffPop(o.r.STAFF_SQ, function() { load(); loadPay(render); }); }));
+			$b.append($('<tr>').toggleClass('table-danger', DP_BAD_FLAG.test(o.f.K))
+				.append($('<td>').append($('<button type="button" class="dp-name">').text(o.r.STAFF_NM || '').on('click', function() { if (typeof boStaffPop === 'function') boStaffPop(o.r.STAFF_SQ); })))
+				.append($('<td>').text(typeName(o.r.EMP_TYPE_CD)))
+				.append($('<td>').append(dpFlag(o.f)))
+				.append($('<td class="small" style="white-space:pre-line;min-width:280px">').text(o.f.D || ''))
+				.append($act));
+		});
+		// 노란 것(일할·수기·대기 등 알림성)은 한 번에 확인. 빨간 것은 하나씩 본다
+		var soft = list.filter(function(o) { return !DP_BAD_FLAG.test(o.f.K); });
+		var $all = $('<button type="button" class="btn btn-sm btn-outline-success ml-auto">').text('노란 것 ' + soft.length + '건 모두 확인').prop('disabled', !soft.length || !!pay.closed).on('click', function() {
+			bootbox.confirm('일할 · 수기 · 대기 같은 알림 ' + soft.length + '건을 확인 완료로 숨길까요? 빨간 줄은 그대로 남아요.', function(yes) {
+				if (!yes) return;
+				var i = 0;
+				(function next() { if (i < soft.length) ack(soft[i++], next); else loadPay(render); })();
+			});
+		});
+		$('#altView').append($('<h6 class="font-weight-bold mt-4 mb-1">').text('🔎 이상한 것 · 확인 사항 — ' + dpYmLabel(ym) + ' 급여 ' + list.length + '건' + (bad ? ' (빨간 것 ' + bad + ')' : '')))
+			.append($('<div class="d-flex align-items-center flex-wrap mb-2" style="gap:8px">').append($('<div class="small text-muted">').html(
+				'위 기준월 급여 줄에서 걸린 것이에요. <b class="text-danger">빨간 줄</b> = 매출 0 · 영업이익 마이너스 · 업체/단가 빠짐 · 공제 없음 · 대장 차이. 살펴보고 맞으면 <b>확인</b>, 틀리면 <b>수정</b>으로 그 사람 팝업에서 고쳐요.' + (pay.closed ? ' 마감한 달이라 확인은 잠겨 있어요.' : '')), $all))
+			.append($t);
 	}
 	// 빨간 사실이 하나도 없는 줄(일괄 지급 대상)
 	function dueClean(d) { return !(d.FACTS || []).some(function(f) { return f.bad; }); }
@@ -1235,7 +1279,7 @@
 			}
 			$box.append($c);
 		});
-		$box.append($('<div class="small text-muted mt-1">').text('켜면 회차가 계산돼 그 달 급여 상여에 자동으로 들어가요. 지급 달이 되면 「결정할 것」에 올라오고, 여기서도 지급 · 다음 달로 · 지급 안 함을 골라요. 인재추천은 「추천인」 탭에서.'));
+		$box.append($('<div class="small text-muted mt-1">').text('켜면 회차가 계산돼 그 달 급여 상여에 자동으로 들어가요. 지급 달이 되면 「확인사항」에 올라오고, 여기서도 지급 · 다음 달로 · 지급 안 함을 골라요. 인재추천은 「추천인」 탭에서.'));
 	}
 
 	// 퇴사일이 기준월인 사람마다 마지막 투입 건
@@ -1368,7 +1412,7 @@
 
 	function renderViews(idle, ending, office, rest) {
 		var active = data.current.filter(function(r) { return r.STATE === 'ACTIVE' && showSecret(r) && !away(r.STAFF_SQ); }).length;
-		$('#views').empty().append([['ACTIVE', '투입 현황', active, ''], ['IDLE', '대기 현황', idle.length, 'warn'], ['ENDING', '철수 임박', ending.length, 'bad'], ['FUTURE', '투입 예정', futureList().length, ''], ['OFFICE', '내근직', office.length, ''], ['REST', '휴직', rest.length, ''], ['REF', '인재추천', refList().length, '']].concat(DUE.ready ? [['DUE', '결정할 것', DUE.list.length, DUE.list.length ? 'bad' : '']] : []).map(function(v) {
+		$('#views').empty().append([['ACTIVE', '투입 현황', active, ''], ['IDLE', '대기 현황', idle.length, 'warn'], ['ENDING', '철수 임박', ending.length, 'bad'], ['FUTURE', '투입 예정', futureList().length, ''], ['OFFICE', '내근직', office.length, ''], ['REST', '휴직', rest.length, ''], ['REF', '인재추천', refList().length, '']].concat(DUE.ready ? [['DUE', '확인사항', DUE.list.length + oddList().length, DUE.list.length + oddList().length ? 'bad' : '']] : []).map(function(v) {
 			return $('<button type="button" role="tab">').addClass(v[3]).attr({ 'data-page': v[0], 'aria-selected': page === v[0] }).text(v[1]).append($('<b>').text(v[2]));
 		}));
 	}
@@ -1384,7 +1428,7 @@
 	}
 	function render() {
 		if (data && data.canPay) applyMonthPrices();
-		var idle = idleList(), ending = endingList(), office = officeList(), rest = restList(), showYm = page === 'ACTIVE' && view === 'table';
+		var idle = idleList(), ending = endingList(), office = officeList(), rest = restList(), showYm = (page === 'ACTIVE' && view === 'table') || page === 'DUE'; // 확인사항 탭의 이상한 것은 기준월 급여 기준
 		renderViews(idle, ending, office, rest);
 		$('#ymBox').toggleClass('d-flex', showYm).toggleClass('d-none', !showYm);
 		$('#mainPanel, .dp-act').toggle(page === 'ACTIVE');

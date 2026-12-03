@@ -345,9 +345,11 @@ function dpProbLeft(type, end) { var d = type === 'PROBATION' && end ? moment(en
 function dpProbReg(types) { return types.indexOf('PROBATION') >= 0 && types.indexOf('REGULAR') >= 0; }
 function dpYmLabel(ym) { return ym ? ym.substring(0, 4) + '년 ' + Number(ym.substring(5)) + '월' : ''; }
 // 확인 사항 키워드 칩. 마우스를 올리거나 Tab 으로 고르면 계산·근거가 뜬다. flag: { K, D }
+// 빨간 칩(꼭 봐야 하는 것): 공제 없음·대장 차이 + 12/3 이상한 것(매출 0·영업이익 마이너스·업체/단가 빠짐)
+var DP_BAD_FLAG = /공제없음|대장차|매출0|손익마이너스|업체없음|단가0/;
 function dpFlag(flag) {
 	// L = 보이는 글자(없으면 K). 「변동」은 지난달과 달라진 칸 목록(파란 칩)
-	var $p = $('<span class="dp-pill" tabindex="0">').addClass(/공제없음|대장차/.test(flag.K) ? 'bad' : flag.K === '변동' ? 'info' : 'warn').text(flag.L || flag.K).attr('aria-label', (flag.L || flag.K) + ': ' + flag.D);
+	var $p = $('<span class="dp-pill" tabindex="0">').addClass(DP_BAD_FLAG.test(flag.K) ? 'bad' : flag.K === '변동' ? 'info' : 'warn').text(flag.L || flag.K).attr('aria-label', (flag.L || flag.K) + ': ' + flag.D);
 	if (flag.K === '변동') $p.css({ background: '#e8f1fb', color: '#1d5fa8', borderColor: '#b9d3ef' });
 	dpHover($p, $p, function() {
 		return '<div class="dp-card sm"><div class="dp-card-top">' + dpEsc(flag.K === '변동' ? '지난달과 달라진 칸' : flag.K) + '</div><div class="dp-sec">'
