@@ -961,9 +961,9 @@ public class BoPayrollService {
 			long base = 0, meal = 0;
 			long[] cp = PayCalc.isSalaried(type) ? cpay.get(String.valueOf(staff.get("STAFF_SQ"))) : null;
 			boolean cpKnown = cp != null && (cp[1] >= 0 || cp[2] >= 0 || cp[3] >= 0 || cp[4] >= 0 || cp[5] >= 0);
-			long unpaidOver = 0;
+			long unpaidOver = 0, allowP = 0;
 			// 근무일수 일할(12/1 사용자: 모든 직원 근무일수대로): 정규·수습 건이 그 달에 걸친 날(겹치면 한 번)이 월 일수보다 적으면
-			// 월 급여 × 근무일수 ÷ 월 일수, 식대 없음(퇴사 달과 같은 식). 수습 입사·해제 달은 수습 식(salaried)이 이미 날짜로 나눠 뺌
+			// 식대를 뺀 기본급과 식대를 각각 × 근무일수 ÷ 월 일수(12/3 사용자: 엑셀에서 하던 식. 전에는 전체 일할·식대 없음). 수습 입사·해제 달은 수습 식(salaried)이 이미 날짜로 나눠 뺌
 			int cover = PayCalc.isSalaried(type) ? coverDays(overlap, "EMP_TYPE_CD", ym) : total;
 			boolean partial = cover > 0 && cover < total && !probSplit(type, staff.get("JOIN_DT"), primary.get("PROB_END_DT"), m);
 			for (Map<String, Object> d : overlap) {
@@ -988,14 +988,15 @@ public class BoPayrollService {
 					}
 					long allow = cpKnown ? Math.max(0, cp[2]) + Math.max(0, cp[3]) + Math.max(0, cp[4]) + Math.max(0, cp[5]) : fixedAllow(existing.get(staff.get("STAFF_SQ")));
 					if (partial) {
-						b = PayCalc.leaveMonth(b + meal, cover, total);
-						meal = 0;
+						b = PayCalc.dayRound(b, cover, total);
+						meal = PayCalc.dayRound(meal, cover, total);
 						// 계약 구성 수당은 같은 비율로 나눠 넣는다(아래 auto). 급여 줄에 넣은 수당은 그대로라 전액을 빼서 합계를 맞춘다
 						if (cpKnown) allow = allow * cover / total;
 					}
 					// 월 급여 = 기본 + 수당 전체(12/1 사용자 기준): 고정 수당(연구비·운전보조·자녀보육·유류비)도 기본에서 뺀다. 상여는 밖.
 					// 수당은 계약 구성이 있으면 그 값, 없으면 그 달 급여 줄에 넣어 둔 값
 					b = Math.max(0, b - allow);
+					allowP = allow;
 				} else {
 					b = 0; // 고정급은 한 달에 한 번만
 				}
@@ -1003,11 +1004,16 @@ public class BoPayrollService {
 				// 투입 건이 없는 달(대기, 근무일 0)은 그 달 전체를 본다: 대기 중 무급휴직이면 그만큼 빠짐
 				int unpaidHalf = com.eep.bo.staff.service.StaffVacationService.unpaidHalfDays(unpaid.get(String.valueOf(staff.get("STAFF_SQ"))),
 						days == 0 ? m.atDay(1) : PayCalc.date(d.get("START_DT")), days == 0 ? null : PayCalc.date(d.get("END_DT")), ym);
-				if (unpaidHalf > 0 && b > 0) {
-					long cut = PayCalc.unpaidCut(cost, unpaidHalf, total);
-					// 월 급여에는 식대·수당도 들어 있어 기본보다 많이 빼야 하면(한 달 내내 무급 등) 남는 몫은 식대·수당에서 뺀다(아래)
-					if (d == primary && PayCalc.isSalaried(type)) unpaidOver = Math.max(0, cut - b);
-					b = Math.max(0, b - cut);
+				if (unpaidHalf > 0 && b > 0 && d == primary && PayCalc.isSalaried(type)) {
+					// 정규·수습(12/3 사용자: 엑셀에서 하던 식): 식대를 뺀 기본급과 식대를 각각 (월 일수 − 무급 일수) ÷ 월 일수로 일할.
+					// 수당은 그대로 두고 그 무급 몫은 기본에서 뺀다. 기본이 모자라면(한 달 내내 무급 등) 남는 몫은 식대·수당에서 뺀다(아래)
+					long paid = 2L * total - unpaidHalf;
+					long nb = PayCalc.dayRound(b + allowP, paid, 2 * total) - allowP;
+					meal = PayCalc.dayRound(meal, paid, 2 * total);
+					unpaidOver = Math.max(0, -nb);
+					b = Math.max(0, nb);
+				} else if (unpaidHalf > 0 && b > 0) {
+					b = Math.max(0, b - PayCalc.unpaidCut(cost, unpaidHalf, total));
 				}
 				Long kept = oldDetail.get(d.get("STAFF_SQ") + "/" + d.get("DEPLOY_SQ"));
 				if (kept != null && manualNow.contains("D" + d.get("DEPLOY_SQ"))) {
@@ -1235,7 +1241,8 @@ public class BoPayrollService {
 			List<Map<String, Object>> un = (List<Map<String, Object>>) r.get("UNPAID");
 			int half = ym.isEmpty() || total == 0 ? 0 : com.eep.bo.staff.service.StaffVacationService.unpaidHalfDays(un,
 					days == 0 ? YearMonth.parse(ym).atDay(1) : PayCalc.date(d.get("START_DT")), days == 0 ? null : PayCalc.date(d.get("END_DT")), ym);
-			long cut = half > 0 && b > 0 ? PayCalc.unpaidCut(cost, half, total) : 0;
+			// 정규·수습의 무급 달은 기본급·식대를 각각 일할한 값이라 차감 식 대신 아래에서 한 줄로 적는다
+			long cut = half > 0 && b > 0 && !PayCalc.isSalaried(t) ? PayCalc.unpaidCut(cost, half, total) : 0;
 			String tail = cut > 0 ? " − 무급휴가 " + (half % 2 == 0 ? String.valueOf(half / 2) : half / 2 + ".5") + "일 " + won(cut) + " = " + won(b) : "";
 			b += cut;
 			String how;
@@ -1248,9 +1255,9 @@ public class BoPayrollService {
 			} else if (cover > 0 && cover < total && !probSplit(t, r.get("JOIN_DT"), d.get("PROB_END_DT"), YearMonth.parse(ym))) {
 				// 근무일수 일할(sync 와 같은 식). 수당은 급여 줄 값(계약 구성이면 이미 같은 비율로 나뉜 값)을 뺀다
 				long[] bm = PayCalc.salaried(t, cost, ym, PayCalc.date(r.get("JOIN_DT")), PayCalc.date(d.get("PROB_END_DT")), YearMonth.parse(ym).atEndOfMonth());
-				long fa = fixedAllow(r), full = bm[0] + bm[1], v = PayCalc.leaveMonth(full, cover, total);
-				how = v - fa == b ? "근무 " + cover + "/" + total + "일: " + (full == cost ? "월 급여 " : "수습급여 ") + won(full) + " × " + cover + "/" + total + " = " + won(v)
-						+ (fa > 0 ? " − 수당 " + won(fa) + " = " + won(b) : "") + " (식대 없음)" : won(b) + " (저장된 값)";
+				long fa = fixedAllow(r), full = bm[0], v = PayCalc.dayRound(full, cover, total);
+				how = v - fa == b ? "근무 " + cover + "/" + total + "일: " + (bm[1] > 0 ? "(월 급여 − 식대) " : "수습급여 ") + won(full) + " × " + cover + "/" + total + " = " + won(v)
+						+ (fa > 0 ? " − 수당 " + won(fa) + " = " + won(b) : "") + (bm[1] > 0 ? " (식대도 같은 비율)" : "") : won(b) + " (저장된 값)";
 			} else {
 				YearMonth m = YearMonth.parse(ym);
 				LocalDate end = PayCalc.date(d.get("END_DT"));
@@ -1262,6 +1269,7 @@ public class BoPayrollService {
 						: s.contains("= " + won(b)) ? s : won(b) + " (저장된 값)";
 			}
 			if (cut > 0) how = how.endsWith("(저장된 값)") ? won(b - cut) + " (저장된 값)" : how + tail;
+			if (half > 0 && b > 0 && PayCalc.isSalaried(t)) how = won(b) + " (무급 " + (half % 2 == 0 ? String.valueOf(half / 2) : half / 2 + ".5") + "일을 뺀 날만큼 기본급·식대를 각각 일할)";
 			if (adj != 0) how += " " + (adj > 0 ? "+" : "−") + " 조정 " + won(Math.abs(adj)) + (str(d.get("BASE_ADJ_REASON")).isEmpty() ? "" : "(" + d.get("BASE_ADJ_REASON") + ")") + " = " + won(n(d.get("BASE_AMT")));
 			d.put("HOW", how);
 			out.add((vendor ? (PayCalc.isFee(t) ? "[수수료 · 급여 아님] " : "[기타 · 급여 아님] ") : "") + label(d) + " · " + (days < total ? days + "/" + total + "일" : "만근") + " : " + how);
