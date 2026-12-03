@@ -64,6 +64,9 @@ public class PayslipService {
 	private ServletContext servletContext;
 
 	@Autowired
+	private com.eep.mapper.BoEquipmentMapper equipmentMapper;
+
+	@Autowired
 	private com.eep.bo.staff.service.StaffVacationService vacation;
 
 	@Autowired
@@ -173,7 +176,17 @@ public class PayslipService {
 
 	public byte[] pdf(Map<String, Object> slip, boolean locked) throws IOException {
 		require(!locked || !str(slip.get("PASSWORD")).isEmpty(), slip.get("NAME") + "님은 인사카드에 주민번호가 없어 암호(생년월일)를 걸 수 없습니다.");
-		return PayslipPdf.build(slip, logo(), locked ? str(slip.get("PASSWORD")) : null);
+		return PayslipPdf.build(slip, logo(), seal(), locked ? str(slip.get("PASSWORD")) : null);
+	}
+
+	/** 회사 직인: 장비 관리 대여증서와 같은 한 장(TB_EEP_EQP_SEAL_M, data URL). 없으면 null → 「(인)」 글자만 */
+	byte[] seal() {
+		String img = equipmentMapper.selectSeal();
+		return img == null || img.indexOf(',') < 0 ? null : java.util.Base64.getDecoder().decode(img.substring(img.indexOf(',') + 1));
+	}
+
+	public boolean hasSeal() {
+		return equipmentMapper.selectSeal() != null;
 	}
 
 	private byte[] logo() {
@@ -376,7 +389,7 @@ public class PayslipService {
 			conf.put("BODY", clean(str(body)));
 		}
 		try {
-			mail(MailConfService.PAYSLIP_TEST, conf, to, vars(slip, conf), fileName(slip), PayslipPdf.build(slip, logo(), "19900101"), baseUrl);
+			mail(MailConfService.PAYSLIP_TEST, conf, to, vars(slip, conf), fileName(slip), PayslipPdf.build(slip, logo(), seal(), "19900101"), baseUrl);
 		} catch (IllegalArgumentException e) {
 			throw e;
 		} catch (Exception e) {

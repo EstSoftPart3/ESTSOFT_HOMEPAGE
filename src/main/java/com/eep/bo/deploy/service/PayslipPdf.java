@@ -30,9 +30,9 @@ public final class PayslipPdf {
 	private PayslipPdf() {
 	}
 
-	/** password 가 있으면 PDF 를 열 때 그 암호를 묻는다(AES-128). logo 는 없어도 된다 */
+	/** password 가 있으면 PDF 를 열 때 그 암호를 묻는다(AES-128). logo·seal(회사 직인)은 없어도 된다 */
 	@SuppressWarnings("unchecked")
-	public static byte[] build(Map<String, Object> slip, byte[] logo, String password) throws IOException {
+	public static byte[] build(Map<String, Object> slip, byte[] logo, byte[] seal, String password) throws IOException {
 		try (PDDocument doc = new PDDocument(); InputStream r = font("NanumGothic-Regular.ttf"); InputStream b = font("NanumGothic-Bold.ttf")) {
 			PDFont regular = PDType0Font.load(doc, r), bold = PDType0Font.load(doc, b);
 			PDPage page = new PDPage(PDRectangle.A4);
@@ -109,6 +109,13 @@ public final class PayslipPdf {
 				center(c, regular, 11, str(slip.get("NAME")) + " 님 수고하셨습니다.", y);
 				y -= 46;
 				right(c, bold, 12, "주식회사 이에스티소프트          (인)", RIGHT, y);
+				if (seal != null) {
+					// 「(인)」 글자 위에 겹쳐 찍는다(가로세로 비율 유지, 한 변 56pt)
+					PDImageXObject img = PDImageXObject.createFromByteArray(doc, seal, "seal");
+					float s = 56, w = img.getWidth() >= img.getHeight() ? s : s * img.getWidth() / img.getHeight(), h = img.getWidth() >= img.getHeight() ? s * img.getHeight() / img.getWidth() : s;
+					float cx = RIGHT - bold.getStringWidth("(인)") / 1000 * 12 / 2;
+					c.drawImage(img, cx - w / 2, y + 4 - h / 2, w, h);
+				}
 			}
 			if (password != null && !password.isEmpty()) {
 				// 소유자 암호는 아무도 모르게 두고, 여는 암호만 생년월일로 건다. 인쇄·복사는 막지 않는다

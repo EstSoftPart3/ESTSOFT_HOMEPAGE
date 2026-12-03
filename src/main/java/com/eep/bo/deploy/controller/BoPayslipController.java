@@ -34,6 +34,9 @@ public class BoPayslipController {
 	@Autowired
 	private SecretFilter secret;
 
+	@Autowired
+	private com.eep.bo.equipment.service.BoEquipmentService equipment;
+
 	@RequestMapping("/admin/pay/slip/openPayslipList.do")
 	public ModelAndView openPayslipList() {
 		return new ModelAndView("bo/deploy/payslip_list");
@@ -125,6 +128,21 @@ public class BoPayslipController {
 	public ModelAndView testSendData(@RequestParam(value = "SUBJECT", defaultValue = "") String subject, @RequestParam(value = "BODY", defaultValue = "") String body,
 			HttpServletRequest request, HttpSession session) {
 		return run(() -> service.testSend(subject, body, baseUrl(request), loginId(session)));
+	}
+
+	// ── 회사 직인(장비 관리 대여증서와 같은 한 장) ──
+
+	@RequestMapping(value = "/admin/pay/slip/sealData.do", method = RequestMethod.POST)
+	public ModelAndView sealData() {
+		return run(() -> service.hasSeal());
+	}
+
+	@RequestMapping(value = "/admin/pay/slip/saveSealData.do", method = RequestMethod.POST)
+	public ModelAndView saveSealData(@RequestParam("IMG") String image, HttpSession session) {
+		return run(() -> {
+			equipment.saveSeal(image, loginId(session));
+			return "OK";
+		});
 	}
 
 	// ── 세무서 자료 ──

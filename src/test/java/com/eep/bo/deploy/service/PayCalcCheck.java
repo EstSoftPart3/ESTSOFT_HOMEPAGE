@@ -481,7 +481,7 @@ public class PayCalcCheck {
 		slip.put("PAY_TOTAL", 4200000L);
 		slip.put("DED_TOTAL", 168000L);
 		slip.put("NET", 4032000L);
-		byte[] locked = PayslipPdf.build(slip, null, "19900101");
+		byte[] locked = PayslipPdf.build(slip, null, null, "19900101");
 		try {
 			org.apache.pdfbox.pdmodel.PDDocument.load(locked).close();
 			throw new AssertionError("암호 없이 명세서가 열렸다");
@@ -492,7 +492,7 @@ public class PayCalcCheck {
 			String text = new org.apache.pdfbox.text.PDFTextStripper().getText(d);
 			same(text.contains("9월분 급여명세서") && text.contains("4,032,000 원") && text.contains("지방소득세"), true, "명세서 글자");
 		}
-		try (org.apache.pdfbox.pdmodel.PDDocument d = org.apache.pdfbox.pdmodel.PDDocument.load(PayslipPdf.build(slip, null, null))) {
+		try (org.apache.pdfbox.pdmodel.PDDocument d = org.apache.pdfbox.pdmodel.PDDocument.load(PayslipPdf.build(slip, null, null, null))) {
 			same(d.isEncrypted(), false, "미리보기는 암호 없음");
 		}
 		// 메일 문구: 값은 HTML 로 풀리지 않게 넣고, 스크립트·이벤트 속성은 걸러 낸다
@@ -503,7 +503,7 @@ public class PayCalcCheck {
 		same(PayslipService.clean("<p onclick=\"x()\">a</p><script>alert(1)</script><a href=\"javascript:x\">b</a>"), "<p>a</p><a href=\"x\">b</a>", "위험한 HTML 제거");
 		String out = System.getProperty("payslip.out");
 		if (out != null) {
-			java.nio.file.Files.write(java.nio.file.Paths.get(out), PayslipPdf.build(slip, java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("src/main/webapp/resources/img/logo.png")), null));
+			java.nio.file.Files.write(java.nio.file.Paths.get(out), PayslipPdf.build(slip, java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("src/main/webapp/resources/img/logo.png")), null, null));
 		}
 	}
 

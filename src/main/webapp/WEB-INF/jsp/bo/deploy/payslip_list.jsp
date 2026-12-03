@@ -118,6 +118,7 @@
 								<button type="button" class="btn btn-sm btn-primary" id="btnMail">📧 메일 보내기</button>
 								<button type="button" class="btn btn-sm btn-outline-secondary" disabled title="문자 업체가 정해지면 추가됩니다">💬 문자 보내기 (준비 중)</button>
 								<button type="button" class="btn btn-sm btn-outline-secondary" id="btnZip">⬇ PDF 내려받기(zip)</button>
+								<button type="button" class="btn btn-sm btn-outline-secondary" id="btnSeal">🔴 직인 <span id="sealState"></span></button>
 							</div>
 						</div>
 						<div class="pl-scroll">
@@ -130,6 +131,18 @@
 					</div>
 				</div>
 			<%@ include file="/WEB-INF/jsp/bo/boinclude/page_close.jspf"%>
+
+	<div class="modal fade" id="sealModal" tabindex="-1" role="dialog" aria-labelledby="sealTitle" aria-hidden="true">
+		<div class="modal-dialog" role="document">
+			<div class="modal-content">
+				<div class="modal-header"><h5 class="modal-title" id="sealTitle">회사 직인 등록</h5><button type="button" class="close" data-dismiss="modal" aria-label="닫기"><span aria-hidden="true">&times;</span></button></div>
+				<div class="modal-body">
+					<p class="small text-muted">급여명세서의 「(인)」 자리와 장비 대여증서에 같이 찍힙니다. 500KB 이하의 PNG 또는 JPG 파일을 올려 주세요(배경이 투명한 PNG 가 가장 깔끔합니다). 다시 올리면 바뀝니다.</p>
+					<input type="file" id="sealFile" accept="image/png,image/jpeg" aria-label="직인 이미지 파일">
+				</div>
+			</div>
+		</div>
+	</div>
 
 	<form id="zipForm" method="post" action="/admin/pay/slip/zip.do" target="_blank" hidden><input type="hidden" name="YM"><input type="hidden" name="STAFF_SQ"></form>
 
@@ -251,6 +264,19 @@
 		$('#psHead').on('change', '#pickAll', function() { var on = this.checked; shown().forEach(function(r) { if (on) picked[r.STAFF_SQ] = true; else delete picked[r.STAFF_SQ]; }); render(); });
 		$('#psBody').on('change', 'input.ps-chk', function() { if (this.checked) picked[this.value] = true; else delete picked[this.value]; paintBar(); });
 		$('#btnMail').on('click', openSend);
+		// 회사 직인: 장비 관리와 같은 한 장을 여기서도 올린다
+		hrPost('/admin/pay/slip/sealData.do', {}, function(res) { $('#sealState').text(res.result ? '등록됨' : '미등록'); });
+		$('#btnSeal').on('click', function() { $('#sealFile').val(''); $('#sealModal').modal('show'); });
+		$('#sealFile').on('change', function() {
+			var file = this.files[0];
+			if (!file) return;
+			if (file.size > 500 * 1024) { bootbox.alert('500KB 이하 이미지를 올려 주세요.'); return; }
+			var reader = new FileReader();
+			reader.onload = function() {
+				hrPost('/admin/pay/slip/saveSealData.do', { IMG: reader.result }, function() { $('#sealModal').modal('hide'); $('#sealState').text('등록됨'); bootbox.alert('직인을 등록했습니다. 미리보기로 명세서에 찍힌 모양을 확인해 보세요.'); });
+			};
+			reader.readAsDataURL(file);
+		});
 		$('#btnZip').on('click', function() {
 			var sqs = pickedRows().filter(function(r) { return r.HAS_BIRTH; }).map(function(r) { return r.STAFF_SQ; });
 			if (!sqs.length) { bootbox.alert('내려받을 사람이 없습니다. 주민번호(생년월일)가 있는 사람만 암호를 걸어 내려받을 수 있습니다.'); return; }
