@@ -120,7 +120,8 @@ public final class TaxExcel {
 					l.v[4] = md(join);
 				}
 				// 정규 계약을 끝내고 다른 형태(특고 등)로 재계약한 사람은 인사카드 퇴사일이 비어 있다: 정규직 줄에는 정규 계약 종료일을 퇴사일로(12/3 사용자, 정하륜)
-				LocalDate lv = leave != null ? leave : REG.equals(sec) ? PayCalc.date(s.get("REG_LEAVE_DT")) : null;
+				LocalDate regEnd = REG.equals(sec) ? PayCalc.date(s.get("REG_LEAVE_DT")) : null;
+				LocalDate lv = regEnd != null && YearMonth.from(regEnd).equals(m) ? regEnd : leave;
 				if (lv != null && YearMonth.from(lv).equals(m)) {
 					l.v[LEAVE] = md(lv);
 				}
