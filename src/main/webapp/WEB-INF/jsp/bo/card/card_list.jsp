@@ -565,6 +565,7 @@
 			hrPost('/admin/card/savePeriodData.do', $.param(data, true), function(res) {
 				var n = res.result;
 				toast(close ? n.closed + '건을 마감했습니다' : '저장했습니다' + (n.added ? ' (새로 등록 ' + n.added + '건)' : ''));
+				if (close) xlDrive.auto(cardSpec(pFrom, pTo));
 				// 저장은 끝났으니 예전 목록을 바로 지워, 다시 불러오기가 실패해도 같은 건을 두 번 저장하지 못하게 한다
 				pRes = null; cRes = null;
 				drawCard();
@@ -586,6 +587,7 @@
 		var $bar = periodBar(cFrom, cTo, function(f, t) { cFrom = f; cTo = t; cRes = null; loadClosed(); }).appendTo($b);
 		if (!cRes) { $b.append('<p class="text-muted mt-3 mb-0">불러오는 중입니다.</p>'); loadClosed(); return; }
 		$bar.append($('<button type="button" class="btn btn-sm btn-primary ml-auto"><i class="fas fa-file-excel"></i> 엑셀 내려받기</button>').prop('disabled', !cRes.length).click(downloadExcel));
+		$bar.append($(xlDrive.buttons(cardSpec(cFrom, cTo), { noDownload: true })).prop('disabled', !cRes.length));
 		if (manager) $bar.append($('<button type="button" class="btn btn-sm btn-outline-danger">마감 풀기</button>').prop('disabled', !cRes.length).click(reopen));
 		if (!cRes.length) { $b.append('<p class="text-muted mt-3 mb-0">이 기간에 마감된 건이 없습니다. 정산 탭에서 마감하면 여기에 모입니다.</p>'); return; }
 		var groups = {}, order = [], total = 0;
@@ -602,6 +604,16 @@
 			});
 		});
 		$b.append($('<div class="table-responsive">').append($('<table class="table table-sm cal-table mb-0"><thead><tr><th>월-일</th><th>사용처 코드</th><th>사용처</th><th class="text-right">금액</th><th>내용</th><th>대상</th><th>마감 시각</th></tr></thead></table>').append($t)));
+	}
+
+	// 「☁ 드라이브」: 마감 탭과 같은 엑셀(그 카드·기간). 정산 마감 뒤 자동 올리기에도 쓴다
+	function cardSpec(from, to) {
+		var c = card, nm = (c.CARD_CO || c.CARD_NM) + '(' + c.LAST4 + ')';
+		return { screen: 'XL_CARD', title: '법인카드', ym: String(to).substring(0, 7), card: nm, file: function() {
+			var fd = new FormData();
+			$.each({ CARD_SQ: c.CARD_SQ, FROM: from, TO: to, NAME: '법인카드사용내역' }, function(k, v) { fd.append(k, v); });
+			return xlDrive.fetch('/admin/card/closedExcel.do', fd);
+		} };
 	}
 
 	function downloadExcel() {

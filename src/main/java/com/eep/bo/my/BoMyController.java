@@ -131,6 +131,61 @@ public class BoMyController {
 		}
 	}
 
+	// ── 엑셀 기준 화면 공통: 「⬇ 엑셀」(화면이 보낸 표 → xlsx) · 「☁ 드라이브」(그 엑셀을 화면 설정 폴더에) ──
+
+	/** 화면에 이미 있는 값을 엑셀 모양으로만 바꾼다(새 자료를 읽지 않아 권한 검사 없음) */
+	@RequestMapping(value = "/admin/my/gridExcel.do", method = RequestMethod.POST)
+	public void gridExcel(@RequestParam("data") String data, @RequestParam("name") String name, javax.servlet.http.HttpServletResponse res) throws java.io.IOException {
+		byte[] file;
+		try {
+			if (data.length() > 20 * 1024 * 1024) throw new IllegalArgumentException("too big");
+			file = GridExcel.build(data);
+		} catch (IllegalArgumentException e) {
+			res.sendError(400);
+			return;
+		}
+		String n = java.net.URLEncoder.encode(name.replaceAll("[\\\\/:*?\"<>|\\r\\n]", "_") + ".xlsx", "UTF-8").replace("+", "%20");
+		res.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+		res.setHeader("Content-Disposition", "attachment; filename*=UTF-8''" + n);
+		res.setContentLength(file.length);
+		res.getOutputStream().write(file);
+	}
+
+	@Autowired
+	private XlDriveService xlDrive;
+
+	@RequestMapping(value = "/admin/my/xlDriveInfoData.do", method = RequestMethod.POST)
+	public ModelAndView xlDriveInfoData(@RequestParam("screen") String screen, @RequestParam(value = "ym", defaultValue = "") String ym, @RequestParam(value = "card", defaultValue = "") String card) {
+		try {
+			XlDriveService.check(screen);
+			canEdit(screen);
+			return json("result", xlDrive.info(screen, ym, card));
+		} catch (IllegalArgumentException e) {
+			return json("error", e.getMessage());
+		} catch (RuntimeException e) {
+			return json("googleError", googleError("DRIVE", e));
+		}
+	}
+
+	@RequestMapping(value = "/admin/my/xlDriveUploadData.do", method = RequestMethod.POST)
+	public ModelAndView xlDriveUploadData(@RequestParam("screen") String screen, @RequestParam(value = "ym", defaultValue = "") String ym, @RequestParam(value = "card", defaultValue = "") String card,
+			@RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+		try {
+			XlDriveService.check(screen);
+			canEdit(screen);
+			com.common.upload.Upload u = com.common.upload.Upload.of(file, com.common.upload.Upload.EXCEL);
+			return json("result", xlDrive.upload(screen, ym, card, u.data));
+		} catch (IllegalArgumentException e) {
+			return json("error", e.getMessage());
+		} catch (IllegalStateException e) {
+			return XlDriveService.NO_FOLDER.equals(e.getMessage()) ? json("noFolder", true) : json("error", "올리지 못했습니다.");
+		} catch (java.io.IOException e) {
+			return json("error", "파일을 읽지 못했습니다.");
+		} catch (RuntimeException e) {
+			return json("googleError", googleError("DRIVE", e));
+		}
+	}
+
 	private void canEdit(String screen) {
 		if (!systemService.access(GoogleLinkService.currentUser()).allows(DriveConfService.page(screen))) {
 			throw new IllegalArgumentException("이 화면의 드라이브 설정을 고칠 권한이 없습니다.");

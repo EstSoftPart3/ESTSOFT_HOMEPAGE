@@ -155,7 +155,7 @@
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_open.jspf"%>
 				<div class="card-header d-flex align-items-center">
 					<h3 class="card-title bTitle"><b>직원관리</b></h3>
-					<div class="bo-actions"><button type="button" class="btn btn-sm btn-primary" onclick="openNew();"><i class="fas fa-plus"></i> 직원 등록</button></div>
+					<div class="bo-actions"><span id="xlBtns" style="display:inline-flex;gap:6px"></span> <button type="button" class="btn btn-sm btn-primary" onclick="openNew();"><i class="fas fa-plus"></i> 직원 등록</button></div>
 				</div>
 
 				<div class="card-body">
@@ -480,7 +480,40 @@
 	var rows = [], shownSt = { WORK: true }, opened = null; // shownSt: 켜 둔 재직 상태 칩
 	var revealed = {}; // 'STAFF_SQ|FIELD' -> 원문. 화면을 닫으면 사라진다
 
+	// 「⬇ 엑셀」·「☁ 드라이브」: 인사 관리 엑셀처럼 재직자·퇴사자 시트 + 계약·휴가·인재추천 시트. 칩·검색과 상관없이 전체(시크릿은 칩을 켰을 때만)
+	// 전화·메일은 화면처럼 가린 값 그대로
+	var XL_STAFF = { screen: 'XL_STAFF', title: '직원관리', ym: function() { return moment().format('YYYY-MM'); }, name: function() { return '직원관리_' + moment().format('YYYY-MM-DD'); },
+		file: function() {
+			var all = rows.filter(function(r) { return !r.SECRET || shownSt._SECRET; }), nm = {};
+			all.forEach(function(r) { nm[r.STAFF_SQ] = r.STAFF_NM; });
+			var head = ['NO', '재직 상태', '소속', '부서', '직급', '성명', '전화번호', '개인 메일', '회사 메일', '입사일', '퇴사일'];
+			function person(r, i) { return [i + 1, STATUS[r.STATUS_CD] || r.STATUS_CD || '', r.ORG_NM || '', r.DEPT_NM || '', r.POSITION_NM || '', r.STAFF_NM || '', r.PHONE || '', r.EMAIL || '', r.COMPANY_EMAIL || '', r.JOIN_DT || '', r.LEAVE_DT || '']; }
+			function byJoin(a, b) { return String(a.JOIN_DT || '').localeCompare(String(b.JOIN_DT || '')); }
+			var post = function(url, data) { return new Promise(function(ok, no) { $.post(url, data, function(res) { if (res.error) no(new Error(res.error)); else ok(res); }, 'json').fail(function() { no(new Error('자료를 불러오지 못했습니다.')); }); }); };
+			return Promise.all([post('/admin/staff/contractAllData.do', {}), post('/admin/staff/vacationRangeData.do', { FROM: '2000-01-01', TO: '2099-12-31' })]).then(function(r2) {
+				var won = function(v) { return v == null || v === '' ? '' : Number(v); };
+				var cons = (r2[0].list || []).filter(function(c) { return nm[c.STAFF_SQ]; }).map(function(c) {
+					return [nm[c.STAFF_SQ], hrCodeName('HR_EMP_TYPE', c.EMP_TYPE_CD), c.START_DT || '', c.END_DT || '진행 중', c.PROB_END_DT || '', won(c.NOW_ANNUAL != null ? c.NOW_ANNUAL : c.ANNUAL_AMT), won(c.NOW_MONTH != null ? c.NOW_MONTH : c.MONTH_AMT), c.BONUS_NOTE || '', c.MEMO || ''];
+				});
+				var vacs = (r2[1].list || []).filter(function(v) { return nm[v.STAFF_SQ]; }).sort(function(a, b) { return String(a.START_DT).localeCompare(String(b.START_DT)); }).map(function(v) {
+					return [nm[v.STAFF_SQ], window.vacTypeName ? vacTypeName(v.VAC_CD) : v.VAC_CD, v.START_DT || '', v.END_DT || '미정', Number(v.DAYS || 0), v.PAID_YN === 'Y' ? '유급' : '무급', v.SRC_CD === 'EXCEL' ? '엑셀 이관' : '', v.MEMO || ''];
+				});
+				var ST = { PAID: '지급', STOP: '지급 안 함', MISS: '못 채움' }, refs = [];
+				(REF.links || []).forEach(function(l) {
+					if (!nm[l.STAFF_SQ]) return;
+					(l.steps || []).forEach(function(s) { refs.push([l.STAFF_NM || nm[l.STAFF_SQ], l.REFERRER_NM || nm[l.REFERRER_SQ] || '', s.STEP || '', Number(s.AMT || 0), s.YM || '', ST[s.STATUS] || '예정']); });
+				});
+				return xlDrive.grid([
+					{ name: '재직자', head: head, rows: all.filter(function(r) { return r.STATUS_CD !== 'LEFT'; }).sort(byJoin).map(person) },
+					{ name: '퇴사자', head: head, rows: all.filter(function(r) { return r.STATUS_CD === 'LEFT'; }).sort(byJoin).map(person) },
+					{ name: '계약', head: ['성명', '형태', '시작일', '종료일', '수습해제일', '연봉(지금)', '월 급여(지금)', '상여', '메모'], rows: cons },
+					{ name: '휴가', head: ['성명', '종류', '시작일', '종료일', '일수', '유급·무급', '출처', '메모'], rows: vacs, sum: [4] },
+					{ name: '인재추천', head: ['추천인재', '추천인', '회차', '금액', '지급 달', '상태'], rows: refs, sum: [3] }], XL_STAFF.name());
+			});
+		} };
+
 	$(function() {
+		$('#xlBtns').append(xlDrive.buttons(XL_STAFF));
 		// 다른 메뉴의 인사카드 링크(?STAFF_SQ=번호)로 오면 그 사람 카드를 바로 연다
 		var linked = /[?&]STAFF_SQ=(\d+)/.exec(location.search), toCareer = /[?&]TAB=CAREER/.test(location.search);
 		// 한 번 열고 나면 주소에서 지운다. 안 지우면 위 화면 탭이 이 주소를 기억해 직원관리에 올 때마다 같은 카드가 열린다

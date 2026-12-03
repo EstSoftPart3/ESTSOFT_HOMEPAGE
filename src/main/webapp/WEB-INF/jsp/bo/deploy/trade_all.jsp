@@ -157,9 +157,9 @@
 	function pName(l) { return l && l.PARTNER_NM || ''; }
 
 	// ── 불러오기: 급여관리의 월 데이터 + 매출·매입 건 ──
-	function load() {
+	function load(after) {
 		var left = 3;
-		function done() { if (!--left) { build(); render(); } }
+		function done() { if (!--left) { build(); render(); if (typeof after === 'function') after(); } }
 		hrPost('/admin/pay/monthData.do', { YM: ym }, function(res) { pay = res.result; done(); });
 		['SALE', 'BUY'].forEach(function(k) {
 			hrPost('/admin/trade/' + k.toLowerCase() + '/listData.do', { YM: ym }, function(res) {
@@ -496,20 +496,9 @@
 		});
 	}
 
-	// 보이는 표를 그대로 CSV 로(엑셀에서 열린다). 접은 칸은 빠진다
-	function downloadCsv() {
-		var out = [];
-		$('#ta tr').each(function() {
-			if ($(this).find('.band').length) return;
-			var row = [];
-			$(this).children(':visible').each(function() { row.push('"' + $.trim($(this).text()).replace(/[↕▲▼]/g, '').replace(/"/g, '""') + '"'); });
-			out.push(row.join(','));
-		});
-		var a = document.createElement('a');
-		a.href = URL.createObjectURL(new Blob(['﻿' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-		a.download = '이에스티_' + ym + '_매출매입현황.csv';
-		document.body.appendChild(a); a.click(); a.remove();
-	}
+	// 보이는 표를 그대로 엑셀로(접은 칸은 빠진다, 합계 줄 포함). 「☁ 드라이브」도 같은 파일
+	var XL_TRADE = { screen: 'XL_TRADE', title: '매출·매입 현황', ym: function() { return ym; }, name: function() { return '이에스티_' + ym + '_매출매입현황'; },
+		file: function() { var t = xlDrive.table('#ta'); return xlDrive.grid([{ name: '매출매입 ' + ym, title: moment(ym + '-01').format('YYYY년 M월') + ' 매출·매입 현황', head: t.head, rows: t.rows }], XL_TRADE.name()); } };
 
 	$(function() {
 		$('#ym').val(ym).on('change', function() { if (this.value) { ym = this.value; load(); } });
@@ -529,18 +518,20 @@
 		$('#btnOpenAll, #btnFoldAll').on('click', function() { var on = this.id === 'btnFoldAll'; BANDS.forEach(function(b) { setFold(b[0], on); }); render(); });
 		$('#btnSale').on('click', function() { openForm('SALE', null); });
 		$('#btnBuy').on('click', function() { openForm('BUY', null); });
-		$('#btnCsv').on('click', downloadCsv);
+		$('#btnCsv').on('click', function() { xlDrive.download(XL_TRADE); }).after(' ', xlDrive.buttons(XL_TRADE, { noDownload: true }));
 	$('#btnP4h').on('click', function() { location.href = '/admin/pay/p4hTaxExcel.do?YM=' + encodeURIComponent(ym); });
 		$('#btnDeploy').on('click', function() { openFrame('투입 추가 (투입현황)', [['투입현황', '/admin/deploy/openDeployList.do?embed=1&add=1']]); });
 		$('#btnTimeline').on('click', function() { openFrame('타임라인 (투입현황)', [['투입현황', '/admin/deploy/openDeployList.do?embed=1&view=timeline']]); });
 		$('#btnImport').on('click', function() { openFrame('공제 불러오기 (급여관리)', [['급여관리', '/admin/pay/openPayList.do?embed=1&ym=' + ym + '&import=1']]); });
 		$('#btnClosePay').on('click', function() {
-			if (!pay.closed) return bootbox.confirm(dpYmLabel(ym) + ' 급여를 마감할까요? 마감하면 급여 금액을 고칠 수 없습니다.', function(ok) { if (ok) hrPost('/admin/pay/closeData.do', { YM: ym, CLOSE: true }, load); });
+			if (!pay.closed) return bootbox.confirm(dpYmLabel(ym) + ' 급여를 마감할까요? 마감하면 급여 금액을 고칠 수 없습니다.', function(ok) { if (ok) hrPost('/admin/pay/closeData.do', { YM: ym, CLOSE: true }, function() { load(); xlDrive.payAuto(ym); }); });
 			bootbox.prompt({ title: dpYmLabel(ym) + ' 급여 마감 해제 사유 (이력에 남습니다)', callback: function(v) { if (v === null) return; if (!$.trim(v)) return false; hrPost('/admin/pay/closeData.do', { YM: ym, CLOSE: false, REASON: v }, load); } });
 		});
 		$('#btnCloseTrade').on('click', function() {
 			bootbox.confirm(dpYmLabel(ym) + (tradeClosed ? ' 매출·매입 마감을 해제할까요?' : ' 매출·매입을 마감할까요? 마감하면 일반 건 등록·수정·삭제와 금액 고치기가 막힙니다(세금계산서 묶기·발급 표시는 됩니다).'), function(ok) {
-				if (ok) hrPost('/admin/trade/all/closeData.do', { YM: ym, CLOSE: !tradeClosed }, load);
+				var closing = !tradeClosed, m = ym;
+				// 마감하면 계산서 2개는 바로, 현황 표는 다시 그린 뒤에 자동 올리기(설정이 켜진 것만)
+				if (ok) hrPost('/admin/trade/all/closeData.do', { YM: ym, CLOSE: closing }, function() { load(closing ? function() { xlDrive.auto(XL_TRADE); } : null); if (closing) xlDrive.tradeAuto(m); });
 			});
 		});
 		$('#PARTNER_SQ').on('change', function() { var typed = this.value === '__new'; $('#PARTNER_NM').toggle(typed).prop('required', typed); if (typed) $('#PARTNER_NM').focus(); });

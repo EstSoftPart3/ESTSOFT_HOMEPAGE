@@ -66,6 +66,7 @@
 							<div class="ml-auto d-flex" style="gap:6px">
 								<span id="dmBtns" class="d-flex" style="gap:6px"></span>
 								<button type="button" class="btn btn-sm btn-outline-secondary" id="btnDmXl">⬇ 엑셀 내려받기</button>
+								<button type="button" class="btn btn-sm btn-outline-secondary xl-drive" id="btnDmDrive" title="이 엑셀을 구글 드라이브에 올리기 · 설정">☁ 드라이브</button>
 								<button type="button" class="btn btn-sm btn-primary" id="btnDmSend">👁 미리보기 후 보내기</button>
 							</div>
 						</div>
@@ -293,6 +294,7 @@
 		$('#confModal').on('hidden.bs.modal', function() { clearInterval(pvTimer); load(); });
 		// ── 자료 메일 공통(세무서 자료·P4H 원천세) ──
 		$('#btnDmXl').on('click', function() { location.href = DOC[page].xl + encodeURIComponent(ym); });
+		$('#btnDmDrive').on('click', function() { xlDrive.open(xlDrive.specs[page](ym)); });
 		$('#btnDmSave').on('click', saveDoc);
 		$('#btnDmSend').on('click', openDoc);
 		$('#btnDmGo').on('click', function() { sendDoc(''); });
@@ -371,7 +373,7 @@
 			var note = doc.error ? doc.error : !pv.CLOSED ? dpYmLabel(ym) + '은 아직 작성중이라 ' + k.dest + '(으)로 보낼 수 없습니다(내려받기·미리보기·시험 발송은 지금 값으로 됩니다).'
 				: !doc.ready ? '보내는 계정의 연결 확인이 안 됐습니다. 「메일 설정」 탭의 연결 상태를 확인해 주세요.' : !doc.TO_ADDR ? '받는 주소가 없습니다. 「메일 설정」 탭에서 넣어 주세요.' : '';
 			$('#dmNote').prop('hidden', !note).text(note);
-			$('#btnDmXl').prop('disabled', !pv.COUNT);
+			$('#btnDmXl, #btnDmDrive').prop('disabled', !pv.COUNT);
 			$('#btnDmSend').prop('disabled', !pv.COUNT || !!doc.error); // 미리보기는 언제든. 보낼 수 있는지는 미리보기 창에서 막는다
 			// 메일 설정
 			$('#dmTo').val(doc.TO_ADDR || '');

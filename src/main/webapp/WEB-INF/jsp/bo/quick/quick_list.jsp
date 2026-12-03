@@ -139,7 +139,7 @@
 		$('#btnNew').on('click', function() { edit(null); });
 		$('#btnDel').on('click', del);
 		$('#btnPaid').on('click', openPaid);
-		$('#btnCsv').on('click', downloadCsv);
+		$('#btnCsv').on('click', function() { xlDrive.download(XL_QUICK); }).after(' ', xlDrive.buttons(XL_QUICK, { noDownload: true }));
 		$('#btnImport').on('click', function() { $('#importFile').click(); });
 		$('#importFile').on('change', function() { if (this.files[0]) importExcel(this.files[0]); this.value = ''; });
 		load();
@@ -324,24 +324,12 @@
 		}).fail(function() { bootbox.alert('올리지 못했습니다. 다시 시도해 주세요.'); });
 	}
 
-	function csvCell(v) {
-		var s = v === undefined || v === null ? '' : String(v);
-		if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // 엑셀이 수식으로 실행하지 않게 한다
-		return '"' + s.replace(/"/g, '""') + '"';
-	}
-
-	// 지금 보이는 줄을 원래 엑셀과 같은 칸 순서로
-	function downloadCsv() {
-		var head = ['일시', '수령인', '출발지', '도착지', '배송장비', '비용', '결제상태', '결제일', '비고'];
-		var lines = [head.map(csvCell).join(',')].concat(filtered().map(function(r) {
-			return [r.SEND_DT, r.RECV_NM, r.FROM_NM, r.TO_ADDR, r.ITEM_TXT, r.COST_AMT, PAY[r.PAY_CD], r.PAY_DT, r.MEMO].map(csvCell).join(',');
-		}));
-		var a = document.createElement('a');
-		a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-		a.download = '퀵발송대장_' + moment().format('YYYY-MM-DD') + '.csv';
-		a.click();
-		URL.revokeObjectURL(a.href);
-	}
+	// 지금 보이는 줄을 원래 엑셀과 같은 칸 순서로(비용 합계 줄). 「☁ 드라이브」도 같은 파일
+	var XL_QUICK = { screen: 'XL_QUICK', title: '퀵 발송 대장', ym: function() { return moment().format('YYYY-MM'); }, name: function() { return '퀵발송대장_' + moment().format('YYYY-MM-DD'); },
+		file: function() {
+			return xlDrive.grid([{ name: '퀵 발송 대장', head: ['일시', '수령인', '출발지', '도착지', '배송장비', '비용', '결제상태', '결제일', '비고'], sum: [5],
+				rows: filtered().map(function(r) { return [r.SEND_DT || '', r.RECV_NM || '', r.FROM_NM || '', r.TO_ADDR || '', r.ITEM_TXT || '', r.COST_AMT == null || r.COST_AMT === '' ? '' : Number(r.COST_AMT), PAY[r.PAY_CD] || '', r.PAY_DT || '', r.MEMO || '']; }) }], XL_QUICK.name());
+		} };
 	</script>
 </body>
 </html>

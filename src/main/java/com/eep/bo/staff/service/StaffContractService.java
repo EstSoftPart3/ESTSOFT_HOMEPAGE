@@ -163,6 +163,14 @@ public class StaffContractService {
 		return cs;
 	}
 
+	/** 모든 직원의 계약(직원관리 「⬇ 엑셀」 계약 시트). 연봉·월 급여는 마지막 변경 줄 값(없으면 계약 시작 값) */
+	public List<Map<String, Object>> all() {
+		String last = "(SELECT G.%1$s FROM TB_EEP_HR_CONTRACT_CHG_R G WHERE G.CONTRACT_SQ = C.CONTRACT_SQ AND G.%1$s IS NOT NULL ORDER BY G.APPLY_DT DESC, G.CHG_SQ DESC LIMIT 1)";
+		return jdbc.queryForList("SELECT C.STAFF_SQ, C.EMP_TYPE_CD, C.START_DT, C.END_DT, C.PROB_END_DT, C.ANNUAL_AMT, C.MONTH_AMT, C.BONUS_NOTE, C.MEMO, "
+				+ String.format(last, "ANNUAL_AMT") + " NOW_ANNUAL, " + String.format(last, "MONTH_AMT") + " NOW_MONTH"
+				+ " FROM TB_EEP_HR_CONTRACT_M C ORDER BY C.STAFF_SQ, C.START_DT, C.CONTRACT_SQ");
+	}
+
 	@SuppressWarnings("unchecked")
 	private static void add(Map<String, Object> c, String key, Map<String, Object> row) {
 		if (c != null) ((List<Map<String, Object>>) c.get(key)).add(row);

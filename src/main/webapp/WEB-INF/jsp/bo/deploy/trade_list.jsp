@@ -56,6 +56,7 @@
 					<h3 class="card-title bTitle"><b id="pageTitle"></b></h3>
 					<span class="ml-auto d-flex" style="gap:6px;">
 						<button type="button" class="btn btn-sm btn-outline-secondary" id="btnExcel" style="display:none;"><i class="fas fa-file-excel"></i> 엑셀 다운로드</button>
+						<button type="button" class="btn btn-sm btn-outline-secondary" id="btnXlDrive" title="그 달 계산서 엑셀을 구글 드라이브에 올리기 · 설정">☁ 드라이브</button>
 						<button type="button" class="btn btn-sm btn-success only-inv" id="btnHometax" style="display:none;" onclick="hometax();"><i class="fas fa-file-excel"></i> 홈택스 일괄발급 엑셀</button>
 						<button type="button" class="btn btn-sm btn-outline-secondary only-inv" id="btnInvConf" style="display:none;" onclick="openInvConf();" aria-label="발급 설정(공급자 정보·양식)"><i class="fas fa-cog"></i> 발급 설정</button>
 						<button type="button" class="btn btn-sm btn-primary" id="btnAdd" onclick="openForm(null);"><i class="fas fa-plus"></i> <span id="btnAddText">일반 건 등록</span></button>
@@ -797,7 +798,9 @@
 	$('#pageTitle').text(INV_ONLY ? '세금계산서' : SALE ? '매출관리' : '매입관리');
 	if (INV_ONLY) $('#btnAdd, #keyword').hide();
 	$('#btnAddText').text(SALE ? '일반 건 등록' : '매입 건 등록');
-	$('#btnExcel').toggle(SALE).click(function() { if (ymNow()) location.href = BASE + 'excel.do?YM=' + encodeURIComponent(ymNow()) + (INV_ONLY && $('#fPartner').val() ? '&P=' + encodeURIComponent($('#fPartner').val()) : ''); });
+	// 드라이브에는 그 달 전체(세금계산서 업체 탭으로 거른 것과 상관없이)
+	$('#btnXlDrive').click(function() { if (ymNow()) xlDrive.open(xlDrive.specs[SALE ? 'sale' : 'buy'](ymNow())); });
+	$('#btnExcel').toggle(true).click(function() { if (ymNow()) location.href = BASE + 'excel.do?YM=' + encodeURIComponent(ymNow()) + (INV_ONLY && $('#fPartner').val() ? '&P=' + encodeURIComponent($('#fPartner').val()) : ''); });
 	$('#PARTNER_SQ').on('change', function() { var typed = this.value === '__new'; $('#PARTNER_NM').toggle(typed).prop('required', typed); if (typed) $('#PARTNER_NM').focus(); });
 	try { if (localStorage.getItem('tradePerInv')) $('#perInv').val(localStorage.getItem('tradePerInv')); } catch (e) {}
 	$('#perInv').on('change', function() { try { localStorage.setItem('tradePerInv', perInv()); } catch (e) {} });

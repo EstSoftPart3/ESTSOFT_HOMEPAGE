@@ -215,6 +215,7 @@
 						<button type="button" class="btn btn-sm btn-primary" id="btnClose"></button>
 					</div>
 					</c:if>
+					<span class="ml-2" style="display:inline-flex;gap:6px" id="xlBtns"></span>
 					<button type="button" class="btn btn-sm btn-primary ml-2" id="btnAdd"><i class="fas fa-plus"></i> 추가</button>
 				</div>
 				<div class="card-body">
@@ -424,6 +425,7 @@
 			if (x) openDetail(x); else if (/[?&]add=1\b/.test(q)) $('#btnAdd').click();
 		});
 		if (PAY_MODE) payModeInit();
+		$('#xlBtns').append(xlDrive.buttons(XL_MAIN));
 		refLoad('/admin/deploy', function() {
 			if (data) render();
 			dueLoad();
@@ -447,6 +449,15 @@
 		$('#ym').val(ym).on('change', function() { if (this.value) { ym = this.value; loadPay(render); } });
 		$('#prevYm, #nextYm').on('click', function() { ym = moment(ym + '-01').add(this.id === 'prevYm' ? -1 : 1, 'months').format('YYYY-MM'); $('#ym').val(ym); loadPay(render); });
 	});
+
+	// 「⬇ 엑셀」·「☁ 드라이브」: 지금 보이는 표(칸 순서·거르기·합계) 그대로. 투입 현황 탭의 표 보기에서만
+	var XL_MAIN = { screen: PAY_MODE ? 'XL_PAY' : 'XL_DEPLOY', title: PAY_MODE ? '급여관리' : '투입현황', ym: function() { return ym; },
+		name: function() { return '이에스티_' + ym.substring(0, 4) + '년_' + (PAY_MODE ? '급여관리' : '투입현황') + '_' + Number(ym.substring(5)) + '월'; },
+		file: function() {
+			if (page !== 'ACTIVE' || view !== 'table' || !$('#dpBody').is(':visible')) return Promise.reject(new Error('투입 현황 탭의 「표」 보기에서 받을 수 있습니다.'));
+			var t = xlDrive.table($('#dpBody').closest('table'));
+			return xlDrive.grid([{ name: (PAY_MODE ? '급여 ' : '투입 ') + ym, title: moment(ym + '-01').format('YYYY년 M월') + ' ' + (PAY_MODE ? '급여관리' : '투입현황') + (pay.closed ? '' : ' (마감 전 값)'), head: t.head, rows: t.rows }], XL_MAIN.name());
+		} };
 
 	function load(after) {
 		hrPost('/admin/deploy/deployListData.do', {}, function(res) {
@@ -505,7 +516,7 @@
 			// 그 달 상여·인재추천 결정 대기가 남았으면 마감 전에 알린다(결정 안 한 채 마감하면 계산대로 나간 것으로 남음)
 			var undecided = DUE.list.filter(function(d) { return d.YM === ym; });
 			if (!pay.closed) return bootbox.confirm(dpYmLabel(ym) + ' 급여를 마감할까요? 마감하면 금액을 고칠 수 없습니다.'
-				+ (undecided.length ? '<div class="alert alert-warning mt-2 mb-0 small"><b>상여 · 인재추천 결정 대기 ' + undecided.length + '건</b>이 남았어요. 그대로 마감하면 이 건들은 <b>급여에서 빠진 채</b> 마감되고, 다음 달 「상여」 탭에 다시 올라와요.<br>' + undecided.slice(0, 6).map(function(d) { return dpEsc(d.RECIPIENT_NM + ' ' + d.BONUS_NM + ' ' + d.STEP + ' ' + dpWon(d.AMT)); }).join('<br>') + '</div>' : ''), function(ok) { if (ok) hrPost('/admin/pay/closeData.do', { YM: ym, CLOSE: true }, function() { loadPay(render); }); });
+				+ (undecided.length ? '<div class="alert alert-warning mt-2 mb-0 small"><b>상여 · 인재추천 결정 대기 ' + undecided.length + '건</b>이 남았어요. 그대로 마감하면 이 건들은 <b>급여에서 빠진 채</b> 마감되고, 다음 달 「상여」 탭에 다시 올라와요.<br>' + undecided.slice(0, 6).map(function(d) { return dpEsc(d.RECIPIENT_NM + ' ' + d.BONUS_NM + ' ' + d.STEP + ' ' + dpWon(d.AMT)); }).join('<br>') + '</div>' : ''), function(ok) { if (ok) hrPost('/admin/pay/closeData.do', { YM: ym, CLOSE: true }, function() { var m = ym; loadPay(function() { render(); xlDrive.auto(XL_MAIN); xlDrive.payAuto(m); }); }); });
 			bootbox.prompt({ title: dpYmLabel(ym) + ' 마감 해제 — 해제 사유 (이력에 남습니다)', inputType: 'textarea', callback: function(why) {
 				if (why === null) return;
 				if (!$.trim(why)) { bootbox.alert('해제 사유를 적어 주세요.'); return false; }
@@ -533,6 +544,7 @@
 			.append(hrTab('p4h', 'P4H 원천세', window.p4hCnt, key === 'p4h'));
 		$('#payMain').toggle(main);
 		$('#btnImport, #btnClose').toggle(main);
+		$('#xlBtns').css('display', main ? 'inline-flex' : 'none');
 		var src = main ? '' : '/admin/pay/slip/openPayslipList.do?embed=1&page=' + key + '&ym=' + ym;
 		if (src !== payFrameSrc) $('#payFrame').attr('src', (payFrameSrc = src) || 'about:blank');
 		$('#payFrame').toggle(!main);
@@ -906,7 +918,14 @@
 			Object.keys(years).sort().reverse().forEach(function(y) {
 				$top.append($('<button type="button" class="pl-chip">').toggleClass('on', !!sevYears[y]).attr('aria-pressed', !!sevYears[y]).text(y + '년 ' + years[y]).on('click', function() { sevYears[y] = !sevYears[y]; $('#dpInfo').modal('hide'); setTimeout(sevList, 300); }));
 			});
-			$top.append($('<span class="mr-auto">')).append($file)
+			// 엑셀·드라이브: 지금 보이는(체크한 연도) 줄
+			var sevSpec = { screen: 'XL_SEV', title: '퇴직금', ym: function() { return ym; },
+				name: function() { return '이에스티_퇴직금_' + Object.keys(sevYears).filter(function(y) { return sevYears[y]; }).sort().join('·'); },
+				file: function() {
+					return xlDrive.grid([{ name: '퇴직금', head: ['성명', '종류', '정산 기간', '귀속월', '지급일', '퇴직금', '퇴직소득세', '지방세', '실수령', '출처', '메모'], sum: [5, 6, 7, 8],
+						rows: shown.map(function(r) { return [r.STAFF_NM, sevKind(r), r.START_DT + ' ~ ' + r.END_DT, r.PAY_YM, r.PAY_DT || '', Number(r.AMT || 0), Number(r.IT_AMT || 0), Number(r.LIT_AMT || 0), Number(r.NET || 0), SEV_SRC[r.SRC_CD] || '', r.MEMO || '']; }) }], '퇴직금');
+				} };
+			$top.append($('<span class="mr-auto">')).append(xlDrive.buttons(sevSpec)).append($file)
 				.append($('<button type="button" class="btn btn-sm btn-outline-secondary">📎 명세서(PDF) 올리기</button>').on('click', function() { $file.click(); }))
 				.append($('<button type="button" class="btn btn-sm btn-primary">＋ 퇴직금 등록</button>').on('click', function() { sevPopup({ SRC_CD: 'USER' }, staff, sevList); }));
 			var $t = $('<table class="table table-sm table-bordered mb-0 sev-tbl">').append('<thead class="thead-light"><tr><th>성명</th><th>종류</th><th>정산 기간</th><th>귀속월</th><th>지급일</th><th class="text-right">퇴직금</th><th class="text-right">퇴직소득세</th><th class="text-right">지방세</th><th class="text-right">실수령</th><th>출처</th><th>메모</th></tr></thead>');

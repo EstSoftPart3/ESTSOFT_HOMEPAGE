@@ -63,6 +63,27 @@ public class DriveConfService {
 			{ "POST", "모집 폴더 이름", "({등록일}) {고객사}_{사업명}", "{등록일},{고객사},{사업명}", "" },
 			{ "SUB", "첨부 하위 폴더 이름 (모집 폴더마다)", "첨부", "", "" },
 			{ "WORD", "지원 프로필 워드 이름", "{성명}_수행이력_{버전}", "{성명},{버전}", "" } });
+		// 엑셀 기준 화면의 「☁ 드라이브」(그 창의 설정 탭). XL_ 로 시작. { 키, 이름, 주소, 파일 이름 기본, 마감 자동 칸 이름(없으면 마감 없음) }
+		for (String[] x : new String[][] {
+				{ "XL_DEPLOY", "투입현황", "/admin/deploy/openDeployList.do", "이에스티_{연도}년_투입현황_{월}월", null },
+				{ "XL_PAY", "급여관리", "/admin/pay/openPayList.do", "이에스티_{연도}년_급여관리_{월}월", "급여 마감하면 그 달 파일을 자동으로 올림" },
+				{ "XL_SEV", "퇴직금", "/admin/pay/openPayList.do", "이에스티_{연도}년_퇴직금", null },
+				{ "XL_TAX", "세무서 자료", "/admin/pay/slip/openPayslipList.do", "이에스티_{연도}년_세무서자료_{월}월", "급여 마감하면 그 달 파일을 자동으로 올림" },
+				{ "XL_P4H", "P4H 원천세", "/admin/pay/slip/openPayslipList.do", "이에스티_{연도}년_P4H원천세_{월}월", "급여 마감하면 그 달 파일을 자동으로 올림" },
+				{ "XL_SALE", "매출 계산서", "/admin/trade/openSaleList.do", "이에스티_{연도}년_매출계산서_{월}월", "매출·매입 마감하면 그 달 파일을 자동으로 올림" },
+				{ "XL_BUY", "매입 계산서", "/admin/trade/openBuyList.do", "이에스티_{연도}년_매입계산서_{월}월", "매출·매입 마감하면 그 달 파일을 자동으로 올림" },
+				{ "XL_TRADE", "매출·매입 현황", "/admin/trade/openAllList.do", "이에스티_{연도}년_매출매입현황_{월}월", "매출·매입 마감하면 그 달 파일을 자동으로 올림" },
+				{ "XL_CARD", "법인카드", "/admin/card/openCardList.do", "법인카드사용내역_{카드}_{연도}년_{월}월", "정산 마감하면 그 기간 파일을 자동으로 올림" },
+				{ "XL_QUICK", "퀵 발송 대장", "/admin/quick/openQuickList.do", "퀵발송대장_{연도}년_{월}월", null },
+				{ "XL_STAFF", "직원관리", "/admin/staff/openStaffList.do", "직원관리_{연도}년_{월}월", null } }) {
+			SCREENS.put(x[0], new String[] { x[1], x[2] });
+			List<String[]> f = new ArrayList<>();
+			f.add(new String[] { "FOLDER", "올릴 폴더", "", "", "folder" });
+			f.add(new String[] { "YEAR", "연도 하위 폴더 이름 (- 를 넣으면 하위 폴더 없이 바로 위 폴더에)", "{연도}년", "{연도}", "" });
+			f.add(new String[] { "NAME", "파일 이름 (끝에 올린 시각이 자동으로 붙음)", x[3], "XL_CARD".equals(x[0]) ? "{카드},{연도},{월}" : "{연도},{월}", "" });
+			if (x[4] != null) f.add(new String[] { "AUTO", x[4], "Y", "", "check" });
+			FIELDS.put(x[0], f.toArray(new String[0][]));
+		}
 	}
 	private static final Pattern FOLDER_URL = Pattern.compile("(?:folders/|id=)([A-Za-z0-9_-]{10,})");
 	private static final Pattern FOLDER_ID = Pattern.compile("[A-Za-z0-9_-]{10,}");
@@ -119,6 +140,8 @@ public class DriveConfService {
 				if (m.find()) v = m.group(1);
 				else if (v.equals(confDao.ConfMap().get("DRIVE." + screen + "." + f[0]))) continue; // 예전 방식(폴더 이름)으로 저장된 값을 안 바꾼 채 저장
 				else if (!FOLDER_ID.matcher(v).matches()) throw new IllegalArgumentException(f[1] + ": 드라이브 폴더 주소를 붙여넣어 주세요.");
+			} else if ("check".equals(f[4])) {
+				v = "N".equals(v) ? "N" : "Y";
 			} else if (!v.isEmpty()) {
 				if (v.contains("/")) throw new IllegalArgumentException(f[1] + ": 이름에는 / 를 쓸 수 없습니다.");
 				Matcher m = TOKEN.matcher(v);

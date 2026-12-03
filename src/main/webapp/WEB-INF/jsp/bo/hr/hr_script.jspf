@@ -90,7 +90,7 @@ function hrDriveGear(screen) {
 
 // 이름표 예시 값. 서버가 실제로 넣는 형식과 같다(입사일 점, 올린날짜 8자리, 연월 YYYY-MM)
 var HR_DRIVE_SAMPLE = { '성명': '홍길동', '입사일': '2026.03.02', '서류명': '주민등록등본', '올린날짜': '20261116', '원래이름': '노트북구매영수증', '연월': '2026-11', '과제명': 'AI 플랫폼 개발',
-	'연도': '2026', '월': '11', '등록일': '11.10', '고객사': 'OO생명보험사', '사업명': '유지보수', '버전': '순정v2' };
+	'연도': '2026', '월': '11', '등록일': '11.10', '고객사': 'OO생명보험사', '사업명': '유지보수', '버전': '순정v2', '카드': '신한카드(1234)' };
 // 화면별로 실제 만들어지는 경로 예시: [제목, [칸 키 또는 '키+.확장자' 또는 '@고정 글자']]
 var HR_DRIVE_PATHS = {
 	STAFF: [['교육생 폴더', ['ROOT', 'WAIT', 'TRAINEE']], ['정규직 서류', ['ROOT', 'REG', 'PERSON', 'DOCS', 'FILE+.pdf']], ['계약직·프리 이력카드', ['ROOT', 'CON', 'PERSON', 'WORD+.docx']], ['퇴사자', ['ROOT', 'LEFT', 'PERSON']]],
@@ -106,6 +106,26 @@ function hrDriveRender(pattern) {
 // ⚙ 드라이브 설정 창(모든 화면 공통). 위: 📁 폴더 위치(드라이브를 열어 고름, 맨 위부터 전체 경로), 아래: 🏷 이름 규칙(예시), 끝: 이렇게 만들어집니다
 function hrDriveConf(screen) {
 	hrPost('/admin/my/driveConfData.do', { screen: screen }, function(res) {
+		var $f = hrDriveConfForm(screen, res.result);
+		// id 는 화면 가이드(EG.modals.hrDriveConf)가 이 창을 알아보는 데 쓴다
+		bootbox.dialog({ title: res.result.title + ' · 드라이브 설정', message: $f, size: 'large', onEscape: true, buttons: {
+			cancel: { label: '취소', className: 'btn-sm btn-outline-secondary' },
+			ok: { label: '저장', className: 'btn-sm btn-primary', callback: function() {
+				hrPost('/admin/my/saveDriveConfData.do', hrDriveConfData(screen, $f), function() { bootbox.hideAll(); hrToast('드라이브 설정을 저장했습니다.'); });
+				return false;
+			} }
+		} }).attr('id', 'hrDriveConf');
+	});
+}
+// 설정 칸 값 → 저장할 값(체크 칸은 Y/N)
+function hrDriveConfData(screen, $f) {
+	var data = { screen: screen };
+	$f.find('input[name]').each(function() { data[this.name] = this.type === 'checkbox' ? (this.checked ? 'Y' : 'N') : this.value; });
+	return data;
+}
+// 설정 칸들(⚙ 창과 엑셀 화면 「☁ 드라이브」 창의 설정 탭이 같이 쓴다). result = driveConfData 결과
+function hrDriveConfForm(screen, result) {
+		var res = { result: result };
 		var $f = $('<div class="hr-dc">'), folderName = {}, fields = {}, rootPath = null, redraw = [];
 		var $folders = $('<div class="hr-dc-list">'), $names = $('<div>');
 		// 칸 하나의 지금 모습: 입력값, 비었으면 기본값. 폴더 칸은 고른 폴더 이름
@@ -117,12 +137,13 @@ function hrDriveConf(screen) {
 		}
 		function drawPaths() {
 			var $p = $f.find('.hr-dc-paths').empty();
-			(HR_DRIVE_PATHS[screen] || []).forEach(function(p) {
+			// 엑셀 화면(XL_): 올릴 폴더 › 연도 폴더(- 면 없음) › 파일 이름 + 올린 시각
+			(HR_DRIVE_PATHS[screen] || (/^XL_/.test(screen) ? [['엑셀 파일', ['FOLDER', 'YEAR', 'NAME+_20261203-1402.xlsx']]] : [])).forEach(function(p) {
 				var parts = p[1].map(function(k) {
 					if (k.charAt(0) === '@') return k.substring(1);
 					var ext = k.indexOf('+') > 0 ? k.substring(k.indexOf('+') + 1) : '';
 					return shown(ext ? k.substring(0, k.indexOf('+')) : k) + ext;
-				});
+				}).filter(function(s) { return s !== '-'; });
 				$p.append($('<div class="hr-dc-path">').append($('<b>').text(p[0])).append($('<span>').text(parts.join(' › '))));
 			});
 		}
@@ -185,6 +206,11 @@ function hrDriveConf(screen) {
 					.append($in));
 				return;
 			}
+			if (f.KIND === 'check') {
+				$names.append($('<div class="form-check mb-2">').append($('<input type="checkbox" class="form-check-input">').attr({ id: id, name: f.KEY }).prop('checked', (f.VALUE || f.DEFAULT) !== 'N'))
+					.append($('<label class="form-check-label small font-weight-bold">').attr('for', id).text(f.LABEL)));
+				return;
+			}
 			var $g = $('<div class="form-group mb-2">').append($('<label class="small font-weight-bold mb-1">').attr('for', id).text(f.LABEL));
 			var $txt = $('<input class="form-control form-control-sm" autocomplete="off">').attr({ id: id, name: f.KEY, maxlength: 300 }).val(f.VALUE).attr('placeholder', '기본: ' + (f.DEFAULT || '(없음)'));
 			// 입력하는 대로 실제 이름 예시(비우면 기본값 기준)
@@ -216,17 +242,7 @@ function hrDriveConf(screen) {
 		$f.append($('<div class="hr-dc-box">').append('<div class="hr-dc-h m-0">이렇게 만들어집니다 <span>예시 값: 홍길동, 입사일 2026.03.02</span></div>').append('<div class="hr-dc-paths"></div>'));
 		$f.append('<div class="small text-muted mt-2">바꾸면 새로 올리거나 옮기는 것부터 적용되고, 이미 있는 파일·폴더는 그대로입니다. 회사 공통 설정이라 누가 올려도 같은 규칙을 씁니다.</div>');
 		setTimeout(drawPaths);
-		// id 는 화면 가이드(EG.modals.hrDriveConf)가 이 창을 알아보는 데 쓴다
-		bootbox.dialog({ title: res.result.title + ' · 드라이브 설정', message: $f, size: 'large', onEscape: true, buttons: {
-			cancel: { label: '취소', className: 'btn-sm btn-outline-secondary' },
-			ok: { label: '저장', className: 'btn-sm btn-primary', callback: function() {
-				var data = { screen: screen };
-				$f.find('input[name]').each(function() { data[this.name] = this.value; });
-				hrPost('/admin/my/saveDriveConfData.do', data, function() { bootbox.hideAll(); hrToast('드라이브 설정을 저장했습니다.'); });
-				return false;
-			} }
-		} }).attr('id', 'hrDriveConf');
-	});
+		return $f;
 }
 
 // 오른쪽 아래에 잠깐 뜨는 알림(드라이브 폴더 처리 결과 등)

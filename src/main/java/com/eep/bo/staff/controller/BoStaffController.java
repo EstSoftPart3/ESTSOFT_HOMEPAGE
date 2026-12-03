@@ -439,6 +439,12 @@ public class BoStaffController {
 		return json("list", contracts.list(staffSq));
 	}
 
+	/** 모든 직원 계약(엑셀용, 시크릿 직원은 시크릿 계정에게만) */
+	@RequestMapping(value = "/admin/staff/contractAllData.do", method = RequestMethod.POST)
+	public ModelAndView contractAllData(HttpSession session) {
+		return json("list", secretFilter.view(loginId(session)).filter(contracts.all()));
+	}
+
 	@RequestMapping(value = "/admin/staff/saveContractData.do", method = RequestMethod.POST)
 	public ModelAndView saveContractData(@RequestParam Map<String, Object> param, HttpSession session) {
 		return json("CONTRACT_SQ", contracts.saveContract(param, loginId(session)));
