@@ -2695,7 +2695,7 @@
 		list.forEach(function(it) {
 			var s = it.s, k = KIND[it.kind];
 			var wait = it.kind === 'FUTURE' ? moment(it.future.START_DT).diff(today, 'days') + '일 뒤 투입' : it.days + '일' + (it.kind === 'NONE' ? ' (입사 후)' : '');
-			var $tr = $('<tr>').toggleClass('dp-secret', !!s.SECRET).append($('<td>').append($('<button type="button" class="dp-name">').text(s.STAFF_NM).on('click', function() { if (it.last || it.future) openDetail(it.future || it.last); })))
+			var $tr = $('<tr>').toggleClass('dp-secret', !!s.SECRET).append($('<td>').append($('<button type="button" class="dp-name">').text(s.STAFF_NM).on('click', function() { if (it.last || it.future) openDetail(it.future || it.last); else if (typeof boStaffPop === 'function') boStaffPop(s.STAFF_SQ); }))) // 투입 건이 없는 사람(이력 없음)은 인사카드 팝업
 				.append($('<td>').append($('<span class="dp-pill">').addClass(k[1]).text(k[0])))
 				.append($('<td>').text([s.POSITION_NM, s.DEPT_NM || s.ORG_NM].filter(Boolean).join(' · ')))
 				.append(regionCell(s.ADDR)).append(wantCell(s)).append(verCell(s.STAFF_SQ)).append(applyCell(s.STAFF_SQ)).append($('<td>').text(s.JOIN_DT || ''))
