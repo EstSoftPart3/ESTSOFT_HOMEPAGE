@@ -30,6 +30,7 @@
 	.dm-list th, .dm-list td { white-space: nowrap; vertical-align: middle; }
 	.dm-list td.dm-y { background: #fff3c4; }
 	.dm-list td.dm-r { background: #e03131; color: #fff; }
+	.dm-list td.dm-g { background: #d9d9d9; }
 	.dm-card { border: 1px solid rgba(17,17,17,.12); border-radius: 8px; background: #fff; padding: 12px; }
 	.dm-card-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 700; margin-bottom: 10px; }
 	/* 급여관리 화면의 탭 안(?embed=1): 제목·달·화면 탭은 급여관리 쪽 것을 쓴다 */
@@ -302,7 +303,7 @@
 	//   btns() 버튼 줄 추가 버튼 / form() 메일 설정의 추가 칸({ top, bottom }) / fill(d) 추가 칸 채우기 / data() 저장할 때 같이 보낼 값 / info(pv, row) 미리보기 정보 줄
 	var DOC = {
 		tax: { use: 'TAX', nm: '세무서 자료', dest: '세무서', unit: '줄', load: '/admin/pay/slip/taxConfData.do', save: '/admin/pay/slip/saveTaxConfData.do', send: '/admin/pay/slip/sendTaxData.do', xl: '/admin/pay/slip/taxExcel.do?YM=',
-			hint: '전월과 달라진 칸은 노란색 · 퇴사자는 빨간색 · 엑셀에는 주민번호 전체',
+			hint: '전월과 달라진 칸은 노란색 · 퇴사자는 빨간색 · 급여 없는 줄은 회색 · 엑셀에는 주민번호 전체',
 			list: taxList, form: taxForm, fill: taxFill, data: taxData, info: taxInfo,
 			attach: function() { return ym.substring(0, 4) + '년 1월~' + Number(ym.substring(5)) + '월 시트 · 주민번호 전체 포함(본문 표에도 전체)'; } },
 		p4h: { use: 'P4H', nm: 'P4H 원천세', dest: 'P4H', unit: '명', load: '/admin/pay/p4hTaxData.do', save: '/admin/pay/p4hMailSaveData.do', send: '/admin/pay/p4hMailSendData.do', xl: '/admin/pay/p4hTaxExcel.do?YM=',
@@ -432,7 +433,7 @@
 
 	// 목록 칸 색: Y 전월과 달라짐(노랑), R 퇴사(빨강)
 	function dmCell(v, c, cls) {
-		return $('<td>').addClass(cls || '').addClass(c === 'Y' ? 'dm-y' : c === 'R' ? 'dm-r' : '').text(typeof v === 'number' ? dpWon(v) : v === null || v === undefined ? '' : v);
+		return $('<td>').addClass(cls || '').addClass(c === 'Y' ? 'dm-y' : c === 'R' ? 'dm-r' : c === 'G' ? 'dm-g' : '').text(typeof v === 'number' ? dpWon(v) : v === null || v === undefined ? '' : v);
 	}
 
 	// ── 세무서 자료만의 것 ──

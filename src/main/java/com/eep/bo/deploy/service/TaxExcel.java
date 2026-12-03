@@ -172,6 +172,10 @@ public final class TaxExcel {
 				for (int i = 1; i < COLS; i++) {
 					l.yellow[i] = !same(l.v[i], b.v[i]);
 				}
+				// 지난달에 준 상여(일회성)가 이번 달에 빠져 빈 칸은 달라진 것으로 표시하지 않는다(12/3 사용자)
+				if (num(l.v[BONUS]) == 0) {
+					l.yellow[BONUS] = false;
+				}
 				// 기본급·기준급여가 바뀐 것은 노란색으로만 보이고 기타에는 적지 않는다(12/1 사용자)
 			}
 			if (l.v[LEAVE] != null) {
@@ -202,6 +206,12 @@ public final class TaxExcel {
 				s.setFillForegroundColor(IndexedColors.RED.getIndex());
 				s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 				s.setFont(white);
+			}
+			// 급여 없는 줄: 회색 바탕
+			CellStyle textG = cell(wb, false, false), numG = cell(wb, true, false);
+			for (CellStyle s : new CellStyle[] { textG, numG }) {
+				s.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+				s.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 			}
 			head.setFillForegroundColor(IndexedColors.PALE_BLUE.getIndex());
 			head.setFillPattern(FillPatternType.SOLID_FOREGROUND);
@@ -245,7 +255,7 @@ public final class TaxExcel {
 							boolean y = yel(l, i), isNum = l.v[i] instanceof Number && i != ETC;
 							Cell c = row.createCell(FIRST_COL + i);
 							boolean red = red(l, i);
-							c.setCellStyle(red ? (isNum ? numR : textR) : isNum ? (y ? numY : num) : (y ? textY : text));
+							c.setCellStyle(red ? (isNum ? numR : textR) : gray(l, i) ? (isNum ? numG : textG) : isNum ? (y ? numY : num) : (y ? textY : text));
 							if (v instanceof Number) {
 								c.setCellValue(((Number) v).doubleValue());
 							} else if (v != null) {
@@ -279,8 +289,17 @@ public final class TaxExcel {
 		return l.v[LEAVE] != null && i >= 1;
 	}
 
+	/** 급여 없는 줄(무급휴직 등, 기본~상여가 모두 0): 이름부터 기타까지 회색 바탕(12/3 사용자). 빨강(퇴사) 다음, 노랑보다 먼저 */
+	static boolean gray(Line l, int i) {
+		long sum = 0;
+		for (int k = PAY; k <= BONUS; k++) {
+			sum += num(l.v[k]);
+		}
+		return sum == 0 && i >= 1;
+	}
+
 	/**
-	 * 화면 목록 = 엑셀 한 달 시트와 같은 줄. 구역마다 { SEC 이름, HEAD 머리글, ROWS: [{ V 값들, C 칸 색("Y" 노랑·"R" 빨강·"") }] }.
+	 * 화면 목록 = 엑셀 한 달 시트와 같은 줄. 구역마다 { SEC 이름, HEAD 머리글, ROWS: [{ V 값들, C 칸 색("Y" 노랑·"R" 빨강·"G" 회색·"") }] }.
 	 * 주민번호(2번 칸)는 rrnMask 로 가려서 준다.
 	 */
 	static List<Map<String, Object>> view(List<Line> lines, java.util.function.Function<String, String> rrnMask) {
@@ -296,7 +315,7 @@ public final class TaxExcel {
 				for (int i = 0; i < COLS; i++) {
 					Object x = i == 0 ? (Object) (rows.size() + 1) : i == 2 ? rrnMask.apply(str(l.v[2])) : val(l, i);
 					v.add(x == null ? "" : x);
-					c.add(red(l, i) ? "R" : yel(l, i) ? "Y" : "");
+					c.add(red(l, i) ? "R" : gray(l, i) ? "G" : yel(l, i) ? "Y" : "");
 				}
 				Map<String, Object> r = new HashMap<>();
 				r.put("V", v);
