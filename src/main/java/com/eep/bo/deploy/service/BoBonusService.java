@@ -38,11 +38,54 @@ public class BoBonusService {
 	@Autowired
 	private com.eep.bo.my.TelegramService telegram;
 
+	/** items = 상여 항목, applies = 켠 사람(계약 형태 기본으로 켜진 사람 DEF=Y 포함, 이 사람만 끈 줄은 뺌) */
 	public Map<String, Object> list() {
 		Map<String, Object> out = new HashMap<>();
-		out.put("items", mapper.selectBonusList());
-		out.put("applies", mapper.selectBonusApplies());
+		List<Map<String, Object>> items = mapper.selectBonusList();
+		out.put("items", items);
+		out.put("applies", BonusCalc.effective(items, mapper.selectBonusApplies(), mapper.selectDeployList(), java.time.LocalDate.now()));
 		return out;
+	}
+
+	/** 계약 형태 기본을 바꾸면 새로 켜질 사람 · 꺼질 사람(저장 전 미리보기) */
+	public Map<String, Object> typePreview(Object bonusSq, String typeDef) {
+		List<Map<String, Object>> items = mapper.selectBonusList(), raw = mapper.selectBonusApplies(), deploys = mapper.selectDeployList();
+		Map<String, Object> item = items.stream().filter(b -> str(b.get("BONUS_SQ")).equals(str(bonusSq))).findFirst().orElse(null);
+		Map<String, Object> next = new HashMap<>(item == null ? new HashMap<>() : item);
+		next.put("BONUS_SQ", item == null ? "NEW" : item.get("BONUS_SQ"));
+		next.put("USE_YN", "Y");
+		next.put("TARGET_CD", "SELF");
+		next.put("TYPE_DEF", mergeTypeDef(item == null ? "" : str(item.get("TYPE_DEF")), typeDef));
+		java.time.LocalDate today = java.time.LocalDate.now();
+		Set<String> before = new HashSet<>(), after = new HashSet<>();
+		Map<String, String> names = new HashMap<>();
+		if (item != null) {
+			BonusCalc.effective(java.util.Collections.singletonList(item), raw, deploys, today).stream().filter(a -> str(a.get("BONUS_SQ")).equals(str(bonusSq))).forEach(a -> before.add(str(a.get("STAFF_SQ"))));
+		}
+		BonusCalc.effective(java.util.Collections.singletonList(next), raw, deploys, today).stream().filter(a -> str(a.get("BONUS_SQ")).equals(str(next.get("BONUS_SQ")))).forEach(a -> {
+			after.add(str(a.get("STAFF_SQ")));
+			names.put(str(a.get("STAFF_SQ")), str(a.get("STAFF_NM")));
+		});
+		deploys.forEach(d -> names.putIfAbsent(str(d.get("STAFF_SQ")), str(d.get("STAFF_NM"))));
+		Map<String, Object> out = new HashMap<>();
+		out.put("on", after.stream().filter(s -> !before.contains(s)).map(names::get).sorted().collect(Collectors.toList()));
+		out.put("off", before.stream().filter(s -> !after.contains(s)).map(names::get).sorted().collect(Collectors.toList()));
+		return out;
+	}
+
+	/** 화면이 보낸 "REGULAR:,SPECIAL:300000" 에 시작달을 붙인다: 전에도 기본이던 형태는 그 달 그대로, 새 형태는 이번 달 */
+	static String mergeTypeDef(String old, String sent) {
+		Map<String, String[]> was = BonusCalc.typeDef(old);
+		List<String> out = new ArrayList<>();
+		String now = YearMonth.now().toString();
+		for (String one : str(sent).split(",")) {
+			String[] p = one.trim().split(":", -1);
+			if (p.length < 1 || !p[0].matches("[A-Z_]{1,20}")) continue;
+			String amt = p.length > 1 ? p[1].replace(",", "").trim() : "";
+			require(amt.matches("\\d{0,9}"), "계약 형태별 금액은 숫자로 적어 주세요.");
+			out.add(p[0] + ":" + amt + ":" + (was.containsKey(p[0]) ? was.get(p[0])[1] : now));
+		}
+		return String.join(",", out);
 	}
 
 	/** 직원관리용: 조건, 켠 것, 단계별 지급 예정(마우스 올림 설명), 추천인 고를 직원 */
@@ -58,8 +101,24 @@ public class BoBonusService {
 		require(!nm.isEmpty() && nm.length() <= 50, "상여 항목 이름은 1~50자로 입력해 주세요.");
 		require(BonusCalc.BASES.contains(str(p.get("BASE_CD"))), "기준일을 골라 주세요.");
 		require("SELF".equals(p.get("TARGET_CD")) || "REFERRER".equals(p.get("TARGET_CD")), "받는 사람을 골라 주세요.");
+		boolean referral = "REFERRER".equals(p.get("TARGET_CD"));
 		List<Map<String, Object>> steps = BonusCalc.steps(str(p.get("STEPS")));
 		require(steps.size() <= 12, "지급 단계는 12개까지입니다.");
+		require(referral || !steps.isEmpty(), "지급 단계를 하나 이상 넣어 주세요.");
+		// 종류별 설정(12/3): 일회성 · 반복(주기·횟수) · 지급 시점 · 분류(직원 팝업 탭) · 계약 형태별 기본 적용
+		String kind = "REPEAT".equals(p.get("KIND_CD")) && !referral ? "REPEAT" : "ONCE", grp = str(p.get("GROUP_NM")).trim();
+		require(grp.length() <= 30, "분류 이름은 30자까지입니다.");
+		Integer cycle = intOrNull(p.get("CYCLE_M"), 1, 120, "반복 주기는 1~120개월로 적어 주세요."), cnt = intOrNull(p.get("REPEAT_CNT"), 1, 200, "반복 횟수는 1~200회로 적어 주세요.");
+		require(!"REPEAT".equals(kind) || cycle == null || steps.size() == 1, "주기로 반복하면 첫 회차 한 줄만 넣어 주세요.");
+		p.put("KIND_CD", kind);
+		p.put("GROUP_NM", grp.isEmpty() ? null : grp);
+		p.put("CYCLE_M", "REPEAT".equals(kind) ? cycle : null);
+		p.put("REPEAT_CNT", "REPEAT".equals(kind) && cycle != null ? cnt : null);
+		p.put("PAY_WHEN", "SAME".equals(p.get("PAY_WHEN")) ? "SAME" : "NEXT");
+		Map<String, Object> old = str(p.get("BONUS_SQ")).isEmpty() ? null : mapper.selectBonusList().stream().filter(b -> str(b.get("BONUS_SQ")).equals(str(p.get("BONUS_SQ")))).findFirst().orElse(null);
+		String def = referral ? "" : mergeTypeDef(old == null ? "" : str(old.get("TYPE_DEF")), str(p.get("TYPE_DEF")));
+		require(def.length() <= 500, "계약 형태별 기본이 너무 깁니다.");
+		p.put("TYPE_DEF", def.isEmpty() ? null : def);
 		p.put("BONUS_NM", nm);
 		p.put("STEPS", steps.stream().map(s -> s.get("MONTHS") + ":" + s.get("COND") + ":" + s.get("AMT")).collect(Collectors.joining(",")));
 		p.put("PER_AMT_YN", "Y".equals(p.get("PER_AMT_YN")) ? "Y" : "N");
@@ -96,12 +155,25 @@ public class BoBonusService {
 		q.put("STAFF_SQ", p.get("STAFF_SQ"));
 		q.put("EMPLY_ID", loginId);
 		String nm = str(item.get("BONUS_NM")), reason;
+		// 계약 형태 기본으로 켜지는 사람인지(그 사람은 끄면 「끔」 줄을 남겨야 기본이 다시 켜지지 않는다)
+		boolean byDefault = !BonusCalc.effective(java.util.Collections.singletonList(item), new ArrayList<>(), mapper.selectDeployList().stream()
+				.filter(d -> str(d.get("STAFF_SQ")).equals(str(p.get("STAFF_SQ")))).collect(Collectors.toList()), java.time.LocalDate.now()).isEmpty();
+		String amt = str(p.get("AMT")).replace(",", "").trim();
 		if ("N".equals(p.get("ON"))) {
-			mapper.deleteBonusApply(q);
+			if (byDefault) {
+				q.put("OFF_YN", "Y");
+				mapper.saveBonusApply(q);
+			} else {
+				mapper.deleteBonusApply(q);
+			}
 			reason = nm + " 끔";
+		} else if (byDefault && amt.isEmpty() && "Y".equals(p.get("RESET"))) {
+			mapper.deleteBonusApply(q); // 「기본으로」: 개별 줄을 지워 계약 형태 기본을 따르게
+			reason = nm + " 계약 형태 기본으로";
 		} else {
-			String amt = str(p.get("AMT")).replace(",", "").trim(), ref = str(p.get("REFERRER_SQ")).trim();
-			boolean per = "Y".equals(item.get("PER_AMT_YN")), referral = "REFERRER".equals(item.get("TARGET_CD"));
+			String ref = str(p.get("REFERRER_SQ")).trim();
+			boolean per = "Y".equals(item.get("PER_AMT_YN")) || byDefault, referral = "REFERRER".equals(item.get("TARGET_CD"));
+			q.put("OFF_YN", "N");
 			q.put("AMT", per && !amt.isEmpty() ? BoDeployService.money(amt) : null);
 			require(q.get("AMT") == null || (Long) q.get("AMT") >= 0, "금액은 0 이상이어야 합니다.");
 			q.put("REFERRER_SQ", referral && !ref.isEmpty() ? ref : null);
@@ -114,9 +186,38 @@ public class BoBonusService {
 
 	// ── 인재추천: 추천인(나를 추천한 사람) · 추천인재(내가 추천한 사람) ──
 
-	/** 사용 중인 인재추천 항목(받는 사람 = 추천인). 없으면 null */
+	/** 인재추천 지급 방식 틀(받는 사람 = 추천인) 전부. GROUP_NM = 틀 이름(기본 · 직접 지정 …) */
+	private List<Map<String, Object>> referralItems() {
+		return mapper.selectBonusList().stream().filter(b -> "REFERRER".equals(b.get("TARGET_CD"))).collect(Collectors.toList());
+	}
+
+	/** 새 추천 연결에 쓰는 틀: 사용 중인 첫 틀. 없으면 null */
 	private Map<String, Object> referralItem() {
-		return mapper.selectBonusList().stream().filter(b -> "REFERRER".equals(b.get("TARGET_CD")) && "Y".equals(b.get("USE_YN"))).findFirst().orElse(null);
+		return referralItems().stream().filter(b -> "Y".equals(b.get("USE_YN"))).findFirst().orElse(null);
+	}
+
+	/** 그 추천인재 연결이 쓰는 틀(연결이 없으면 새 연결용 틀) */
+	private Map<String, Object> referralItemOf(Object staffSq) {
+		Set<String> sqs = referralItems().stream().map(b -> str(b.get("BONUS_SQ"))).collect(Collectors.toSet());
+		String sq = mapper.selectBonusApplies().stream().filter(a -> sqs.contains(str(a.get("BONUS_SQ"))) && str(a.get("STAFF_SQ")).equals(str(staffSq))).map(a -> str(a.get("BONUS_SQ"))).findFirst().orElse(null);
+		return sq == null ? referralItem() : referralItems().stream().filter(b -> str(b.get("BONUS_SQ")).equals(sq)).findFirst().orElse(null);
+	}
+
+	/** 추천 연결의 지급 방식 틀 바꾸기: 켠 줄·회차 조정·지급중지를 함께 옮긴다(이미 나간 급여는 그대로) */
+	public void setReferralRule(Object staffSq, Object toSq, String loginId) {
+		Map<String, Object> from = referralItemOf(staffSq), to = referralItems().stream().filter(b -> str(b.get("BONUS_SQ")).equals(str(toSq))).findFirst().orElse(null);
+		require(to != null && "Y".equals(to.get("USE_YN")), "지급 방식을 찾지 못했습니다.");
+		require(from != null && mapper.selectBonusApplies().stream().anyMatch(a -> str(a.get("BONUS_SQ")).equals(str(from.get("BONUS_SQ"))) && str(a.get("STAFF_SQ")).equals(str(staffSq))), "추천인을 먼저 정해 주세요.");
+		if (str(from.get("BONUS_SQ")).equals(str(to.get("BONUS_SQ")))) return;
+		Map<String, Object> q = new HashMap<>();
+		q.put("BONUS_SQ", from.get("BONUS_SQ"));
+		q.put("STAFF_SQ", staffSq);
+		q.put("TO_SQ", to.get("BONUS_SQ"));
+		mapper.moveBonusApply(q);
+		mapper.moveBonusAdj(q);
+		mapper.moveBonusStop(q);
+		Object ref = mapper.selectBonusApplies().stream().filter(a -> str(a.get("BONUS_SQ")).equals(str(to.get("BONUS_SQ"))) && str(a.get("STAFF_SQ")).equals(str(staffSq))).map(a -> a.get("REFERRER_SQ")).findFirst().orElse(staffSq);
+		payroll.change(YearMonth.now().toString(), ref == null ? staffSq : ref, "BONUS", null, null, "인재추천 " + staffName(str(staffSq)) + " 지급 방식 " + from.get("GROUP_NM") + " → " + to.get("GROUP_NM"), loginId);
 	}
 
 	/**
@@ -130,16 +231,20 @@ public class BoBonusService {
 		List<Map<String, Object>> staff = mapper.selectReferralStaff();
 		out.put("staff", staff);
 		out.put("BONUS_SQ", item == null ? null : item.get("BONUS_SQ"));
+		// 지급 방식 틀(12/3): 연결마다 고른다
+		Map<String, Map<String, Object>> rules = new LinkedHashMap<>();
+		referralItems().forEach(b -> rules.put(str(b.get("BONUS_SQ")), b));
+		out.put("rules", new ArrayList<>(rules.values()));
 		List<Map<String, Object>> links = new ArrayList<>();
 		out.put("links", links);
-		if (item == null) {
+		if (rules.isEmpty()) {
 			return out;
 		}
 		Map<String, Map<String, Object>> byStaff = new HashMap<>();
 		staff.forEach(s -> byStaff.put(str(s.get("STAFF_SQ")), s));
 		Map<String, List<Map<String, Object>>> plans = new HashMap<>();
-		payroll.bonusPlans().stream().filter(p -> str(p.get("BONUS_SQ")).equals(str(item.get("BONUS_SQ"))))
-				.forEach(p -> plans.computeIfAbsent(str(p.get("PERSON_SQ")), k -> new ArrayList<>()).add(p));
+		payroll.bonusPlans().stream().filter(p -> rules.containsKey(str(p.get("BONUS_SQ"))))
+				.forEach(p -> plans.computeIfAbsent(p.get("BONUS_SQ") + ":" + p.get("PERSON_SQ"), k -> new ArrayList<>()).add(p));
 		String now = YearMonth.now().toString(), first = Objects.toString(mapper.selectFirstPayYm(), now);
 		Map<String, Boolean> closed = new HashMap<>();
 		Map<String, String> ways = taxInfo.refWays();
@@ -148,10 +253,13 @@ public class BoBonusService {
 		paid.stream().filter(e -> "ACK".equals(e.get("KIND"))).forEach(e -> acked.add(e.get("STAFF_SQ") + ":" + e.get("START_YM")));
 		Map<String, List<Map<String, Object>>> old = new LinkedHashMap<>();
 		for (Map<String, Object> a : mapper.selectBonusApplies()) {
-			if (!str(a.get("BONUS_SQ")).equals(str(item.get("BONUS_SQ")))) {
+			Map<String, Object> rule = rules.get(str(a.get("BONUS_SQ")));
+			if (rule == null) {
 				continue;
 			}
 			Map<String, Object> l = new HashMap<>();
+			l.put("BONUS_SQ", a.get("BONUS_SQ"));
+			l.put("RULE_NM", rule.get("GROUP_NM") == null ? rule.get("BONUS_NM") : rule.get("GROUP_NM"));
 			Map<String, Object> person = byStaff.get(str(a.get("STAFF_SQ"))), ref = byStaff.get(str(a.get("REFERRER_SQ")));
 			l.put("STAFF_SQ", a.get("STAFF_SQ"));
 			l.put("STAFF_NM", a.get("STAFF_NM"));
@@ -164,7 +272,7 @@ public class BoBonusService {
 			l.put("SET_DT", a.get("REG_DT"));
 			List<Map<String, Object>> steps = new ArrayList<>();
 			boolean next = false;
-			for (Map<String, Object> p : plans.getOrDefault(str(a.get("STAFF_SQ")), new ArrayList<>())) {
+			for (Map<String, Object> p : plans.getOrDefault(a.get("BONUS_SQ") + ":" + a.get("STAFF_SQ"), new ArrayList<>())) {
 				Map<String, Object> s = new HashMap<>(p);
 				String ym = str(p.get("YM"));
 				String st;
@@ -245,16 +353,15 @@ public class BoBonusService {
 		Set<String> acked = new HashSet<>();
 		mapper.selectReferralPaid().stream().filter(e -> "ACK".equals(e.get("KIND"))).forEach(e -> acked.add(e.get("STAFF_SQ") + ":" + e.get("START_YM")));
 		Map<String, Boolean> closed = new HashMap<>();
-		Map<String, Object> ref = referralItem();
-		String refSq = ref == null ? "" : str(ref.get("BONUS_SQ"));
+		Set<String> refSqs = referralItems().stream().map(b -> str(b.get("BONUS_SQ"))).collect(Collectors.toSet());
 		// 인재추천은 referrals() 의 상태(NOREC 판정 포함)를 그대로 쓴다
-		if (ref != null) {
+		if (!refSqs.isEmpty()) {
 			for (Map<String, Object> l : (List<Map<String, Object>>) referrals().get("links")) {
 				for (Map<String, Object> s : (List<Map<String, Object>>) l.get("steps")) {
 					String st = str(s.get("STATUS")), ym = str(s.get("YM"));
 					boolean late = "NOREC".equals(st), open = "NOW".equals(st) || ("MISS".equals(st) && !ym.isEmpty() && ym.compareTo(now) <= 0 && !closed.computeIfAbsent(ym, payroll::closed));
 					if (!(late || open) || decided(s) || acked.contains(l.get("REFERRER_SQ") + ":" + ym)) continue;
-					Map<String, Object> d = row(s, refSq, names, byStaff, l.get("REFERRER_SQ"));
+					Map<String, Object> d = row(s, str(l.get("BONUS_SQ")), names, byStaff, l.get("REFERRER_SQ"));
 					List<Map<String, Object>> f = (List<Map<String, Object>>) d.get("FACTS");
 					if (late) fact(f, refYm(ym) + " 예정이었는데 지급 기록이 없어요", true);
 					d.put("LATE", late);
@@ -264,7 +371,7 @@ public class BoBonusService {
 		}
 		for (Map<String, Object> p : payroll.bonusPlans()) {
 			String ym = str(p.get("YM"));
-			if (str(p.get("BONUS_SQ")).equals(refSq) || ym.isEmpty() || ym.compareTo(now) > 0 || Boolean.TRUE.equals(p.get("STOP")) || decided(p)) continue;
+			if (refSqs.contains(str(p.get("BONUS_SQ"))) || ym.isEmpty() || ym.compareTo(now) > 0 || Boolean.TRUE.equals(p.get("STOP")) || decided(p)) continue;
 			// 마감한 달은 결정 없이 마감된 것(WAIT)만 다시 올린다
 			if ((closed.computeIfAbsent(ym, payroll::closed) && !Boolean.TRUE.equals(p.get("WAIT"))) || acked.contains(p.get("RECIPIENT_SQ") + ":" + ym)) continue;
 			Map<String, Object> d = row(p, str(p.get("BONUS_SQ")), names, byStaff, p.get("RECIPIENT_SQ"));
@@ -334,7 +441,8 @@ public class BoBonusService {
 		String why = str(reason).trim(), now = YearMonth.now().toString();
 		require(why.length() <= 150, "사유는 150자까지 적을 수 있습니다.");
 		require("PAY".equals(how) || "NEXT".equals(how) || "STOP".equals(how), "결정이 올바르지 않습니다.");
-		require(!"STOP".equals(how) || !why.isEmpty(), "지급 안 함은 사유를 적어 주세요.");
+		// 12/3 사용자: 정상 지급이 아니면(익월이관·미지급) 사유를 남긴다
+		require("PAY".equals(how) || !why.isEmpty(), ("STOP".equals(how) ? "미지급" : "익월이관") + "은 사유를 적어 주세요.");
 		Map<String, Object> p = payroll.bonusPlans().stream().filter(x -> str(x.get("BONUS_SQ")).equals(str(bonusSq)) && str(x.get("PERSON_SQ")).equals(str(personSq)) && str(x.get("MONTHS")).equals(str(months)))
 				.findFirst().orElse(null);
 		require(p != null, "회차를 찾지 못했습니다. 화면을 새로 고쳐 주세요.");
@@ -387,7 +495,7 @@ public class BoBonusService {
 
 	/** 추천인 정하기(빈 값이면 지우기 = 인재추천 끔, 이미 나간 급여는 그대로) */
 	public void setReferrer(Object staffSq, String referrerSq, String loginId) {
-		Map<String, Object> item = referralItem();
+		Map<String, Object> item = referralItemOf(staffSq);
 		require(item != null, "상여관리에 사용 중인 「인재추천」 항목이 없습니다.");
 		Map<String, Object> p = new HashMap<>();
 		p.put("BONUS_SQ", item.get("BONUS_SQ"));
@@ -408,8 +516,7 @@ public class BoBonusService {
 	 */
 	@SuppressWarnings("unchecked")
 	public void stop(Object staffSq, String months, String ym, boolean stop, String reason, String loginId) {
-		Map<String, Object> item = referralItem();
-		require(item != null, "상여관리에 사용 중인 「인재추천」 항목이 없습니다.");
+		require(referralItem() != null, "상여관리에 사용 중인 「인재추천」 항목이 없습니다.");
 		String why = str(reason).trim();
 		require(!stop || !why.isEmpty(), "사유를 적어 주세요.");
 		require(why.length() <= 200, "사유는 200자까지 적을 수 있습니다.");
@@ -430,7 +537,7 @@ public class BoBonusService {
 					require("ALL".equals(months), "이미 지급된 회차는 바꿀 수 없습니다.");
 					continue;
 				}
-				save(item, l, s, stop, why, loginId);
+				save(l, l, s, stop, why, loginId); // 연결의 BONUS_SQ = 그 연결이 쓰는 틀
 				done++;
 			}
 		}
@@ -463,8 +570,7 @@ public class BoBonusService {
 	 */
 	@SuppressWarnings("unchecked")
 	public void adjust(Object staffSq, String months, String amt, String ym, String reason, boolean del, String loginId) {
-		Map<String, Object> item = referralItem();
-		require(item != null, "상여관리에 사용 중인 「인재추천」 항목이 없습니다.");
+		require(referralItem() != null, "상여관리에 사용 중인 「인재추천」 항목이 없습니다.");
 		String why = str(reason).trim(), a = str(amt).replace(",", "").trim(), m = str(ym).trim();
 		require(!why.isEmpty(), "사유를 적어 주세요.");
 		require(why.length() <= 200, "사유는 200자까지 적을 수 있습니다.");
@@ -489,7 +595,7 @@ public class BoBonusService {
 		}
 		require(m.isEmpty() || !payroll.closed(m), "마감된 달로는 정할 수 없습니다.");
 		Map<String, Object> q = new HashMap<>();
-		q.put("BONUS_SQ", item.get("BONUS_SQ"));
+		q.put("BONUS_SQ", link.get("BONUS_SQ"));
 		q.put("STAFF_SQ", link.get("STAFF_SQ"));
 		q.put("MONTHS", mo);
 		q.put("AMT", a.isEmpty() ? null : Long.parseLong(a));
@@ -500,6 +606,47 @@ public class BoBonusService {
 		else mapper.saveBonusAdj(q);
 		payroll.change(YearMonth.now().toString(), link.get("REFERRER_SQ"), "BONUS", null, null,
 				"인재추천 " + link.get("STAFF_NM") + " 회차 " + (del ? "조정 지움" : "조정" + (a.isEmpty() ? "" : " " + a + "원") + (m.isEmpty() ? "" : " " + m + " 지급")) + ": " + why, loginId);
+	}
+
+	/**
+	 * 회차 상태의 사유만 고친다(12/3): 미지급(지급중지)이면 중지 사유, 그 밖(익월이관·지급완료·지급누락)은 회차 조정 사유.
+	 * 조정 사유의 머리말(「지급 확인」·「다음 달로 미룸(…)」)은 계산·판정에 쓰이므로 남기고 뒤만 바꾼다. 누락 사유는 「누락 사유 · …」로 둔다
+	 */
+	public void reason(Object bonusSq, Object personSq, String months, String reason, String loginId) {
+		String why = str(reason).trim();
+		require(!why.isEmpty() && why.length() <= 150, "사유를 150자까지 적어 주세요.");
+		Map<String, Object> p = payroll.bonusPlans().stream().filter(x -> str(x.get("BONUS_SQ")).equals(str(bonusSq)) && str(x.get("PERSON_SQ")).equals(str(personSq)) && str(x.get("MONTHS")).equals(str(months)))
+				.findFirst().orElse(null);
+		require(p != null, "회차를 찾지 못했습니다. 화면을 새로 고쳐 주세요.");
+		Map<String, Object> q = new HashMap<>();
+		q.put("BONUS_SQ", p.get("BONUS_SQ"));
+		q.put("STAFF_SQ", p.get("PERSON_SQ"));
+		q.put("MONTHS", p.get("MONTHS"));
+		q.put("EMPLY_ID", loginId);
+		q.put("REASON", why);
+		if (Boolean.TRUE.equals(p.get("STOP"))) {
+			mapper.updateBonusStopReason(q);
+		} else {
+			Map<String, Object> j = mapper.selectBonusAdjs().stream().filter(x -> str(x.get("BONUS_SQ")).equals(str(p.get("BONUS_SQ"))) && str(x.get("STAFF_SQ")).equals(str(p.get("PERSON_SQ")))
+					&& str(x.get("MONTHS")).equals(str(p.get("MONTHS")))).findFirst().orElse(null);
+			String old = j == null ? "" : str(j.get("REASON")), head;
+			if (old.startsWith(PAID_NOTE)) head = PAID_NOTE;
+			else if (old.startsWith("다음 달로 미룸(")) head = old.substring(0, old.indexOf(')') + 1);
+			else head = "누락 사유";
+			String full = head + " · " + why;
+			q.put("AMT", j == null ? null : j.get("AMT"));
+			q.put("YM", j == null ? null : j.get("YM"));
+			q.put("REASON", full.length() > 200 ? full.substring(0, 200) : full);
+			mapper.saveBonusAdj(q);
+		}
+		payroll.change(YearMonth.now().toString(), p.get("RECIPIENT_SQ"), "BONUS", null, null, p.get("LABEL") + " 사유: " + why, loginId);
+	}
+
+	private static Integer intOrNull(Object v, int min, int max, String message) {
+		String s = str(v).trim();
+		if (s.isEmpty()) return null;
+		require(s.matches("\\d{1,4}") && Integer.parseInt(s) >= min && Integer.parseInt(s) <= max, message);
+		return Integer.parseInt(s);
 	}
 
 	private String staffName(String sq) {

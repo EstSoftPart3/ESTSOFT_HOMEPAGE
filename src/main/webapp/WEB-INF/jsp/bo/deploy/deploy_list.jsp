@@ -98,6 +98,8 @@
 	.bn-card.on { background: #fff; border-color: #9fd3b0; }
 	.bn-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 4px; }
 	.bn-steps-t td { vertical-align: middle; border-top: 1px solid #f0f2f4; }
+	.bn-chip { display: inline-block; padding: 0 7px; border-radius: 10px; font-size: 11.5px; background: #e7f5ff; color: #1864ab; white-space: nowrap; }
+	.bn-chip.rep { background: #f3f0ff; color: #5f3dc4; } .bn-chip.def { background: #ebfbee; color: #2b8a3e; }
 	.rf-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 1px 0; }
 	.rf-pill { display: inline-block; border: 1px solid currentColor; border-radius: 10px; padding: 0 7px; font-size: 11.5px; line-height: 18px; white-space: nowrap; background: #fff; }
 	.pl-scroll { max-height: calc(100vh - 140px); min-height: 320px; overflow: auto; }
@@ -137,6 +139,9 @@
 	.dp-rz-allow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 6px 12px 12px; }
 	.dp-rz-allow small { color: #0b6e8a; } .dp-rz-allow .err { color: #c0392b; font-size: 11px; }
 	@media (max-width: 700px) { .dp-rz-allow { grid-template-columns: 1fr 1fr; } .dp-rz-card { grid-template-columns: 1fr; } }
+	/* 12/3 사용자: 탭이 두 줄로 나오지 않게 팝업을 넓히고 탭 줄은 한 줄(좁으면 옆으로 밀어 봄) */
+	#detailModal .modal-dialog.modal-xl { max-width: min(1400px, 96vw); }
+	.dp-dtabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; white-space: nowrap; }
 	.dp-dtabs .nav-link { font-weight: 700; color: #555; padding: 6px 12px; } .dp-dtabs .nav-link b { background: #eef1f4; border-radius: 9px; padding: 0 6px; margin-left: 3px; font-size: 11px; }
 	.dp-office-sw .custom-control-label { color: #2f4a6d; }
 	.dp-sevsheet { border: 1px solid #f0c9c9; border-radius: 10px; padding: 12px 14px; background: #fff; }
@@ -1153,8 +1158,9 @@
 				if (done) done();
 			});
 		}
-		if (how !== 'STOP') return send('');
-		bootbox.prompt({ title: d.RECIPIENT_NM + ' ' + d.BONUS_NM + ' ' + d.STEP + ' 지급 안 함 — 사유(필수)', inputType: 'textarea', callback: function(v) {
+		if (how === 'PAY') return send('');
+		// 12/3 사용자: 정상 지급이 아니면(익월이관 · 미지급) 사유를 꼭 적는다
+		bootbox.prompt({ title: d.RECIPIENT_NM + ' ' + d.BONUS_NM + ' ' + d.STEP + ' ' + (how === 'STOP' ? '미지급' : '익월이관') + ' — 사유(필수)', inputType: 'textarea', callback: function(v) {
 			if (v === null) return;
 			if (!$.trim(v)) { bootbox.alert('사유를 적어 주세요.'); return false; }
 			send($.trim(v));
@@ -1163,8 +1169,8 @@
 	function dueButtons(d) {
 		return $('<span class="text-nowrap">').append(
 			$('<button type="button" class="btn btn-sm btn-success py-0">').text('지급').attr('title', '계산대로 ' + dpYmLabel(d.YM && d.YM >= moment().format('YYYY-MM') ? d.YM : moment().format('YYYY-MM')) + ' 급여에 나가요').on('click', function() { dueDecide(d, 'PAY'); }), ' ',
-			$('<button type="button" class="btn btn-sm btn-outline-info py-0">').text('다음 달로').attr('title', '한 달 미루고 다음 달에 다시 물어요').on('click', function() { dueDecide(d, 'NEXT'); }), ' ',
-			$('<button type="button" class="btn btn-sm btn-outline-danger py-0">').text('지급 안 함').attr('title', '사유를 적고 이 회차를 빼요(나중에 다시 지급으로 되돌릴 수 있어요)').on('click', function() { dueDecide(d, 'STOP'); }));
+			$('<button type="button" class="btn btn-sm btn-outline-info py-0">').text('익월이관').attr('title', '사유를 적고 한 달 미뤄요(다음 달에 다시 물어요)').on('click', function() { dueDecide(d, 'NEXT'); }), ' ',
+			$('<button type="button" class="btn btn-sm btn-outline-danger py-0">').text('미지급').attr('title', '사유를 적고 이 회차를 빼요(나중에 다시 지급으로 되돌릴 수 있어요)').on('click', function() { dueDecide(d, 'STOP'); }));
 	}
 	function dueFacts(d) {
 		return (d.FACTS || []).map(function(f) { return $('<div>').addClass(f.bad ? 'text-danger font-weight-bold' : '').text(f.t); });
@@ -1180,7 +1186,7 @@
 				.append($('<td>').text(d.BONUS_NM + ' ' + d.STEP))
 				.append($('<td>').text(d.REFERRAL ? '추천인재 ' + (d.PERSON_NM || '') : '본인'))
 				.append($('<td class="dp-num">').text(dpWon(d.AMT)))
-				.append($('<td>').text(d.YM ? dpYmLabel(d.YM) : '—').append(d.LATE ? $('<div class="small text-danger font-weight-bold">').text('지난 달 미결정') : ''))
+				.append($('<td>').text(d.YM ? dpYmLabel(d.YM) : '—').append(d.LATE ? $('<div>').append($('<span class="badge badge-danger">').text('지급누락')) : ''))
 				.append($('<td class="small" style="white-space:normal;min-width:260px">').append(dueFacts(d)))
 				.append($('<td>').append(dueButtons(d))));
 		});
@@ -1194,7 +1200,7 @@
 		});
 		$('#altView').empty().append($('<h6 class="font-weight-bold mb-1">').text('💰 복지 · 상여 결정 ' + DUE.list.length + '건'))
 			.append($('<div class="d-flex align-items-center flex-wrap mb-2" style="gap:8px">').append($('<div class="small text-muted">').html(
-			'지급 달이 된 상여 · 인재추천이에요. 금액은 계산돼 있지만 <b>「지급」을 눌러야 그 달 급여에 들어가요</b>(그 전에는 빠져 있음). <b>지급</b> · <b>다음 달로</b>(한 달 미룸) · <b>지급 안 함</b>(사유) 중 하나만 고르면 돼요. 빨간 사실(퇴직 · 조건 못 채움 · 기록 없음)은 살펴보고 정해 주세요. 노란 줄 = 지난 달에 정하지 않은 것. 합계 ' + dpWon(sum) + '원. 급여의 이상한 것은 「확인사항」 탭에서.'), $all)).append($t);
+			'지급 달이 된 상여 · 인재추천이에요. 금액은 계산돼 있지만 <b>「지급」을 눌러야 그 달 급여에 들어가요</b>(그 전에는 빠져 있음). <b>지급</b> · <b>익월이관</b>(한 달 미룸, 사유) · <b>미지급</b>(사유) 중 하나만 고르면 돼요. 빨간 사실(퇴직 · 조건 못 채움 · 기록 없음)은 살펴보고 정해 주세요. 노란 줄 · <b>지급누락</b> = 지급 달이 지났는데 정하지 않아 급여에 안 들어간 것. 합계 ' + dpWon(sum) + '원. 급여의 이상한 것은 「확인사항」 탭에서.'), $all)).append($t);
 	}
 	// ── 확인사항 탭 아래 묶음(12/3 사용자): 기준월 급여 줄에 걸린 이상한 것·확인 사항을 사람별로 모아, 바로 「확인(문제 없음)」 또는 「수정」 ──
 	// 상여·퇴사한 추천인 칩은 위 묶음(결정)과 인재추천 탭이 맡으므로 뺀다. 확인 = 급여 칸 ✕ 와 같은 저장(그 달에서 숨김)
@@ -1242,6 +1248,7 @@
 
 	// ── 직원 팝업 「상여」 탭(12/2): 이 사람이 받을 상여를 켜고 끄고, 회차마다 언제 얼마 나가는지·결정 ──
 	var BNX = null; // 상여관리 자료(항목·켠 것·회차). 상여관리 권한이 없으면 null
+	var BNX_TAB = null; // 상여 탭 안에서 고른 분류 탭
 	function bonusLoad(done) {
 		$.post('/admin/bonus/staffBonusData.do').done(function(res) {
 			BNX = res && res.result && res.result.items ? res.result : false;
@@ -1258,10 +1265,24 @@
 		if (!BNX) return $box.append($('<div class="text-muted">').text('상여관리 권한이 있어야 볼 수 있어요.'));
 		var items = BNX.items.filter(function(b) { return b.USE_YN === 'Y' && b.TARGET_CD !== 'REFERRER'; });
 		var dueOf = DUE.list.filter(function(d) { return String(d.PERSON_SQ) === String(sq) && !d.REFERRAL; });
-		$('#bonusCnt').text(BNX.applies.filter(function(a) { return String(a.STAFF_SQ) === String(sq) && items.some(function(b) { return b.BONUS_SQ === a.BONUS_SQ; }); }).length);
+		var mine = function(b) { return BNX.applies.filter(function(x) { return x.BONUS_SQ === b.BONUS_SQ && String(x.STAFF_SQ) === String(sq); })[0]; };
+		$('#bonusCnt').text(items.filter(mine).length);
+		// 12/3 사용자: 분류(상여관리의 「분류」)마다 탭 — 일회성 · 근속상여 · 연차수당 … + 매달·N회 상여(급여관리 상여 줄)
+		var MANUAL = '매달·N회 상여', groups = [];
+		items.forEach(function(b) { var g = dpBonusGroup(b); if (groups.indexOf(g) < 0) groups.push(g); });
+		groups.push(MANUAL);
+		if (groups.indexOf(BNX_TAB) < 0) BNX_TAB = groups[0];
+		var $pills = $('<ul class="nav nav-pills mb-2" role="tablist">').append(groups.map(function(g) {
+			var gi = items.filter(function(b) { return dpBonusGroup(b) === g; }), late = dueOf.some(function(d) { return gi.some(function(b) { return b.BONUS_SQ === d.BONUS_SQ; }); });
+			return $('<li class="nav-item">').append($('<a class="nav-link py-1" href="#" role="tab">').toggleClass('active', g === BNX_TAB).attr('aria-selected', g === BNX_TAB)
+				.append(g, ' ', g === MANUAL ? '' : $('<span class="badge badge-light">').text(gi.filter(mine).length + '/' + gi.length), late ? $('<span class="text-danger ml-1" title="결정할 회차가 있어요">●</span>') : '')
+				.on('click', function(e) { e.preventDefault(); BNX_TAB = g; bonusPaint(r); }));
+		}));
+		$box.append($pills);
+		if (BNX_TAB === MANUAL) return bonusManual(r, $box);
 		if (!items.length) return $box.append($('<div class="text-muted">').text('사용 중인 상여 항목이 없어요. 상여관리에서 만들어요.'));
-		items.forEach(function(b) {
-			var a = BNX.applies.filter(function(x) { return x.BONUS_SQ === b.BONUS_SQ && String(x.STAFF_SQ) === String(sq); })[0], on = !!a;
+		items.filter(function(b) { return dpBonusGroup(b) === BNX_TAB; }).forEach(function(b) {
+			var a = mine(b), on = !!a, deflt = !!(a && a.DEF === 'Y');
 			var plans = BNX.plans.filter(function(p) { return p.BONUS_SQ === b.BONUS_SQ && String(p.PERSON_SQ) === String(sq); });
 			var $c = $('<div class="bn-card">').toggleClass('on', on);
 			function send(extra) { hrPost('/admin/bonus/applyBonusData.do', $.extend({ BONUS_SQ: b.BONUS_SQ, STAFF_SQ: sq, ON: 'Y' }, extra), function() { bonusTab(r, true); dueLoad(); if (data && data.canPay) loadPay(render); }); }
@@ -1270,36 +1291,51 @@
 				$('<div class="custom-control custom-switch">').append($('<input type="checkbox" class="custom-control-input">').attr('id', id).prop('checked', on).on('change', function() {
 					var box = this;
 					if (box.checked) return send({});
-					bootbox.confirm(r.STAFF_NM + '의 ' + b.BONUS_NM + '을(를) 끌까요? 이미 마감한 달은 그대로이고, 앞으로 회차가 생기지 않아요.', function(ok) { if (ok) send({ ON: 'N' }); else box.checked = true; });
+					bootbox.confirm(r.STAFF_NM + '의 ' + b.BONUS_NM + '을(를) 끌까요? 이미 마감한 달은 그대로이고, 앞으로 회차가 생기지 않아요.' + (deflt ? ' (계약 형태 기본으로 켜진 상여라 이 사람만 끔으로 남아요)' : ''), function(ok) { if (ok) send({ ON: 'N' }); else box.checked = true; });
 				}), $('<label class="custom-control-label font-weight-bold">').attr('for', id).text(b.BONUS_NM)),
-				$('<span class="small text-muted">').text(dpBaseText(b) + ' · ' + dpSteps(b.STEPS).map(dpStepText).join(' · ')));
-			if (on && b.PER_AMT_YN === 'Y') $head.append($('<span class="ml-auto small d-flex align-items-center" style="gap:4px">').append('이 사람 금액',
-				$('<input class="form-control form-control-sm text-right" inputmode="numeric" style="width:110px">').attr({ 'aria-label': r.STAFF_NM + ' ' + b.BONUS_NM + ' 금액', placeholder: dpWon(dpSteps(b.STEPS)[0].a) })
+				$('<span class="bn-chip">').toggleClass('rep', b.KIND_CD === 'REPEAT').text(dpBonusKindText(b)),
+				on && b.TYPE_DEF ? $('<span class="bn-chip">').toggleClass('def', deflt).text(deflt ? '계약 형태 기본' : '개별').attr('title', deflt ? '계약 형태별 기본으로 켜졌어요' : '이 사람만 따로 켜거나 금액을 바꿨어요') : '',
+				on && b.TYPE_DEF && !deflt ? $('<button type="button" class="btn btn-link btn-sm p-0">').text('기본으로').on('click', function() { send({ RESET: 'Y' }); }) : '',
+				$('<span class="small text-muted">').text(dpBaseText(b) + ' · ' + dpBonusRuleText(b)));
+			if (on && (b.PER_AMT_YN === 'Y' || deflt)) $head.append($('<span class="ml-auto small d-flex align-items-center" style="gap:4px">').append('이 사람 금액',
+				$('<input class="form-control form-control-sm text-right" inputmode="numeric" style="width:110px">').attr({ 'aria-label': r.STAFF_NM + ' ' + b.BONUS_NM + ' 금액', placeholder: dpSteps(b.STEPS).length ? dpWon(dpSteps(b.STEPS)[0].a) : '' })
 					.val(a.AMT === null || a.AMT === undefined ? '' : Number(a.AMT).toLocaleString('ko-KR')).on('change', function() { send({ AMT: this.value }); })));
 			$c.append($head);
-			if (!on) $c.append($('<div class="small text-muted">').text('꺼져 있어요. 켜면 ' + dpBaseText(b) + '부터 세어 단계를 채운 달의 익월 급여 상여에 자동으로 들어가요.'));
-			else if (!plans.length) $c.append($('<div class="small text-danger">').text('기준일(입사일·투입 기록)이 없어 회차를 셀 수 없어요.'));
+			if (!on) $c.append($('<div class="small text-muted">').text('꺼져 있어요. 켜면 ' + dpBaseText(b) + '부터 세어 회차를 채우면 ' + (b.PAY_WHEN === 'SAME' ? '그 달' : '다음 달') + ' 급여에 올라와요(「지급」을 눌러야 들어감).'));
+			else if (!plans.length) $c.append($('<div class="small text-muted">').text(deflt ? '계약 형태 기본으로 켜진 달부터 회차를 세요. 아직 이번 달 이후 회차가 없어요.' : '기준일(입사일·투입 기록)이 없어 회차를 셀 수 없어요.'));
 			else {
 				var $t = $('<table class="table table-sm mb-0 bn-steps-t">');
 				plans.forEach(function(p) {
-					var d = dueOf.filter(function(x) { return x.BONUS_SQ === p.BONUS_SQ && String(x.MONTHS) === String(p.MONTHS); })[0], st, cls;
-					if (p.STOP) { st = '지급 안 함 · ' + (p.STOP_REASON || ''); cls = 'text-danger'; }
-					else if (d) { st = '결정 대기'; cls = 'text-warning font-weight-bold'; }
-					else if (String(p.ADJ_REASON || '').indexOf('지급 확인') === 0) { st = '지급 확인'; cls = 'text-success font-weight-bold'; }
-					else if (p.WAIT && p.MET) { st = p.YM > now ? '예정 · ' + (p.ACHIEVE_DT ? moment(p.ACHIEVE_DT).format('YY/M/D') + ' 채우면 · ' : '') + '지급 달에 결정' : '결정 대기'; cls = 'text-muted'; }
-				else if (!p.OK) { st = p.WHY || '못 채움'; cls = 'text-danger'; }
-					else if (p.YM < now) { st = '지난 달 급여'; cls = 'text-success'; }
-					else if (p.YM === now) { st = '이번 달 급여'; cls = 'text-primary font-weight-bold'; }
-					else { st = '예정 · ' + (p.ACHIEVE_DT ? moment(p.ACHIEVE_DT).format('YY/M/D') + ' 채우면' : ''); cls = 'text-muted'; }
+					var d = dueOf.filter(function(x) { return x.BONUS_SQ === p.BONUS_SQ && String(x.MONTHS) === String(p.MONTHS); })[0];
 					$t.append($('<tr>').toggleClass('table-warning', !!d).append($('<td style="width:90px">').text(p.STEP || p.LABEL), $('<td class="dp-num" style="width:90px">').text(dpWon(p.AMT)),
-						$('<td style="width:110px">').text(p.YM ? dpYmLabel(p.YM) : '—'), $('<td>').addClass(cls).text(st).append(p.ADJ_REASON ? $('<div class="small text-muted font-weight-normal">').text(p.ADJ_REASON) : ''),
+						$('<td style="width:110px">').text(p.YM ? dpYmLabel(p.YM) : '—'), $('<td>').append(dpPlanStatusCell(p, d, '/admin/bonus/bonusReasonData.do', function() { bonusTab(r, true); dueLoad(); })),
 						$('<td class="text-right">').append(d ? $('<button type="button" class="btn btn-sm btn-outline-warning py-0">').text('확인사항에서 결정 →').on('click', function() { $('#dTabChkBtn').tab('show'); }) : '')));
 				});
 				$c.append($t);
 			}
 			$box.append($c);
 		});
-		$box.append($('<div class="small text-muted mt-1">').text('켜면 회차가 계산돼요. 지급 달이 되면 「확인사항」 탭에 올라오고, 「지급」을 눌러야 그 달 급여 상여에 들어가요. 인재추천은 「추천인」 탭에서.'));
+		$box.append($('<div class="small text-muted mt-1">').text('켜면 회차가 계산돼요. 지급 달이 되면 「확인사항」 탭에 올라오고, 「지급」을 눌러야 그 달 급여 상여에 들어가요. 정상 지급이 아니면(익월이관 · 미지급 · 지급누락) 사유를 남겨요. 인재추천은 「추천인」 탭에서.'));
+	}
+
+	// 「매달·N회 상여」 탭: 급여관리 상여 줄(사람이 넣는 상여)과 같은 자료. 넣기·고치기는 급여관리와 같은 창
+	function bonusManual(r, $box) {
+		var $list = $('<div class="text-muted small">불러오는 중…</div>');
+		$box.append($list, $('<button type="button" class="btn btn-sm btn-outline-primary mt-2">').text('＋ 넣기 · 고치기').on('click', function() {
+			dpBonusPopup({ r: r, ym: moment().format('YYYY-MM'), who: r.STAFF_NM, done: function() { bonusPaint(r); if (data && data.canPay) loadPay(render); } });
+		}));
+		$.post('/admin/pay/bonusItemListData.do', { STAFF_SQ: r.STAFF_SQ }).done(function(res) {
+			var list = res && $.isArray(res.result) ? res.result : null;
+			if (!list) return $list.text('급여 권한이 있어야 볼 수 있어요.');
+			if (!list.length) return $list.text('넣은 상여 줄이 없어요. 체제비·등급수당처럼 매달 또는 N회 주는 상여를 넣어요.');
+			var now = moment().format('YYYY-MM'), $t = $('<table class="table table-sm cal-table mb-0">').append('<thead><tr><th>종류</th><th>기간</th><th class="dp-num">금액</th><th>메모</th></tr></thead>');
+			list.forEach(function(i) {
+				var on = i.START_YM <= now && (!i.END_YM || i.END_YM >= now);
+				$t.append($('<tr>').toggleClass('text-muted', !on).append($('<td>').append($('<b>').text(i.KIND_NM)), $('<td class="small">').text(i.END_YM === i.START_YM ? dpYmLabel(i.START_YM) + ' 한 번' : dpYmLabel(i.START_YM) + ' ~ ' + (i.END_YM ? dpYmLabel(i.END_YM) : '계속')),
+					$('<td class="dp-num">').text(dpWon(i.AMT)), $('<td class="small">').text(i.MEMO || '')));
+			});
+			$list.replaceWith($t);
+		}).fail(function() { $list.text('급여 권한이 있어야 볼 수 있어요.'); });
 	}
 
 	// 직원 팝업 「확인사항」 탭(12/3): 이 사람이 받을 상여·추천비 결정 + 기준월 급여의 확인 사항. 목록의 「상여」·「확인사항」 탭을 이 사람만 모은 것

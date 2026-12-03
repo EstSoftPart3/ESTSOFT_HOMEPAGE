@@ -51,6 +51,26 @@ public class BonusCalcCheck {
 		same(q.get("2:200").get("STEP"), "추가 1", "추가 회차 이름");
 		same(BonusCalc.sumFor(Arrays.asList(q.get("2:200")), "2027-06"), 70000, "추가 회차 금액");
 		same(q.get("1:12").get("OK"), false, "조정 없는 중지는 그대로");
+
+		// 12/3 종류별: 반복(3개월마다·퇴사까지, 채운 달 지급) + 계약 형태 기본(BIZ 만, 26-11 부터) · 직접 지정 틀(단계 없음)
+		List<Map<String, Object>> b2 = Arrays.asList(map("BONUS_SQ", 7, "BONUS_NM", "연차수당", "BASE_CD", "CONTRACT", "TARGET_CD", "SELF", "STEPS", "3:NONE:500000",
+				"PER_AMT_YN", "N", "USE_YN", "Y", "KIND_CD", "REPEAT", "CYCLE_M", 3, "PAY_WHEN", "SAME", "TYPE_DEF", "BIZ:300000:2026-11,REGULAR::2026-11"),
+				map("BONUS_SQ", 8, "BONUS_NM", "인재추천", "BASE_CD", "CONTRACT", "TARGET_CD", "REFERRER", "STEPS", "", "PER_AMT_YN", "N", "USE_YN", "Y"));
+		List<Map<String, Object>> a2 = Arrays.asList(map("BONUS_SQ", 8, "STAFF_SQ", 1, "REFERRER_SQ", 9), map("BONUS_SQ", 7, "STAFF_SQ", 2, "OFF_YN", "Y"));
+		List<Map<String, Object>> j2 = Arrays.asList(map("BONUS_SQ", 8, "STAFF_SQ", 1, "MONTHS", 3, "AMT", 100000L, "YM", "2026-12", "REASON", "1회"));
+		Map<String, Map<String, Object>> r = new HashMap<>();
+		for (Map<String, Object> x : BonusCalc.plans(b2, a2, deploys, new ArrayList<>(), j2, LocalDate.parse("2026-11-30"))) {
+			r.put(x.get("BONUS_SQ") + ":" + x.get("PERSON_SQ") + ":" + x.get("MONTHS"), x);
+		}
+		// 1: 기본으로 켜짐(BIZ), 계약 26/1/2 → 3·6·9…개월, 26-11 전 회차는 안 만듦, 채운 달 지급, 형태 금액 300,000
+		same(r.containsKey("7:1:6"), false, "기본으로 정하기 전 회차 없음(26-07)");
+		same(r.containsKey("7:1:9"), false, "채운 달 지급 26-10 도 26-11 전이라 없음");
+		same(r.get("7:1:12").get("YM"), "2027-01", "12개월 = 27/1/2 채운 달");
+		same(r.get("7:1:12").get("AMT"), 300000, "계약 형태 금액");
+		same(r.get("7:1:12").get("DEF"), true, "기본으로 켜짐");
+		same(r.containsKey("7:2:3"), false, "이 사람만 끔(OFF_YN)");
+		same(r.get("8:1:3").get("STEP"), "1회", "직접 지정 틀 회차 이름");
+		same(BonusCalc.typeDef("BIZ:300000:2026-11,bad").size(), 1, "틀린 조각 버림");
 		System.out.println("BonusCalcCheck OK");
 	}
 

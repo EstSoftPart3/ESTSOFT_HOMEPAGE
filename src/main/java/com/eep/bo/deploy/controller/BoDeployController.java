@@ -697,6 +697,12 @@ public class BoDeployController {
 		});
 	}
 
+	/** 계약 형태별 기본을 바꾸면 새로 켜질·꺼질 사람(저장 전 미리보기). TYPE_DEF = "REGULAR:,SPECIAL:300000" */
+	@RequestMapping(value = "/admin/bonus/bonusTypePreviewData.do", method = RequestMethod.POST)
+	public ModelAndView bonusTypePreviewData(@RequestParam(value = "BONUS_SQ", required = false) String bonusSq, @RequestParam(value = "TYPE_DEF", required = false) String typeDef) {
+		return run(() -> bonusService.typePreview(bonusSq, typeDef));
+	}
+
 	@RequestMapping(value = "/admin/bonus/useBonusData.do", method = RequestMethod.POST)
 	public ModelAndView useBonusData(@RequestParam("BONUS_SQ") int bonusSq, @RequestParam("USE_YN") String use, HttpSession session) {
 		return run(() -> {
@@ -763,6 +769,16 @@ public class BoDeployController {
 		});
 	}
 
+	/** 추천 연결의 지급 방식 틀 바꾸기(12/3) */
+	@RequestMapping(value = { "/admin/deploy/referralRuleData.do", "/admin/pay/referralRuleData.do", "/admin/staff/referralRuleData.do" }, method = RequestMethod.POST)
+	public ModelAndView referralRuleData(@RequestParam("STAFF_SQ") int staffSq, @RequestParam("BONUS_SQ") int bonusSq, HttpSession session) {
+		return run(() -> {
+			secret.view(loginId(session)).guard(staffSq);
+			bonusService.setReferralRule(staffSq, bonusSq, loginId(session));
+			return "OK";
+		});
+	}
+
 	/** STOP=Y 지급중지(사유 필수) / N 다시 지급. MONTHS = 회차 또는 ALL. YM 이 있으면 STAFF_SQ 는 받는 사람(급여관리 「퇴사한 추천인」 줄) */
 	@RequestMapping(value = { "/admin/deploy/referralStopData.do", "/admin/pay/referralStopData.do", "/admin/staff/referralStopData.do" }, method = RequestMethod.POST)
 	public ModelAndView referralStopData(@RequestParam("STAFF_SQ") int staffSq, @RequestParam(value = "MONTHS", required = false) String months,
@@ -805,6 +821,17 @@ public class BoDeployController {
 		return run(() -> {
 			secret.view(loginId(session)).guard(personSq);
 			bonusService.decide(bonusSq, personSq, months, how, reason, loginId(session));
+			return "OK";
+		});
+	}
+
+	/** 회차 상태 사유 고치기(12/3): 미지급·익월이관·지급누락·지급완료 */
+	@RequestMapping(value = { "/admin/pay/bonusReasonData.do", "/admin/bonus/bonusReasonData.do", "/admin/deploy/bonusReasonData.do", "/admin/staff/bonusReasonData.do" }, method = RequestMethod.POST)
+	public ModelAndView bonusReasonData(@RequestParam("BONUS_SQ") int bonusSq, @RequestParam("PERSON_SQ") int personSq, @RequestParam("MONTHS") String months,
+			@RequestParam("REASON") String reason, HttpSession session) {
+		return run(() -> {
+			secret.view(loginId(session)).guard(personSq);
+			bonusService.reason(bonusSq, personSq, months, reason, loginId(session));
 			return "OK";
 		});
 	}

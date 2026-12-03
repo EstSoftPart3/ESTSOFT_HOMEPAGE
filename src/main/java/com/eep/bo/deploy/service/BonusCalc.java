@@ -27,6 +27,9 @@ public final class BonusCalc {
 	/** "3:FULL:500000,6:TENURE:300000" → [{MONTHS, COND, AMT}]. 형식이 틀리면 IllegalArgumentException */
 	public static List<Map<String, Object>> steps(String s) {
 		List<Map<String, Object>> out = new ArrayList<>();
+		if (Objects.toString(s, "").trim().isEmpty()) {
+			return out; // 인재추천 「직접 지정」 틀: 단계 없이 연결마다 추가 회차로만 준다
+		}
 		for (String one : Objects.toString(s, "").split(",")) {
 			String[] p = one.trim().split(":");
 			if (p.length != 3 || !p[0].matches("\\d{1,3}") || !CONDS.contains(p[1]) || !p[2].matches("\\d{1,9}") || Integer.parseInt(p[0]) > 120) {
@@ -83,7 +86,7 @@ public final class BonusCalc {
 			}
 		}
 		List<Map<String, Object>> out = new ArrayList<>();
-		for (Map<String, Object> a : applies) {
+		for (Map<String, Object> a : effective(bonuses, applies, deploys, today)) {
 			Map<String, Object> b = byBonus.get(str(a.get("BONUS_SQ")));
 			List<Map<String, Object>> ds = byStaff.get(str(a.get("STAFF_SQ")));
 			boolean referral = "REFERRER".equals(b == null ? null : b.get("TARGET_CD"));
@@ -92,7 +95,8 @@ public final class BonusCalc {
 			if (base == null || recipient == null || str(recipient).isEmpty()) {
 				continue;
 			}
-			List<Map<String, Object>> steps = steps(str(b.get("STEPS")));
+			List<Map<String, Object>> steps = expand(b, steps(str(b.get("STEPS"))), base, ds, today);
+			boolean manual = steps.isEmpty();
 			Map<String, Map<String, Object>> adj = adjBy.getOrDefault(b.get("BONUS_SQ") + ":" + a.get("STAFF_SQ"), new HashMap<>());
 			List<String> base0 = new ArrayList<>();
 			steps.forEach(s -> base0.add(str(s.get("MONTHS"))));
@@ -135,8 +139,13 @@ public final class BonusCalc {
 					m.put("STOP_BY", stop.get("EMPLY_NM"));
 					m.put("STOP_DT", stop.get("REG_DT"));
 				}
-				long amt = "Y".equals(b.get("PER_AMT_YN")) && a.get("AMT") != null ? BoPayrollService.n(a.get("AMT")) : (Long) s.get("AMT");
-				String ym = achieve == null ? "" : YearMonth.from(achieve).plusMonths(1).toString();
+				// 사람별 금액: 「사람마다 금액」을 허용했거나 계약 형태 기본 금액(DEF)
+				long amt = ("Y".equals(b.get("PER_AMT_YN")) || "Y".equals(a.get("DEF"))) && a.get("AMT") != null ? BoPayrollService.n(a.get("AMT")) : (Long) s.get("AMT");
+				String ym = achieve == null ? "" : YearMonth.from(achieve).plusMonths("SAME".equals(b.get("PAY_WHEN")) ? 0 : 1).toString();
+				// 계약 형태 기본으로 켜진 사람은 기본으로 정한 달부터만(지난 회차가 지급누락으로 쏟아지지 않게)
+				if (!str(a.get("FROM_YM")).isEmpty() && !ym.isEmpty() && ym.compareTo(str(a.get("FROM_YM"))) < 0 && j == null) {
+					continue;
+				}
 				if (j != null) {
 					if (j.get("AMT") != null) amt = BoPayrollService.n(j.get("AMT"));
 					if (!str(j.get("YM")).isEmpty()) {
@@ -149,12 +158,13 @@ public final class BonusCalc {
 				}
 				m.put("BONUS_SQ", b.get("BONUS_SQ"));
 				// 인재추천의 계약 시 회차는 화면 용어대로 「1개월」(투입 익월 지급)
-				String step = "ADD".equals(cond) ? "추가 " + (++added) : months == 0 ? (referral ? "1개월" : "계약") : months + "개월";
+				String step = "ADD".equals(cond) ? (manual ? (++added) + "회" : "추가 " + (++added)) : months == 0 ? (referral ? "1개월" : "계약") : months + "개월";
 				m.put("STEP", step);
 				m.put("REFERRAL", referral);
 				m.put("LABEL", str(b.get("BONUS_NM")) + (steps.size() > 1 ? " " + step : "")
 						+ (referral ? " (" + str(ds.get(0).get("STAFF_NM")) + ")" : ""));
 				m.put("PERSON_SQ", a.get("STAFF_SQ"));
+				m.put("DEF", "Y".equals(a.get("DEF")));
 				m.put("RECIPIENT_SQ", recipient);
 				m.put("MONTHS", months);
 				m.put("COND", s.get("COND"));
@@ -168,6 +178,94 @@ public final class BonusCalc {
 			}
 		}
 		return out;
+	}
+
+	/**
+	 * 반복 상여(KIND_CD=REPEAT, CYCLE_M 있음): 첫 단계(개월·조건·금액)를 주기마다 되풀이한다. REPEAT_CNT 가 비면 퇴사까지 —
+	 * 끝없는 회차를 다 만들지 않도록 퇴사일 또는 오늘부터 12개월 뒤까지만 만든다. 주기가 없으면 단계 목록 그대로
+	 */
+	static List<Map<String, Object>> expand(Map<String, Object> b, List<Map<String, Object>> steps, LocalDate base, List<Map<String, Object>> ds, LocalDate today) {
+		int cycle = num(b.get("CYCLE_M"));
+		if (!"REPEAT".equals(b.get("KIND_CD")) || cycle <= 0 || steps.isEmpty()) {
+			return steps;
+		}
+		int first = (Integer) steps.get(0).get("MONTHS"), cnt = num(b.get("REPEAT_CNT"));
+		LocalDate leave = PayCalc.date(ds.get(0).get("LEAVE_DT")), until = today.plusMonths(12);
+		if (leave != null && leave.isBefore(until)) until = leave;
+		List<Map<String, Object>> out = new ArrayList<>();
+		for (int k = 0; cnt <= 0 || k < cnt; k++) {
+			int mo = first + k * cycle;
+			if (k > 0 && (base.plusMonths(mo).isAfter(until) || mo > 1200)) break;
+			Map<String, Object> s = new HashMap<>(steps.get(0));
+			s.put("MONTHS", mo);
+			out.add(s);
+		}
+		return out;
+	}
+
+	/**
+	 * 켠 사람 = 켠 줄(이 사람만 끈 줄 OFF_YN=Y 은 뺀다) + 계약 형태 기본(TYPE_DEF)으로 켜진 사람(DEF=Y, FROM_YM = 그 형태를 기본으로 정한 달, AMT = 형태별 금액).
+	 * 기본은 사용 중인 본인 상여만, 지금 계약 형태(오늘 걸친 계약, 없으면 마지막 계약)로 본다. 기본으로 정하기 전에 퇴사한 사람은 뺀다
+	 */
+	public static List<Map<String, Object>> effective(List<Map<String, Object>> bonuses, List<Map<String, Object>> applies, List<Map<String, Object>> deploys, LocalDate today) {
+		java.util.Set<String> has = new java.util.HashSet<>();
+		List<Map<String, Object>> out = new ArrayList<>();
+		for (Map<String, Object> a : applies) {
+			has.add(a.get("BONUS_SQ") + ":" + a.get("STAFF_SQ"));
+			if (!"Y".equals(a.get("OFF_YN"))) out.add(a);
+		}
+		Map<String, List<Map<String, Object>>> byStaff = new LinkedHashMap<>();
+		for (Map<String, Object> d : deploys) {
+			byStaff.computeIfAbsent(str(d.get("STAFF_SQ")), k -> new ArrayList<>()).add(d);
+		}
+		for (Map<String, Object> b : bonuses) {
+			Map<String, String[]> def = typeDef(str(b.get("TYPE_DEF")));
+			if (def.isEmpty() || !"Y".equals(b.get("USE_YN")) || "REFERRER".equals(b.get("TARGET_CD"))) continue;
+			for (Map.Entry<String, List<Map<String, Object>>> e : byStaff.entrySet()) {
+				if (has.contains(b.get("BONUS_SQ") + ":" + e.getKey())) continue;
+				Map<String, Object> d0 = e.getValue().get(0);
+				String type = currentType(e.getValue(), today);
+				String[] d = def.get(type);
+				LocalDate leave = PayCalc.date(d0.get("LEAVE_DT"));
+				if (d == null || (leave != null && YearMonth.from(leave).toString().compareTo(d[1]) < 0)) continue;
+				Map<String, Object> v = new HashMap<>();
+				v.put("BONUS_SQ", b.get("BONUS_SQ"));
+				v.put("STAFF_SQ", d0.get("STAFF_SQ"));
+				v.put("STAFF_NM", d0.get("STAFF_NM"));
+				v.put("AMT", d[0].isEmpty() ? null : Long.parseLong(d[0]));
+				v.put("DEF", "Y");
+				v.put("FROM_YM", d[1]);
+				v.put("TYPE_CD", type);
+				out.add(v);
+			}
+		}
+		return out;
+	}
+
+	/** "REGULAR::2026-12,SPECIAL:300000:2026-12" → {형태: [금액(빈 값 = 기본), 시작달]}. 틀린 조각은 버린다 */
+	public static Map<String, String[]> typeDef(String s) {
+		Map<String, String[]> m = new LinkedHashMap<>();
+		for (String one : Objects.toString(s, "").split(",")) {
+			String[] p = one.trim().split(":", -1);
+			if (p.length == 3 && p[0].matches("[A-Z_]{1,20}") && p[1].matches("\\d{0,9}") && p[2].matches("\\d{4}-\\d{2}")) m.put(p[0], new String[] { p[1], p[2] });
+		}
+		return m;
+	}
+
+	/** 오늘 걸친 계약의 형태, 없으면 가장 늦게 시작한 계약의 형태 */
+	static String currentType(List<Map<String, Object>> ds, LocalDate today) {
+		Map<String, Object> last = null;
+		for (Map<String, Object> d : ds) {
+			LocalDate s = PayCalc.date(d.get("START_DT")), e = PayCalc.date(d.get("END_DT"));
+			if (s != null && !today.isBefore(s) && (e == null || !today.isAfter(e))) return str(d.get("EMP_TYPE_CD"));
+			if (s != null && (last == null || s.isAfter(PayCalc.date(last.get("START_DT"))))) last = d;
+		}
+		return last == null ? "" : str(last.get("EMP_TYPE_CD"));
+	}
+
+	private static int num(Object v) {
+		String s = str(v).trim();
+		return s.matches("\\d{1,4}") ? Integer.parseInt(s) : 0;
 	}
 
 	/** 받는 사람별로 묶는다 */

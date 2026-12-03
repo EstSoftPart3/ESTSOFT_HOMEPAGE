@@ -84,6 +84,10 @@ public interface BoDeployMapper {
 	public List<Map<String, Object>> selectReferralPaid();						//추천비 실제 지급 기록(KIND LINE·OUT·ACK)
 	public int saveBonusApply(Map<String, Object> param);						//BONUS_SQ, STAFF_SQ, AMT, REFERRER_SQ, EMPLY_ID
 	public int deleteBonusApply(Map<String, Object> param);
+	public int moveBonusApply(Map<String, Object> param);						//BONUS_SQ, STAFF_SQ → TO_SQ (인재추천 지급 방식 틀 바꾸기)
+	public int moveBonusAdj(Map<String, Object> param);
+	public int moveBonusStop(Map<String, Object> param);
+	public int updateBonusStopReason(Map<String, Object> param);				//BONUS_SQ, STAFF_SQ, MONTHS, REASON
 	public List<Map<String, Object>> selectBonusStops();						//회차 지급중지(사유)
 	public int insertBonusStop(Map<String, Object> param);						//BONUS_SQ, STAFF_SQ, MONTHS, REASON, EMPLY_ID
 	public int deleteBonusStop(Map<String, Object> param);						//BONUS_SQ, STAFF_SQ, MONTHS
