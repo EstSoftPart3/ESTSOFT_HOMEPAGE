@@ -9,6 +9,9 @@ import java.util.Map;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.ClientAnchor;
+import org.apache.poi.ss.usermodel.Comment;
+import org.apache.poi.ss.usermodel.Drawing;
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.HorizontalAlignment;
@@ -23,7 +26,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 /**
  * 화면이 보낸 표(시트 여러 장)를 엑셀로. 엑셀 기준 화면의 「⬇ 엑셀」 공통(서버 양식이 따로 없는 화면).
  * 입력 JSON: [{ name: 시트 이름, title: 맨 위 제목(없어도 됨), head: [머리글], rows: [[값]], sum: [합계 낼 칸 번호] }]
- * 숫자(JSON number)는 숫자 칸(천 단위 쉼표), 글자는 글자 칸이라 = 로 시작해도 수식으로 실행되지 않는다. 합계 줄만 SUM 수식.
+ * 숫자(JSON number)는 숫자 칸(천 단위 쉼표), 글자는 글자 칸이라 = 로 시작해도 수식으로 실행되지 않는다. 합계 줄만 수식.
+ * 칸 값 { v: 값, n: 메모 } = 칸에는 값만, 덧붙은 글은 엑셀 메모로(12/4 사용자: 금액 칸에는 금액만).
+ * 줄 대신 { grp: 묶음 이름 } = 묶음 머리줄, { sub: 소계 이름 } = 앞 묶음 머리줄부터 sum 칸 소계.
+ * 소계·합계는 SUBTOTAL(9) 라 합계가 소계를 다시 더하지 않는다.
  */
 public final class GridExcel {
 
@@ -43,7 +49,7 @@ public final class GridExcel {
 		if (sheets == null || sheets.isEmpty() || sheets.size() > 20) throw new IllegalArgumentException("시트가 없습니다.");
 		try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream bo = new ByteArrayOutputStream()) {
 			short fmt = wb.createDataFormat().getFormat("#,##0");
-			CellStyle head = wb.createCellStyle(), num = wb.createCellStyle(), txt = wb.createCellStyle(), sum = wb.createCellStyle(), title = wb.createCellStyle();
+			CellStyle head = wb.createCellStyle(), num = wb.createCellStyle(), txt = wb.createCellStyle(), sum = wb.createCellStyle(), title = wb.createCellStyle(), grp = wb.createCellStyle();
 			Font bold = wb.createFont();
 			bold.setBold(true);
 			head.setFont(bold);
@@ -55,6 +61,9 @@ public final class GridExcel {
 			sum.setFont(bold);
 			sum.setBorderTop(BorderStyle.THIN);
 			title.setFont(bold);
+			grp.setFont(bold);
+			grp.setFillForegroundColor(IndexedColors.LIGHT_TURQUOISE.getIndex());
+			grp.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 			for (CellStyle s : new CellStyle[] { head, num, txt }) { s.setBorderBottom(BorderStyle.HAIR); s.setBorderRight(BorderStyle.HAIR); }
 			java.util.Set<String> used = new java.util.HashSet<>();
 			for (Map<String, Object> s : sheets) {
@@ -79,28 +88,39 @@ public final class GridExcel {
 					put(hr, i, str(h.get(i)), head);
 					width[i] = len(str(h.get(i)));
 				}
-				for (List<Object> row : rows) {
+				List<Object> sumCols = (List<Object>) s.get("sum");
+				Drawing<?> dr = null;
+				int grpFrom = headRow + 1; // 지금 묶음의 첫 줄(0부터)
+				for (Object ro : rows) {
 					Row xr = sh.createRow(r++);
+					if (ro instanceof Map) {
+						Map<String, Object> m = (Map<String, Object>) ro;
+						if (m.containsKey("grp")) {
+							for (int i = 0; i < h.size(); i++) put(xr, i, i == 0 ? str(m.get("grp")) : "", grp);
+							grpFrom = r;
+						} else if (m.containsKey("sub")) {
+							totals(xr, str(m.get("sub")), sumCols, h.size(), grpFrom, r - 2, sum);
+						}
+						continue;
+					}
+					List<Object> row = (List<Object>) ro;
 					for (int i = 0; i < Math.min(row.size(), h.size()); i++) {
-						Object v = row.get(i);
+						Object v = row.get(i), note = null;
+						if (v instanceof Map) { note = ((Map<String, Object>) v).get("n"); v = ((Map<String, Object>) v).get("v"); }
 						if (v instanceof Number) put(xr, i, ((Number) v).doubleValue(), num);
 						else put(xr, i, str(v), txt);
 						width[i] = Math.max(width[i], v instanceof Number ? String.format("%,.0f", ((Number) v).doubleValue()).length() : len(str(v)));
+						if (note != null && !str(note).isEmpty()) {
+							if (dr == null) dr = sh.createDrawingPatriarch();
+							ClientAnchor a = wb.getCreationHelper().createClientAnchor();
+							a.setCol1(i + 1); a.setCol2(i + 4); a.setRow1(r - 1); a.setRow2(r + 2);
+							Comment cm = dr.createCellComment(a);
+							cm.setString(wb.getCreationHelper().createRichTextString(str(note)));
+							xr.getCell(i).setCellComment(cm);
+						}
 					}
 				}
-				List<Object> sumCols = (List<Object>) s.get("sum");
-				if (sumCols != null && !sumCols.isEmpty() && !rows.isEmpty()) {
-					Row sr = sh.createRow(r);
-					put(sr, 0, "합계", sum);
-					for (Object o : sumCols) {
-						int i = ((Number) o).intValue();
-						if (i <= 0 || i >= h.size()) continue;
-						String col = CellReference.convertNumToColString(i);
-						Cell c = sr.createCell(i);
-						c.setCellFormula("SUM(" + col + (headRow + 2) + ":" + col + r + ")");
-						c.setCellStyle(sum);
-					}
-				}
+				if (sumCols != null && !sumCols.isEmpty() && !rows.isEmpty()) totals(sh.createRow(r), "합계", sumCols, h.size(), headRow + 1, r - 1, sum);
 				sh.createFreezePane(0, headRow + 1);
 				for (int i = 0; i < width.length; i++) sh.setColumnWidth(i, Math.min(60, Math.max(6, width[i] + 2)) * 256);
 			}
@@ -108,6 +128,20 @@ public final class GridExcel {
 			return bo.toByteArray();
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
+		}
+	}
+
+	/** 소계·합계 줄: from~to 줄(0부터) 의 sum 칸을 SUBTOTAL(9) 로 */
+	private static void totals(Row sr, String label, List<Object> sumCols, int cols, int from, int to, CellStyle sum) {
+		put(sr, 0, label, sum);
+		if (sumCols == null || to < from) return;
+		for (Object o : sumCols) {
+			int i = ((Number) o).intValue();
+			if (i <= 0 || i >= cols) continue;
+			String col = CellReference.convertNumToColString(i);
+			Cell c = sr.createCell(i);
+			c.setCellFormula("SUBTOTAL(9," + col + (from + 1) + ":" + col + (to + 1) + ")");
+			c.setCellStyle(sum);
 		}
 	}
 
@@ -140,7 +174,8 @@ public final class GridExcel {
 		return out;
 	}
 
+	/** 엑셀에서 깨지는 그림 글자(이모지 등 BMP 밖·이음 글자)는 뺀다 */
 	private static String str(Object o) {
-		return o == null ? "" : o.toString();
+		return o == null ? "" : o.toString().replaceAll("[\\x{10000}-\\x{10FFFF}\\uFE0F\\u200D]", "").trim();
 	}
 }

@@ -20,7 +20,7 @@
 	// 표(시트 여러 장)를 서버에서 xlsx 로. sheets: [{ name, title, head: [], rows: [[]], sum: [칸 번호] }]. 숫자는 Number 로 넣어야 숫자 칸이 된다
 	function grid(sheets, name) {
 		var fd = new FormData();
-		fd.append('data', JSON.stringify(sheets));
+		fd.append('data', JSON.stringify(sheets, function(k, v) { return typeof v === 'string' ? clean(v) : v; }));
 		fd.append('name', name || 'excel');
 		return fetchXl('/admin/my/gridExcel.do', fd);
 	}
@@ -33,39 +33,64 @@
 		setTimeout(function() { URL.revokeObjectURL(a.href); }, 5000);
 	}
 
-	// 금액처럼 보이는 글자(1,234 · -5,000 · 12,000원 · 🧮 1,234)는 숫자로. 앞의 표시 기호(글자·숫자 아닌 것)만 떼고 본다
-	function cellVal(s) {
-		var m = /^[^0-9A-Za-z가-힣\-]*(-?[\d,]+)\s*원?$/.exec(s), t = m ? m[1] : '';
-		if (/^-?\d{1,3}(,\d{3})+$|^-?\d+$/.test(t) && t.replace(/[^\d]/g, '').length < 16 && !/^-?0\d/.test(t)) return Number(t.replace(/,/g, ''));
-		return s;
+	// 12/4 사용자: 엑셀에서 깨지거나 이상한 표시 기호(ⓘ ✎ ▸ ↕ — 이모지 …)는 뺀다. 글자·숫자·흔한 문장부호만 남기고, + 는 숫자 앞(+138.5%)만
+	function clean(s) {
+		return $.trim(String(s).replace(/[^\p{L}\p{N}\s.,\-\/~():%·'"&@#_=<>+?!*\[\]]/gu, ' ').replace(/Σ/g, '').replace(/\+(?!\d)/g, ' ').replace(/\s+/g, ' '));
+	}
+	// 금액처럼 보이는 글자는 숫자로. money(금액 칸)면 금액 뒤 글(합계 1,215,687 · -146,813 조정)은 메모로 → { v, n }, 금액이 없는 글만 있으면 빈 칸 + 메모
+	function cellVal(s, money) {
+		if (s === '' || /^\d{4}-\d{2}/.test(s) || /^[+-]?[\d.]+%$/.test(s)) return s;
+		var m = /^(-?\d{1,3}(?:,\d{3})+|-?\d+)(.*)$/.exec(s);
+		if (m) {
+			var tok = m[1], rest = $.trim(m[2]).replace(/^원\b\s*/, ''), n = Number(tok.replace(/,/g, ''));
+			var ok = tok.replace(/[^\d]/g, '').length < 16 && !/^-?0\d/.test(tok);
+			if (ok && !rest) return n;
+			if (ok && money && tok.indexOf(',') > 0 && !/^[\/%.\d]/.test(rest)) return { v: n, n: rest };
+		}
+		return money ? { v: '', n: s } : s;
 	}
 	function cellText(el, drop) {
 		var c = el.cloneNode(true);
 		$(c).find(drop || 'button.pl-sort, .th-sum, .sr-only, input, select, script, style').remove();
-		$(c).find('[hidden]').remove();
-		return $.trim($(c).text().replace(/[↕▲▼]/g, '').replace(/\s+/g, ' '));
+		$(c).find('[hidden], svg, i.fas, i.far, i.fa, .custom-switch, .custom-control-input').remove();
+		$(c).find('div, br, p, li').before(' ');
+		return clean($(c).text());
 	}
 
 	// 화면에 보이는 표를 그대로 시트로: 보이는 칸만, 머리글 안 합계(.th-sum)는 맨 아래 합계 줄로. opts.skip(tr) 이 true 면 그 줄 뺌
+	// 금액 칸(머리글이 오른쪽 정렬·dp-num 이거나 숫자 합계가 있는 칸)에는 금액만, 덧붙은 글은 엑셀 메모로.
+	// opts.group(tr) 을 주면 줄마다 묶음 이름 → 결과 keys, 합계는 화면 글자 대신 sum(칸 번호, 소계·합계 수식)으로
 	function table(sel, opts) {
 		opts = opts || {};
-		var $t = $(sel), keep = [], head = [], sumTxt = [], rows = [];
+		var $t = $(sel), keep = [], head = [], sumTxt = [], money = [], rows = [], keys = [];
 		$t.find('thead tr').last().children().each(function(i) {
 			if (!$(this).is(':visible') || $(this).attr('data-c') === '_ACT') return;
 			keep.push(i);
-			head.push(cellText(this));
-			var s = $(this).find('.th-sum').first();
-			sumTxt.push(s.length ? $.trim(s.text()) : '');
+			head.push(cellText(this, 'button, .th-sum, .sr-only, input, select, script, style'));
+			var s = $(this).find('.th-sum').first(), st = s.length ? clean(s.text()) : '';
+			sumTxt.push(st);
+			money.push($(this).is('.dp-num, .text-right, .num') || /^-?[\d,]+$/.test(st));
 		});
 		$t.find('tbody tr, tfoot tr').each(function() {
 			if (!$(this).is(':visible') || (opts.skip && opts.skip(this))) return;
 			var $c = $(this).children();
 			if ($c.length === 1 && $c.attr('colspan')) return; // 묶음 머리줄·빈 목록 안내
-			rows.push(keep.map(function(i) { return $c[i] ? cellVal(cellText($c[i])) : ''; }));
+			rows.push(keep.map(function(i, k) { return $c[i] ? cellVal(cellText($c[i]), money[k]) : ''; }));
+			if (opts.group) keys.push(opts.group(this) || '');
 		});
-		// 합계 줄: 화면 합계 글자를 그대로(사람·형태별로 한 번만 센 합계라 SUM 과 다를 수 있어서 화면 값을 쓴다)
-		if (sumTxt.some(Boolean)) rows.push(sumTxt.map(function(s, i) { return i === 0 && !s ? '합계' : cellVal(s); }));
-		return { head: head, rows: rows };
+		var sum = [];
+		sumTxt.forEach(function(s, i) { if (i && /^-?[\d,]+$/.test(s)) sum.push(i); });
+		// 합계 줄: 묶지 않으면 화면 합계 글자를 그대로(사람·형태별로 한 번만 센 합계라 SUM 과 다를 수 있어서 화면 값을 쓴다)
+		if (!opts.group && sumTxt.some(Boolean)) rows.push(sumTxt.map(function(s, i) { return i === 0 ? '합계' : cellVal(s); }));
+		return { head: head, rows: rows, keys: keys, sum: sum };
+	}
+	// table(…, { group }) 결과를 묶음 순서(order, 없으면 처음 나온 순서)대로: 묶음 머리줄(■ 이름 N줄) · 줄들 · 소계
+	function grouped(t, order) {
+		var by = {}, seen = [];
+		t.rows.forEach(function(r, i) { var k = t.keys[i]; if (!by[k]) { by[k] = []; seen.push(k); } by[k].push(r); });
+		var ks = (order || []).filter(function(k) { return by[k]; }).concat(seen.filter(function(k) { return (order || []).indexOf(k) < 0; })), out = [];
+		ks.forEach(function(k) { out.push({ grp: '■ ' + (k || '기타') + ' ' + by[k].length + '줄' }); out = out.concat(by[k]); out.push({ sub: (k || '기타') + ' 소계' }); });
+		return out;
 	}
 
 	function download(spec) {
@@ -173,5 +198,5 @@
 	function payAuto(ym) { auto(SPECS.tax(ym)); auto(SPECS.p4h(ym)); }
 	function tradeAuto(ym) { auto(SPECS.sale(ym)); auto(SPECS.buy(ym)); }
 
-	window.xlDrive = { fetch: fetchXl, grid: grid, save: save, table: table, download: download, open: open, buttons: buttons, auto: auto, upload: upload, specs: SPECS, payAuto: payAuto, tradeAuto: tradeAuto };
+	window.xlDrive = { fetch: fetchXl, grid: grid, save: save, table: table, grouped: grouped, clean: clean, download: download, open: open, buttons: buttons, auto: auto, upload: upload, specs: SPECS, payAuto: payAuto, tradeAuto: tradeAuto };
 })();

@@ -498,7 +498,7 @@
 
 	// 보이는 표를 그대로 엑셀로(접은 칸은 빠진다, 합계 줄 포함). 「☁ 드라이브」도 같은 파일
 	var XL_TRADE = { screen: 'XL_TRADE', title: '매출·매입 현황', ym: function() { return ym; }, name: function() { return '이에스티_' + ym + '_매출매입현황'; },
-		file: function() { var t = xlDrive.table('#ta'); return xlDrive.grid([{ name: '매출매입 ' + ym, title: moment(ym + '-01').format('YYYY년 M월') + ' 매출·매입 현황', head: t.head, rows: t.rows }], XL_TRADE.name()); } };
+		file: function() { var $ta = $('#ta'), cls = $ta.attr('class'), t; $ta.removeClass(BANDS.map(function(b) { return 'hide-' + b[0]; }).join(' ')); try { t = xlDrive.table('#ta'); } finally { $ta.attr('class', cls); } return xlDrive.grid([{ name: '매출매입 ' + ym, title: moment(ym + '-01').format('YYYY년 M월') + ' 매출·매입 현황', head: t.head, rows: t.rows }], XL_TRADE.name()); } };
 
 	$(function() {
 		$('#ym').val(ym).on('change', function() { if (this.value) { ym = this.value; load(); } });

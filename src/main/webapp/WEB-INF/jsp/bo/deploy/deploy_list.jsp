@@ -458,11 +458,25 @@
 	// 「⬇ 엑셀」·「☁ 드라이브」: 지금 보이는 표(칸 순서·거르기·합계) 그대로. 투입 현황 탭의 표 보기에서만
 	var XL_MAIN = { screen: PAY_MODE ? 'XL_PAY' : 'XL_DEPLOY', title: PAY_MODE ? '급여관리' : '투입현황', ym: function() { return ym; },
 		name: function() { return '이에스티_' + ym.substring(0, 4) + '년_' + (PAY_MODE ? '급여관리' : '투입현황') + '_' + Number(ym.substring(5)) + '월'; },
+		// 12/4 사용자: 계약 형태별 묶음 + 소계, 접힌 줄(다른 계약)·급여 칸·급여 칸 묶음은 모두 펼친 채로 받는다(받은 뒤 화면은 그대로)
 		file: function() {
 			if (!mainPage() || view !== 'table' || !$('#dpBody').is(':visible')) return Promise.reject(new Error('투입 현황 탭의 「표」 보기에서 받을 수 있습니다.'));
-			var t = xlDrive.table($('#dpBody').closest('table'));
-			return xlDrive.grid([{ name: (PAY_MODE ? '급여 ' : '투입 ') + ym, title: moment(ym + '-01').format('YYYY년 M월') + ' ' + (PAY_MODE ? '급여관리' : '투입현황') + (pay.closed ? '' : ' (마감 전 값)'), head: t.head, rows: t.rows }], XL_MAIN.name());
+			var keep = { all: xlOpenAll, po: payOpen, pb: payBand }, t;
+			xlOpenAll = true; payOpen = !!(data && data.canPay); payBand = {};
+			payCols().forEach(function(c) { if (c[3]) payBand[c[3][0]] = true; });
+			try { render(); t = xlDrive.table($('#dpBody').closest('table'), { group: function(tr) { return $(tr).attr('data-xg'); } }); }
+			finally { xlOpenAll = keep.all; payOpen = keep.po; payBand = keep.pb; render(); }
+			var order = CHIPS.map(function(c) { return c[1]; }).concat(['내근직', '휴직중', '대기중', '투입예정', '퇴사자', '퇴직금']);
+			return xlDrive.grid([{ name: (PAY_MODE ? '급여 ' : '투입 ') + ym, title: moment(ym + '-01').format('YYYY년 M월') + ' ' + (PAY_MODE ? '급여관리' : '투입현황') + (pay.closed ? '' : ' (마감 전 값)'), head: t.head, rows: xlDrive.grouped(t, order), sum: t.sum }], XL_MAIN.name());
 		} };
+	var xlOpenAll = false; // 엑셀 받는 동안만 true: 모든 사람의 다른 계약 줄을 편다
+	// 엑셀 묶음 이름: 계약 형태(형태 칩 이름), 내근·휴직·대기·투입예정 줄은 그 이름
+	function xlGroupOf(g) {
+		var k = { OFFICE: '내근직', REST: '휴직중', IDLE: '대기중', FUTURE: '투입예정', LEAVE: '퇴사자' }[g.kind];
+		if (k) return k;
+		var c = CHIPS.filter(function(c) { return c[0] === chipOf(effType(g.top)); })[0];
+		return c ? c[1] : '기타';
+	}
 
 	function load(after) {
 		hrPost('/admin/deploy/deployListData.do', {}, function(res) {
@@ -1546,13 +1560,14 @@
 		if (!groups.length) boEmpty($b, moment(ym + '-01').format('YYYY년 M월') + '에 걸친 투입이 없습니다. 체크나 기준월을 바꿔 보세요.');
 		groups.forEach(function(g) {
 			var open = isOpen(g);
-			g.rows.forEach(function(r, i) { if (!i || open) $b.append(viewRow(r, g, i > 0).toggleClass('dp-dup', g.rows.length > 1)); });
-			sevOf(g.top.STAFF_SQ).forEach(function(s) { $b.append(sevRow(s)); });
+			var xg = xlGroupOf(g);
+			g.rows.forEach(function(r, i) { if (!i || open) $b.append(viewRow(r, g, i > 0).toggleClass('dp-dup', g.rows.length > 1).attr('data-xg', xg)); });
+			sevOf(g.top.STAFF_SQ).forEach(function(s) { $b.append(sevRow(s).attr('data-xg', xg)); });
 		});
 		// 이 달 투입이 아예 없는 사람의 퇴직금(급여 줄 없이 퇴직금만)은 맨 아래에. 검색어는 이름으로
 		var all = {}, q = $.trim($('#keyword').val() || '');
 		monthGroups(true).forEach(function(g) { all[g.top.STAFF_SQ] = 1; });
-		(pay.sev || []).filter(function(s) { return !all[s.STAFF_SQ] && (!q || String(s.STAFF_NM).indexOf(q) >= 0); }).forEach(function(s) { $b.append(sevRow(s)); });
+		(pay.sev || []).filter(function(s) { return !all[s.STAFF_SQ] && (!q || String(s.STAFF_NM).indexOf(q) >= 0); }).forEach(function(s) { $b.append(sevRow(s).attr('data-xg', '퇴직금')); });
 		arrangeAll();
 		fitScroll();
 	}
@@ -1858,7 +1873,7 @@
 
 	// 같은 달 다른 계약 줄은 기본으로 접고, 성명 앞 작은 화살표로 사람별로 편다
 	var openDup = {};
-	function isOpen(g) { return !!openDup[g.top.STAFF_SQ]; }
+	function isOpen(g) { return xlOpenAll || !!openDup[g.top.STAFF_SQ]; }
 
 	// 다른 계약이 있으면 성명 앞에 ▸/▾. 마우스를 올리면 건별 기간과 사이 공백일
 	function dupArrow(g) {
