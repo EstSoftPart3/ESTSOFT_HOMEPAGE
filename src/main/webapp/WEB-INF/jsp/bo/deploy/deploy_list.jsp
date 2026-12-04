@@ -463,23 +463,47 @@
 		// 12/4 사용자: 계약 형태별 묶음 + 소계, 접힌 줄(다른 계약)·급여 칸·급여 칸 묶음은 모두 펼친 채로 받는다(받은 뒤 화면은 그대로)
 		file: function() {
 			if (!mainPage() || view !== 'table' || !$('#dpBody').is(':visible')) return Promise.reject(new Error('투입 현황 탭의 「표」 보기에서 받을 수 있습니다.'));
-			var keep = { all: xlOpenAll, po: payOpen, pb: payBand }, t;
+			var keep = { all: xlOpenAll, po: payOpen, pb: payBand }, t, st = [];
 			xlOpenAll = true; payOpen = !!(data && data.canPay); payBand = {};
 			payCols().forEach(function(c) { if (c[3]) payBand[c[3][0]] = true; });
-			try { render(); t = xlDrive.table($('#dpBody').closest('table'), { group: function(tr) { return $(tr).attr('data-xg'); } }); }
+			// 줄마다 정산 종류별 값(정산 칸에 실어 둔 것)도 같이 읽는다 — 표를 다시 그리면 사라지므로 표를 읽는 동안에
+			try { render(); t = xlDrive.table($('#dpBody').closest('table'), { group: function(tr) { st.push($(tr).children('[data-c="P__SETTLE"]').data('settle') || null); return $(tr).attr('data-xg'); } }); }
 			finally { xlOpenAll = keep.all; payOpen = keep.po; payBand = keep.pb; render(); }
+			var ded = xlDedCols(t, st);
 			// 계산 칸은 수식으로(서버 급여 계산과 같은 식: 실지급 = 지급계 − 공제계, 영업이익 = 실매출 − 지급계 − 기타 − 수수료 − 회사부담 − 퇴직적립). 화면 값과 다른 줄은 값 그대로 + 메모
 			var P = function(list, sg) { return list.map(function(x) { return sg + 'P_' + x[0]; }); };
-			xlDrive.formulas(t, { P_PAY_TOTAL: ['+P_BASE_AMT'].concat(P(PAY_ALLOW, '+')), P_DED_TOTAL: P(PAY_DED, '+'), P_NET: ['+P_PAY_TOTAL', '-P_DED_TOTAL'],
+			xlDrive.formulas(t, { P_PAY_TOTAL: ['+P_BASE_AMT'].concat(P(PAY_ALLOW, '+')), P_DED_TOTAL: P(ded || PAY_DED, '+'), P_NET: ['+P_PAY_TOTAL', '-P_DED_TOTAL'],
 				P_PROFIT: ['+P_REAL_SALE', '-P_PAY_TOTAL', '-P_BUY', '-P_FEE', '-P_COMPANY', '-P_RETIRE_ACC'] });
 			var order = CHIPS.map(function(c) { return c[1]; }).concat(['내근직', '휴직중', '대기중', '투입예정', '퇴사자', '퇴직금']);
 			// 12/4 사용자: 수당·공제·손익 칸 묶음마다 바탕색(머리글은 진하게), 대기중 사람 줄은 줄 전체 회색, 성명까지 틀고정
-			var BAND = { a: ['#e7f5ff', '#a5d8ff'], d: ['#fff0f6', '#fcc2d7'], p: ['#ebfbee', '#b2f2bb'] }, bandOf = function(k) { var c = payCols().filter(function(c) { return c[0] === k; })[0]; return c && BAND[c[2]] ? BAND[c[2]] : null; };
+			var BAND = { a: ['#e7f5ff', '#a5d8ff'], d: ['#fff0f6', '#fcc2d7'], p: ['#ebfbee', '#b2f2bb'] }, bandOf = function(k) { var c = payCols().filter(function(c) { return c[0] === k; })[0]; return c && BAND[c[2]] ? BAND[c[2]] : /^P_\w+_SETTLE$/.test(k) ? BAND.d : null; };
 			var headBg = t.cols.map(function(k) { var b = bandOf(k); return b ? b[1] : ''; });
 			xlDrive.paint(t, t.cols.map(function(k) { var b = bandOf(k); return b ? b[0] : null; }), function(i) { return t.keys[i] === '대기중' ? '#dee2e6' : null; });
 			return xlDrive.grid([{ name: (PAY_MODE ? '급여 ' : '투입 ') + ym, title: moment(ym + '-01').format('YYYY년 M월') + ' ' + (PAY_MODE ? '급여관리' : '투입현황') + (pay.closed ? '' : ' (마감 전 값)'), head: t.head, headBg: headBg, freeze: t.cols.indexOf('STAFF_NM') + 1, rows: xlDrive.grouped(t, order), sum: t.sum }], XL_MAIN.name());
 		} };
 	var xlOpenAll = false; // 엑셀 받는 동안만 true: 모든 사람의 다른 계약 줄을 편다
+	// 엑셀 공제 칸 순서(12/4 사용자: 세무 대장에 복사·붙여넣기하므로 이 순서 그대로). 정산은 종류별 칸. 국민연금·고용보험 정산은 그 달에 값이 있을 때만 맨 뒤에
+	var XL_DED = [['NP_AMT', '국민연금'], ['HI_AMT', '건강보험'], ['EI_AMT', '고용보험'], ['LTC_AMT', '장기요양'], ['IT_AMT', '소득세'], ['LIT_AMT', '지방소득세'], ['HI_SETTLE', '건보정산'],
+		['LTC_SETTLE', '장기요양정산'], ['ACC_AMT', '산재'], ['MUTUAL_AMT', '상조회비'], ['ETC_DED', '기타공제'], ['IT_SETTLE', '소득세정산'], ['LIT_SETTLE', '지방소득정산']];
+	// 화면 표(t)의 공제 칸들을 XL_DED 순서로 바꿔 끼운다. st[줄] = 정산 종류별 값(정산 칸 없는 줄은 null → 빈 칸). 공제 칸이 안 보이면 그대로(null)
+	function xlDedCols(t, st) {
+		var dedKeys = PAY_DED.map(function(x) { return 'P_' + x[0]; }), at = t.cols.map(function(k, i) { return dedKeys.indexOf(k) >= 0 ? i : -1; }).filter(function(i) { return i >= 0; });
+		if (t.cols.indexOf('P__SETTLE') < 0 || !at.length) return null;
+		var list = XL_DED.concat([['NP_SETTLE', '국민연금정산'], ['EI_SETTLE', '고용보험정산']].filter(function(x) { return st.some(function(s) { return s && s[x[0]]; }); }));
+		var spec = [];
+		t.cols.forEach(function(k, i) {
+			if (i === at[0]) list.forEach(function(x) { var oi = t.cols.indexOf('P_' + x[0]); spec.push(oi >= 0 ? { i: oi } : { k: x[0], nm: x[1] }); });
+			if (dedKeys.indexOf(k) < 0) spec.push({ i: i });
+		});
+		var sum = spec.map(function(x, j) { return x.k || t.sum.indexOf(x.i) >= 0 ? j : -1; }).filter(function(j) { return j >= 0; });
+		t.head = spec.map(function(x) { return x.k ? x.nm : t.head[x.i]; });
+		t.cols = spec.map(function(x) { return x.k ? 'P_' + x.k : t.cols[x.i]; });
+		t.rows = t.rows.map(function(r, ri) { return spec.map(function(x) { return x.k ? (st[ri] ? Number(st[ri][x.k] || 0) : '') : r[x.i]; }); });
+		t.sum = sum;
+		// 칸 이름은 주신 이름대로(화면 머리글과 다른 것: 건보정산 등)
+		list.forEach(function(x) { var j = t.cols.indexOf('P_' + x[0]); if (j >= 0) t.head[j] = x[1]; });
+		return list;
+	}
 	// 엑셀 묶음 이름: 계약 형태(형태 칩 이름), 내근·휴직·대기·투입예정 줄은 그 이름
 	function xlGroupOf(g) {
 		var k = { OFFICE: '내근직', REST: '휴직중', IDLE: '대기중', FUTURE: '투입예정', LEAVE: '퇴사자' }[g.kind];

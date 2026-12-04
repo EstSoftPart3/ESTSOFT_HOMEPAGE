@@ -81,6 +81,8 @@ var DP_DED = [['NP_AMT', '국민연금'], ['HI_AMT', '건강보험'], ['LTC_AMT'
 var DP_SETTLE = [['NP_SETTLE', '국민연금'], ['HI_SETTLE', '건강보험'], ['EI_SETTLE', '고용보험'], ['LTC_SETTLE', '장기요양'], ['IT_SETTLE', '소득세'], ['LIT_SETTLE', '지방소득세']];
 function dpSettleSum(o) { return DP_SETTLE.reduce(function(s, x) { return s + Number(o[x[0]] || 0); }, 0); }
 function dpSettleCell($td, o, key, who, locked, saved) {
+	// 엑셀에서 정산을 종류별 칸으로 나눌 때 읽는 값(12/4)
+	$td.data('settle', DP_SETTLE.reduce(function(m, s) { m[s[0]] = Number(o[s[0]] || 0); return m; }, {}));
 	DP_SETTLE.forEach(function(s) {
 		var v = Number(o[s[0]] || 0);
 		if (!v) return;
