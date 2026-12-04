@@ -1318,8 +1318,9 @@ public class BoPayrollService {
 			boolean salaried = PayCalc.isSalaried(type);
 			// 본인 계약이 있는 사람의 기타계약·외부 몫은 업체에 주는 돈: 급여(기본)가 아니라 기타(BUY)·수수료(FEE)로 영업이익에서만 뺀다
 			boolean hasOwn = ds.stream().anyMatch(d -> PayCalc.isOwn(str(d.get("DEPLOY_TYPE"))));
-			long buy = 0, fee = 0;
+			long buy = 0, fee = 0, ownSale = 0;
 			for (Map<String, Object> d : ds) {
+				if (PayCalc.isOwn(str(d.get("DEPLOY_TYPE"))) || str(d.get("DEPLOY_TYPE")).isEmpty()) ownSale += n(d.get("REAL_SALE"));
 				sale += n(d.get("REAL_SALE"));
 				days += n(d.get("WORK_DAYS"));
 				totalDays = n(d.get("TOTAL_DAYS"));
@@ -1373,6 +1374,17 @@ public class BoPayrollService {
 				buy += pay;
 				payCost = 0;
 			}
+			// 본인 계약 줄에 보일 몫(12/4 사용자: 업체 몫 계약 줄의 지급계와 기타·수수료가 두 번 보이지 않게). 업체 몫 줄 금액은 그 줄 지급계로만
+			long lineBuy = 0, lineFee = 0;
+			for (Map<String, Object> d : ds) {
+				if (Boolean.TRUE.equals(d.get("LINE"))) {
+					if (PayCalc.isFee(str(d.get("DEPLOY_TYPE")))) lineFee += n(d.get("PAY_TOTAL"));
+					else lineBuy += n(d.get("PAY_TOTAL"));
+				}
+			}
+			r.put("OWN_BUY", buy - lineBuy);
+			r.put("OWN_FEE", fee - lineFee);
+			r.put("OWN_SALE", ownSale);
 			r.put("BUY", buy);
 			r.put("FEE", fee);
 			// 투입현황에서 내근직으로 켠 건만 있는 사람(임원·내근)은 엑셀처럼 영업이익에서 뺀다. 급여·공제는 그대로

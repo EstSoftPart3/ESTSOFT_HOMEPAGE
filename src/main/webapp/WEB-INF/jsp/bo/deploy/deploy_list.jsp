@@ -703,7 +703,7 @@
 		var ds = r.DETAILS || [], own = ds.filter(function(d) { return PAY_OWN.indexOf(d.DEPLOY_TYPE) >= 0; }), other = ds.filter(function(d) { return d.DEPLOY_TYPE && PAY_OWN.indexOf(d.DEPLOY_TYPE) < 0; });
 		if (!own.length || !other.length) return null;
 		var m = { by: {} }, num = function(v) { return Number(v || 0); };
-		m.by[own[0].DEPLOY_SQ] = { NET: num(r.NET), PROFIT: own.reduce(function(s, d) { return s + num(d.REAL_SALE); }, 0) - num(r.PAY_TOTAL) - num(r.COMPANY) - num(r.RETIRE_ACC) };
+		m.by[own[0].DEPLOY_SQ] = { NET: num(r.NET), PROFIT: own.reduce(function(s, d) { return s + num(d.REAL_SALE); }, 0) - num(r.PAY_TOTAL) - num(r.COMPANY) - num(r.RETIRE_ACC) - num(r.OWN_BUY) - num(r.OWN_FEE) };
 		// 업체 몫 줄은 그 줄의 지급계·공제계로(서버가 LINE 줄에 PAY_TOTAL·NET 을 붙인다)
 		other.forEach(function(d) { var lp = d.PAY_TOTAL === undefined ? num(d.BASE_AMT) : num(d.PAY_TOTAL); m.by[d.DEPLOY_SQ] = { NET: d.NET === undefined ? lp : num(d.NET), PROFIT: num(d.REAL_SALE) - lp }; });
 		m.NET = num(r.NET) + other.reduce(function(s, d) { return s + m.by[d.DEPLOY_SQ].NET; }, 0);
@@ -798,12 +798,14 @@
 		else if (part) m = {};
 		// 본인 계약도 있는 사람의 업체 몫 줄(P4H 칩만 켠 때 등): 그 계약 줄의 급여 칸(계약마다 한 줄)
 		if (r && part && top && PAY_OWN.indexOf(top.EMP_TYPE_CD) < 0) return lineCells(sq, top, part, m);
+		var lined = !!payParts(sq); // 업체 몫 계약 줄이 따로 있으면 이 줄의 실매출·기타·수수료는 본인 몫만(그 줄 금액은 그 줄 지급계로)
 		return payCols().map(function(c) {
 			var k = c[0], f = k.substring(2), $td = $('<td class="dp-pay">').attr('data-c', k).addClass(c[2] || '');
 			if (!r) return $td;
+			if (lined && (f === 'BUY' || f === 'FEE' || f === 'REAL_SALE')) return $td.addClass('dp-num').text(dpWon(r[f === 'REAL_SALE' ? 'OWN_SALE' : 'OWN_' + f]));
 			if (part && (k === 'P_NET' || k === 'P_PROFIT')) return partCell($td, part[f], m[f]);
 			if (k === 'P_TOG') return $td.append(payslipBtn(r));
-			if (k === 'P_DAYS') { var own = r.DETAILS.filter(function(x) { return PAY_OWN.indexOf(x.DEPLOY_TYPE) >= 0; }); return daysCell($td, unionDays(own, ym), own.length ? Number(own[0].TOTAL_DAYS) || 0 : 0, '대기'); }
+			if (k === 'P_DAYS') { var own = r.DETAILS.filter(function(x) { return PAY_OWN.indexOf(x.DEPLOY_TYPE) >= 0; }); if (!own.length) own = r.DETAILS; /* P4H·외부 계약만 있는 사람은 그 계약 일수(12/4: 「대기」로 보이던 것) */ return daysCell($td, unionDays(own, ym), own.length ? Number(own[0].TOTAL_DAYS) || 0 : 0, '대기'); }
 			if (k === 'P_DELTA') return $td.addClass('dp-num').text(r.DELTA_PCT === undefined ? '' : (r.DELTA_PCT > 0 ? '+' : '') + r.DELTA_PCT + '%').toggleClass('text-danger', Math.abs(r.DELTA_PCT || 0) >= 10);
 			if (k === 'P_PROFIT') return r.OFFICE ? $td.addClass('dp-num text-muted').attr('title', '내근직은 영업이익에서 뺍니다').text('내근 제외') : $td.addClass('dp-num font-weight-bold').toggleClass('text-danger', Number(r.PROFIT) < 0).text(dpWon(r.PROFIT));
 			if (k === 'P_FLAG') return payFlags($td, r);
@@ -883,7 +885,9 @@
 	function claimCell($td, r) {
 		var gov = Number(r.CLAIM_AMT), led = Number(r.NET || 0) - gov, open = function(e) { e.stopPropagation(); claimPopup(r); };
 		var tip = '실지급 ' + dpWon(r.NET) + ' = 나라 지원금 ' + dpWon(gov) + ' + 급여대장 차인지급 ' + dpWon(led) + ' (누르면 계산법)';
-		return $td.addClass('dp-claim-cell').append(document.createTextNode(dpWon(r.NET)),$('<div class="dp-claim-chips">').append(
+		// 엑셀: 칩은 빼고(xl-drive) 이 숨은 글이 실지급 칸 메모로 간다
+		var kind = /^배우자/.test(r.CLAIM_HOW) ? '배우자 출산휴가' : '출산휴가';
+		return $td.addClass('dp-claim-cell').append(document.createTextNode(dpWon(r.NET)), $('<span style="display:none">').text(' ' + kind + ': 나라 지원금(대위신청) ' + dpWon(gov) + ' / 급여대장 차인지급 ' + dpWon(led)),$('<div class="dp-claim-chips">').append(
 			$('<button type="button" class="dp-chip gov">').text('🏛 ' + dpWon(gov)).attr({ title: tip, 'aria-label': r.STAFF_NM + ' 나라 지원금 ' + dpWon(gov) + ' 계산법 보기' }).on('click', open),
 			$('<button type="button" class="dp-chip led">').text('📄 ' + dpWon(led)).attr({ title: tip, 'aria-label': r.STAFF_NM + ' 급여대장 차인지급 ' + dpWon(led) + ' 계산법 보기' }).on('click', open)));
 	}
@@ -1686,7 +1690,9 @@
 				var lines = vis.filter(function(x) { return PAY_OWN.indexOf(x.EMP_TYPE_CD) < 0; }).map(function(x) { return lineOf(sq, x); }).filter(Boolean);
 				if (lineField) return s + (own ? val(r) : 0) + lines.reduce(function(t, d) { return t + val(d); }, 0);
 				// 손익 칸(실매출·기타·수수료·회사부담·퇴직적립)은 사람 단위. 업체 몫 줄만 보이면 그 줄 실매출만
-				return s + (own ? val(r) : f === 'REAL_SALE' ? lines.reduce(function(t, d) { return t + Number(d.REAL_SALE || 0); }, 0) : 0);
+				// 실매출은 보이는 줄 몫끼리(본인 + 업체 몫 줄), 기타·수수료는 본인 몫만(업체 몫 금액은 그 줄 지급계에 들어 있음)
+				var ownV = f === 'REAL_SALE' ? Number(r.OWN_SALE || 0) : f === 'BUY' || f === 'FEE' ? Number(r['OWN_' + f] || 0) : val(r);
+				return s + (own ? ownV : 0) + (f === 'REAL_SALE' ? lines.reduce(function(t, d) { return t + Number(d.REAL_SALE || 0); }, 0) : 0);
 			}, 0);
 		}
 	}
@@ -1791,7 +1797,7 @@
 		// 사람 단위 칸은 윗줄에만, └ 줄은 빈 칸(줄을 합치면 공통 틀고정이 꺼져서 rowspan 을 쓰지 않는다)
 		visibleCols().forEach(function(c) {
 			var $td = $('<td>').attr('data-c', c[0]), v = r[c[0]];
-			if (PERSON.indexOf(c[0]) >= 0 && child) { $tr.append($td); return; }
+			if (PERSON.indexOf(c[0]) >= 0 && child) { $tr.append(xlOpenAll && c[0] === 'STAFF_NM' ? $td.text(r.STAFF_NM) : $td); return; } // 엑셀은 └ 줄이 다른 묶음으로 가므로 이름을 채운다
 			if (c[0] === 'PRJ_NM' && !child && (g.kind === 'REST' || g.kind === 'IDLE')) statusCell($td, g, r);
 			else if (r.PSEUDO && (EDIT[c[0]] || c[0] === 'REAL_SALE')) $td.text(''); // 대기중 사람: 그 달 투입 건이 없으니 고칠 칸도 없다
 			else if (c[0] === 'REAL_SALE') realSaleCell($td, r);
