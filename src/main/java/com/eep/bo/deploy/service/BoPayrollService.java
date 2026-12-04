@@ -351,6 +351,7 @@ public class BoPayrollService {
 			raw.forEach(r -> { if (bySq.containsKey(String.valueOf(r.get("STAFF_SQ")))) r.put("UNPAID", bySq.get(String.valueOf(r.get("STAFF_SQ")))); });
 		}
 		List<Map<String, Object>> rows = derive(raw, mapper.selectPayrollDetails(one("YM", ym)));
+		claims(ym, rows);
 		// 정규 자동 공제 근거(🧮 말풍선)와 소득세 가족·자녀 수
 		Map<String, int[]> ti = taxInfo.all();
 		rows.stream().filter(r -> REG_DED.equals(r.get("DED_AUTO"))).forEach(r -> {
@@ -411,6 +412,24 @@ public class BoPayrollService {
 		String payDt = mapper.selectPayDate(q);
 		out.put("PAY_DT", payDt != null && !payDt.isEmpty() ? payDt : YearMonth.parse(ym).plusMonths(1).atDay(15).toString()); // 따로 정하지 않으면 익월 15일
 		return out;
+	}
+
+	/**
+	 * 출산휴가 나라 청구(12/4): 그 달 유급 출산휴가(본인·배우자)가 있는 줄에 CLAIM_AMT(나라 청구)·CLAIM_HOW(계산법)를 붙인다.
+	 * 급여는 그대로 실지급(PAY_TOTAL)하고, 나라 지원분은 비과세라 급여대장에는 실지급 − 나라 청구만 적힌다. 통상임금 = 그 달 월 급여(COST_PRICE)
+	 */
+	void claims(String ym, List<Map<String, Object>> rows) {
+		Map<String, Map<String, Object>> b = vacations.births(ym);
+		if (b.isEmpty()) return;
+		for (Map<String, Object> r : rows) {
+			Map<String, Object> v = b.get(String.valueOf(r.get("STAFF_SQ")));
+			if (v == null) continue;
+			boolean spouse = com.eep.bo.staff.service.StaffVacationService.SPOUSE_BIRTH.equals(v.get("VAC_CD"));
+			long wage = n(r.get("COST_PRICE"));
+			int before = (int) n(v.get("BEFORE")), days = (int) n(v.get("DAYS"));
+			r.put("CLAIM_AMT", PayCalc.birthClaim(spouse, wage, before, days)[1]);
+			r.put("CLAIM_HOW", PayCalc.birthClaimHow(spouse, wage, before, days, str(v.get("FROM")), str(v.get("TO")), n(r.get("PAY_TOTAL"))));
+		}
 	}
 
 	/**
@@ -1625,7 +1644,9 @@ public class BoPayrollService {
 			byName.computeIfAbsent(str(s.get("STAFF_NM")), k -> new ArrayList<>()).add(s.get("STAFF_SQ"));
 		}
 		Map<Object, Map<String, Object>> pays = new HashMap<>();
-		derive(mapper.selectPayrollRows(one("YM", ym)), mapper.selectPayrollDetails(one("YM", ym))).forEach(r -> pays.put(String.valueOf(r.get("STAFF_SQ")), r));
+		List<Map<String, Object>> payRows = derive(mapper.selectPayrollRows(one("YM", ym)), mapper.selectPayrollDetails(one("YM", ym)));
+		claims(ym, payRows);
+		payRows.forEach(r -> pays.put(String.valueOf(r.get("STAFF_SQ")), r));
 		for (Map<String, Object> r : rows) {
 			Object staff = codes.get(r.get("SRC_CD") + "/" + r.get("LEDGER_CD"));
 			List<Object> same = byName.get(str(r.get("LEDGER_NM")));
@@ -1635,6 +1656,8 @@ public class BoPayrollService {
 			r.put("STAFF_SQ", staff);
 			Map<String, Object> pay = staff == null ? null : pays.get(String.valueOf(staff));
 			r.put("SYSTEM_PAY", pay == null ? null : pay.get("PAY_TOTAL"));
+			r.put("CLAIM_AMT", pay == null ? null : pay.get("CLAIM_AMT")); // 출산휴가 나라 청구: 대장 지급 = 실지급 − 청구
+			r.put("CLAIM_HOW", pay == null ? null : pay.get("CLAIM_HOW"));
 			// 사업소득대장(특고): 자동 계산과 다른 공제 칸
 			if (!PayLedgerParser.KIND_PAY.equals(r.get("SRC_CD"))) {
 				long[] sd = PayCalc.freelanceDed(pay == null ? "SPECIAL" : str(pay.get("EMP_TYPE_CD")), n(r.get("LEDGER_PAY")));

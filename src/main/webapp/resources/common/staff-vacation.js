@@ -6,7 +6,7 @@
 (function() {
 	// 종류: 공통코드 HR_VAC_TYPE 이 있으면 그것, 없으면 기본값(StaffVacationService.TYPES 와 같게). 세 번째는 기본 유급 여부
 	var DEF = [['ANNUAL', '연차', 'Y'], ['HALF', '반차', 'Y'], ['SICK', '병가', 'Y'], ['FAMILY', '경조', 'Y'], ['PERSONAL', '개인사유', 'N'],
-		['MATERNITY', '출산휴가', 'Y'], ['PARENTAL', '육아휴직', 'N'], ['LEAVE', '무급휴직', 'N'], ['ETC', '기타', 'N']];
+		['MATERNITY', '출산휴가', 'Y'], ['SPOUSE_BIRTH', '배우자 출산휴가', 'Y'], ['PARENTAL', '육아휴직', 'N'], ['LEAVE', '무급휴직', 'N'], ['ETC', '기타', 'N']];
 	function types() {
 		var codes = typeof hrAllCodes === 'function' ? hrAllCodes('HR_VAC_TYPE') : [];
 		if (!codes.length) return DEF;

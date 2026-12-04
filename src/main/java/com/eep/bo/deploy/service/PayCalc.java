@@ -248,6 +248,34 @@ public final class PayCalc {
 		return String.format("%,d", v);
 	}
 
+	/** 출산휴가 나라 지원 상한(2026, 30일당·배우자는 하루 = 상한 ÷ 209 × 8) */
+	public static final long BIRTH_CAP = 2_200_000L;
+
+	/**
+	 * 출산휴가 나라 청구(우선지원대상기업, 12/4 사용자 결정). wage = 통상임금(기본+고정 수당+식대), before = 같은 휴가를 이 달 앞에 쓴 일수, days = 이 달 일수.
+	 * 배우자: 평일 누적 20일까지, 하루 = min(통상, 상한) ÷ 209 × 8. 본인: 달력 누적 90일까지, min(통상, 상한) × 일수 ÷ 30. 10원 올림(급여대장 차액과 같게).
+	 * { 청구 일수, 청구 금액 }
+	 */
+	public static long[] birthClaim(boolean spouse, long wage, int before, int days) {
+		long base = Math.min(wage, BIRTH_CAP), use = Math.max(0, Math.min(days, (spouse ? 20 : 90) - before));
+		long num = spouse ? base * 8 * use : base * use, den = spouse ? 209 : 30; // 원 = num / den
+		return new long[] { use, (num + den * 10 - 1) / (den * 10) * 10 };
+	}
+
+	/** birthClaim 계산 글(말풍선). pay = 실지급(급여 지급계) */
+	public static String birthClaimHow(boolean spouse, long wage, int before, int days, String from, String to, long pay) {
+		long[] c = birthClaim(spouse, wage, before, days);
+		long base = Math.min(wage, BIRTH_CAP);
+		String unit = spouse ? "평일" : "달력";
+		return (spouse ? "배우자 출산휴가" : "출산전후휴가(본인)") + " " + from.substring(5).replace('-', '/') + "~" + to.substring(5).replace('-', '/') + " · " + unit + " " + days + "일"
+				+ (before > 0 ? " (앞서 " + before + "일)" : "") + " → 누적 " + Math.min(before + days, spouse ? 20 : 90) + "/" + (spouse ? 20 : 90) + "일"
+				+ "\n통상임금 " + won(wage) + (wage > BIRTH_CAP ? " → 상한 " + won(BIRTH_CAP) : "")
+				+ (spouse ? "\n하루 = " + won(base) + " ÷ 209 × 8 = " + String.format("%,.1f", base * 8 / 209.0) : "\n하루 = " + won(base) + " ÷ 30 = " + String.format("%,.1f", base / 30.0))
+				+ "\n나라 청구 = 하루 × " + c[0] + "일 = " + won(c[1]) + " (10원 올림)"
+				+ "\n회사 부담 = 실지급 " + won(pay) + " − " + won(c[1]) + " = " + won(pay - c[1]) + " (급여대장 지급 금액)"
+				+ (c[0] < days ? "\n누적 " + (spouse ? 20 : 90) + "일을 넘은 " + (days - c[0]) + "일은 나라 지원 없음" : "");
+	}
+
 	/**
 	 * 법정 퇴직금(근로자퇴직급여 보장법): 1일 평균임금 × 30 × 재직일수 ÷ 365, 재직 1년 미만이면 0.
 	 * 1일 평균임금 = (퇴직일 전 3개월 임금 + 최근 12개월 상여 × 3/12) ÷ 3개월 일수, 소수 둘째 자리 올림(노무 명세서와 같게). 퇴직금은 원 미만 버림.

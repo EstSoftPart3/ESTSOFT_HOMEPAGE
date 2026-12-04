@@ -28,7 +28,9 @@ public class StaffVacationService {
 	private static final String DT = "\\d{4}-\\d{2}-\\d{2}";
 	/** 종류 기본값(공통코드 HR_VAC_TYPE 이 없을 때). {코드, 이름, 기본 유급 여부} */
 	public static final String[][] TYPES = { { "ANNUAL", "연차", "Y" }, { "HALF", "반차", "Y" }, { "SICK", "병가", "Y" }, { "FAMILY", "경조", "Y" }, { "PERSONAL", "개인사유", "N" },
-			{ "MATERNITY", "출산휴가", "Y" }, { "PARENTAL", "육아휴직", "N" }, { "LEAVE", "무급휴직", "N" }, { "ETC", "기타", "N" } };
+			{ "MATERNITY", "출산휴가", "Y" }, { "SPOUSE_BIRTH", "배우자 출산휴가", "Y" }, { "PARENTAL", "육아휴직", "N" }, { "LEAVE", "무급휴직", "N" }, { "ETC", "기타", "N" } };
+	/** 나라(고용보험)가 급여를 대신 주는 휴가: 본인 출산전후휴가, 배우자 출산휴가 */
+	public static final String MATERNITY = "MATERNITY", SPOUSE_BIRTH = "SPOUSE_BIRTH";
 
 	private JdbcTemplate jdbc;
 
@@ -177,6 +179,43 @@ public class StaffVacationService {
 			out.computeIfAbsent(r.get("STAFF_SQ"), k -> new ArrayList<>()).add(r);
 		}
 		return out;
+	}
+
+	/**
+	 * 나라 청구용(12/4): 그 달에 걸친 유급 출산휴가. 직원 → {VAC_CD, FROM, TO(그 달 안), DAYS(그 달 일수), BEFORE(같은 종류를 그 달 앞에 쓴 일수)}.
+	 * 배우자는 평일, 본인은 달력일로 센다. 앞선 일수는 150일 안의 같은 종류 휴가(배우자 120일 안 사용·본인 90~120일이라 한 번의 출산)
+	 * shortcut: 배우자 평일에서 공휴일은 빼지 않음, 공휴일 낀 달이 생기면 공휴일 표를 붙일 것
+	 */
+	public Map<String, Map<String, Object>> births(String ym) {
+		YearMonth m = YearMonth.parse(ym);
+		LocalDate first = m.atDay(1), last = m.atEndOfMonth();
+		Map<String, Map<String, Object>> out = new HashMap<>();
+		for (Map<String, Object> r : jdbc.queryForList("SELECT STAFF_SQ, START_DT, END_DT, VAC_CD FROM TB_EEP_HR_VACATION_R WHERE PAID_YN = 'Y' AND VAC_CD IN (?, ?)"
+				+ " AND START_DT <= ? AND (END_DT IS NULL OR END_DT >= ?) ORDER BY START_DT", MATERNITY, SPOUSE_BIRTH, last.toString(), first.minusDays(150).toString())) {
+			String cd = str(r.get("VAC_CD"));
+			boolean spouse = SPOUSE_BIRTH.equals(cd);
+			LocalDate s = LocalDate.parse(str(r.get("START_DT"))), e = r.get("END_DT") == null ? last : min(LocalDate.parse(str(r.get("END_DT"))), last);
+			Map<String, Object> o = out.computeIfAbsent(String.valueOf(r.get("STAFF_SQ")), k -> new HashMap<>());
+			if (o.containsKey("VAC_CD") && !cd.equals(o.get("VAC_CD"))) continue; // 한 달에 두 종류는 먼저 것만
+			o.put("VAC_CD", cd);
+			o.put("BEFORE", num(o.get("BEFORE")) + count(s, min(e, first.minusDays(1)), spouse));
+			LocalDate ms = max(s, first);
+			int days = count(ms, e, spouse);
+			if (days > 0) {
+				if (!o.containsKey("FROM")) o.put("FROM", ms.toString());
+				o.put("TO", e.toString());
+				o.put("DAYS", num(o.get("DAYS")) + days);
+			}
+		}
+		out.values().removeIf(o -> num(o.get("DAYS")) == 0);
+		return out;
+	}
+
+	/** s~e 일수: 평일만(weekdays) 또는 달력일 */
+	public static int count(LocalDate s, LocalDate e, boolean weekdays) {
+		int n = 0;
+		for (LocalDate d = s; !d.isAfter(e); d = d.plusDays(1)) if (!weekdays || d.getDayOfWeek().getValue() <= 5) n++;
+		return n;
 	}
 
 	/** 투입 기간(start~end, end 가 비면 열림)과 겹치는 무급휴가를 그 달 안에서 반일 단위로 센다(하루 = 2) */

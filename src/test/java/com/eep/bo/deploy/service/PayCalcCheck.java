@@ -620,6 +620,13 @@ public class PayCalcCheck {
 		same(BoPayrollService.coverDays(java.util.Arrays.asList(dep("REGULAR", "2026-10-13", null), dep("PROBATION", "2026-10-13", "2027-01-12"), dep("ETC_P4H", "2026-10-01", null)), "EMP_TYPE_CD", "2026-10"), 19, "정규·수습 겹침은 한 번, P4H 는 안 셈");
 		same(PayCalc.leaveMonth(5000000, 13, 31), 2096774L, "5,000,000 × 13/31 (엑셀 오민형 10월)");
 		same(PayCalc.dayRound(2550000, 40, 60), 1700000L, "무급 10일/30일: 기본급 일할(백바울 11월)"); same(PayCalc.dayRound(200000, 40, 60), 133333L, "무급 10일/30일: 식대 일할");
+		// 출산휴가 나라 청구(12/4): 백바울 배우자 출산휴가 10월 평일 5일 + 11월 15일, 통상임금 275만 → 상한 220만
+		same(PayCalc.birthClaim(true, 2750000, 5, 15)[1], 1263160L, "배우자 출산휴가 11월 청구 = 급여대장 차액");
+		same(PayCalc.birthClaim(true, 2750000, 0, 5)[1], 421060L, "배우자 출산휴가 10월 청구");
+		same(PayCalc.birthClaim(true, 2750000, 15, 10)[0], 5L, "배우자 누적 20일 넘으면 남은 날만");
+		same(PayCalc.birthClaim(false, 2750000, 0, 30)[1], 2200000L, "본인 출산휴가 30일 = 상한");
+		same(PayCalc.birthClaim(false, 1800000, 80, 20)[1], 600000L, "본인 누적 90일까지, 상한 아래면 통상임금");
+		same((long) com.eep.bo.staff.service.StaffVacationService.count(java.time.LocalDate.of(2026, 11, 1), java.time.LocalDate.of(2026, 11, 20), true), 15L, "11/1~11/20 평일 15일");
 		same(PayCalc.salaried("PROBATION", 2166000, "2026-10", LocalDate.parse("2026-10-28"), LocalDate.parse("2027-01-27"), LocalDate.parse("2026-10-31"))[0], 278710L, "김시은 10월 216만 × 4/31 = 278,709.68 → 반올림 278,710(엑셀)");
 		same(BoPayrollService.probSplit("PROBATION", "2026-10-13", null, java.time.YearMonth.parse("2026-10")), true, "수습 입사 달은 수습 식");
 		same(BoPayrollService.probSplit("REGULAR", "2026-10-13", null, java.time.YearMonth.parse("2026-10")), false, "정규는 근무일수 일할");

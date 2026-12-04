@@ -520,7 +520,7 @@ public class PayslipService {
 		for (int i = 0; i <= vacs.size(); i++) {
 			Map<String, Object> v = i < vacs.size() ? vacs.get(i) : null;
 			String cd = v == null ? "" : str(v.get("VAC_CD"));
-			boolean leave = Arrays.asList("MATERNITY", "PARENTAL", "LEAVE").contains(cd);
+			boolean leave = Arrays.asList("MATERNITY", "SPOUSE_BIRTH", "PARENTAL", "LEAVE").contains(cd);
 			if (v != null && !leave && !"N".equals(str(v.get("PAID_YN")))) {
 				continue; // 유급 휴가는 적지 않는다
 			}

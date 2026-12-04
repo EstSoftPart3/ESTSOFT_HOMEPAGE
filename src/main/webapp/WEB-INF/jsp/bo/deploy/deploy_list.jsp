@@ -188,6 +188,8 @@
 	#dpBody tr.dp-sev td { background: #fde4e4; color: #a12020; font-size: 12px; }
 	#dpBody tr.dp-sev.auto td { background: #fff0f0; border-top: 1px dashed #e7a3a3; }
 	.dp-sev-nm { color: #a12020 !important; font-weight: 700; }
+	#dpBody tr.dp-claim td { background: #e3f0fc !important; color: #1a5490; font-size: 12px; }
+	.dp-claim-nm { color: #1a5490 !important; font-weight: 700; }
 	.sev-tbl td, .sev-tbl th { white-space: nowrap; vertical-align: middle; }
 	.sev-tbl tr.pick { cursor: pointer; } .sev-tbl tr.pick:hover td { background: #fff5f5; }
 	@media (max-width: 767px) {
@@ -836,6 +838,24 @@
 		}));
 		return $tr.append($('<td data-c="_ACT">'));
 	}
+	// ── 출산휴가 나라 청구(12/4): 급여는 그대로 실지급, 그중 나라(고용보험) 지원분을 사람 줄 아래 연한 파랑 줄로. 지급계 칸 = 나라 청구, 누르면 계산법 ──
+	function claimRow(r) {
+		var kind = /^배우자/.test(r.CLAIM_HOW) ? '배우자 출산휴가' : '출산휴가', comp = Number(r.PAY_TOTAL || 0) - Number(r.CLAIM_AMT || 0);
+		var tip = r.STAFF_NM + ' ' + kind + ' — 실지급 ' + dpWon(r.PAY_TOTAL) + ' 중 나라 청구 ' + dpWon(r.CLAIM_AMT) + ', 회사 부담 ' + dpWon(comp) + '\n' + r.CLAIM_HOW;
+		function how() { bootbox.alert({ title: r.STAFF_NM + ' · ' + kind + ' 나라 청구 계산법', message: $('<div style="white-space:pre-line">').text(r.CLAIM_HOW) }); }
+		var $tr = $('<tr class="dp-claim">');
+		visibleCols().forEach(function(c) {
+			var $td = $('<td>').attr('data-c', c[0]);
+			if (c[0] === 'STAFF_NM') $td.append($('<button type="button" class="dp-name dp-claim-nm">').text('└ 👶 ' + kind).attr({ title: tip, 'aria-label': r.STAFF_NM + ' ' + kind + ' 나라 청구 계산법 보기' }).on('click', how));
+			else if (c[0] === 'PRJ_NM') $td.text('나라 청구 ' + dpWon(r.CLAIM_AMT) + ' · 회사 부담 ' + dpWon(comp) + ' (급여대장 금액)');
+			$tr.append($td);
+		});
+		$tr.append(payKeys().map(function(k) {
+			var $td = $('<td class="dp-pay">').attr('data-c', k);
+			return k === 'P_PAY_TOTAL' ? $td.addClass('dp-num font-weight-bold').attr('title', '나라 청구(비과세, 급여대장에는 빠짐)').text(dpWon(r.CLAIM_AMT)) : $td;
+		}));
+		return $tr.append($('<td data-c="_ACT">'));
+	}
 	// 퇴직금 줄을 누르면: 정산서 모양으로 보기(정산 내역 · 원본 명세서 탭). 고치는 칸은 없고(첨부·자동 계산으로 채워짐) 자동 줄 저장·삭제·직접 고치기만
 	function sevPopup(s, staff, after) {
 		if (!s.SEV_SQ && !s.AUTO) return sevForm(s, staff, after); // 새로 등록
@@ -1449,7 +1469,7 @@
 		return act.some(function(x) { return x.OFFICE_YN === 'Y'; });
 	}
 	// 인사카드 휴가(직원관리). 종류 이름은 공통코드 HR_VAC_TYPE, 없으면 기본 이름
-	var VAC_NM = { ANNUAL: '연차', HALF: '반차', SICK: '병가', FAMILY: '경조', PERSONAL: '개인사유', MATERNITY: '출산휴가', PARENTAL: '육아휴직', LEAVE: '무급휴직', ETC: '기타' };
+	var VAC_NM = { ANNUAL: '연차', HALF: '반차', SICK: '병가', FAMILY: '경조', PERSONAL: '개인사유', MATERNITY: '출산휴가', SPOUSE_BIRTH: '배우자 출산휴가', PARENTAL: '육아휴직', LEAVE: '무급휴직', ETC: '기타' };
 	var REST_VAC = ['MATERNITY', 'PARENTAL', 'LEAVE']; // 휴직으로 보는 휴가 종류
 	function vacName(v) { var c = (hrAllCodes('HR_VAC_TYPE') || []).filter(function(x) { return x.CD === v.VAC_CD; })[0]; return c ? c.NM : VAC_NM[v.VAC_CD] || v.VAC_CD; }
 	function vacsOf(sq) { return (data.vacations || []).filter(function(v) { return v.STAFF_SQ === sq; }); }
@@ -1571,6 +1591,8 @@
 			var xg = xlGroupOf(g);
 			g.rows.forEach(function(r, i) { if (!i || open) $b.append(viewRow(r, g, i > 0).toggleClass('dp-dup', g.rows.length > 1).attr('data-xg', xg)); });
 			sevOf(g.top.STAFF_SQ).forEach(function(s) { $b.append(sevRow(s).attr('data-xg', xg)); });
+			var pr = PAY_MODE && pay.by[g.top.STAFF_SQ];
+			if (pr && pr.CLAIM_AMT) $b.append(claimRow(pr).attr('data-xg', xg));
 		});
 		// 이 달 투입이 아예 없는 사람의 퇴직금(급여 줄 없이 퇴직금만)은 맨 아래에. 검색어는 이름으로
 		var all = {}, q = $.trim($('#keyword').val() || '');

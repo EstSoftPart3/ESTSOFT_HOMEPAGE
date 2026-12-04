@@ -938,7 +938,7 @@
 			if (res.error) { $('#importResult').empty(); bootbox.alert(res.error); return; }
 			importRows = res.result.rows;
 			var staff = rows.map(function(r) { return [r.STAFF_SQ, r.STAFF_NM]; });
-			var need = importRows.filter(function(r) { return !r.STAFF_SQ; }).length, diff = importRows.filter(function(r) { return r.STAFF_SQ && r.SYSTEM_PAY !== null && r.SYSTEM_PAY !== undefined && r.SYSTEM_PAY !== r.LEDGER_PAY; }).length;
+			var need = importRows.filter(function(r) { return !r.STAFF_SQ; }).length, diff = importRows.filter(function(r) { return r.STAFF_SQ && r.SYSTEM_PAY !== null && r.SYSTEM_PAY !== undefined && r.SYSTEM_PAY !== r.LEDGER_PAY && !claimMatch(r); }).length;
 			var $sum = $('<div class="mb-2">').append(res.result.files.map(function(f) { return $('<span class="dp-pill ok">').text((f.KIND === 'PAY' ? '급여대장 ' : '사업소득대장 ') + f.COUNT + '명 · 합계 검증 통과'); }))
 				.append($('<span class="dp-pill">').text('반영 ' + (importRows.length - need))).append(need ? $('<span class="dp-pill bad">').text('직원 연결 필요 ' + need) : '').append(diff ? $('<span class="dp-pill warn">').text('지급액 차이 ' + diff) : '');
 			var $tb = $('<tbody>');
@@ -949,6 +949,8 @@
 					staff.forEach(function(s) { $res.append($('<option>').val(s[0]).text(s[1])); });
 				} else if (r.SYSTEM_PAY === null || r.SYSTEM_PAY === undefined) {
 					$res = $('<span class="dp-pill warn">').text('이번 달 급여 행 없음 · 새로 만듦');
+				} else if (claimMatch(r)) {
+					$res = $('<span class="dp-pill">').attr('title', r.CLAIM_HOW).text('일치 · 출산휴가 비과세 ' + dpWon(r.CLAIM_AMT));
 				} else if (r.SYSTEM_PAY !== r.LEDGER_PAY) {
 					$res = $('<span class="dp-pill warn">').text((r.LEDGER_PAY > r.SYSTEM_PAY ? '+' : '') + dpWon(r.LEDGER_PAY - r.SYSTEM_PAY) + ' 차이');
 				} else {
@@ -971,6 +973,8 @@
 	}
 
 	// 줄마다 그 사람의 그 달 급여 메모(목록 💬 와 같은 것). 직원 연결 전 줄은 없음
+	// 출산휴가 나라 청구분(비과세)은 급여대장에 빠져 있어 실지급 − 나라 청구 = 대장 지급이면 일치로 본다(12/4)
+	function claimMatch(r) { return !!r.CLAIM_AMT && r.SYSTEM_PAY !== r.LEDGER_PAY && r.SYSTEM_PAY - r.CLAIM_AMT === r.LEDGER_PAY; }
 	function importMemo(r) {
 		if (!r.STAFF_SQ) return '';
 		var row = rows.filter(function(x) { return String(x.STAFF_SQ) === String(r.STAFF_SQ); })[0] || { STAFF_SQ: r.STAFF_SQ, STAFF_NM: r.LEDGER_NM };
