@@ -377,7 +377,7 @@
 	var PAY_HIDE = ['SALE_PARTNER_NM', 'BUY_PARTNER_NM', 'PRJ_NM', 'GRADE_CD', 'START_DT', 'END_DT', 'REMAIN', 'HOME_AREA', 'WORK_AREA', 'CLIENT_NM', 'PRJ'];
 	var data = null, order = [], view = 'table', drag = null, page = 'ACTIVE', prjCache = {};
 	// 관리자 홈 바로가기: ?page=IDLE(대기 현황) · ENDING(철수 임박)
-	var pageParam = /[?&]page=(IDLE|ENDING|FUTURE|OFFICE|REST|REF|DUE|BONUS)\b/.exec(location.search);
+	var pageParam = /[?&]page=(IDLE|ENDING|FUTURE|OFFICE|REST|LEAVE|REF|DUE|BONUS)\b/.exec(location.search);
 	if (pageParam && !PAY_MODE) page = pageParam[1];
 	// 기준월과 체크 칩(급여관리와 같은 구분). [키, 이름, 고용형태들]
 	var ym = moment().format('YYYY-MM'), sortKey = 'JOIN_DT', sortDir = 1;
@@ -459,7 +459,7 @@
 	var XL_MAIN = { screen: PAY_MODE ? 'XL_PAY' : 'XL_DEPLOY', title: PAY_MODE ? '급여관리' : '투입현황', ym: function() { return ym; },
 		name: function() { return '이에스티_' + ym.substring(0, 4) + '년_' + (PAY_MODE ? '급여관리' : '투입현황') + '_' + Number(ym.substring(5)) + '월'; },
 		file: function() {
-			if (page !== 'ACTIVE' || view !== 'table' || !$('#dpBody').is(':visible')) return Promise.reject(new Error('투입 현황 탭의 「표」 보기에서 받을 수 있습니다.'));
+			if (!mainPage() || view !== 'table' || !$('#dpBody').is(':visible')) return Promise.reject(new Error('투입 현황 탭의 「표」 보기에서 받을 수 있습니다.'));
 			var t = xlDrive.table($('#dpBody').closest('table'));
 			return xlDrive.grid([{ name: (PAY_MODE ? '급여 ' : '투입 ') + ym, title: moment(ym + '-01').format('YYYY년 M월') + ' ' + (PAY_MODE ? '급여관리' : '투입현황') + (pay.closed ? '' : ' (마감 전 값)'), head: t.head, rows: t.rows }], XL_MAIN.name());
 		} };
@@ -613,7 +613,7 @@
 	// 버튼은 한 번 만들어 계속 쓴다(누른 뒤에도 포커스가 그대로 남게)
 	var $payTog = $();
 	function placeTog(n) {
-		if (PAY_MODE || !data.canPay || page !== 'ACTIVE' || view !== 'table') return $payTog.detach();
+		if (PAY_MODE || !data.canPay || !mainPage() || view !== 'table') return $payTog.detach();
 		if (!$payTog.length) $payTog = payTogBtn().attr('id', 'payTog');
 		else $payTog.attr('aria-expanded', payOpen).text(togText());
 		var $bar = $('#mainScroll').prevAll('.frz-bar').first();
@@ -1089,9 +1089,9 @@
 				groups.push({ top: r, rows: [r], leaves: [], kind: 'PAYONLY' });
 			});
 		}
-		// 퇴사자 칩: 인사카드 퇴사일이 기준월인 사람만 모아 본다. 그 달 투입이 없는(먼저 철수한) 사람은 마지막 투입 건 한 줄
-		// 퇴사자 칩: 다른 칩(형태·내근·휴직)이 꺼져 있어도 그 달 퇴사자는 모두
-		if (checked._LEAVE && !anyChip) {
+		// 퇴사자 탭(12/4 사용자, 칩에서 옮김): 인사카드 퇴사일이 기준월인 사람만 모아 본다. 그 달 투입이 없는(먼저 철수한) 사람은 마지막 투입 건 한 줄
+		// 형태 칩(형태·내근·휴직)이 꺼져 있어도 그 달 퇴사자는 모두
+		if (page === 'LEAVE' && !anyChip) {
 			var lg = monthGroups(true).filter(function(g) { return leavingIn(g.top); }), has = {};
 			lg.forEach(function(g) { has[g.top.STAFF_SQ] = 1; });
 			leaversIn().forEach(function(x) { if (!has[x.STAFF_SQ] && matches(x, kw, true)) lg.push({ top: x, rows: [x], leaves: [], kind: 'LEAVE' }); });
@@ -1409,7 +1409,7 @@
 		};
 		boChips('#chks', CHIPS.filter(ours).map(chip).concat([$('<span class="dp-chip-grp">').append('<span class="dp-chip-sep" aria-hidden="true"></span>').append($('<small class="text-muted">').text('사업자·기타'))])
 			.concat(CHIPS.filter(function(c) { return !ours(c); }).map(chip)).concat([$('<span class="dp-chip-sep" aria-hidden="true">'),
-			{ k: '_OFFICE', name: '내근직', n: office.length, cls: 'dp-chip-st' }, { k: '_REST', name: '휴직중', n: rest.length, cls: 'dp-chip-st' }, { k: '_IDLE', name: '대기중', n: idle.length, cls: 'dp-chip-st' }, { k: '_FUTURE', name: '투입예정', n: futureNew().length, cls: 'dp-chip-st' }, { k: '_LEAVE', name: '퇴사자', n: leaversIn().length, cls: 'dp-chip-st' }]), checked, function() {
+			{ k: '_OFFICE', name: '내근직', n: office.length, cls: 'dp-chip-st' }, { k: '_REST', name: '휴직중', n: rest.length, cls: 'dp-chip-st' }, { k: '_IDLE', name: '대기중', n: idle.length, cls: 'dp-chip-st' }, { k: '_FUTURE', name: '투입예정', n: futureNew().length, cls: 'dp-chip-st' }]), checked, function() {
 			render();
 		});
 	}
@@ -1488,7 +1488,7 @@
 
 	function renderViews(idle, ending, office, rest) {
 		var active = data.current.filter(function(r) { return r.STATE === 'ACTIVE' && showSecret(r) && !away(r.STAFF_SQ); }).length;
-		$('#views').empty().append([['ACTIVE', '투입 현황', active, ''], ['IDLE', '대기 현황', idle.length, 'warn'], ['ENDING', '철수 임박', ending.length, 'bad'], ['FUTURE', '투입 예정', futureList().length, ''], ['OFFICE', '내근직', office.length, ''], ['REST', '휴직', rest.length, ''], ['REF', '인재추천', refList().length, '']].concat(DUE.ready ? [['BONUS', '상여', DUE.list.length, DUE.list.length ? 'bad' : ''], ['DUE', '확인사항', oddList().length, oddList().length ? 'bad' : '']] : []).map(function(v) {
+		$('#views').empty().append([['ACTIVE', '투입 현황', active, ''], ['IDLE', '대기 현황', idle.length, 'warn'], ['ENDING', '철수 임박', ending.length, 'bad'], ['FUTURE', '투입 예정', futureList().length, ''], ['OFFICE', '내근직', office.length, ''], ['REST', '휴직', rest.length, ''], ['LEAVE', '퇴사자', leaversIn().length, ''], ['REF', '인재추천', refList().length, '']].concat(DUE.ready ? [['BONUS', '상여', DUE.list.length, DUE.list.length ? 'bad' : ''], ['DUE', '확인사항', oddList().length, oddList().length ? 'bad' : '']] : []).map(function(v) {
 			return $('<button type="button" role="tab">').addClass(v[3]).attr({ 'data-page': v[0], 'aria-selected': page === v[0] }).text(v[1]).append($('<b>').text(v[2]));
 		}));
 	}
@@ -1502,13 +1502,15 @@
 			(pr[r.DEPLOY_SQ] || []).forEach(function(p) { if (p.FROM_YM <= ym) { r.SALE_PRICE = p.SALE_PRICE; r.COST_PRICE = p.COST_PRICE; } });
 		});
 	}
+	// 투입 현황·퇴사자 탭은 같은 표(퇴사자 탭은 기준월 퇴사자만)
+	function mainPage() { return page === 'ACTIVE' || page === 'LEAVE'; }
 	function render() {
 		if (data && data.canPay) applyMonthPrices();
-		var idle = idleList(), ending = endingList(), office = officeList(), rest = restList(), showYm = (page === 'ACTIVE' && view === 'table') || page === 'DUE'; // 확인사항 탭의 이상한 것은 기준월 급여 기준
+		var idle = idleList(), ending = endingList(), office = officeList(), rest = restList(), showYm = (mainPage() && view === 'table') || page === 'DUE'; // 확인사항 탭의 이상한 것은 기준월 급여 기준
 		renderViews(idle, ending, office, rest);
 		$('#ymBox').toggleClass('d-flex', showYm).toggleClass('d-none', !showYm);
-		$('#mainPanel, .dp-act').toggle(page === 'ACTIVE');
-		$('#altPanel').toggle(page !== 'ACTIVE');
+		$('#mainPanel, .dp-act').toggle(mainPage());
+		$('#altPanel').toggle(!mainPage());
 		$('#btnAdd').toggle(page === 'ACTIVE');
 		if (page === 'IDLE') return renderIdle(idle);
 		if (page === 'REF') return renderRefTab(refList());
@@ -1521,7 +1523,7 @@
 		renderChips(monthGroups(true), office, rest, idleInMonth());
 		$('#tableView').toggle(view === 'table');
 		$('#timelineView').toggle(view === 'timeline');
-		if (view === 'timeline') renderTimeline(filtered()); else renderTable(sortGroups(monthGroups()));
+		if (view === 'timeline') renderTimeline(page === 'LEAVE' ? filtered().filter(leavingIn) : filtered()); else renderTable(sortGroups(monthGroups()));
 		placeTog();
 	}
 
