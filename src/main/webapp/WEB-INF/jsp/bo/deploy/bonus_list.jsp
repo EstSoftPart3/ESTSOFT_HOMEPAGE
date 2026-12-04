@@ -136,7 +136,8 @@
 		$.post('/admin/pay/bonusDueData.do').done(function(res) { if (res && $.isArray(res.result)) { due = res.result; render(); } });
 	}
 
-	var KIND_TABS = [['ALL', '전체'], ['ONCE', '일회성'], ['REPEAT', '반복'], ['REFERRER', '인재추천']];
+	// 12/4 사용자: 탭은 지급 형태가 아니라 상여 종류(분류)별 — 일회성 · 근속상여 · 연차수당 … · 인재추천(틀은 한 탭)
+	function tabOf(b) { return kindOf(b) === 'REFERRER' ? '인재추천' : dpBonusGroup(b); }
 	function kindOf(b) { return b.TARGET_CD === 'REFERRER' ? 'REFERRER' : (b.KIND_CD === 'REPEAT' ? 'REPEAT' : 'ONCE'); }
 	function appliesOf(b) { return applies.filter(function(a) { return String(a.BONUS_SQ) === String(b.BONUS_SQ); }); }
 
@@ -145,12 +146,15 @@
 		$('#bKindView, #bKindTabs').toggle(VIEW === 'KIND');
 		$('#bPersonView, #bPersonTools').toggle(VIEW === 'PERSON');
 		if (VIEW === 'PERSON') return renderPeople();
-		$('#bKindTabs').empty().append(KIND_TABS.map(function(t) {
-			var n = t[0] === 'ALL' ? items.length : items.filter(function(b) { return kindOf(b) === t[0]; }).length;
-			return $('<li class="nav-item">').append($('<a class="nav-link py-1" href="#" role="tab">').toggleClass('active', KTAB === t[0]).attr('aria-selected', KTAB === t[0])
-				.append(t[1], ' ', $('<span class="badge badge-light">').text(n)).on('click', function(e) { e.preventDefault(); KTAB = t[0]; render(); }));
+		var tabs = ['ALL'];
+		items.forEach(function(b) { if (tabs.indexOf(tabOf(b)) < 0) tabs.push(tabOf(b)); });
+		if (tabs.indexOf(KTAB) < 0) KTAB = 'ALL';
+		$('#bKindTabs').empty().append(tabs.map(function(t) {
+			var n = t === 'ALL' ? items.length : items.filter(function(b) { return tabOf(b) === t; }).length;
+			return $('<li class="nav-item">').append($('<a class="nav-link py-1" href="#" role="tab">').toggleClass('active', KTAB === t).attr('aria-selected', KTAB === t)
+				.append(t === 'ALL' ? '전체' : t, ' ', $('<span class="badge badge-light">').text(n)).on('click', function(e) { e.preventDefault(); KTAB = t; render(); }));
 		}));
-		var $b = $('#bList').empty(), list = items.filter(function(b) { return KTAB === 'ALL' || kindOf(b) === KTAB; });
+		var $b = $('#bList').empty(), list = items.filter(function(b) { return KTAB === 'ALL' || tabOf(b) === KTAB; });
 		if (!list.length) boEmpty($b, '상여 항목이 없습니다.');
 		list.forEach(function(b) {
 			var on = b.USE_YN === 'Y', id = 'use' + b.BONUS_SQ, k = kindOf(b);
@@ -163,7 +167,8 @@
 				.append($('<td>').append($('<span class="bn-chip">').addClass(k === 'REPEAT' ? 'rep' : k === 'REFERRER' ? 'ref' : '').text(dpBonusKindText(b))))
 				.append($('<td>').text(k === 'REFERRER' ? '틀: ' + (b.GROUP_NM || '기본') : dpBonusGroup(b)))
 				.append($('<td>').text(dpBaseText(b))).append($('<td>').text(dpBonusRuleText(b)))
-				.append($('<td>').append(k === 'REFERRER' ? $('<span class="dp-mute">').text('—') : Object.keys(defs).length ? Object.keys(defs).map(function(t) { return $('<span class="bn-chip">').text((tn[t] || t) + (defs[t] ? ' ' + dpWon(defs[t]) : '')); }) : $('<span class="dp-mute">').text('—')))
+				.append($('<td>').append(k === 'REFERRER' ? $('<span class="dp-mute">').text('—') : $('<button type="button" class="btn btn-link btn-sm p-0 text-left bn-typebtn">').attr('aria-label', b.BONUS_NM + ' 계약 형태별 기본 고르기')
+					.append(Object.keys(defs).length ? Object.keys(defs).map(function(t) { return $('<span class="bn-chip">').text((tn[t] || t) + (defs[t] ? ' ' + dpWon(defs[t]) : '')); }) : $('<span class="dp-mute">').text('없음'), ' ✎').on('click', function() { typePop(b); })))
 				.append($('<td>').append(b.TARGET_CD === 'REFERRER' ? $('<span class="dp-pill warn">').text(hrCodeMap('BONUS_TARGET').REFERRER || '추천인') : hrCodeMap('BONUS_TARGET')[b.TARGET_CD] || b.TARGET_CD))
 				.append($('<td>').append(b.PER_AMT_YN === 'Y' ? $('<span class="dp-pill ok">').text('가능') : $('<span class="dp-mute">').text('—')))
 				.append($('<td class="dp-num">').append($('<button type="button" class="btn btn-sm btn-link p-0">').text(n + '명').prop('disabled', !n).attr('aria-label', b.BONUS_NM + ' 적용 인원 ' + n + '명').on('click', function() { who(b); })))
@@ -271,13 +276,7 @@
 		$('#bCnt').val(b && b.REPEAT_CNT ? b.REPEAT_CNT : '');
 		$('#bSteps').empty();
 		(b ? dpSteps(b.STEPS) : [{ m: 3, c: 'FULL', a: '' }]).forEach(stepRow);
-		var defs = typeDefs(b && b.TYPE_DEF);
-		$('#bTypes').empty().append(hrAllCodes('HR_EMP_TYPE').map(function(c) {
-			var on = defs.hasOwnProperty(c.CD), id = 'bt' + c.CD;
-			return $('<tr>').attr('data-type', c.CD).append($('<td>').append($('<label class="mb-0">').attr('for', id).text(c.NM)),
-				$('<td>').append($('<input type="checkbox">').attr('id', id).prop('checked', on)),
-				$('<td>').append($('<input class="form-control form-control-sm text-right" inputmode="numeric" style="width:130px">').attr('aria-label', c.NM + ' 기본 금액').val(on && defs[c.CD] ? Number(defs[c.CD]).toLocaleString('ko-KR') : '')));
-		}));
+		typeRows($('#bTypes'), typeDefs(b && b.TYPE_DEF), 'bt');
 		$('#btnDel').toggle(!!b);
 		setKind(b ? kindOf(b) : 'ONCE');
 		$('#bModal').modal('show');
@@ -306,8 +305,18 @@
 		$('#bSum').text(kind === 'REPEAT' && $('#bRepMode').val() === 'CYCLE' ? '회당 ' + dpWon(t) : '합계 ' + dpWon(t));
 	}
 
-	function typeDefSent() {
-		return $('#bTypes tr').filter(function() { return $(this).find('input[type=checkbox]').is(':checked'); }).map(function() {
+	// 계약 형태 체크 표(등록 창과 목록 팝업이 같이 씀)
+	function typeRows($tb, defs, pre) {
+		return $tb.empty().append(hrAllCodes('HR_EMP_TYPE').map(function(c) {
+			var on = defs.hasOwnProperty(c.CD), id = pre + c.CD;
+			return $('<tr>').attr('data-type', c.CD).append($('<td>').append($('<label class="mb-0">').attr('for', id).text(c.NM)),
+				$('<td>').append($('<input type="checkbox">').attr('id', id).prop('checked', on)),
+				$('<td>').append($('<input class="form-control form-control-sm text-right" inputmode="numeric" style="width:130px">').attr('aria-label', c.NM + ' 기본 금액').val(on && defs[c.CD] ? Number(defs[c.CD]).toLocaleString('ko-KR') : '')));
+		}));
+	}
+
+	function typeDefSent($tb) {
+		return ($tb || $('#bTypes')).find('tr').filter(function() { return $(this).find('input[type=checkbox]').is(':checked'); }).map(function() {
 			return $(this).data('type') + ':' + String($(this).find('input').eq(1).val()).replace(/[^0-9]/g, '');
 		}).get().join(',');
 	}
@@ -317,8 +326,28 @@
 		var p = { BONUS_SQ: editing ? editing.BONUS_SQ : '', BONUS_NM: $('#bNm').val(), BASE_CD: $('#bBase').val(), TARGET_CD: ref ? 'REFERRER' : 'SELF',
 			KIND_CD: ref ? 'ONCE' : kind, GROUP_NM: $('#bGroup').val(), CYCLE_M: cyc ? $('#bCycle').val() : '', REPEAT_CNT: cyc ? $('#bCnt').val() : '', PAY_WHEN: $('#bWhen').val(), TYPE_DEF: sent,
 			STEPS: steps().join(','), PER_AMT_YN: $('#bPer').is(':checked') ? 'Y' : 'N', USE_YN: $('#bUse').is(':checked') ? 'Y' : 'N' };
-		var was = typeDefs(editing && editing.TYPE_DEF), now = typeDefs(sent), same = Object.keys(was).length === Object.keys(now).length && Object.keys(now).every(function(k) { return was.hasOwnProperty(k) && was[k] === now[k]; });
-		var send = function() { hrPost('/admin/bonus/saveBonusData.do', p, function() { $('#bModal').modal('hide'); load(); }); };
+		confirmTypes(p, editing && editing.TYPE_DEF, function() { $('#bModal').modal('hide'); });
+	}
+
+	// 12/4 사용자: 목록의 「계약 형태별 기본」 칸에서 바로 — 계약 형태 여러 개 체크 → 저장(다른 설정은 그대로)
+	function typePop(b) {
+		var $tb = $('<tbody>');
+		typeRows($tb, typeDefs(b.TYPE_DEF), 'tp' + b.BONUS_SQ + '_');
+		var $all = $('<input type="checkbox" id="tpAll">').on('change', function() { $tb.find('input[type=checkbox]').prop('checked', this.checked); });
+		var $m = $('<div>').append($('<p class="small text-muted">').text('체크한 계약 형태의 직원은 따로 켜지 않아도 이 상여가 적용돼요(지금 직원 포함, 이번 달부터). 금액을 비우면 상여 항목 금액이에요.'),
+			$('<table class="table table-sm table-bordered bn-types mb-0">').append($('<thead>').append($('<tr>').append('<th>계약 형태</th>', $('<th>').append($all, ' ', $('<label class="mb-0" for="tpAll">').text('기본 적용')), '<th class="dp-num">금액</th>')), $tb));
+		var dlg = bootbox.dialog({ title: b.BONUS_NM + ' · 계약 형태별 기본', message: $m, buttons: { cancel: { label: '취소', className: 'btn-secondary' }, ok: { label: '저장', className: 'btn-primary', callback: function() {
+			var p = { BONUS_SQ: b.BONUS_SQ, BONUS_NM: b.BONUS_NM, BASE_CD: b.BASE_CD, TARGET_CD: b.TARGET_CD, KIND_CD: b.KIND_CD || 'ONCE', GROUP_NM: b.GROUP_NM || '', CYCLE_M: b.CYCLE_M || '', REPEAT_CNT: b.REPEAT_CNT || '',
+				PAY_WHEN: b.PAY_WHEN || 'NEXT', TYPE_DEF: typeDefSent($tb), STEPS: b.STEPS || '', PER_AMT_YN: b.PER_AMT_YN, USE_YN: b.USE_YN };
+			confirmTypes(p, b.TYPE_DEF, function() { dlg.modal('hide'); });
+			return false;
+		} } } });
+	}
+
+	// 저장: 계약 형태 기본이 바뀌었으면 새로 켜질·꺼질 명단을 먼저 확인
+	function confirmTypes(p, oldDef, done) {
+		var sent = p.TYPE_DEF, was = typeDefs(oldDef), now = typeDefs(sent), same = Object.keys(was).length === Object.keys(now).length && Object.keys(now).every(function(k) { return was.hasOwnProperty(k) && was[k] === now[k]; });
+		var send = function() { hrPost('/admin/bonus/saveBonusData.do', p, function() { done(); load(); }); };
 		if (same) return send();
 		// 계약 형태 기본이 바뀌면 지금 직원에게도 바로 적용 → 새로 켜질·꺼질 명단을 먼저 보여 준다
 		hrPost('/admin/bonus/bonusTypePreviewData.do', { BONUS_SQ: p.BONUS_SQ, TYPE_DEF: sent }, function(res) {
