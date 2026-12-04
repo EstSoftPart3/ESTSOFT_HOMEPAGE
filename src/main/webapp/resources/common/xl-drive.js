@@ -134,12 +134,12 @@
 		if (!opts.group && sumTxt.some(Boolean)) rows.push(sumTxt.map(function(s, i) { return i === 0 ? '합계' : cellVal(s); }));
 		return { head: head, rows: rows, keys: keys, sum: sum, cols: cols };
 	}
-	// table(…, { group }) 결과를 묶음 순서(order, 없으면 처음 나온 순서)대로: 묶음 머리줄(■ 이름 N줄) · 줄들 · 소계
+	// table(…, { group }) 결과를 묶음 순서(order, 없으면 처음 나온 순서)대로: 묶음 머리줄(■ 이름 N줄) · 줄들 (12/4 사용자: 소계 줄은 뺌, 맨 아래 합계만)
 	function grouped(t, order) {
 		var by = {}, seen = [];
 		t.rows.forEach(function(r, i) { var k = t.keys[i]; if (!by[k]) { by[k] = []; seen.push(k); } by[k].push(r); });
 		var ks = (order || []).filter(function(k) { return by[k]; }).concat(seen.filter(function(k) { return (order || []).indexOf(k) < 0; })), out = [];
-		ks.forEach(function(k) { out.push({ grp: '■ ' + (k || '기타') + ' ' + by[k].length + '줄' }); out = out.concat(by[k]); out.push({ sub: (k || '기타') + ' 소계' }); });
+		ks.forEach(function(k) { out.push({ grp: '■ ' + (k || '기타') + ' ' + by[k].length + '줄' }); out = out.concat(by[k]); });
 		return out;
 	}
 

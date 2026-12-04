@@ -1716,16 +1716,23 @@
 		if (g.kind === 'OFFICE') $td.append($('<span class="dp-st o">').text('내근'));
 		// 기준월에 걸친 인사카드 휴가(휴직 종류 빼고) + 그와 시작일이 다른 투입 건 휴가(대기-유급휴가 등)
 		var first = ym + '-01', last = moment(first).endOf('month').format('YYYY-MM-DD');
-		var vacs = vacsOf(g.top.STAFF_SQ).filter(function(v) { return REST_VAC.indexOf(v.VAC_CD) < 0 && v.START_DT <= last && (!v.END_DT || v.END_DT >= first); });
+		// 출산휴가(본인·배우자)는 휴직 글에 이미 나온 것만 빼고 그 달에 걸치면 이름·기간 칩으로(12/4 사용자: 11월 육아휴직 옆에 배우자 출산휴가도)
+		var shownRest = g.kind === 'REST' && restOf(g.top.STAFF_SQ), BIRTH = ['MATERNITY', 'SPOUSE_BIRTH'];
+		var vacs = vacsOf(g.top.STAFF_SQ).filter(function(v) {
+			var birth = BIRTH.indexOf(v.VAC_CD) >= 0;
+			return (REST_VAC.indexOf(v.VAC_CD) < 0 || birth && !(shownRest && shownRest.REST_FROM_DT === v.START_DT)) && v.START_DT <= last && (!v.END_DT || v.END_DT >= first);
+		});
 		vacs.forEach(function(v) {
-			mark(v.PAID_YN === 'Y', vacName(v) + ' · ' + v.START_DT + ' ~ ' + (v.END_DT || '미정') + ' (' + v.DAYS + '일)' + (v.MEMO ? '\n' + v.MEMO : ''), function() { window.open('/admin/staff/openStaffList.do?STAFF_SQ=' + v.STAFF_SQ, '_blank', 'noopener'); });
+			var tip = vacName(v) + ' · ' + v.START_DT + ' ~ ' + (v.END_DT || '미정') + ' (' + v.DAYS + '일)' + (v.MEMO ? '\n' + v.MEMO : '');
+			mark(v.PAID_YN === 'Y', tip, function() { window.open('/admin/staff/openStaffList.do?STAFF_SQ=' + v.STAFF_SQ, '_blank', 'noopener'); },
+				BIRTH.indexOf(v.VAC_CD) >= 0 ? '👶 ' + vacName(v) + ' ' + moment(v.START_DT).format('M.D') + '~' + (v.END_DT ? moment(v.END_DT).format('M.D') : '') : null);
 		});
 		g.leaves.filter(function(x) { return !vacs.some(function(v) { return v.START_DT === x.START_DT; }); }).forEach(function(x) {
 			var days = x.END_DT ? moment(x.END_DT).diff(moment(x.START_DT), 'days') + 1 : '';
 			mark(!/무급/.test(x.PRJ_NM), (x.PRJ_NM || '휴가') + ' · ' + x.START_DT + ' ~ ' + (x.END_DT || '') + (days ? ' (' + days + '일)' : '') + (x.MEMO ? '\n' + x.MEMO : ''), function() { openDetail(x); });
 		});
-		function mark(paid, tip, open) {
-			$td.append($('<button type="button" class="dp-lv">').addClass(paid ? 'p' : 'u').text('🏖 ' + (paid ? '유급' : '무급')).attr({ title: tip, 'aria-label': tip })
+		function mark(paid, tip, open, label) {
+			$td.append($('<button type="button" class="dp-lv">').addClass(paid ? 'p' : 'u').text(label || '🏖 ' + (paid ? '유급' : '무급')).attr({ title: tip, 'aria-label': tip })
 				.on('click', function(e) { e.stopPropagation(); open(); }));
 		}
 	}
