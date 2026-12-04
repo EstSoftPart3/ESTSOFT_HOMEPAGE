@@ -957,10 +957,10 @@
 				$tb.append($('<tr>').append($('<td>').text(r.LEDGER_NM)).append($('<td>').text(r.SRC_CD === 'PAY' ? '급여' : '사업소득')).append($('<td>').text(r.LEDGER_CD))
 					.append($('<td class="dp-num">').text(dpWon(r.LEDGER_PAY))).append($('<td class="dp-num">').text(dpWon(r.SYSTEM_PAY))).append($('<td class="dp-num">').text(dpWon(r.LEDGER_DED)))
 					.append($('<td class="dp-num">').text(dpWon(r.LEDGER_NET))).append($('<td class="small">').toggleClass('text-danger', !!r.AUTO_DIFF).text(r.SRC_CD === 'PAY' ? '' : r.AUTO_DIFF || '같음'))
-					.append($('<td>').append($res)));
+					.append($('<td>').append($res)).append($('<td>').append(importMemo(r))));
 			});
 			$('#importResult').empty().append($sum).append($('<div class="table-responsive" style="max-height:50vh">').append($('<table class="table table-sm cal-table mb-0">')
-				.append('<thead><tr><th>성명</th><th>대장</th><th>사번·코드</th><th class="dp-num">대장 지급</th><th class="dp-num">시스템 지급</th><th class="dp-num">공제계</th><th class="dp-num">차인지급</th><th>자동 계산과 다른 칸</th><th>결과</th></tr></thead>').append($tb)))
+				.append('<thead><tr><th>성명</th><th>대장</th><th>사번·코드</th><th class="dp-num">대장 지급</th><th class="dp-num">시스템 지급</th><th class="dp-num">공제계</th><th class="dp-num">차인지급</th><th>자동 계산과 다른 칸</th><th>결과</th><th>메모</th></tr></thead>').append($tb)))
 				.append('<div class="small text-muted mt-2">공제만 반영합니다(반영한 칸은 📄, 특고 자동 계산보다 우선). 예술/특고인 경비는 공제가 아니어서 넣지 않습니다. 고른 직원 연결은 다음 달부터 자동으로 씁니다.</div>');
 			$('#btnApply').prop('disabled', false).text((importRows.length - need) + '건 반영');
 			$('#importResult select').on('change', function() {
@@ -968,6 +968,13 @@
 				$('#btnApply').text(n + '건 반영');
 			});
 		}).fail(function() { $('#importResult').empty(); });
+	}
+
+	// 줄마다 그 사람의 그 달 급여 메모(목록 💬 와 같은 것). 직원 연결 전 줄은 없음
+	function importMemo(r) {
+		if (!r.STAFF_SQ) return '';
+		var row = rows.filter(function(x) { return String(x.STAFF_SQ) === String(r.STAFF_SQ); })[0] || { STAFF_SQ: r.STAFF_SQ, STAFF_NM: r.LEDGER_NM };
+		return countBtn('💬', row.MEMO_CNT, row.STAFF_NM + ' 메모', function() { memoPopup(row); });
 	}
 
 	function apply() {
