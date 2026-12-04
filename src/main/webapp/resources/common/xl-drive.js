@@ -100,7 +100,7 @@
 	}
 	function cellText(el, drop) {
 		var c = el.cloneNode(true);
-		$(c).find(drop || 'button.pl-sort, .th-sum, .sr-only, input, select, script, style').remove();
+		$(c).find(drop || 'button.pl-sort, .th-sum, .sr-only, input, select, script, style, .dp-claim-chips').remove(); // 출산휴가 칩은 화면 설명용(엑셀 실지급은 금액만)
 		$(c).find('[hidden], svg, i.fas, i.far, i.fa, .custom-switch, .custom-control-input').remove();
 		$(c).find('div, br, p, li').before(' ');
 		return clean($(c).text());
