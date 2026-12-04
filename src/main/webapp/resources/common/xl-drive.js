@@ -66,7 +66,8 @@
 	}
 	function withLook(v, lk) { return lk ? $.extend(v !== null && typeof v === 'object' ? v : { v: v }, lk) : v; }
 	function colName(i) { var s = ''; for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; }
-	// 계산 칸을 수식으로(12/4 사용자): defs = { 칸키: ['+칸키', '-칸키', …] }. 그 줄의 계산이 화면 값과 같을 때만 수식, 다르면(조정·일할 등) 값 그대로 + 메모
+	// 계산 칸을 수식으로(12/4 사용자): defs = { 칸키: ['+칸키', '-칸키', …] }. 모든 줄에 수식, 화면 값과 다르면(조정·일할 등) 차액을 수식 끝에 더하고 메모
+	// 빈 칸·글 칸이 섞여도 #VALUE! 가 나지 않게 칸마다 N() 으로 감싼다
 	function formulas(t, defs) {
 		Object.keys(defs).forEach(function(k) {
 			var ti = t.cols.indexOf(k), parts = defs[k].map(function(p) { return { sg: p[0], i: t.cols.indexOf(p.substring(1)) }; }).filter(function(p) { return p.i >= 0; });
@@ -77,8 +78,22 @@
 				if (tv === null) return;
 				var calc = parts.reduce(function(s, p) { return s + (p.sg === '-' ? -1 : 1) * (num(r[p.i]) || 0); }, 0);
 				var o = r[ti] !== null && typeof r[ti] === 'object' ? r[ti] : (r[ti] = { v: tv });
-				if (Math.abs(calc - tv) < 1) o.f = parts.map(function(p, j) { return (j || p.sg === '-' ? p.sg : '') + colName(p.i) + '#'; }).join('');
-				else o.n = (o.n ? o.n + '\n' : '') + '계산식(' + parts.map(function(p) { return p.sg + t.head[p.i]; }).join(' ') + ')과 다른 값 — 조정·일할 등 화면 계산 그대로';
+				var diff = Math.round(tv - calc);
+				o.f = parts.map(function(p, j) { return (j || p.sg === '-' ? p.sg : '') + 'N(' + colName(p.i) + '#)'; }).join('') + (diff ? '+(' + diff + ')' : '');
+				if (diff) o.n = (o.n ? o.n + '\n' : '') + '조정 ' + (diff > 0 ? '+' : '') + diff.toLocaleString('ko-KR') + ' — 계산식(' + parts.map(function(p) { return p.sg + t.head[p.i]; }).join(' ') + ')과 화면 값의 차이(조정·일할 등)';
+			});
+		});
+		return t;
+	}
+	// 바탕 칠하기: colBg[칸] = 칸 묶음 색(칸 바탕이 없거나 회색일 때만), rowBg(줄 번호) = 줄 전체 색(덮어씀)
+	function paint(t, colBg, rowBg) {
+		t.rows.forEach(function(r, i) {
+			var rb = rowBg && rowBg(i);
+			r.forEach(function(c, k) {
+				var cur = c !== null && typeof c === 'object' ? c.bg : null, bg = rb || ((!cur || plain(cur)) && colBg[k]);
+				if (!bg) return;
+				if (c === null || typeof c !== 'object') c = r[k] = { v: c };
+				c.bg = bg;
 			});
 		});
 		return t;
@@ -233,5 +248,5 @@
 	function payAuto(ym) { auto(SPECS.tax(ym)); auto(SPECS.p4h(ym)); }
 	function tradeAuto(ym) { auto(SPECS.sale(ym)); auto(SPECS.buy(ym)); }
 
-	window.xlDrive = { fetch: fetchXl, grid: grid, save: save, table: table, grouped: grouped, formulas: formulas, clean: clean, download: download, open: open, buttons: buttons, auto: auto, upload: upload, specs: SPECS, payAuto: payAuto, tradeAuto: tradeAuto };
+	window.xlDrive = { fetch: fetchXl, grid: grid, save: save, table: table, grouped: grouped, formulas: formulas, paint: paint, clean: clean, download: download, open: open, buttons: buttons, auto: auto, upload: upload, specs: SPECS, payAuto: payAuto, tradeAuto: tradeAuto };
 })();

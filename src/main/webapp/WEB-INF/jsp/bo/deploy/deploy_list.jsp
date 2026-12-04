@@ -471,7 +471,11 @@
 			xlDrive.formulas(t, { P_PAY_TOTAL: ['+P_BASE_AMT'].concat(P(PAY_ALLOW, '+')), P_DED_TOTAL: P(PAY_DED, '+'), P_NET: ['+P_PAY_TOTAL', '-P_DED_TOTAL'],
 				P_PROFIT: ['+P_REAL_SALE', '-P_PAY_TOTAL', '-P_BUY', '-P_FEE', '-P_COMPANY', '-P_RETIRE_ACC'] });
 			var order = CHIPS.map(function(c) { return c[1]; }).concat(['내근직', '휴직중', '대기중', '투입예정', '퇴사자', '퇴직금']);
-			return xlDrive.grid([{ name: (PAY_MODE ? '급여 ' : '투입 ') + ym, title: moment(ym + '-01').format('YYYY년 M월') + ' ' + (PAY_MODE ? '급여관리' : '투입현황') + (pay.closed ? '' : ' (마감 전 값)'), head: t.head, rows: xlDrive.grouped(t, order), sum: t.sum }], XL_MAIN.name());
+			// 12/4 사용자: 수당·공제·손익 칸 묶음마다 바탕색(머리글은 진하게), 대기중 사람 줄은 줄 전체 회색, 성명까지 틀고정
+			var BAND = { a: ['#e7f5ff', '#a5d8ff'], d: ['#fff0f6', '#fcc2d7'], p: ['#ebfbee', '#b2f2bb'] }, bandOf = function(k) { var c = payCols().filter(function(c) { return c[0] === k; })[0]; return c && BAND[c[2]] ? BAND[c[2]] : null; };
+			var headBg = t.cols.map(function(k) { var b = bandOf(k); return b ? b[1] : ''; });
+			xlDrive.paint(t, t.cols.map(function(k) { var b = bandOf(k); return b ? b[0] : null; }), function(i) { return t.keys[i] === '대기중' ? '#dee2e6' : null; });
+			return xlDrive.grid([{ name: (PAY_MODE ? '급여 ' : '투입 ') + ym, title: moment(ym + '-01').format('YYYY년 M월') + ' ' + (PAY_MODE ? '급여관리' : '투입현황') + (pay.closed ? '' : ' (마감 전 값)'), head: t.head, headBg: headBg, freeze: t.cols.indexOf('STAFF_NM') + 1, rows: xlDrive.grouped(t, order), sum: t.sum }], XL_MAIN.name());
 		} };
 	var xlOpenAll = false; // 엑셀 받는 동안만 true: 모든 사람의 다른 계약 줄을 편다
 	// 엑셀 묶음 이름: 계약 형태(형태 칩 이름), 내근·휴직·대기·투입예정 줄은 그 이름

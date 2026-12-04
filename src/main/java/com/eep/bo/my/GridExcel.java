@@ -96,8 +96,10 @@ public final class GridExcel {
 				int headRow = r;
 				Row hr = sh.createRow(r++);
 				int[] width = new int[h.size()];
+				List<Object> headBg = (List<Object>) s.get("headBg"); // 칸 묶음(수당·공제·손익) 머리글 바탕
 				for (int i = 0; i < h.size(); i++) {
-					put(hr, i, str(h.get(i)), head);
+					String hb = headBg != null && i < headBg.size() ? str(headBg.get(i)) : "";
+					put(hr, i, str(h.get(i)), hb.isEmpty() ? head : look(wb, looks, head, hb, "", true));
 					width[i] = len(str(h.get(i)));
 				}
 				List<Object> sumCols = (List<Object>) s.get("sum");
@@ -139,7 +141,8 @@ public final class GridExcel {
 				}
 				if (sumCols != null && !sumCols.isEmpty() && !rows.isEmpty()) totals(sh.createRow(r), "합계", sumCols, h.size(), headRow + 1, r - 1, sum);
 				wb.setForceFormulaRecalculation(true);
-				sh.createFreezePane(0, headRow + 1);
+				Object fz = s.get("freeze"); // 왼쪽 틀고정 칸 수(예: 성명까지)
+				sh.createFreezePane(fz instanceof Number ? Math.max(0, Math.min(10, ((Number) fz).intValue())) : 0, headRow + 1);
 				for (int i = 0; i < width.length; i++) sh.setColumnWidth(i, Math.min(60, Math.max(6, width[i] + 2)) * 256);
 			}
 			wb.write(bo);
