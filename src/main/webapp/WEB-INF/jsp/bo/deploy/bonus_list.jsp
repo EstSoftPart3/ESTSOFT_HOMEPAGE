@@ -17,9 +17,9 @@
 					<button type="button" class="btn btn-sm btn-primary ml-auto" id="btnNew">+ 상여 항목 등록</button>
 				</div>
 				<div class="card-body">
-					<div class="cal-panel bn-rule">상여는 <b>종류</b>마다 정하는 것이 달라요. <b>일회성</b> = 기준일부터 n개월 채우면 한 번 · <b>반복</b> = 주기마다(정한 횟수 또는 퇴사까지) · <b>인재추천</b> = 추천인에게, 지급 방식 틀(기본 · 직접 지정 …)을 추천 연결마다 골라요.
+					<div class="cal-panel bn-rule">탭 = 상여 <b>종류</b>(취업축하금 · 근속상여 · 연차수당 · 인재추천 …, 직원 팝업 「상여」 탭과 같음). 새 종류는 탭 끝 <b>「＋ 종류 추가」</b>. 항목마다 <b>지급 형태</b>: <b>한 번</b> = 기준일부터 n개월 채우면 · <b>반복</b> = 주기마다(정한 횟수 또는 퇴사까지) · <b>추천인에게</b> = 인재추천, 지급 방식 틀(기본 · 직접 지정 …)을 추천 연결마다 골라요.
 						<ol class="mb-0 mt-1 pl-3">
-							<li>여기서 <b>조건</b>(기준일·회차·금액·지급 시점)과 <b>분류</b>(직원 팝업 「상여」 탭 안의 탭 이름)를 정해요. <b>계약 형태별 기본</b>을 켜면 그 형태 직원에게 자동으로 켜져요.</li>
+							<li>여기서 <b>종류 → 지급 형태 → 조건</b>(기준일·회차·금액·지급 시점) 순서로 정해요. <b>계약 형태별 기본</b>을 켜면 그 형태 직원에게 자동으로 켜져요.</li>
 							<li><b>누구에게</b>: 직원 이름을 눌러 뜨는 팝업의 <b>「상여」 탭</b>에서 켜고 꺼요. 위 「사람별」 보기로 한 사람의 상여를 모아 볼 수 있어요.</li>
 							<li><b>지급 달이 되면</b> 투입현황 <a href="/admin/deploy/openDeployList.do?page=BONUS">「상여」</a> 탭(직원 팝업은 「확인사항」 탭)에 올라와요. <b>지급 · 익월이관 · 미지급</b> 중 하나를 고르고, <b>「지급」을 눌러야 그 달 급여에 들어가요</b>. 정상 지급이 아니면 사유를 적어요.</li>
 						</ol></div>
@@ -37,7 +37,7 @@
 					<div class="cal-panel" id="bKindView">
 						<div class="table-responsive">
 							<table class="table table-sm cal-table mb-0">
-								<thead><tr><th>사용</th><th>상여 항목</th><th>종류</th><th>분류(팝업 탭)</th><th>기준일</th><th>지급 방식</th><th>계약 형태별 기본</th><th>받는 사람</th><th>사람별 금액</th><th class="dp-num">적용 인원</th><th class="dp-num">이번 달 결정</th><th></th></tr></thead>
+								<thead><tr><th>사용</th><th>상여 항목</th><th>종류</th><th>지급 형태</th><th>기준일</th><th>지급 조건</th><th>계약 형태별 기본</th><th>받는 사람</th><th>사람별 금액</th><th class="dp-num">적용 인원</th><th class="dp-num">이번 달 결정</th><th></th></tr></thead>
 								<tbody id="bList"></tbody>
 							</table>
 						</div>
@@ -61,23 +61,26 @@
 				<div class="modal-header"><h5 class="modal-title" id="bTitle">상여 항목</h5><button type="button" class="close" data-dismiss="modal" aria-label="닫기"><span aria-hidden="true">&times;</span></button></div>
 				<form id="bForm" onsubmit="save(); return false;">
 					<div class="modal-body">
-						<div class="mb-3">
-							<span class="font-weight-bold mr-2">종류</span>
-							<div class="btn-group btn-group-sm" role="group" aria-label="상여 종류" id="bKind">
-								<button type="button" class="btn btn-outline-primary" data-kind="ONCE">일회성</button>
+						<div class="form-row">
+							<div class="form-group col-md-6"><label for="bGroupSel"><b>① 종류</b> <span class="small text-muted">· 목록 탭 · 직원 팝업 상여 탭</span></label><select id="bGroupSel" class="form-control form-control-sm"></select></div>
+							<div class="form-group col-md-6" id="bGroupBox"><label for="bGroup" id="bGroupLab">새 종류 이름</label><input id="bGroup" class="form-control form-control-sm" maxlength="30"></div>
+						</div>
+						<div class="mb-3" id="bKindRow">
+							<span class="font-weight-bold mr-2">② 지급 형태</span>
+							<div class="btn-group btn-group-sm" role="group" aria-label="지급 형태" id="bKind">
+								<button type="button" class="btn btn-outline-primary" data-kind="ONCE">한 번</button>
 								<button type="button" class="btn btn-outline-primary" data-kind="REPEAT">반복</button>
-								<button type="button" class="btn btn-outline-primary" data-kind="REFERRER">인재추천</button>
 							</div>
 							<span class="small text-muted ml-2" id="bKindHelp"></span>
 						</div>
+						<div class="font-weight-bold mb-1">③ 조건</div>
 						<div class="form-row">
-							<div class="form-group col-md-6"><label for="bNm">상여 항목 이름</label><input id="bNm" class="form-control form-control-sm" maxlength="50" required></div>
-							<div class="form-group col-md-6"><label for="bGroup" id="bGroupLab">분류(직원 팝업 탭 이름)</label><input id="bGroup" class="form-control form-control-sm" maxlength="30" list="bGroups" placeholder="비우면 종류 이름"><datalist id="bGroups"></datalist></div>
+							<div class="form-group col-md-4"><label for="bNm">상여 항목 이름</label><input id="bNm" class="form-control form-control-sm" maxlength="50" required></div>
 							<div class="form-group col-md-4"><label for="bBase">기준일</label>
 								<select id="bBase" class="form-control form-control-sm"></select></div>
 							<div class="form-group col-md-4"><label for="bWhen">지급 시점</label>
 								<select id="bWhen" class="form-control form-control-sm"><option value="NEXT">채운 다음 달 급여</option><option value="SAME">채운 달 급여</option></select></div>
-							<div class="form-group col-md-4 d-flex align-items-end" style="gap:14px">
+							<div class="form-group col-md-12 d-flex align-items-end" style="gap:14px">
 								<div class="custom-control custom-switch"><input type="checkbox" class="custom-control-input" id="bUse"><label class="custom-control-label" for="bUse">사용</label></div>
 								<div class="form-check" id="bPerBox"><input type="checkbox" class="form-check-input" id="bPer"><label class="form-check-label" for="bPer">사람마다 금액</label></div>
 							</div>
@@ -96,7 +99,7 @@
 						<div class="d-flex justify-content-between align-items-center"><button type="button" class="btn btn-sm btn-outline-secondary" id="btnStep">+ 단계 추가</button><b id="bSum"></b></div>
 						<div class="small text-muted mt-2">만근 = 기준일부터 달성일 전날까지 매일 근무(투입 기간, 정규·수습은 재직 기간). 근속 = 달성일 전날 근무 중. 못 채우면 지급하지 않고 급여관리에 '만근미달' 칩이 뜹니다.</div>
 						<div id="bTypeBox" class="mt-3">
-							<div class="font-weight-bold mb-1">계약 형태별 기본 적용 <span class="small text-muted font-weight-normal">· 켠 형태의 직원은 자동으로 켜져요(직원 팝업에서 사람마다 끄거나 금액을 바꿀 수 있음). 지금 직원에게도 바로 적용 — 저장 전에 명단을 보여 드려요</span></div>
+							<div class="font-weight-bold mb-1">④ 계약 형태별 기본 적용 <span class="small text-muted font-weight-normal">· 켠 형태의 직원은 자동으로 켜져요(직원 팝업에서 사람마다 끄거나 금액을 바꿀 수 있음). 지금 직원에게도 바로 적용 — 저장 전에 명단을 보여 드려요</span></div>
 							<table class="table table-sm table-bordered bn-types mb-0" style="max-width:520px">
 								<thead><tr><th>계약 형태</th><th>기본 적용</th><th class="dp-num">금액 <span class="small text-muted">(비우면 위 금액)</span></th></tr></thead>
 								<tbody id="bTypes"></tbody>
@@ -125,6 +128,7 @@
 		$('#bSteps').on('input change', 'input, select', sum);
 		$('#btnDel').on('click', del);
 		$('#bKind').on('click', 'button', function() { setKind($(this).data('kind')); });
+		$('#bGroupSel').on('change', onGroup);
 		$('#bRepMode').on('change', function() { setKind(kind); });
 		$('[data-view]').on('click', function() { VIEW = $(this).data('view'); localStorage.setItem('bonusView', VIEW); render(); });
 		$('#bWho, #bDueOnly').on('input change', renderPeople);
@@ -136,7 +140,7 @@
 		$.post('/admin/pay/bonusDueData.do').done(function(res) { if (res && $.isArray(res.result)) { due = res.result; render(); } });
 	}
 
-	// 12/4 사용자: 탭은 지급 형태가 아니라 상여 종류(분류)별 — 일회성 · 근속상여 · 연차수당 … · 인재추천(틀은 한 탭)
+	// 12/4 사용자: 탭 = 상여 종류 한 단계(취업축하금 · 근속상여 · 연차수당 · 인재추천 …), 지급 형태는 항목 속성. 인재추천 틀은 한 탭
 	function tabOf(b) { return kindOf(b) === 'REFERRER' ? '인재추천' : dpBonusGroup(b); }
 	function kindOf(b) { return b.TARGET_CD === 'REFERRER' ? 'REFERRER' : (b.KIND_CD === 'REPEAT' ? 'REPEAT' : 'ONCE'); }
 	function appliesOf(b) { return applies.filter(function(a) { return String(a.BONUS_SQ) === String(b.BONUS_SQ); }); }
@@ -153,7 +157,7 @@
 			var n = t === 'ALL' ? items.length : items.filter(function(b) { return tabOf(b) === t; }).length;
 			return $('<li class="nav-item">').append($('<a class="nav-link py-1" href="#" role="tab">').toggleClass('active', KTAB === t).attr('aria-selected', KTAB === t)
 				.append(t === 'ALL' ? '전체' : t, ' ', $('<span class="badge badge-light">').text(n)).on('click', function(e) { e.preventDefault(); KTAB = t; render(); }));
-		}));
+		}), $('<li class="nav-item">').append($('<a class="nav-link py-1 text-success" href="#">').text('＋ 종류 추가').on('click', function(e) { e.preventDefault(); edit(null, '__NEW'); })));
 		var $b = $('#bList').empty(), list = items.filter(function(b) { return KTAB === 'ALL' || tabOf(b) === KTAB; });
 		if (!list.length) boEmpty($b, '상여 항목이 없습니다.');
 		list.forEach(function(b) {
@@ -168,8 +172,8 @@
 			var nameTd = function(i) { return $('<td>').append($('<b>').text(b.BONUS_NM), split ? $('<span class="small text-muted ml-1">').text((i + 1) + '회차') : ''); };
 			var ruleTd = function(i) { return $('<td>').text(split ? dpStepText(st[i]) + (b.PAY_WHEN === 'SAME' ? ' (채운 달 지급)' : '') : dpBonusRuleText(b)); };
 			var $tr = $('<tr>').toggleClass('text-muted', !on).append($('<td>').append($sw)).append(nameTd(0))
+				.append($('<td>').text(k === 'REFERRER' ? '인재추천 · 틀 ' + (b.GROUP_NM || '기본') : dpBonusGroup(b)))
 				.append($('<td>').append($('<span class="bn-chip">').addClass(k === 'REPEAT' ? 'rep' : k === 'REFERRER' ? 'ref' : '').text(dpBonusKindText(b))))
-				.append($('<td>').text(k === 'REFERRER' ? '틀: ' + (b.GROUP_NM || '기본') : dpBonusGroup(b)))
 				.append($('<td>').text(dpBaseText(b))).append(ruleTd(0))
 				.append($('<td>').append(k === 'REFERRER' ? $('<span class="dp-mute">').text('—') : $('<button type="button" class="btn btn-link btn-sm p-0 text-left bn-typebtn">').attr('aria-label', b.BONUS_NM + ' 계약 형태별 기본 고르기')
 					.append(Object.keys(defs).length ? Object.keys(defs).map(function(t) { return $('<span class="bn-chip">').text((tn[t] || t) + (defs[t] ? ' ' + dpWon(defs[t]) : '')); }) : $('<span class="dp-mute">').text('없음'), ' ✎').on('click', function() { typePop(b); })))
@@ -259,8 +263,8 @@
 		kind = k;
 		$('#bKind button').each(function() { $(this).toggleClass('active', $(this).data('kind') === k); });
 		var ref = k === 'REFERRER', rep = k === 'REPEAT', cyc = rep && $('#bRepMode').val() === 'CYCLE';
-		$('#bKindHelp').text(ref ? '추천인에게 · 이 틀을 추천 연결마다 고를 수 있어요' : rep ? '주기마다 또는 나열한 회차마다' : '정한 때 한 번');
-		$('#bGroupLab').text(ref ? '지급 방식 틀 이름(추천인 탭에서 고름)' : '분류(직원 팝업 탭 이름)');
+		$('#bKind').toggle(!ref);
+		$('#bKindHelp').text(ref ? '추천인에게 — 받는 사람은 추천인, 틀은 추천 연결마다 골라요' : rep ? '주기마다 또는 나열한 회차마다' : '정한 때 한 번');
 		$('#bRepeatBox').toggle(rep);
 		$('.bn-cycle').toggle(cyc);
 		$('#bTypeBox, #bPerBox').toggle(!ref);
@@ -272,12 +276,23 @@
 		sum();
 	}
 
-	function edit(b) {
+	// 등록 창 ① 종류: 지금 있는 종류 + 인재추천 + 새 종류
+	function groupOpts() { var g = []; items.forEach(function(x) { var t = tabOf(x); if (g.indexOf(t) < 0) g.push(t); }); if (g.indexOf('인재추천') < 0) g.push('인재추천'); return g; }
+	function onGroup() {
+		var v = $('#bGroupSel').val(), ref = v === '인재추천';
+		$('#bGroupBox').toggle(ref || v === '__NEW');
+		$('#bGroupLab').text(ref ? '지급 방식 틀 이름 (추천인 탭에서 연결마다 고름)' : '새 종류 이름');
+		$('#bGroup').attr('placeholder', ref ? '예: 기본, 직접 지정' : '예: 명절상여');
+		setKind(ref ? 'REFERRER' : kind === 'REFERRER' ? 'ONCE' : kind);
+	}
+
+	function edit(b, preset) {
 		editing = b;
 		$('#bTitle').text(b ? '상여 항목 수정 · ' + b.BONUS_NM : '상여 항목 등록');
 		$('#bNm').val(b ? b.BONUS_NM : '');
-		$('#bGroup').val(b ? b.GROUP_NM || '' : '');
-		$('#bGroups').empty().append(items.map(function(x) { return x.TARGET_CD === 'REFERRER' ? '' : x.GROUP_NM; }).filter(function(g, i, all) { return g && all.indexOf(g) === i; }).map(function(g) { return $('<option>').val(g); }));
+		$('#bGroupSel').empty().append(groupOpts().map(function(g) { return $('<option>').val(g).text(g); }), $('<option value="__NEW">').text('＋ 새 종류'));
+		$('#bGroupSel').val(b ? tabOf(b) : preset || (KTAB !== 'ALL' ? KTAB : groupOpts()[0]));
+		$('#bGroup').val(b && kindOf(b) === 'REFERRER' ? b.GROUP_NM || '' : '');
 		$('#bBase').val(b ? b.BASE_CD : 'JOIN');
 		$('#bWhen').val(b && b.PAY_WHEN === 'SAME' ? 'SAME' : 'NEXT');
 		$('#bUse').prop('checked', b ? b.USE_YN === 'Y' : true);
@@ -289,8 +304,10 @@
 		(b ? dpSteps(b.STEPS) : [{ m: 3, c: 'FULL', a: '' }]).forEach(stepRow);
 		typeRows($('#bTypes'), typeDefs(b && b.TYPE_DEF), 'bt');
 		$('#btnDel').toggle(!!b);
-		setKind(b ? kindOf(b) : 'ONCE');
+		kind = b ? kindOf(b) : 'ONCE';
+		onGroup();
 		$('#bModal').modal('show');
+		if (preset === '__NEW') $('#bModal').one('shown.bs.modal', function() { $('#bGroup').trigger('focus'); });
 	}
 
 	function stepRow(s) {
@@ -334,8 +351,11 @@
 
 	function save() {
 		var ref = kind === 'REFERRER', cyc = kind === 'REPEAT' && $('#bRepMode').val() === 'CYCLE', sent = ref ? '' : typeDefSent();
+		var sel = $('#bGroupSel').val(), grp = ref || sel === '__NEW' ? $.trim($('#bGroup').val()) : sel;
+		if (sel === '__NEW' && !grp) return bootbox.alert('새 종류 이름을 적어 주세요.');
+		if (sel === '__NEW' && grp === '인재추천') return bootbox.alert('인재추천은 위 목록에서 「인재추천」을 골라요.');
 		var p = { BONUS_SQ: editing ? editing.BONUS_SQ : '', BONUS_NM: $('#bNm').val(), BASE_CD: $('#bBase').val(), TARGET_CD: ref ? 'REFERRER' : 'SELF',
-			KIND_CD: ref ? 'ONCE' : kind, GROUP_NM: $('#bGroup').val(), CYCLE_M: cyc ? $('#bCycle').val() : '', REPEAT_CNT: cyc ? $('#bCnt').val() : '', PAY_WHEN: $('#bWhen').val(), TYPE_DEF: sent,
+			KIND_CD: ref ? 'ONCE' : kind, GROUP_NM: grp, CYCLE_M: cyc ? $('#bCycle').val() : '', REPEAT_CNT: cyc ? $('#bCnt').val() : '', PAY_WHEN: $('#bWhen').val(), TYPE_DEF: sent,
 			STEPS: steps().join(','), PER_AMT_YN: $('#bPer').is(':checked') ? 'Y' : 'N', USE_YN: $('#bUse').is(':checked') ? 'Y' : 'N' };
 		confirmTypes(p, editing && editing.TYPE_DEF, function() { $('#bModal').modal('hide'); });
 	}

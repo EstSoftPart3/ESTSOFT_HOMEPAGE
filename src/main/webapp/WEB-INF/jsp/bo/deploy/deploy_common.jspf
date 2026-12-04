@@ -346,10 +346,11 @@ function dpProbReg(types) { return types.indexOf('PROBATION') >= 0 && types.inde
 function dpYmLabel(ym) { return ym ? ym.substring(0, 4) + '년 ' + Number(ym.substring(5)) + '월' : ''; }
 // ── 상여 종류·회차 상태(12/3): 상여관리·직원 팝업·추천인 탭·투입현황 상여 탭이 같이 쓴다 ──
 // 분류 = 직원 팝업 상여 탭 이름(비면 종류 이름)
-function dpBonusGroup(b) { return b.GROUP_NM || (b.KIND_CD === 'REPEAT' ? '반복' : '일회성'); }
+// 12/4: 종류(GROUP_NM) = 탭 한 단계(취업축하금 · 근속상여 · 연차수당 …), 지급 형태(한 번 · 반복 · 추천인에게)는 항목의 속성
+function dpBonusGroup(b) { return b.GROUP_NM || b.BONUS_NM; }
 function dpBonusKindText(b) {
-	if (b.TARGET_CD === 'REFERRER') return '인재추천';
-	if (b.KIND_CD !== 'REPEAT') return '일회성';
+	if (b.TARGET_CD === 'REFERRER') return '추천인에게';
+	if (b.KIND_CD !== 'REPEAT') return '한 번';
 	return b.CYCLE_M ? '반복 · ' + b.CYCLE_M + '개월마다 · ' + (b.REPEAT_CNT ? b.REPEAT_CNT + '회' : '퇴사까지') : '반복';
 }
 // 지급 방식 한 줄: 반복(주기)은 첫 회차와 주기, 나머지는 단계 목록. 채운 달 지급이면 꼬리
