@@ -188,8 +188,16 @@
 	#dpBody tr.dp-sev td { background: #fde4e4; color: #a12020; font-size: 12px; }
 	#dpBody tr.dp-sev.auto td { background: #fff0f0; border-top: 1px dashed #e7a3a3; }
 	.dp-sev-nm { color: #a12020 !important; font-weight: 700; }
-	#dpBody tr.dp-claim td { background: #e3f0fc !important; color: #1a5490; font-size: 12px; }
-	.dp-claim-nm { color: #1a5490 !important; font-weight: 700; }
+	/* 출산휴가: 실지급 칸 안 나라·대장 칩, 계산법 창 */
+	.dp-claim-chips { display: flex; gap: 3px; justify-content: flex-end; margin-top: 2px; }
+	.dp-chip { border: 0; border-radius: 10px; padding: 0 6px; font-size: 11px; font-weight: 600; line-height: 17px; cursor: pointer; white-space: nowrap; }
+	.dp-chip.gov { background: #d6e8fa; color: #1a5490; } .dp-chip.led { background: #dcefd2; color: #2e6b1a; }
+	.dp-claim-pop .bar { display: flex; height: 26px; border-radius: 6px; overflow: hidden; font-size: 11px; color: #fff; font-weight: 700; margin: 6px 0 12px; }
+	.dp-claim-pop .bar > div { display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; }
+	.dp-claim-pop .bar .g { background: #3b82c4; } .dp-claim-pop .bar .l { background: #5a9e3c; }
+	.dp-claim-pop table { width: 100%; font-size: 13px; } .dp-claim-pop td { padding: 5px 0; border-bottom: 1px dotted #e5e5e5; }
+	.dp-claim-pop tr.tot td { font-weight: 700; border-top: 2px solid #333; border-bottom: 0; font-size: 14px; }
+	.dp-claim-pop .how { margin-top: 10px; background: #f6f8fa; border-radius: 6px; padding: 8px 10px; color: #555; font-size: 12px; line-height: 1.6; }
 	.sev-tbl td, .sev-tbl th { white-space: nowrap; vertical-align: middle; }
 	.sev-tbl tr.pick { cursor: pointer; } .sev-tbl tr.pick:hover td { background: #fff5f5; }
 	@media (max-width: 767px) {
@@ -804,6 +812,7 @@
 			$td.addClass('dp-num');
 			if (f === '_SETTLE') return dpSettleCell($td, r, { YM: ym, STAFF_SQ: sq }, r.STAFF_NM, pay.closed, function() { loadPay(render); });
 			if (/TOTAL$|^NET$/.test(f)) $td.addClass('font-weight-bold');
+			if (f === 'NET' && r.CLAIM_AMT) return claimCell($td, r);
 			// 급여관리처럼 기본·수당·공제 칸은 눌러 바로 고친다(수정이력 저장). 마감된 달은 보기만
 			var editable = !pay.closed && (f === 'BASE_AMT' || PAY_ALLOW.concat(PAY_DED).some(function(x) { return x[0] === f; }));
 			// 기본 칸은 직접 고치지 않는다: 기본급 조정 합을 아래에 보이고 ± 조정 창(이 줄의 투입 건)으로만. 투입 건이 없는 급여 줄만 예외로 직접 고친다
@@ -870,23 +879,26 @@
 		}));
 		return $tr.append($('<td data-c="_ACT">'));
 	}
-	// ── 출산휴가 나라 청구(12/4): 급여는 그대로 실지급, 그중 나라(고용보험) 지원분을 사람 줄 아래 연한 파랑 줄로. 지급계 칸 = 나라 청구, 누르면 계산법 ──
-	function claimRow(r) {
-		var kind = /^배우자/.test(r.CLAIM_HOW) ? '배우자 출산휴가' : '출산휴가', comp = Number(r.PAY_TOTAL || 0) - Number(r.CLAIM_AMT || 0);
-		var tip = r.STAFF_NM + ' ' + kind + ' — 실지급 ' + dpWon(r.PAY_TOTAL) + ' 중 나라 청구 ' + dpWon(r.CLAIM_AMT) + ', 회사 부담 ' + dpWon(comp) + '\n' + r.CLAIM_HOW;
-		function how() { bootbox.alert({ title: r.STAFF_NM + ' · ' + kind + ' 나라 청구 계산법', message: $('<div style="white-space:pre-line">').text(r.CLAIM_HOW) }); }
-		var $tr = $('<tr class="dp-claim">');
-		visibleCols().forEach(function(c) {
-			var $td = $('<td>').attr('data-c', c[0]);
-			if (c[0] === 'STAFF_NM') $td.append($('<button type="button" class="dp-name dp-claim-nm">').text('└ 👶 ' + kind).attr({ title: tip, 'aria-label': r.STAFF_NM + ' ' + kind + ' 나라 청구 계산법 보기' }).on('click', how));
-			else if (c[0] === 'PRJ_NM') $td.text('나라 청구 ' + dpWon(r.CLAIM_AMT) + ' · 회사 부담 ' + dpWon(comp) + ' (급여대장 금액)');
-			$tr.append($td);
-		});
-		$tr.append(payKeys().map(function(k) {
-			var $td = $('<td class="dp-pay">').attr('data-c', k);
-			return k === 'P_PAY_TOTAL' ? $td.addClass('dp-num font-weight-bold').attr('title', '나라 청구(비과세, 급여대장에는 빠짐)').text(dpWon(r.CLAIM_AMT)) : $td;
-		}));
-		return $tr.append($('<td data-c="_ACT">'));
+	// ── 출산휴가 나라 청구(12/4): 급여는 그대로 실지급. 실지급 칸 안에 🏛 나라 지원금(대위신청으로 돌려받음) + 📄 급여대장 차인지급 칩 두 개, 누르면 계산법 ──
+	function claimCell($td, r) {
+		var gov = Number(r.CLAIM_AMT), led = Number(r.NET || 0) - gov, open = function(e) { e.stopPropagation(); claimPopup(r); };
+		var tip = '실지급 ' + dpWon(r.NET) + ' = 나라 지원금 ' + dpWon(gov) + ' + 급여대장 차인지급 ' + dpWon(led) + ' (누르면 계산법)';
+		return $td.addClass('dp-claim-cell').append(document.createTextNode(dpWon(r.NET)),$('<div class="dp-claim-chips">').append(
+			$('<button type="button" class="dp-chip gov">').text('🏛 ' + dpWon(gov)).attr({ title: tip, 'aria-label': r.STAFF_NM + ' 나라 지원금 ' + dpWon(gov) + ' 계산법 보기' }).on('click', open),
+			$('<button type="button" class="dp-chip led">').text('📄 ' + dpWon(led)).attr({ title: tip, 'aria-label': r.STAFF_NM + ' 급여대장 차인지급 ' + dpWon(led) + ' 계산법 보기' }).on('click', open)));
+	}
+	function claimPopup(r) {
+		var kind = /^배우자/.test(r.CLAIM_HOW) ? '배우자 출산휴가' : '출산휴가', gov = Number(r.CLAIM_AMT), net = Number(r.NET || 0), led = net - gov, ded = Number(r.DED_TOTAL || 0);
+		var pct = net > 0 ? Math.max(8, Math.min(92, Math.round(gov * 100 / net))) : 50;
+		function line(chip, cls, what, v) { return $('<tr>').append($('<td>').append($('<span class="dp-chip">').addClass(cls).text(chip), ' ', $('<small class="text-muted">').text(what)), $('<td class="text-right">').text(dpWon(v))); }
+		var $m = $('<div class="dp-claim-pop">').append(
+			$('<div class="small text-muted">').text('실지급 ' + dpWon(net) + ' 은 이렇게 나뉘어요'),
+			$('<div class="bar">').append($('<div class="g">').css('width', pct + '%').text('🏛 나라 ' + dpWon(gov)), $('<div class="l">').css('width', (100 - pct) + '%').text('📄 ' + dpWon(led))),
+			$('<table>').append(line('🏛 나라 지원금', 'gov', '대위신청으로 돌려받음 · 비과세', gov),
+				line('📄 급여대장 차인지급', 'led', '지급 ' + dpWon(Number(r.PAY_TOTAL || 0) - gov) + ' − 공제 ' + dpWon(ded), led),
+				$('<tr class="tot">').append($('<td>').text('실지급(통장에 들어간 돈)'), $('<td class="text-right">').text(dpWon(net)))),
+			$('<div class="how">').append($('<b>').text('나라 지원금 계산'), $('<div style="white-space:pre-line">').text(String(r.CLAIM_HOW).split('\n').filter(function(x) { return x.indexOf('회사 부담') !== 0; }).join('\n'))));
+		bootbox.alert({ title: r.STAFF_NM + ' · ' + kind + ' · ' + dpYmLabel(ym), message: $m });
 	}
 	// 퇴직금 줄을 누르면: 정산서 모양으로 보기(정산 내역 · 원본 명세서 탭). 고치는 칸은 없고(첨부·자동 계산으로 채워짐) 자동 줄 저장·삭제·직접 고치기만
 	function sevPopup(s, staff, after) {
@@ -1624,8 +1636,6 @@
 			// 엑셀 묶음: └ 줄(다른 계약)은 자기 계약 형태 묶음으로(12/4 사용자: 외부수수료·기타계약도 다 분류). 같은 형태면 사람 묶음 그대로
 			g.rows.forEach(function(r, i) { if (!i || open) $b.append(viewRow(r, g, i > 0).toggleClass('dp-dup', g.rows.length > 1).attr('data-xg', i ? xlRowGroup(r, g, xg) : xg)); });
 			sevOf(g.top.STAFF_SQ).forEach(function(s) { $b.append(sevRow(s).attr('data-xg', xg)); });
-			var pr = PAY_MODE && pay.by[g.top.STAFF_SQ];
-			if (pr && pr.CLAIM_AMT) $b.append(claimRow(pr).attr('data-xg', xg));
 		});
 		// 이 달 투입이 아예 없는 사람의 퇴직금(급여 줄 없이 퇴직금만)은 맨 아래에. 검색어는 이름으로
 		var all = {}, q = $.trim($('#keyword').val() || '');
