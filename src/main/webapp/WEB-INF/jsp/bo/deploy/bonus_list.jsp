@@ -163,17 +163,28 @@
 				hrPost('/admin/bonus/useBonusData.do', { BONUS_SQ: b.BONUS_SQ, USE_YN: box.checked ? 'Y' : 'N' }, load, function() { box.checked = !box.checked; });
 			})).append($('<label class="custom-control-label">').attr('for', id).append($('<span class="sr-only">').text(b.BONUS_NM + ' 사용')));
 			var n = appliesOf(b).length, defs = typeDefs(b.TYPE_DEF), tn = hrCodeMap('HR_EMP_TYPE');
-			$b.append($('<tr>').toggleClass('text-muted', !on).append($('<td>').append($sw)).append($('<td>').append($('<b>').text(b.BONUS_NM)))
+			// 12/4 사용자: 회차가 여러 개인 항목(인재추천·연차수당 …)은 지급 한 건마다 한 줄 — 항목 공통 칸은 rowspan 으로 묶음
+			var st = dpSteps(b.STEPS), split = st.length > 1 && !(b.KIND_CD === 'REPEAT' && b.CYCLE_M), rs = split ? st.length : 1;
+			var nameTd = function(i) { return $('<td>').append($('<b>').text(b.BONUS_NM), split ? $('<span class="small text-muted ml-1">').text((i + 1) + '회차') : ''); };
+			var ruleTd = function(i) { return $('<td>').text(split ? dpStepText(st[i]) + (b.PAY_WHEN === 'SAME' ? ' (채운 달 지급)' : '') : dpBonusRuleText(b)); };
+			var $tr = $('<tr>').toggleClass('text-muted', !on).append($('<td>').append($sw)).append(nameTd(0))
 				.append($('<td>').append($('<span class="bn-chip">').addClass(k === 'REPEAT' ? 'rep' : k === 'REFERRER' ? 'ref' : '').text(dpBonusKindText(b))))
 				.append($('<td>').text(k === 'REFERRER' ? '틀: ' + (b.GROUP_NM || '기본') : dpBonusGroup(b)))
-				.append($('<td>').text(dpBaseText(b))).append($('<td>').text(dpBonusRuleText(b)))
+				.append($('<td>').text(dpBaseText(b))).append(ruleTd(0))
 				.append($('<td>').append(k === 'REFERRER' ? $('<span class="dp-mute">').text('—') : $('<button type="button" class="btn btn-link btn-sm p-0 text-left bn-typebtn">').attr('aria-label', b.BONUS_NM + ' 계약 형태별 기본 고르기')
 					.append(Object.keys(defs).length ? Object.keys(defs).map(function(t) { return $('<span class="bn-chip">').text((tn[t] || t) + (defs[t] ? ' ' + dpWon(defs[t]) : '')); }) : $('<span class="dp-mute">').text('없음'), ' ✎').on('click', function() { typePop(b); })))
 				.append($('<td>').append(b.TARGET_CD === 'REFERRER' ? $('<span class="dp-pill warn">').text(hrCodeMap('BONUS_TARGET').REFERRER || '추천인') : hrCodeMap('BONUS_TARGET')[b.TARGET_CD] || b.TARGET_CD))
 				.append($('<td>').append(b.PER_AMT_YN === 'Y' ? $('<span class="dp-pill ok">').text('가능') : $('<span class="dp-mute">').text('—')))
 				.append($('<td class="dp-num">').append($('<button type="button" class="btn btn-sm btn-link p-0">').text(n + '명').prop('disabled', !n).attr('aria-label', b.BONUS_NM + ' 적용 인원 ' + n + '명').on('click', function() { who(b); })))
 				.append($('<td class="dp-num">').append(dueN(b)))
-				.append($('<td>').append($('<button type="button" class="btn btn-sm btn-outline-secondary">수정</button>').on('click', function() { edit(b); }))));
+				.append($('<td>').append($('<button type="button" class="btn btn-sm btn-outline-secondary">수정</button>').on('click', function() { edit(b); })));
+			$b.append($tr);
+			// 2회차부터: 칸 수는 같게(틀고정·칸 옮기기가 칸 위치로 동작) — 항목 공통 칸은 비우고 종류·분류·기준일만 옅게
+			for (var i = 1; i < rs; i++) {
+				var $s = $('<tr>').toggleClass('text-muted', !on);
+				$tr.children().each(function(j) { $s.append(j === 1 ? nameTd(i) : j === 5 ? ruleTd(i) : j >= 2 && j <= 4 ? $(this).clone().addClass('text-muted') : $('<td>')); });
+				$b.append($s);
+			}
 		});
 	}
 
