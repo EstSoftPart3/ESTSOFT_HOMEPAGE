@@ -19,6 +19,9 @@ import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.util.CellReference;
+import org.apache.poi.xssf.usermodel.XSSFCellStyle;
+import org.apache.poi.xssf.usermodel.XSSFColor;
+import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -30,6 +33,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * 칸 값 { v: 값, n: 메모 } = 칸에는 값만, 덧붙은 글은 엑셀 메모로(12/4 사용자: 금액 칸에는 금액만).
  * 줄 대신 { grp: 묶음 이름 } = 묶음 머리줄, { sub: 소계 이름 } = 앞 묶음 머리줄부터 sum 칸 소계.
  * 소계·합계는 SUBTOTAL(9) 라 합계가 소계를 다시 더하지 않는다.
+ * 칸 값에 f: 수식(# = 이 줄 번호, 예 "N#-O#"), bg·fg: 바탕·글자 색 "#rrggbb", b: 굵게 — 화면 강조를 그대로(12/4 사용자).
  */
 public final class GridExcel {
 
@@ -60,10 +64,18 @@ public final class GridExcel {
 			sum.setDataFormat(fmt);
 			sum.setFont(bold);
 			sum.setBorderTop(BorderStyle.THIN);
+			sum.setBorderBottom(BorderStyle.THIN);
+			((XSSFCellStyle) sum).setFillForegroundColor(rgb("#e9ecef"));
+			sum.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 			title.setFont(bold);
-			grp.setFont(bold);
-			grp.setFillForegroundColor(IndexedColors.LIGHT_TURQUOISE.getIndex());
+			// 묶음 머리줄: 진한 청록 바탕 + 흰 굵은 글씨(12/4 사용자: 연한 청록은 잘 안 보임)
+			XSSFFont white = wb.createFont();
+			white.setBold(true);
+			white.setColor(rgb("#ffffff"));
+			grp.setFont(white);
+			((XSSFCellStyle) grp).setFillForegroundColor(rgb("#0b6e8a"));
 			grp.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+			Map<String, CellStyle> looks = new java.util.HashMap<>();
 			for (CellStyle s : new CellStyle[] { head, num, txt }) { s.setBorderBottom(BorderStyle.HAIR); s.setBorderRight(BorderStyle.HAIR); }
 			java.util.Set<String> used = new java.util.HashSet<>();
 			for (Map<String, Object> s : sheets) {
@@ -106,9 +118,14 @@ public final class GridExcel {
 					List<Object> row = (List<Object>) ro;
 					for (int i = 0; i < Math.min(row.size(), h.size()); i++) {
 						Object v = row.get(i), note = null;
-						if (v instanceof Map) { note = ((Map<String, Object>) v).get("n"); v = ((Map<String, Object>) v).get("v"); }
-						if (v instanceof Number) put(xr, i, ((Number) v).doubleValue(), num);
-						else put(xr, i, str(v), txt);
+						Map<String, Object> o = v instanceof Map ? (Map<String, Object>) v : null;
+						if (o != null) { note = o.get("n"); v = o.get("v"); }
+						CellStyle base = v instanceof Number ? num : txt;
+						if (o != null && (o.get("bg") != null || o.get("fg") != null || Boolean.TRUE.equals(o.get("b")))) base = look(wb, looks, base, str(o.get("bg")), str(o.get("fg")), Boolean.TRUE.equals(o.get("b")));
+						if (v instanceof Number) put(xr, i, ((Number) v).doubleValue(), base);
+						else put(xr, i, str(v), base);
+						String fx = o == null ? "" : str(o.get("f"));
+						if (fx.matches("[A-Z0-9#+\\-*/(),.:]+") && fx.length() < 2000) xr.getCell(i).setCellFormula(fx.replace("#", String.valueOf(r)));
 						width[i] = Math.max(width[i], v instanceof Number ? String.format("%,.0f", ((Number) v).doubleValue()).length() : len(str(v)));
 						if (note != null && !str(note).isEmpty()) {
 							if (dr == null) dr = sh.createDrawingPatriarch();
@@ -121,6 +138,7 @@ public final class GridExcel {
 					}
 				}
 				if (sumCols != null && !sumCols.isEmpty() && !rows.isEmpty()) totals(sh.createRow(r), "합계", sumCols, h.size(), headRow + 1, r - 1, sum);
+				wb.setForceFormulaRecalculation(true);
 				sh.createFreezePane(0, headRow + 1);
 				for (int i = 0; i < width.length; i++) sh.setColumnWidth(i, Math.min(60, Math.max(6, width[i] + 2)) * 256);
 			}
@@ -133,7 +151,7 @@ public final class GridExcel {
 
 	/** 소계·합계 줄: from~to 줄(0부터) 의 sum 칸을 SUBTOTAL(9) 로 */
 	private static void totals(Row sr, String label, List<Object> sumCols, int cols, int from, int to, CellStyle sum) {
-		put(sr, 0, label, sum);
+		for (int i = 0; i < cols; i++) put(sr, i, i == 0 ? label : "", sum);
 		if (sumCols == null || to < from) return;
 		for (Object o : sumCols) {
 			int i = ((Number) o).intValue();
@@ -143,6 +161,29 @@ public final class GridExcel {
 			c.setCellFormula("SUBTOTAL(9," + col + (from + 1) + ":" + col + (to + 1) + ")");
 			c.setCellStyle(sum);
 		}
+	}
+
+	/** 화면 강조 색·굵게를 입힌 칸 모양(같은 조합은 하나만 만든다, 엑셀 칸 모양 수 제한) */
+	private static CellStyle look(XSSFWorkbook wb, Map<String, CellStyle> cache, CellStyle base, String bg, String fg, boolean b) {
+		String k = base.getIndex() + "|" + bg + "|" + fg + "|" + b;
+		CellStyle st = cache.get(k);
+		if (st != null || cache.size() > 3000) return st != null ? st : base;
+		XSSFCellStyle x = wb.createCellStyle();
+		x.cloneStyleFrom(base);
+		if (bg.matches("#[0-9a-fA-F]{6}")) { x.setFillForegroundColor(rgb(bg)); x.setFillPattern(FillPatternType.SOLID_FOREGROUND); }
+		if (fg.matches("#[0-9a-fA-F]{6}") || b) {
+			XSSFFont ft = wb.createFont();
+			ft.setBold(b);
+			if (fg.matches("#[0-9a-fA-F]{6}")) ft.setColor(rgb(fg));
+			x.setFont(ft);
+		}
+		cache.put(k, x);
+		return x;
+	}
+
+	private static XSSFColor rgb(String hex) {
+		int v = Integer.parseInt(hex.substring(1), 16);
+		return new XSSFColor(new java.awt.Color(v >> 16 & 255, v >> 8 & 255, v & 255));
 	}
 
 	private static void put(Row r, int i, String v, CellStyle s) {

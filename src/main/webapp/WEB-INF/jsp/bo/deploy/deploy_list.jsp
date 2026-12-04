@@ -466,6 +466,10 @@
 			payCols().forEach(function(c) { if (c[3]) payBand[c[3][0]] = true; });
 			try { render(); t = xlDrive.table($('#dpBody').closest('table'), { group: function(tr) { return $(tr).attr('data-xg'); } }); }
 			finally { xlOpenAll = keep.all; payOpen = keep.po; payBand = keep.pb; render(); }
+			// 계산 칸은 수식으로(서버 급여 계산과 같은 식: 실지급 = 지급계 − 공제계, 영업이익 = 실매출 − 지급계 − 기타 − 수수료 − 회사부담 − 퇴직적립). 화면 값과 다른 줄은 값 그대로 + 메모
+			var P = function(list, sg) { return list.map(function(x) { return sg + 'P_' + x[0]; }); };
+			xlDrive.formulas(t, { P_PAY_TOTAL: ['+P_BASE_AMT'].concat(P(PAY_ALLOW, '+')), P_DED_TOTAL: P(PAY_DED, '+'), P_NET: ['+P_PAY_TOTAL', '-P_DED_TOTAL'],
+				P_PROFIT: ['+P_REAL_SALE', '-P_PAY_TOTAL', '-P_BUY', '-P_FEE', '-P_COMPANY', '-P_RETIRE_ACC'] });
 			var order = CHIPS.map(function(c) { return c[1]; }).concat(['내근직', '휴직중', '대기중', '투입예정', '퇴사자', '퇴직금']);
 			return xlDrive.grid([{ name: (PAY_MODE ? '급여 ' : '투입 ') + ym, title: moment(ym + '-01').format('YYYY년 M월') + ' ' + (PAY_MODE ? '급여관리' : '투입현황') + (pay.closed ? '' : ' (마감 전 값)'), head: t.head, rows: xlDrive.grouped(t, order), sum: t.sum }], XL_MAIN.name());
 		} };

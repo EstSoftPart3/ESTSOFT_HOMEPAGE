@@ -49,6 +49,40 @@
 		}
 		return money ? { v: '', n: s } : s;
 	}
+	// 화면 강조를 엑셀로(12/4 사용자): 칸·줄 바탕색, 글자를 쥔 요소의 색(회색·검정 말고)·굵게. 없으면 null
+	function hex(c) {
+		var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(c || '');
+		if (!m || (m[4] !== undefined && Number(m[4]) < 0.3)) return '';
+		return '#' + [m[1], m[2], m[3]].map(function(x) { return ('0' + Number(x).toString(16)).slice(-2); }).join('');
+	}
+	function plain(h) { var v = parseInt(h.substring(1), 16), r = v >> 16 & 255, g = v >> 8 & 255, b = v & 255; return Math.max(r, g, b) - Math.min(r, g, b) < 30; } // 흰·회색·검정
+	function look(td) {
+		var bg = hex(getComputedStyle(td).backgroundColor) || hex(getComputedStyle(td.parentNode).backgroundColor), el = td;
+		if (bg && plain(bg) && parseInt(bg.substring(1, 3), 16) > 240) bg = ''; // 흰 바탕·아주 옅은 회색 줄무늬는 빼기
+		while (el.children.length === 1 && !$.trim($(el).contents().filter(function() { return this.nodeType === 3; }).text())) el = el.children[0];
+		var cs = getComputedStyle(el), fg = hex(cs.color), b = Number(cs.fontWeight) >= 600;
+		if (fg && plain(fg)) fg = '';
+		return bg || fg || b ? { bg: bg || null, fg: fg || null, b: b } : null;
+	}
+	function withLook(v, lk) { return lk ? $.extend(v !== null && typeof v === 'object' ? v : { v: v }, lk) : v; }
+	function colName(i) { var s = ''; for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; }
+	// 계산 칸을 수식으로(12/4 사용자): defs = { 칸키: ['+칸키', '-칸키', …] }. 그 줄의 계산이 화면 값과 같을 때만 수식, 다르면(조정·일할 등) 값 그대로 + 메모
+	function formulas(t, defs) {
+		Object.keys(defs).forEach(function(k) {
+			var ti = t.cols.indexOf(k), parts = defs[k].map(function(p) { return { sg: p[0], i: t.cols.indexOf(p.substring(1)) }; }).filter(function(p) { return p.i >= 0; });
+			if (ti < 0 || !parts.length) return;
+			var num = function(c) { var v = c !== null && typeof c === 'object' ? c.v : c; return typeof v === 'number' ? v : null; };
+			t.rows.forEach(function(r) {
+				var tv = num(r[ti]);
+				if (tv === null) return;
+				var calc = parts.reduce(function(s, p) { return s + (p.sg === '-' ? -1 : 1) * (num(r[p.i]) || 0); }, 0);
+				var o = r[ti] !== null && typeof r[ti] === 'object' ? r[ti] : (r[ti] = { v: tv });
+				if (Math.abs(calc - tv) < 1) o.f = parts.map(function(p, j) { return (j || p.sg === '-' ? p.sg : '') + colName(p.i) + '#'; }).join('');
+				else o.n = (o.n ? o.n + '\n' : '') + '계산식(' + parts.map(function(p) { return p.sg + t.head[p.i]; }).join(' ') + ')과 다른 값 — 조정·일할 등 화면 계산 그대로';
+			});
+		});
+		return t;
+	}
 	function cellText(el, drop) {
 		var c = el.cloneNode(true);
 		$(c).find(drop || 'button.pl-sort, .th-sum, .sr-only, input, select, script, style').remove();
@@ -62,10 +96,11 @@
 	// opts.group(tr) 을 주면 줄마다 묶음 이름 → 결과 keys, 합계는 화면 글자 대신 sum(칸 번호, 소계·합계 수식)으로
 	function table(sel, opts) {
 		opts = opts || {};
-		var $t = $(sel), keep = [], head = [], sumTxt = [], money = [], rows = [], keys = [];
+		var $t = $(sel), keep = [], head = [], sumTxt = [], money = [], rows = [], keys = [], cols = [];
 		$t.find('thead tr').last().children().each(function(i) {
 			if (!$(this).is(':visible') || $(this).attr('data-c') === '_ACT') return;
 			keep.push(i);
+			cols.push($(this).attr('data-c') || '');
 			head.push(cellText(this, 'button, .th-sum, .sr-only, input, select, script, style'));
 			var s = $(this).find('.th-sum').first(), st = s.length ? clean(s.text()) : '';
 			sumTxt.push(st);
@@ -75,14 +110,14 @@
 			if (!$(this).is(':visible') || (opts.skip && opts.skip(this))) return;
 			var $c = $(this).children();
 			if ($c.length === 1 && $c.attr('colspan')) return; // 묶음 머리줄·빈 목록 안내
-			rows.push(keep.map(function(i, k) { return $c[i] ? cellVal(cellText($c[i]), money[k]) : ''; }));
+			rows.push(keep.map(function(i, k) { return $c[i] ? withLook(cellVal(cellText($c[i]), money[k]), look($c[i])) : ''; }));
 			if (opts.group) keys.push(opts.group(this) || '');
 		});
 		var sum = [];
 		sumTxt.forEach(function(s, i) { if (i && /^-?[\d,]+$/.test(s)) sum.push(i); });
 		// 합계 줄: 묶지 않으면 화면 합계 글자를 그대로(사람·형태별로 한 번만 센 합계라 SUM 과 다를 수 있어서 화면 값을 쓴다)
 		if (!opts.group && sumTxt.some(Boolean)) rows.push(sumTxt.map(function(s, i) { return i === 0 ? '합계' : cellVal(s); }));
-		return { head: head, rows: rows, keys: keys, sum: sum };
+		return { head: head, rows: rows, keys: keys, sum: sum, cols: cols };
 	}
 	// table(…, { group }) 결과를 묶음 순서(order, 없으면 처음 나온 순서)대로: 묶음 머리줄(■ 이름 N줄) · 줄들 · 소계
 	function grouped(t, order) {
@@ -198,5 +233,5 @@
 	function payAuto(ym) { auto(SPECS.tax(ym)); auto(SPECS.p4h(ym)); }
 	function tradeAuto(ym) { auto(SPECS.sale(ym)); auto(SPECS.buy(ym)); }
 
-	window.xlDrive = { fetch: fetchXl, grid: grid, save: save, table: table, grouped: grouped, clean: clean, download: download, open: open, buttons: buttons, auto: auto, upload: upload, specs: SPECS, payAuto: payAuto, tradeAuto: tradeAuto };
+	window.xlDrive = { fetch: fetchXl, grid: grid, save: save, table: table, grouped: grouped, formulas: formulas, clean: clean, download: download, open: open, buttons: buttons, auto: auto, upload: upload, specs: SPECS, payAuto: payAuto, tradeAuto: tradeAuto };
 })();
