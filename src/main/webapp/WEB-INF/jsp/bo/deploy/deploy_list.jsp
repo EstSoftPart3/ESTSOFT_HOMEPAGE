@@ -475,7 +475,8 @@
 			xlOpenAll = true; payOpen = !!(data && data.canPay); payBand = {};
 			payCols().forEach(function(c) { if (c[3]) payBand[c[3][0]] = true; });
 			// 줄마다 정산 종류별 값(정산 칸에 실어 둔 것)도 같이 읽는다 — 표를 다시 그리면 사라지므로 표를 읽는 동안에
-			try { render(); t = xlDrive.table($('#dpBody').closest('table'), { group: function(tr) { st.push($(tr).children('[data-c="P__SETTLE"]').data('settle') || null); return $(tr).attr('data-xg'); } }); }
+			// 12/4 사용자: 화면 글자·색을 긁지 않는다. 표에서는 칸 구성(보이는 칸·순서·합계 칸)만 읽고, 줄 값은 데이터(xlData)로 채운다
+			try { render(); t = xlDrive.table($('#dpBody').closest('table'), { skip: function() { return true; } }); var xd = xlData(t.cols); t.rows = xd.rows; t.keys = xd.keys; st = xd.st; }
 			finally { xlOpenAll = keep.all; payOpen = keep.po; payBand = keep.pb; render(); }
 			var ded = xlDedCols(t, st);
 			// 계산 칸은 수식으로(서버 급여 계산과 같은 식: 실지급 = 지급계 − 공제계, 영업이익 = 실매출 − 지급계 − 기타 − 수수료 − 회사부담 − 퇴직적립). 화면 값과 다른 줄은 값 그대로 + 메모
@@ -520,6 +521,105 @@
 	function xlRowGroup(r, g, xg) {
 		var k = chipOf(effType(r)), c = CHIPS.filter(function(c) { return c[0] === k; })[0];
 		return c && k !== chipOf(effType(g.top)) ? c[1] : xg;
+	}
+	// ── 엑셀 줄 값(12/4 사용자: 화면을 읽지 않고 데이터로) ──
+	// 계약마다 한 줄 · 모든 줄에 이름. 급여는 본인 계약 첫 줄에, 업체 몫 계약 줄(P4H·외부)은 그 계약 값. 한 줄 안에서 실매출 − 지급계 − 기타 − 수수료 − 회사부담 − 퇴직적립 = 영업이익
+	// 색은 칸 묶음 색(paint)만 + 음수 빨강 · 일할 노랑 · 합계 칸 굵게. cols = 표 머리글 칸 키(보이는 칸·순서)
+	var XL_PART = '#fff3bf', XL_NEG = '#c0392b', XL_GREY = '#868e96';
+	function xlData(cols) {
+		var rows = [], keys = [], st = [];
+		function push(vals, key, settle) { rows.push(cols.map(function(k) { return vals[k] === undefined ? '' : vals[k]; })); keys.push(key); st.push(settle || null); }
+		sortGroups(monthGroups()).forEach(function(g) {
+			var xg = xlGroupOf(g), ownFirst = g.rows.filter(function(x) { return PAY_OWN.indexOf(x.EMP_TYPE_CD) >= 0; })[0];
+			g.rows.forEach(function(r, i) {
+				var v = xlInfo(r, g, i > 0), p = xlPay(r, g, i, ownFirst);
+				push($.extend(v, p.v), i ? xlRowGroup(r, g, xg) : xg, p.st);
+			});
+			sevOf(g.top.STAFF_SQ).forEach(function(s) { push(xlSev(s), xg); });
+		});
+		var all = {}, q = $.trim($('#keyword').val() || '');
+		monthGroups(true).forEach(function(g) { all[g.top.STAFF_SQ] = 1; });
+		(pay.sev || []).filter(function(s) { return !all[s.STAFF_SQ] && (!q || String(s.STAFF_NM).indexOf(q) >= 0); }).forEach(function(s) { push(xlSev(s), '퇴직금'); });
+		return { rows: rows, keys: keys, st: st };
+	}
+	function xlNum(v, opt) { var n = Number(v || 0), o = $.extend({ v: n }, opt || {}); if (n < 0) o.fg = XL_NEG; return o; }
+	// 상태 글: 휴직중·대기중(statusCell 과 같은 글), 내근·휴가 표시(leaveMarks 와 같은 글)
+	function xlStatus(g, r) {
+		if (g.kind === 'REST') { var x = restOf(r.STAFF_SQ) || r; return '휴직중 ' + [x.REST_NM || x.PRJ_NM || '휴직', shortDt(x.REST_FROM_DT) + ' ~ ' + shortDt(x.REST_TO_DT)].join(' / '); }
+		var o = g.idle;
+		return '대기중 ' + (o.kind === 'FUTURE' ? shortDt(o.future.START_DT) + ' 투입 예정' : o.kind === 'WAIT' ? shortDt(moment(o.last.END_DT).add(1, 'days')) + ' ~' : '입사 후 투입 전');
+	}
+	function xlLeaves(g) { var $t = $('<td>'); leaveMarks($t, g); return $t.children().map(function() { return $.trim($(this).text().replace(/[🏖👶]/gu, '')); }).get().join(' · '); }
+	// 투입 칸(사람·계약 정보)
+	function xlInfo(r, g, child) {
+		var o = {}, s = r.PSEUDO ? null : saleOf(r), p = probInfo(r), lv = child ? '' : xlLeaves(g), stt = !child && (g.kind === 'REST' || g.kind === 'IDLE') ? xlStatus(g, r) : '';
+		o.STAFF_NM = r.STAFF_NM;
+		o.EMP_TYPE_CD = (p ? typeName('REGULAR') + '(' + p.text + ')' : typeLabel(r)) + (r.EMP_TYPE_CD === 'EXTERNAL_MCS' && r.BUY_PARTNER_NM ? ' ' + r.BUY_PARTNER_NM : '') + (PAY_MODE && !child ? [stt, lv].filter(Boolean).map(function(x) { return ' ' + x; }).join('') : '');
+		o.PRJ_NM = [stt || r.PRJ_NM || '', lv, g.kind === 'FUTURE' ? moment(r.START_DT).format('M/D') + ' 투입예정' : ''].filter(Boolean).join(' · ');
+		o.SALE_PARTNER_NM = r.SALE_PARTNER_NM || ''; o.BUY_PARTNER_NM = r.BUY_PARTNER_NM || '';
+		o.GRADE_CD = r.GRADE_CD ? hrCodeName('HR_DEPLOY_GRADE', r.GRADE_CD) : '';
+		o.JOIN_DT = r.JOIN_DT || ''; o.START_DT = r.START_DT || ''; o.END_DT = r.END_DT || '';
+		o.REMAIN = remain(r).text;
+		o.SALE_PRICE = s && s.net ? s.net : '';
+		o.REAL_SALE = s && (s.net || s.adj) ? $.extend({ v: s.amt }, s.adj ? { n: '실매출 조정 ' + (s.adj.amt > 0 ? '+' : '') + dpWon(s.adj.amt) + ' · ' + s.adj.why } : {}) : '';
+		o.COST_PRICE = r.PSEUDO || !Number(r.COST_PRICE) ? '' : Number(r.COST_PRICE);
+		o.CLIENT_NM = r.STATE === 'WAIT' ? '' : r.CLIENT_NM || '';
+		o.WORK_AREA = (r.WORK_AREA || '') + (farFrom(r.HOME_ADDR, r.WORK_AREA) ? ' 원거리' : '');
+		o.TENURE = tenure(r.JOIN_DT); o.HOME_AREA = area(r.HOME_ADDR);
+		if (!child) { // 사람 단위 글은 첫 줄에만(두 번 세지 않게)
+			var mc = Number(counts(data.memoCounts)[r.STAFF_SQ] || 0), hc = Number(counts(data.chgCounts)[r.STAFF_SQ] || 0);
+			o.MEMOS = mc || ''; o.HIST = hc || ''; o.PRJ = prjCount(r.STAFF_SQ) || '';
+			var by = REF.ready && REF.byPerson[r.STAFF_SQ];
+			o.REF_BY = by && by.REFERRER_SQ ? by.REFERRER_NM || '' : '';
+			o.REF_PICK = REF.ready ? (REF.byRef[r.STAFF_SQ] || []).map(function(l) { return l.STAFF_NM; }).join(', ') : '';
+		}
+		return o;
+	}
+	// 급여 칸. 본인 계약 첫 줄(업체 몫 줄이 없으면 사람 첫 줄) = 사람 급여, 업체 몫 계약 줄 = 그 계약 값, 그 밖의 줄 = 빈 칸
+	function xlPay(r, g, i, ownFirst) {
+		var sq = r.STAFF_SQ, pr = pay.by[sq], out = { v: {} }, v = out.v;
+		if (!pr) return out;
+		var m = payParts(sq), d = null, own = false;
+		if (m) { if (PAY_OWN.indexOf(r.EMP_TYPE_CD) < 0) d = lineOf(sq, r); else own = r === ownFirst; }
+		else own = i === 0;
+		if (!own && !d) return out;
+		var o = own ? pr : d, num = function(x) { return Number(x || 0); };
+		var dets = own ? (pr.DETAILS || []).filter(function(x) { return PAY_OWN.indexOf(x.DEPLOY_TYPE) >= 0; }) : [d];
+		if (own && !dets.length) dets = pr.DETAILS || [];
+		var n = own ? unionDays(dets, ym) : num(d.WORK_DAYS), tot = dets.length ? num(dets[0].TOTAL_DAYS) : 0, part = n && tot && n < tot;
+		v.P_DAYS = part ? { v: n + '/' + tot + '일', bg: XL_PART } : n ? (tot ? n + '/' + tot + '일' : n + '일') : own ? '대기' : '';
+		payCols().forEach(function(c) {
+			var k = c[0], f = k.substring(2);
+			if (v[k] !== undefined || /^P_(TOG|DAYS)$/.test(k)) return;
+			if (PAY_ALLOW.concat(PAY_DED).some(function(a) { return a[0] === f; }) && f !== '_SETTLE') v[k] = xlNum(o[f]);
+		});
+		var adj = own ? baseAdjOf(pr, !!m) : { amt: num(d.BASE_ADJ), why: d.BASE_ADJ_REASON || '' };
+		v.P_BASE_AMT = xlNum(o.BASE_AMT, $.extend(part ? { bg: XL_PART } : {}, adj.amt ? { n: '기본급 조정 ' + (adj.amt > 0 ? '+' : '') + dpWon(adj.amt) + (adj.why ? ' · ' + adj.why : '') } : {}));
+		v.P__SETTLE = xlNum(dpSettleSum(o));
+		out.st = DP_SETTLE.reduce(function(s, x) { s[x[0]] = num(o[x[0]]); return s; }, {});
+		v.P_PAY_TOTAL = xlNum(o.PAY_TOTAL, { b: true }); v.P_DED_TOTAL = xlNum(o.DED_TOTAL, { b: true });
+		if (own) {
+			v.P_NET = xlNum(pr.NET, $.extend({ b: true }, pr.CLAIM_AMT ? { n: (/^배우자/.test(pr.CLAIM_HOW) ? '배우자 출산휴가' : '출산휴가') + ': 나라 지원금(대위신청) ' + dpWon(pr.CLAIM_AMT) + ' / 급여대장 차인지급 ' + dpWon(num(pr.NET) - num(pr.CLAIM_AMT)) } : {}));
+			if (pr.DELTA_PCT !== undefined) v.P_DELTA = $.extend({ v: (pr.DELTA_PCT > 0 ? '+' : '') + pr.DELTA_PCT + '%' }, Math.abs(pr.DELTA_PCT) >= 10 ? { fg: XL_NEG } : {});
+			v.P_REAL_SALE = xlNum(m ? pr.OWN_SALE : pr.REAL_SALE); v.P_BUY = xlNum(m ? pr.OWN_BUY : pr.BUY); v.P_FEE = xlNum(m ? pr.OWN_FEE : pr.FEE);
+			v.P_COMPANY = xlNum(pr.COMPANY); v.P_RETIRE_ACC = xlNum(pr.RETIRE_ACC);
+			v.P_PROFIT = pr.OFFICE ? { v: '내근 제외', fg: XL_GREY } : xlNum(m ? num(pr.OWN_SALE) - num(pr.PAY_TOTAL) - num(pr.COMPANY) - num(pr.RETIRE_ACC) - num(pr.OWN_BUY) - num(pr.OWN_FEE) : pr.PROFIT, { b: true });
+			v.P_FLAG = (pr.FLAGS || []).map(function(f) { return f.L || f.K; }).join(', ');
+			v.P_LINK = [num(pr.MEMO_CNT) ? '메모 ' + pr.MEMO_CNT : '', num(pr.CHG_CNT) ? '이력 ' + pr.CHG_CNT : ''].filter(Boolean).join(' · ');
+		} else {
+			var lp = d.PAY_TOTAL === undefined ? num(d.BASE_AMT) : num(d.PAY_TOTAL);
+			v.P_NET = xlNum(d.NET === undefined ? lp : d.NET, { b: true });
+			v.P_REAL_SALE = xlNum(d.REAL_SALE);
+			v.P_PROFIT = xlNum(num(d.REAL_SALE) - lp, { b: true });
+		}
+		return out;
+	}
+	// 퇴직금 줄(sevRow 와 같은 값)
+	function xlSev(s) {
+		var ded = Number(s.IT_AMT || 0) + Number(s.LIT_AMT || 0);
+		return { STAFF_NM: s.STAFF_NM, EMP_TYPE_CD: s.KIND_CD === 'MID' ? '중간정산' : '퇴직', JOIN_DT: s.START_DT + ' ~ ' + s.END_DT, PRJ_NM: sevKind(s) + (s.PAY_DT ? ' · 지급 ' + s.PAY_DT : '') + (s.MEMO ? ' · ' + s.MEMO : ''),
+			P_DAYS: sevSpan(s), P_BASE_AMT: xlNum(s.AMT), P_PAY_TOTAL: xlNum(s.AMT, { b: true }), P_IT_AMT: xlNum(s.IT_AMT), P_LIT_AMT: xlNum(s.LIT_AMT), P_DED_TOTAL: xlNum(ded, { b: true }), P_NET: xlNum(s.NET, { b: true }),
+			P_PROFIT: { v: '—', n: '퇴직금은 영업이익에서 빼지 않습니다(매달 퇴직적립으로 이미 뺐음)' } };
 	}
 	function xlGroupOf(g) {
 		var k = { OFFICE: '내근직', REST: '휴직중', IDLE: '대기중', FUTURE: '투입예정', LEAVE: '퇴사자' }[g.kind];
