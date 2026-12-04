@@ -474,7 +474,11 @@
 			var P = function(list, sg) { return list.map(function(x) { return sg + 'P_' + x[0]; }); };
 			xlDrive.formulas(t, { P_PAY_TOTAL: ['+P_BASE_AMT'].concat(P(PAY_ALLOW, '+')), P_DED_TOTAL: P(ded || PAY_DED, '+'), P_NET: ['+P_PAY_TOTAL', '-P_DED_TOTAL'],
 				P_PROFIT: ['+P_REAL_SALE', '-P_PAY_TOTAL', '-P_BUY', '-P_FEE', '-P_COMPANY', '-P_RETIRE_ACC'] });
-			var order = CHIPS.map(function(c) { return c[1]; }).concat(['내근직', '휴직중', '대기중', '투입예정', '퇴사자', '퇴직금']);
+			// 묶음 순서 = 화면 체크 칩 줄 순서(끌어 바꾼 순서, 12/4 사용자), 칩에 없는 묶음은 기본 순서로 뒤에
+			var order = [];
+			$('#chks .pl-chip').map(function() { return $(this).children('span').first().text(); }).get()
+				.concat(CHIPS.map(function(c) { return c[1]; }), ['내근직', '휴직중', '대기중', '투입예정', '퇴사자', '퇴직금'])
+				.forEach(function(k) { if (k && order.indexOf(k) < 0) order.push(k); });
 			// 12/4 사용자: 수당·공제·손익 칸 묶음마다 바탕색(머리글은 진하게), 대기중 사람 줄은 줄 전체 회색, 성명까지 틀고정
 			var BAND = { a: ['#e7f5ff', '#a5d8ff'], d: ['#fff0f6', '#fcc2d7'], p: ['#ebfbee', '#b2f2bb'] }, bandOf = function(k) { var c = payCols().filter(function(c) { return c[0] === k; })[0]; return c && BAND[c[2]] ? BAND[c[2]] : /^P_\w+_SETTLE$/.test(k) ? BAND.d : null; };
 			var headBg = t.cols.map(function(k) { var b = bandOf(k); return b ? b[1] : ''; });
@@ -505,6 +509,10 @@
 		return list;
 	}
 	// 엑셀 묶음 이름: 계약 형태(형태 칩 이름), 내근·휴직·대기·투입예정 줄은 그 이름
+	function xlRowGroup(r, g, xg) {
+		var k = chipOf(effType(r)), c = CHIPS.filter(function(c) { return c[0] === k; })[0];
+		return c && k !== chipOf(effType(g.top)) ? c[1] : xg;
+	}
 	function xlGroupOf(g) {
 		var k = { OFFICE: '내근직', REST: '휴직중', IDLE: '대기중', FUTURE: '투입예정', LEAVE: '퇴사자' }[g.kind];
 		if (k) return k;
@@ -1613,7 +1621,8 @@
 		groups.forEach(function(g) {
 			var open = isOpen(g);
 			var xg = xlGroupOf(g);
-			g.rows.forEach(function(r, i) { if (!i || open) $b.append(viewRow(r, g, i > 0).toggleClass('dp-dup', g.rows.length > 1).attr('data-xg', xg)); });
+			// 엑셀 묶음: └ 줄(다른 계약)은 자기 계약 형태 묶음으로(12/4 사용자: 외부수수료·기타계약도 다 분류). 같은 형태면 사람 묶음 그대로
+			g.rows.forEach(function(r, i) { if (!i || open) $b.append(viewRow(r, g, i > 0).toggleClass('dp-dup', g.rows.length > 1).attr('data-xg', i ? xlRowGroup(r, g, xg) : xg)); });
 			sevOf(g.top.STAFF_SQ).forEach(function(s) { $b.append(sevRow(s).attr('data-xg', xg)); });
 			var pr = PAY_MODE && pay.by[g.top.STAFF_SQ];
 			if (pr && pr.CLAIM_AMT) $b.append(claimRow(pr).attr('data-xg', xg));

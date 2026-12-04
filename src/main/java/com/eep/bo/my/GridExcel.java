@@ -9,6 +9,7 @@ import java.util.Map;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.ClientAnchor;
 import org.apache.poi.ss.usermodel.Comment;
 import org.apache.poi.ss.usermodel.Drawing;
@@ -127,7 +128,11 @@ public final class GridExcel {
 						if (v instanceof Number) put(xr, i, ((Number) v).doubleValue(), base);
 						else put(xr, i, str(v), base);
 						String fx = o == null ? "" : str(o.get("f"));
-						if (fx.matches("[A-Z0-9#+\\-*/(),.:]+") && fx.length() < 2000) xr.getCell(i).setCellFormula(fx.replace("#", String.valueOf(r)));
+						if (fx.matches("[A-Z0-9#+\\-*/(),.:]+") && fx.length() < 2000) {
+							xr.getCell(i).setCellFormula(fx.replace("#", String.valueOf(r)));
+							// 수식만 넣으면 계산된 값이 비어, 「제한된 보기」처럼 엑셀이 다시 계산하지 않을 때 빈칸으로 보였다(12/4) — 화면 값을 계산 결과로 같이 넣는다
+							if (v instanceof Number) xr.getCell(i).setCellValue(((Number) v).doubleValue());
+						}
 						width[i] = Math.max(width[i], v instanceof Number ? String.format("%,.0f", ((Number) v).doubleValue()).length() : len(str(v)));
 						if (note != null && !str(note).isEmpty()) {
 							if (dr == null) dr = sh.createDrawingPatriarch();
@@ -162,8 +167,23 @@ public final class GridExcel {
 			String col = CellReference.convertNumToColString(i);
 			Cell c = sr.createCell(i);
 			c.setCellFormula("SUBTOTAL(9," + col + (from + 1) + ":" + col + (to + 1) + ")");
+			c.setCellValue(subtotal(sr.getSheet(), i, from, to)); // 계산 결과도 같이(제한된 보기에서 빈칸이던 것)
 			c.setCellStyle(sum);
 		}
+	}
+
+	/** SUBTOTAL(9) 과 같은 합: 숫자 칸만, 안쪽 소계(SUBTOTAL 수식) 칸은 뺀다 */
+	private static double subtotal(Sheet sh, int col, int from, int to) {
+		double s = 0;
+		for (int r = from; r <= to; r++) {
+			Row row = sh.getRow(r);
+			Cell c = row == null ? null : row.getCell(col);
+			if (c == null) continue;
+			boolean f = c.getCellTypeEnum() == CellType.FORMULA; // POI 3.17: Enum 이름의 메서드
+			if (f && c.getCellFormula().startsWith("SUBTOTAL")) continue;
+			if (f ? c.getCachedFormulaResultTypeEnum() == CellType.NUMERIC : c.getCellTypeEnum() == CellType.NUMERIC) s += c.getNumericCellValue();
+		}
+		return s;
 	}
 
 	/** 화면 강조 색·굵게를 입힌 칸 모양(같은 조합은 하나만 만든다, 엑셀 칸 모양 수 제한) */
