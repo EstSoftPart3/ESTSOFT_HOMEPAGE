@@ -377,7 +377,7 @@
 
 	<script>
 	// 이 순서가 순정(기본) 칸 순서. 급여 칸 묶음은 기본으로 계약단가 뒤, 기본 정렬은 입사일 오름차순
-	var COLS = [['STAFF_NM', '성명'], ['EMP_TYPE_CD', '형태'], ['SALE_PARTNER_NM', '매출처'], ['BUY_PARTNER_NM', '매입처'], ['PRJ_NM', '프로젝트'], ['GRADE_CD', '등급'], ['JOIN_DT', '입사일'], ['START_DT', '투입일'],
+	var COLS = [['STAFF_NM', '성명'], ['EMP_TYPE_CD', '형태'], ['SALE_PARTNER_NM', '매출처'], ['BUY_PARTNER_NM', '매입처'], ['PRJ_NM', '프로젝트'], ['GRADE_CD', '등급'], ['JOIN_DT', '입사일'], ['LEAVE_DT', '퇴사일'], ['START_DT', '투입일'],
 		['END_DT', '철수일'], ['REMAIN', '남은 기간'], ['SALE_PRICE', '매출단가', true], ['REAL_SALE', '실매출', true], ['COST_PRICE', '계약단가', true], ['MEMOS', '메모'], ['HIST', '이력'], ['REF_BY', '추천인'], ['REF_PICK', '추천인재 💰'], ['HOME_AREA', '거주지역'], ['WORK_AREA', '근무지역'],
 		['CLIENT_NM', '고객사'], ['TENURE', '근속'], ['PRJ', '프로젝트 이력']];
 	// 급여 모드(급여관리 메뉴): 같은 화면·같은 기능에서 프로젝트 칸만 빼고 급여 칸을 늘 펼친다. 투입 전용 탭·추가·타임라인은 없다
@@ -490,7 +490,8 @@
 				.forEach(function(k) { if (k && order.indexOf(k) < 0) order.push(k); });
 			// 12/4 사용자: 수당·공제·손익 칸 묶음마다 바탕색(머리글은 진하게), 대기중 사람 줄은 줄 전체 회색, 성명까지 틀고정
 			var BAND = { a: ['#e7f5ff', '#a5d8ff'], d: ['#fff0f6', '#fcc2d7'], p: ['#ebfbee', '#b2f2bb'] }, bandOf = function(k) { var c = payCols().filter(function(c) { return c[0] === k; })[0]; return c && BAND[c[2]] ? BAND[c[2]] : /^P_\w+_SETTLE$/.test(k) ? BAND.d : null; };
-			var headBg = t.cols.map(function(k) { var b = bandOf(k); return b ? b[1] : ''; });
+			// 머리글 색: 화면 머리글 바탕 그대로(12/7 사용자: 화면 표와 똑같이), 화면에 색이 없는 급여 칸 묶음은 묶음 색
+			var headBg = t.cols.map(function(k, i) { var b = bandOf(k); return (t.headBg && t.headBg[i]) || (b ? b[1] : ''); });
 			xlDrive.paint(t, t.cols.map(function(k) { var b = bandOf(k); return b ? b[0] : null; }), function(i) { return t.keys[i] === '대기중' ? '#dee2e6' : null; });
 			return xlDrive.grid([{ name: (PAY_MODE ? '급여 ' : '투입 ') + ym, title: moment(ym + '-01').format('YYYY년 M월') + ' ' + (PAY_MODE ? '급여관리' : '투입현황') + (pay.closed ? '' : ' (마감 전 값)'), head: t.head, headBg: headBg, freeze: t.cols.indexOf('STAFF_NM') + 1, rows: xlDrive.grouped(t, order), sum: t.sum }], XL_MAIN.name());
 		} };
@@ -509,6 +510,8 @@
 			if (dedKeys.indexOf(k) < 0) spec.push({ i: i });
 		});
 		var sum = spec.map(function(x, j) { return x.k || t.sum.indexOf(x.i) >= 0 ? j : -1; }).filter(function(j) { return j >= 0; });
+		var stHb = (t.headBg || [])[t.cols.indexOf('P__SETTLE')] || '';
+		t.headBg = spec.map(function(x) { return x.k ? stHb : (t.headBg || [])[x.i] || ''; }); // 새 정산 칸 머리글은 화면 정산 칸 색
 		t.head = spec.map(function(x) { return x.k ? x.nm : t.head[x.i]; });
 		t.cols = spec.map(function(x) { return x.k ? 'P_' + x.k : t.cols[x.i]; });
 		t.rows = t.rows.map(function(r, ri) { return spec.map(function(x) { return x.k ? (st[ri] ? Number(st[ri][x.k] || 0) : '') : r[x.i]; }); });
@@ -1838,7 +1841,7 @@
 	}
 
 	// 사람 단위 칸(성명·근속·거주지역·이력 등)은 윗줄에만, 계약 단위 칸은 줄마다
-	var PERSON = ['STAFF_NM', 'JOIN_DT', 'TENURE', 'HOME_AREA', 'PRJ', 'MEMOS', 'HIST', 'REF_BY', 'REF_PICK'];
+	var PERSON = ['STAFF_NM', 'JOIN_DT', 'LEAVE_DT', 'TENURE', 'HOME_AREA', 'PRJ', 'MEMOS', 'HIST', 'REF_BY', 'REF_PICK'];
 
 	// 수습 마지막 날(만 3개월): 수습해제일 칸(= 수습 마지막 날)이 있으면 그 날, 없으면 입사일 + 3개월 − 1일. 예) 7/20 입사 → 10/19 까지 수습, 10/20 해제
 	function probLast(r) {
@@ -1921,6 +1924,8 @@
 			else if (c[2]) $td.addClass('dp-num').text(v ? dpWon(v) : '').append(c[0] === 'SALE_PRICE' && !r.PSEUDO ? dpInfoBtn(r.STAFF_NM + ' 단가·급여 이력', function() { payHistory(r); }) : '');
 			else if (c[0] === 'REMAIN') $td.append($('<span class="dp-pill">').addClass(rm.tone).text(rm.text));
 			else if (c[0] === 'TENURE') $td.text(tenure(r.JOIN_DT));
+			// 퇴사일(12/7 사용자): 인사카드 퇴사일. 기준월에 퇴사하면 빨갛게
+			else if (c[0] === 'LEAVE_DT') { var lv = String(r.LEAVE_DT || staffOf(r.STAFF_SQ).LEAVE_DT || '').substring(0, 10); $td.text(lv).toggleClass('text-danger font-weight-bold', !!lv && lv.substring(0, 7) === ym); }
 			else if (c[0] === 'HOME_AREA') $td.text(area(r.HOME_ADDR));
 			else if (c[0] === 'WORK_AREA') $td.text(v || '').append(farFrom(r.HOME_ADDR, v) ? $('<span class="dp-far">원거리</span>') : '');
 			else if (c[0] === 'PRJ') $td.append(prjBtn(r.STAFF_SQ, r.STAFF_NM));
