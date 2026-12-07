@@ -1402,7 +1402,17 @@ public class BoPayrollService {
 			r.put("WORK_DAYS", Math.min(days, totalDays));
 			r.put("TOTAL_DAYS", totalDays);
 			// 근무일수(급여용): 정규·수습은 인사카드 재직일, 나머지는 투입일수와 같다
-			r.put("EMP_DAYS", PayCalc.isSalaried(type) && !str(r.get("PAY_YM")).isEmpty() ? PayCalc.empDays(r.get("JOIN_DT"), r.get("LEAVE_DT"), str(r.get("PAY_YM"))) : r.get("WORK_DAYS"));
+			// 정규·수습 무급 휴가·휴직 날은 뺀다(급여 일할과 같은 날수, 반차 0.5일). UNPAID 는 마감 전 달에만 붙는다
+			Object empDays = r.get("WORK_DAYS");
+			if (PayCalc.isSalaried(type) && !str(r.get("PAY_YM")).isEmpty()) {
+				String pym = str(r.get("PAY_YM"));
+				LocalDate join = PayCalc.date(r.get("JOIN_DT")), from = join == null ? YearMonth.parse(pym).atDay(1) : join;
+				@SuppressWarnings("unchecked")
+				int half = com.eep.bo.staff.service.StaffVacationService.unpaidHalfDays((List<Map<String, Object>>) r.get("UNPAID"), from, PayCalc.date(r.get("LEAVE_DT")), pym);
+				int all = PayCalc.empDays(r.get("JOIN_DT"), r.get("LEAVE_DT"), pym);
+				empDays = half % 2 == 0 ? (Object) Math.max(0, all - half / 2) : (Object) Math.max(0, all - half / 2.0);
+			}
+			r.put("EMP_DAYS", empDays);
 			r.put("SALE_PRICE", latest == null ? 0 : n(latest.get("SALE_PRICE")));
 			r.put("COST_PRICE", latest == null ? 0 : n(latest.get("COST_PRICE")));
 			r.put("BASE_HOW", baseHow(r, ds));
