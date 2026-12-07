@@ -179,6 +179,12 @@ public final class PayCalc {
 		return to.isBefore(from) ? 0 : (int) ChronoUnit.DAYS.between(from, to) + 1;
 	}
 
+	/** 근무일수(12/7 사용자): 인사카드 입사~퇴사가 그 달에 걸친 날수. 급여 일할용(매출은 투입일수 workDays) */
+	public static int empDays(Object join, Object leave, String ym) {
+		LocalDate j = date(join);
+		return workDays(j == null ? YearMonth.parse(ym).atDay(1) : j, date(leave), ym);
+	}
+
 	/** 두 기간이 그 달 안에서 겹치는 일수 */
 	public static int overlapDays(LocalDate s1, LocalDate e1, LocalDate s2, LocalDate e2, String ym) {
 		LocalDate start = s1.isAfter(s2) ? s1 : s2;

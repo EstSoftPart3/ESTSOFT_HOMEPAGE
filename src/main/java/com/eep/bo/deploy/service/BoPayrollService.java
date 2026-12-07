@@ -983,7 +983,10 @@ public class BoPayrollService {
 			long unpaidOver = 0, allowP = 0;
 			// 근무일수 일할(12/1 사용자: 모든 직원 근무일수대로): 정규·수습 건이 그 달에 걸친 날(겹치면 한 번)이 월 일수보다 적으면
 			// 월 급여 × 근무일수 ÷ 월 일수, 식대 없음(퇴사 달과 같은 식. 12/3 사용자: 예전 엑셀은 기본급·식대 각각 일할이었지만 행정 처리가 바뀌어 식대 비과세를 빼지 않고 기본급만 준다). 수습 입사·해제 달은 수습 식(salaried)이 이미 날짜로 나눠 뺌
-			int cover = PayCalc.isSalaried(type) ? coverDays(overlap, "EMP_TYPE_CD", ym) : total;
+			// 12/7 사용자: 정규·수습 급여는 근무일수(인사카드 입사~퇴사) 기준 — 철수 뒤 대기여도 재직 중이면 일할 안 함.
+			// 같은 달에 본인 계약이 다른 형태(프리 등)로 바뀐 사람만 예전처럼 정규·수습 투입이 걸친 날
+			boolean conv = overlap.stream().anyMatch(x -> PayCalc.isOwn(str(x.get("EMP_TYPE_CD"))) && !PayCalc.isSalaried(str(x.get("EMP_TYPE_CD"))));
+			int cover = !PayCalc.isSalaried(type) ? total : conv ? coverDays(overlap, "EMP_TYPE_CD", ym) : PayCalc.empDays(staff.get("JOIN_DT"), staff.get("LEAVE_DT"), ym);
 			boolean partial = cover > 0 && cover < total && !probSplit(type, staff.get("JOIN_DT"), primary.get("PROB_END_DT"), m);
 			for (Map<String, Object> d : overlap) {
 				int days = (Integer) d.get("WORK_DAYS");
@@ -995,6 +998,7 @@ public class BoPayrollService {
 					b = PayCalc.prorate(n(d.get("COST_PRICE")), days, total);
 				} else if (d == primary) {
 					LocalDate end = PayCalc.date(d.get("END_DT"));
+					if (!conv) end = PayCalc.date(staff.get("LEAVE_DT")); // 근무일수 기준: 마지막 근무일은 퇴사일
 					LocalDate lastDay = end != null && YearMonth.from(end).equals(m) ? end : m.atEndOfMonth();
 					LocalDate release = PayCalc.date(d.get("PROB_END_DT"));
 					long[] bm = PayCalc.salaried(type, cost, ym, PayCalc.date(staff.get("JOIN_DT")), release, lastDay);
@@ -1397,6 +1401,8 @@ public class BoPayrollService {
 			r.put("PROFIT", office ? 0 : sale - payCost - company - buy - fee - retireAcc);
 			r.put("WORK_DAYS", Math.min(days, totalDays));
 			r.put("TOTAL_DAYS", totalDays);
+			// 근무일수(급여용): 정규·수습은 인사카드 재직일, 나머지는 투입일수와 같다
+			r.put("EMP_DAYS", PayCalc.isSalaried(type) && !str(r.get("PAY_YM")).isEmpty() ? PayCalc.empDays(r.get("JOIN_DT"), r.get("LEAVE_DT"), str(r.get("PAY_YM"))) : r.get("WORK_DAYS"));
 			r.put("SALE_PRICE", latest == null ? 0 : n(latest.get("SALE_PRICE")));
 			r.put("COST_PRICE", latest == null ? 0 : n(latest.get("COST_PRICE")));
 			r.put("BASE_HOW", baseHow(r, ds));
@@ -1414,7 +1420,7 @@ public class BoPayrollService {
 		}
 		if (n(r.get("WORK_DAYS")) == 0 && n(r.get("TOTAL_DAYS")) > 0) {
 			flag(f, "대기", "이번 달 투입이 없습니다.\n고정급 기본 " + won(n(r.get("BASE_AMT"))) + " 은 그대로 지급합니다.");
-		} else if (n(r.get("WORK_DAYS")) < n(r.get("TOTAL_DAYS"))) {
+		} else if (PayCalc.isSalaried(str(r.get("EMP_TYPE_CD"))) ? n(r.get("EMP_DAYS")) < n(r.get("TOTAL_DAYS")) : n(r.get("WORK_DAYS")) < n(r.get("TOTAL_DAYS"))) {
 			StringBuilder d = new StringBuilder();
 			for (Map<String, Object> x : (List<Map<String, Object>>) r.get("DETAILS")) {
 				if (n(x.get("WORK_DAYS")) < n(x.get("TOTAL_DAYS"))) {

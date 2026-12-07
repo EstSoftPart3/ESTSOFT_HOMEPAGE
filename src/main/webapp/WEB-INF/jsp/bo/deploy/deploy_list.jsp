@@ -108,7 +108,7 @@
 	/* 투입 상세: 단가 상자, 지금 건 줄, 탭 */
 	#detailFields .dp-money { background: #f8fafc; border: 1px solid #e5e9ee; border-radius: 6px; padding: 6px 4px 0; }
 	#histBody tr.cur td { background: #f3f8ff; }
-	#dpBody td.dp-days, #dpHead th[data-c=P_DAYS] { text-align: center; padding-left: 2px !important; padding-right: 2px !important; min-width: 0; width: 1%; white-space: nowrap; }
+	#dpBody td.dp-days, #dpHead th[data-c=P_DAYS], #dpHead th[data-c=P_EMP_DAYS] { text-align: center; padding-left: 2px !important; padding-right: 2px !important; min-width: 0; width: 1%; white-space: nowrap; }
 	#dpBody td.dp-days.part { background: #fff3c4 !important; color: #8a5a00; font-weight: 700; }
 	#dpBody tr.dp-sev > td { background: #fde2e1 !important; color: #a32020; }
 	#dpBody td.dp-part-pay { background: #fff3c4 !important; color: #8a5a00; font-weight: 700; }
@@ -592,10 +592,12 @@
 		var dets = own ? (pr.DETAILS || []).filter(function(x) { return PAY_OWN.indexOf(x.DEPLOY_TYPE) >= 0; }) : [d];
 		if (own && !dets.length) dets = pr.DETAILS || [];
 		var n = own ? unionDays(dets, ym) : num(d.WORK_DAYS), tot = dets.length ? num(dets[0].TOTAL_DAYS) : 0, part = n && tot && n < tot;
-		v.P_DAYS = part ? { v: n + '/' + tot + '일', bg: XL_PART } : n ? (tot ? n + '/' + tot + '일' : n + '일') : own ? '대기' : '';
+		var dayTxt = function(n, tot, empty) { return n && tot && n < tot ? { v: n + '/' + tot + '일', bg: XL_PART } : n ? (tot ? n + '/' + tot + '일' : n + '일') : empty; };
+		v.P_DAYS = dayTxt(n, tot, own ? '대기' : '');
+		v.P_EMP_DAYS = own ? dayTxt(num(pr.EMP_DAYS), num(pr.TOTAL_DAYS), '') : v.P_DAYS; // 근무일수 = 급여 일할
 		payCols().forEach(function(c) {
 			var k = c[0], f = k.substring(2);
-			if (v[k] !== undefined || /^P_(TOG|DAYS)$/.test(k)) return;
+			if (v[k] !== undefined || /^P_(TOG|DAYS|EMP_DAYS)$/.test(k)) return;
 			if (PAY_ALLOW.concat(PAY_DED).some(function(a) { return a[0] === f; }) && f !== '_SETTLE') v[k] = xlNum(o[f]);
 		});
 		var adj = own ? baseAdjOf(pr, !!m) : { amt: num(d.BASE_ADJ), why: d.BASE_ADJ_REASON || '' };
@@ -751,7 +753,7 @@
 	function payCols() {
 		if (!data.canPay) return [];
 		if (!payOpen) return [['P_TOG'], ['P_NET', 'Σ 실지급'], ['P_PROFIT', 'Σ 영업이익'], ['P_FLAG', '확인'], ['P_LINK', '메모·이력']];
-		var c = [['P_TOG'], ['P_DAYS', '근무일수'], ['P_BASE_AMT', '기본']];
+		var c = [['P_TOG'], ['P_DAYS', '투입일수'], ['P_EMP_DAYS', '근무일수'], ['P_BASE_AMT', '기본']]; // 투입일수 = 매출 일할, 근무일수 = 급여 일할(12/7 사용자)
 		if (payBand.a) PAY_ALLOW.forEach(function(x) { c.push(['P_' + x[0], x[1], 'a']); });
 		c.push(['P_PAY_TOTAL', 'Σ 지급계', 'a', ['a', '수당']]);
 		if (payBand.d) PAY_DED.forEach(function(x) { c.push(['P_' + x[0], x[1], 'd']); });
@@ -848,9 +850,9 @@
 			+ (how ? '<div class="dp-sec">' + how + '</div>' : '')
 			+ '<div class="dp-net' + (Number(r.NET) < 0 ? ' minus' : '') + '"><span>실지급</span><b>' + dpWon(r.NET || 0) + '</b></div></div>';
 	}
-	// 근무일수 칸: 가운데, 만근이 아니면 노랗게(급여가 근무일수만큼 일할됨)
-	function daysCell($td, n, total, empty) {
-		return $td.addClass('dp-days').toggleClass('part', !!n && !!total && n < total).attr('title', n && total && n < total ? total + '일 중 ' + n + '일 근무 — 급여 일할' : '').text(n ? (total ? n + '/' + total + '일' : n + '일') : empty);
+	// 투입일수(매출 일할)·근무일수(급여 일할) 칸: 가운데, 한 달을 다 못 채우면 노랗게
+	function daysCell($td, n, total, empty, sale) {
+		return $td.addClass('dp-days').toggleClass('part', !!n && !!total && n < total).attr('title', n && total && n < total ? total + '일 중 ' + n + (sale ? '일 투입 — 매출 일할' : '일 근무 — 급여 일할') : '').text(n ? (total ? n + '/' + total + '일' : n + '일') : empty);
 	}
 	// 그 달에 건들이 걸친 날수(겹치면 한 번, 서버 coverDays 와 같은 식)
 	function unionDays(ds, m) {
@@ -869,7 +871,7 @@
 			var k = c[0], f = k.substring(2), $td = $('<td class="dp-pay">').attr('data-c', k).addClass(c[2] || '');
 			if (k === 'P_NET' || k === 'P_PROFIT') return partCell($td, part[f], sums[f]);
 			if (k === 'P_TOG') return $td.append(payslipBtn(r));
-			if (k === 'P_DAYS') return daysCell($td, Number(d.WORK_DAYS) || 0, Number(d.TOTAL_DAYS) || 0, '');
+			if (k === 'P_DAYS' || k === 'P_EMP_DAYS') return daysCell($td, Number(d.WORK_DAYS) || 0, Number(d.TOTAL_DAYS) || 0, '', k === 'P_DAYS');
 			if (/^P_(FLAG|LINK|DELTA)$/.test(k)) return $td; // 확인 사항·메모·전월대비는 사람 단위라 본인 계약 줄에
 			$td.addClass('dp-num');
 			if (f === '_SETTLE') return dpSettleCell($td, d, key, who, pay.closed, function() { loadPay(render); });
@@ -910,7 +912,8 @@
 			if (lined && (f === 'BUY' || f === 'FEE' || f === 'REAL_SALE')) return $td.addClass('dp-num').text(dpWon(r[f === 'REAL_SALE' ? 'OWN_SALE' : 'OWN_' + f]));
 			if (part && (k === 'P_NET' || k === 'P_PROFIT')) return partCell($td, part[f], m[f]);
 			if (k === 'P_TOG') return $td.append(payslipBtn(r));
-			if (k === 'P_DAYS') { var own = r.DETAILS.filter(function(x) { return PAY_OWN.indexOf(x.DEPLOY_TYPE) >= 0; }); if (!own.length) own = r.DETAILS; /* P4H·외부 계약만 있는 사람은 그 계약 일수(12/4: 「대기」로 보이던 것) */ return daysCell($td, unionDays(own, ym), own.length ? Number(own[0].TOTAL_DAYS) || 0 : 0, '대기'); }
+			if (k === 'P_DAYS') { var own = r.DETAILS.filter(function(x) { return PAY_OWN.indexOf(x.DEPLOY_TYPE) >= 0; }); if (!own.length) own = r.DETAILS; /* P4H·외부 계약만 있는 사람은 그 계약 일수(12/4: 「대기」로 보이던 것) */ return daysCell($td, unionDays(own, ym), own.length ? Number(own[0].TOTAL_DAYS) || 0 : 0, '대기', true); }
+			if (k === 'P_EMP_DAYS') return daysCell($td, Number(r.EMP_DAYS) || 0, Number(r.TOTAL_DAYS) || 0, '');
 			if (k === 'P_DELTA') return $td.addClass('dp-num').text(r.DELTA_PCT === undefined ? '' : (r.DELTA_PCT > 0 ? '+' : '') + r.DELTA_PCT + '%').toggleClass('text-danger', Math.abs(r.DELTA_PCT || 0) >= 10);
 			if (k === 'P_PROFIT') return r.OFFICE ? $td.addClass('dp-num text-muted').attr('title', '내근직은 영업이익에서 뺍니다').text('내근 제외') : $td.addClass('dp-num font-weight-bold').toggleClass('text-danger', Number(r.PROFIT) < 0).text(dpWon(r.PROFIT));
 			if (k === 'P_FLAG') return payFlags($td, r);
@@ -924,8 +927,8 @@
 			var editable = !pay.closed && (f === 'BASE_AMT' || PAY_ALLOW.concat(PAY_DED).some(function(x) { return x[0] === f; }));
 			// 기본 칸은 직접 고치지 않는다: 기본급 조정 합을 아래에 보이고 ± 조정 창(이 줄의 투입 건)으로만. 투입 건이 없는 급여 줄만 예외로 직접 고친다
 			if (f === 'BASE_AMT' && (r.DETAILS || []).length) {
-				var ba = baseAdjOf(r, !!payParts(sq)), own = r.DETAILS.filter(function(x) { return PAY_OWN.indexOf(x.DEPLOY_TYPE) >= 0; }), tot = own.length ? Number(own[0].TOTAL_DAYS) || 0 : 0, n = unionDays(own, ym);
-				// 일할된 달(근무일수 칸 노랑)은 급여 금액도 노랑
+				var ba = baseAdjOf(r, !!payParts(sq)), tot = Number(r.TOTAL_DAYS) || 0, n = Number(r.EMP_DAYS) || 0;
+				// 급여 일할된 달(근무일수 칸 노랑)은 급여 금액도 노랑
 				if (n && tot && n < tot) $td.addClass('dp-part-pay').attr('title', tot + '일 중 ' + n + '일 근무 — 급여 일할');
 				return dpBasePaint($td, dpWon(r[f]), ba.amt, ba.why, editable && top && top.DEPLOY_SQ ? function() { adjPopup(top, 'BASE'); } : null);
 			}
