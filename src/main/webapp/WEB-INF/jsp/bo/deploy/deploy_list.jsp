@@ -572,20 +572,35 @@
 		return out;
 	}
 	function xlData(cols) {
-		var rows = [], keys = [], st = [], lv = [];
-		function push(vals, key, settle, leaving) { rows.push(cols.map(function(k) { return vals[k] === undefined ? '' : vals[k]; })); keys.push(key); st.push(settle || null); lv.push(!!leaving); }
+		var rows = [], keys = [], st = [], lv = [], sv = [], tp = [], cur = null;
+		function push(vals, key, settle, leaving) {
+			rows.push(cols.map(function(k) { return vals[k] === undefined ? '' : vals[k]; })); keys.push(key); st.push(settle || null); lv.push(!!leaving);
+			sv.push(cur ? sortVal(cur) : ''); tp.push(cur ? cur.top : {});
+		}
 		sortGroups(monthGroups()).forEach(function(g) {
 			var xg = xlGroupOf(g), ownFirst = g.rows.filter(function(x) { return PAY_OWN.indexOf(x.EMP_TYPE_CD) >= 0; })[0];
 			g.rows.forEach(function(r, i) {
-				var v = xlInfo(r, g, i > 0), p = xlPay(r, g, i, ownFirst);
-				push($.extend(v, p.v), i ? xlRowGroup(r, g, xg) : xg, p.st, leaveDt(r).substring(0, 7) === ym);
+				var v = xlInfo(r, g, i > 0), p = xlPay(r, g, i, ownFirst), key = i ? xlRowGroup(r, g, xg) : xg;
+				cur = key === xg ? g : $.extend({}, g, { top: r }); // 다른 묶음으로 간 줄(기타계약 등)은 그 줄 값으로 정렬
+				push($.extend(v, p.v), key, p.st, leaveDt(r).substring(0, 7) === ym);
 			});
+			cur = g;
 			sevOf(g.top.STAFF_SQ).forEach(function(s) { push(xlSev(s), xg); });
 		});
+		cur = null;
 		var all = {}, q = $.trim($('#keyword').val() || '');
 		monthGroups(true).forEach(function(g) { all[g.top.STAFF_SQ] = 1; });
 		(pay.sev || []).filter(function(s) { return !all[s.STAFF_SQ] && (!q || String(s.STAFF_NM).indexOf(q) >= 0); }).forEach(function(s) { push(xlSev(s), '퇴직금'); });
-		return { rows: rows, keys: keys, st: st, lv: lv };
+		// 묶음 안은 화면 정렬(칸·방향)대로(12/7 사용자). 다른 묶음에서 옮겨 온 줄도 섞여 정렬된다. 같은 값이면 원래 순서(한 사람 줄은 붙어 있게)
+		var first = {};
+		keys.forEach(function(k, i) { if (!(k in first)) first[k] = i; });
+		var idx = rows.map(function(x, i) { return i; }).sort(function(a, b) {
+			if (keys[a] !== keys[b]) return first[keys[a]] - first[keys[b]];
+			var x = sv[a], y = sv[b];
+			return secretFirst(tp[a], tp[b]) || sortDir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true })) || a - b;
+		});
+		var pick = function(arr) { return idx.map(function(i) { return arr[i]; }); };
+		return { rows: pick(rows), keys: pick(keys), st: pick(st), lv: pick(lv) };
 	}
 	function leaveDt(r) { return String(r.LEAVE_DT || staffOf(r.STAFF_SQ).LEAVE_DT || '').substring(0, 10); } // 인사카드 퇴사일
 	function xlNum(v, opt) { var n = Number(v || 0), o = $.extend({ v: n }, opt || {}); if (n < 0) o.fg = XL_NEG; return o; }
