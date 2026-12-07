@@ -406,7 +406,8 @@
 	var pageParam = /[?&]page=(IDLE|ENDING|FUTURE|OFFICE|REST|LEAVE|REF|DUE|BONUS)\b/.exec(location.search);
 	if (pageParam && !PAY_MODE) page = pageParam[1];
 	// 기준월과 체크 칩(급여관리와 같은 구분). [키, 이름, 고용형태들]
-	var ym = moment().format('YYYY-MM'), sortKey = 'JOIN_DT', sortDir = 1;
+	// 기본 정렬(12/7 사용자): 직접 순서(끌어 둔 자리) + 자리 없는 사람은 입사일순
+	var ym = moment().format('YYYY-MM'), sortKey = '_MANUAL', sortDir = 1;
 	// 정렬은 이 브라우저에 기억(12/7 사용자: 줄을 끌면 「직접 순서」, 새로고침해도 마지막 방식으로)
 	var SORT_LS = 'dpSort:' + location.pathname, sortSaved = /^([A-Z_][A-Z0-9_]*):(-?1)$/.exec(lsGet(SORT_LS) || '');
 	if (sortSaved) { sortKey = sortSaved[1]; sortDir = Number(sortSaved[2]); }
@@ -1730,7 +1731,7 @@
 		HOME_AREA: function(g) { return area(g.top.HOME_ADDR); }, EMP_TYPE_CD: function(g) { return typeLabel(g.top); },
 		MEMOS: function(g) { return counts(data.memoCounts)[g.top.STAFF_SQ] || 0; }, HIST: function(g) { return counts(data.chgCounts)[g.top.STAFF_SQ] || 0; },
 		PRJ: function(g) { return staffOf(g.top.STAFF_SQ).PRJ_CNT || 0; }, REAL_SALE: function(g) { return g.top.PSEUDO ? 0 : saleOf(g.top).amt; },
-		// 직접 순서: 칩 묶음별로 끌어 놓은 자리. 아직 자리가 없는 사람(새로 온 사람)은 묶음 맨 뒤, 그 안은 이름순
+		// 직접 순서: 칩 묶음별로 끌어 놓은 자리. 아직 자리가 없는 사람(새로 온 사람·안 끈 묶음)은 묶음 맨 뒤, 그 안은 입사일순(sortGroups)
 		_MANUAL: function(g) { var l = (data.rowOrders || {})[groupChip(g)] || [], i = l.indexOf(String(g.top.STAFF_SQ)); return i < 0 ? 1e6 : i; }
 	};
 	function sortVal(g) { var v = SORT[sortKey] ? SORT[sortKey](g) : g.top[sortKey]; return v === undefined || v === null ? '' : v; }
@@ -1740,6 +1741,7 @@
 			var x = sortVal(a), y = sortVal(b);
 			// 체크 칩 순서대로 묶는다(끌어 바꾼 순서, 안 바꿨으면 기본 칩 순서)
 			return secretFirst(a.top, b.top) || boChipRank('#chks', groupChip(a)) - boChipRank('#chks', groupChip(b)) || sortDir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true }))
+				|| (sortKey === '_MANUAL' ? String(a.top.JOIN_DT || '').localeCompare(String(b.top.JOIN_DT || '')) : 0) // 직접 순서에 자리가 없는 사람은 입사일순
 				|| String(a.top.STAFF_NM).localeCompare(String(b.top.STAFF_NM), 'ko');
 		});
 	}
