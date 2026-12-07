@@ -554,22 +554,21 @@
 	// 계약마다 한 줄 · 모든 줄에 이름. 급여는 본인 계약 첫 줄에, 업체 몫 계약 줄(P4H·외부)은 그 계약 값. 한 줄 안에서 실매출 − 지급계 − 기타 − 수수료 − 회사부담 − 퇴직적립 = 영업이익
 	// 색은 칸 묶음 색(paint)만 + 음수 빨강 · 일할 노랑 · 합계 칸 굵게. cols = 표 머리글 칸 키(보이는 칸·순서)
 	var XL_PART = '#fff3bf', XL_NEG = '#c0392b', XL_GREY = '#868e96';
-	// 화면 표 칸마다 본문 바탕색(그 칸에서 가장 많이 쓰인 색). 흰·아주 옅은 회색, 줄 단위 색(퇴사자·퇴직금·시크릿)·일할 노랑은 빼고 센다
+	// 화면 표 칸마다 칸 자체 바탕색(매출단가·실매출·계약단가·급여 칸 묶음). 칸 하나를 빈 시험 줄에 복사해 읽는다 —
+	// 노랑(일할·확인 강조)·틀고정·줄 단위 색(퇴사자·퇴직금·선택) 같은 상태 색은 빼고 칸 색만(12/7 사용자: 노란색은 강조만)
 	function xlBodyBg(cols) {
-		var out = {};
+		var out = {}, $probe = $('<tr>').appendTo('#dpBody');
 		cols.forEach(function(k) {
-			var n = {};
-			$('#dpBody tr:visible').not('.dp-leaving, .dp-sev, .dp-secret').children('td[data-c="' + k + '"]').not('.part, .dp-part-pay').slice(0, 40).each(function() {
-				var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(this).backgroundColor);
-				if (!m || m[4] === '0') return;
-				var c = [m[1], m[2], m[3]].map(Number);
-				if (Math.min.apply(null, c) > 240 && Math.max.apply(null, c) - Math.min.apply(null, c) < 8) return;
-				var h = '#' + c.map(function(x) { return ('0' + x.toString(16)).slice(-2); }).join('');
-				n[h] = (n[h] || 0) + 1;
-			});
-			var best = Object.keys(n).sort(function(a, b) { return n[b] - n[a]; })[0];
-			if (best) out[k] = best;
+			var td = $('#dpBody td[data-c="' + k + '"]').get(0);
+			if (!td) return;
+			var $c = $('<td>').attr({ 'data-c': k, 'class': (td.className || '').split(/\s+/).filter(function(x) { return /^(dp-pay|dp-num|a|d|p)$/.test(x); }).join(' ') }).appendTo($probe);
+			var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(getComputedStyle($c[0]).backgroundColor);
+			if (!m || m[4] === '0') return;
+			var c = [m[1], m[2], m[3]].map(Number);
+			if (Math.min.apply(null, c) > 240 && Math.max.apply(null, c) - Math.min.apply(null, c) < 8) return; // 흰·아주 옅은 회색
+			out[k] = '#' + c.map(function(x) { return ('0' + x.toString(16)).slice(-2); }).join('');
 		});
+		$probe.remove();
 		return out;
 	}
 	function xlData(cols) {
@@ -647,7 +646,8 @@
 			if (PAY_ALLOW.concat(PAY_DED).some(function(a) { return a[0] === f; }) && f !== '_SETTLE') v[k] = xlNum(o[f]);
 		});
 		var adj = own ? baseAdjOf(pr, !!m) : { amt: num(d.BASE_ADJ), why: d.BASE_ADJ_REASON || '' };
-		v.P_BASE_AMT = xlNum(o.BASE_AMT, $.extend(part ? { bg: XL_PART } : {}, adj.amt ? { n: '기본급 조정 ' + (adj.amt > 0 ? '+' : '') + dpWon(adj.amt) + (adj.why ? ' · ' + adj.why : '') } : {}));
+		var payPart = own ? num(pr.EMP_DAYS) && num(pr.TOTAL_DAYS) && num(pr.EMP_DAYS) < num(pr.TOTAL_DAYS) : part; // 화면처럼 급여 일할(근무일수)일 때만 노랑
+		v.P_BASE_AMT = xlNum(o.BASE_AMT, $.extend(payPart ? { bg: XL_PART } : {}, adj.amt ? { n: '기본급 조정 ' + (adj.amt > 0 ? '+' : '') + dpWon(adj.amt) + (adj.why ? ' · ' + adj.why : '') } : {}));
 		v.P__SETTLE = xlNum(dpSettleSum(o));
 		out.st = DP_SETTLE.reduce(function(s, x) { s[x[0]] = num(o[x[0]]); return s; }, {});
 		v.P_PAY_TOTAL = xlNum(o.PAY_TOTAL, { b: true }); v.P_DED_TOTAL = xlNum(o.DED_TOTAL, { b: true });
