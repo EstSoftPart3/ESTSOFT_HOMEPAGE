@@ -108,7 +108,7 @@
 	/* 투입 상세: 단가 상자, 지금 건 줄, 탭 */
 	#detailFields .dp-money { background: #f8fafc; border: 1px solid #e5e9ee; border-radius: 6px; padding: 6px 4px 0; }
 	#histBody tr.cur td { background: #f3f8ff; }
-	#dpBody td.dp-days, #dpHead th[data-c=P_DAYS], #dpHead th[data-c=P_EMP_DAYS] { text-align: center; padding-left: 2px !important; padding-right: 2px !important; min-width: 0; width: 1%; white-space: nowrap; }
+	#dpBody td.dp-days, #dpHead th[data-c=DEPLOY_DAYS], #dpHead th[data-c=P_EMP_DAYS] { text-align: center; padding-left: 2px !important; padding-right: 2px !important; min-width: 0; width: 1%; white-space: nowrap; }
 	#dpBody td.dp-days.part { background: #fff3c4 !important; color: #8a5a00; font-weight: 700; }
 	#dpBody tr.dp-sev > td { background: #fde2e1 !important; color: #a32020; }
 	#dpBody td.dp-part-pay { background: #fff3c4 !important; color: #8a5a00; font-weight: 700; }
@@ -380,7 +380,7 @@
 	<script>
 	// 이 순서가 순정(기본) 칸 순서. 급여 칸 묶음은 기본으로 계약단가 뒤, 기본 정렬은 입사일 오름차순
 	var COLS = [['STAFF_NM', '성명'], ['EMP_TYPE_CD', '형태'], ['SALE_PARTNER_NM', '매출처'], ['BUY_PARTNER_NM', '매입처'], ['PRJ_NM', '프로젝트'], ['GRADE_CD', '등급'], ['JOIN_DT', '입사일'], ['LEAVE_DT', '퇴사일'], ['START_DT', '투입일'],
-		['END_DT', '철수일'], ['REMAIN', '남은 기간'], ['SALE_PRICE', '매출단가', true], ['REAL_SALE', '실매출', true], ['COST_PRICE', '계약단가', true], ['MEMOS', '메모'], ['HIST', '이력'], ['REF_BY', '추천인'], ['REF_PICK', '추천인재 💰'], ['HOME_AREA', '거주지역'], ['WORK_AREA', '근무지역'],
+		['END_DT', '철수일'], ['REMAIN', '남은 기간'], ['DEPLOY_DAYS', '투입일수'], ['SALE_PRICE', '매출단가', true], ['REAL_SALE', '실매출', true], ['COST_PRICE', '계약단가', true], ['MEMOS', '메모'], ['HIST', '이력'], ['REF_BY', '추천인'], ['REF_PICK', '추천인재 💰'], ['HOME_AREA', '거주지역'], ['WORK_AREA', '근무지역'],
 		['CLIENT_NM', '고객사'], ['TENURE', '근속'], ['PRJ', '프로젝트 이력']];
 	// 급여 모드(급여관리 메뉴): 같은 화면·같은 기능에서 프로젝트 칸만 빼고 급여 칸을 늘 펼친다. 투입 전용 탭·추가·타임라인은 없다
 	var PAY_MODE = ${payMode eq true};
@@ -565,6 +565,8 @@
 		o.GRADE_CD = r.GRADE_CD ? hrCodeName('HR_DEPLOY_GRADE', r.GRADE_CD) : '';
 		o.JOIN_DT = r.JOIN_DT || ''; o.START_DT = r.START_DT || ''; o.END_DT = r.END_DT || '';
 		o.REMAIN = remain(r).text;
+		var dn = r.PSEUDO ? 0 : deployDays(r), dt = moment(ym + '-01').daysInMonth();
+		o.DEPLOY_DAYS = dn && dn < dt ? { v: dn + '/' + dt + '일', bg: XL_PART } : dn ? dn + '/' + dt + '일' : '';
 		o.SALE_PRICE = s && s.net ? s.net : '';
 		o.REAL_SALE = s && (s.net || s.adj) ? $.extend({ v: s.amt }, s.adj ? { n: '실매출 조정 ' + (s.adj.amt > 0 ? '+' : '') + dpWon(s.adj.amt) + ' · ' + s.adj.why } : {}) : '';
 		o.COST_PRICE = r.PSEUDO || !Number(r.COST_PRICE) ? '' : Number(r.COST_PRICE);
@@ -625,7 +627,7 @@
 	function xlSev(s) {
 		var ded = Number(s.IT_AMT || 0) + Number(s.LIT_AMT || 0);
 		return { STAFF_NM: s.STAFF_NM, EMP_TYPE_CD: s.KIND_CD === 'MID' ? '중간정산' : '퇴직', JOIN_DT: s.START_DT + ' ~ ' + s.END_DT, PRJ_NM: sevKind(s) + (s.PAY_DT ? ' · 지급 ' + s.PAY_DT : '') + (s.MEMO ? ' · ' + s.MEMO : ''),
-			P_DAYS: sevSpan(s), P_BASE_AMT: xlNum(s.AMT), P_PAY_TOTAL: xlNum(s.AMT, { b: true }), P_IT_AMT: xlNum(s.IT_AMT), P_LIT_AMT: xlNum(s.LIT_AMT), P_DED_TOTAL: xlNum(ded, { b: true }), P_NET: xlNum(s.NET, { b: true }),
+			P_EMP_DAYS: sevSpan(s), P_BASE_AMT: xlNum(s.AMT), P_PAY_TOTAL: xlNum(s.AMT, { b: true }), P_IT_AMT: xlNum(s.IT_AMT), P_LIT_AMT: xlNum(s.LIT_AMT), P_DED_TOTAL: xlNum(ded, { b: true }), P_NET: xlNum(s.NET, { b: true }),
 			P_PROFIT: { v: '—', n: '퇴직금은 영업이익에서 빼지 않습니다(매달 퇴직적립으로 이미 뺐음)' } };
 	}
 	function xlGroupOf(g) {
@@ -753,7 +755,7 @@
 	function payCols() {
 		if (!data.canPay) return [];
 		if (!payOpen) return [['P_TOG'], ['P_NET', 'Σ 실지급'], ['P_PROFIT', 'Σ 영업이익'], ['P_FLAG', '확인'], ['P_LINK', '메모·이력']];
-		var c = [['P_TOG'], ['P_DAYS', '투입일수'], ['P_EMP_DAYS', '근무일수'], ['P_BASE_AMT', '기본']]; // 투입일수 = 매출 일할, 근무일수 = 급여 일할(12/7 사용자)
+		var c = [['P_TOG'], ['P_EMP_DAYS', '근무일수'], ['P_BASE_AMT', '기본']]; // 근무일수 = 급여 일할. 투입일수(매출 일할)는 매출 정보라 투입 칸 DEPLOY_DAYS(12/7 사용자)
 		if (payBand.a) PAY_ALLOW.forEach(function(x) { c.push(['P_' + x[0], x[1], 'a']); });
 		c.push(['P_PAY_TOTAL', 'Σ 지급계', 'a', ['a', '수당']]);
 		if (payBand.d) PAY_DED.forEach(function(x) { c.push(['P_' + x[0], x[1], 'd']); });
@@ -854,6 +856,8 @@
 	function daysCell($td, n, total, empty, sale) {
 		return $td.addClass('dp-days').toggleClass('part', !!n && !!total && n < total).attr('title', n && total && n < total ? total + '일 중 ' + n + (sale ? '일 투입 — 매출 일할' : '일 근무 — 급여 일할') : '').text(n ? (total ? n + '/' + total + '일' : n + '일') : empty);
 	}
+	// 투입일수: 이 투입 건이 기준월에 걸친 날수(매출 일할, 서버 workDays 와 같은 식)
+	function deployDays(r) { return r.START_DT ? unionDays([$.extend({}, r, { WORK_DAYS: 1 })], ym) : 0; }
 	// 그 달에 건들이 걸친 날수(겹치면 한 번, 서버 coverDays 와 같은 식)
 	function unionDays(ds, m) {
 		var a = moment(m + '-01'), z = a.clone().endOf('month'), on = {};
@@ -871,7 +875,7 @@
 			var k = c[0], f = k.substring(2), $td = $('<td class="dp-pay">').attr('data-c', k).addClass(c[2] || '');
 			if (k === 'P_NET' || k === 'P_PROFIT') return partCell($td, part[f], sums[f]);
 			if (k === 'P_TOG') return $td.append(payslipBtn(r));
-			if (k === 'P_DAYS' || k === 'P_EMP_DAYS') return daysCell($td, Number(d.WORK_DAYS) || 0, Number(d.TOTAL_DAYS) || 0, '', k === 'P_DAYS');
+			if (k === 'P_EMP_DAYS') return daysCell($td, Number(d.WORK_DAYS) || 0, Number(d.TOTAL_DAYS) || 0, '');
 			if (/^P_(FLAG|LINK|DELTA)$/.test(k)) return $td; // 확인 사항·메모·전월대비는 사람 단위라 본인 계약 줄에
 			$td.addClass('dp-num');
 			if (f === '_SETTLE') return dpSettleCell($td, d, key, who, pay.closed, function() { loadPay(render); });
@@ -912,7 +916,6 @@
 			if (lined && (f === 'BUY' || f === 'FEE' || f === 'REAL_SALE')) return $td.addClass('dp-num').text(dpWon(r[f === 'REAL_SALE' ? 'OWN_SALE' : 'OWN_' + f]));
 			if (part && (k === 'P_NET' || k === 'P_PROFIT')) return partCell($td, part[f], m[f]);
 			if (k === 'P_TOG') return $td.append(payslipBtn(r));
-			if (k === 'P_DAYS') { var own = r.DETAILS.filter(function(x) { return PAY_OWN.indexOf(x.DEPLOY_TYPE) >= 0; }); if (!own.length) own = r.DETAILS; /* P4H·외부 계약만 있는 사람은 그 계약 일수(12/4: 「대기」로 보이던 것) */ return daysCell($td, unionDays(own, ym), own.length ? Number(own[0].TOTAL_DAYS) || 0 : 0, '대기', true); }
 			if (k === 'P_EMP_DAYS') return daysCell($td, Number(r.EMP_DAYS) || 0, Number(r.TOTAL_DAYS) || 0, '');
 			if (k === 'P_DELTA') return $td.addClass('dp-num').text(r.DELTA_PCT === undefined ? '' : (r.DELTA_PCT > 0 ? '+' : '') + r.DELTA_PCT + '%').toggleClass('text-danger', Math.abs(r.DELTA_PCT || 0) >= 10);
 			if (k === 'P_PROFIT') return r.OFFICE ? $td.addClass('dp-num text-muted').attr('title', '내근직은 영업이익에서 뺍니다').text('내근 제외') : $td.addClass('dp-num font-weight-bold').toggleClass('text-danger', Number(r.PROFIT) < 0).text(dpWon(r.PROFIT));
@@ -982,7 +985,7 @@
 		$tr.append(payKeys().map(function(k) {
 			var $td = $('<td class="dp-pay">').attr('data-c', k), f = k.substring(2);
 			if (k === 'P_TOG') return s.FILE_SQ ? $td.append($('<a class="pl-btn" target="_blank" rel="noopener">').attr({ href: '/admin/pay/sevFile.do?FILE_SQ=' + s.FILE_SQ, 'aria-label': s.STAFF_NM + ' 퇴직금산정 명세서(새 탭)' }).text('📄')) : $td;
-			if (k === 'P_DAYS') return $td.addClass('dp-days').text(sevSpan(s));
+			if (k === 'P_EMP_DAYS') return $td.addClass('dp-days').text(sevSpan(s));
 			var v = f === 'BASE_AMT' || f === 'PAY_TOTAL' ? s.AMT : f === 'IT_AMT' ? s.IT_AMT : f === 'LIT_AMT' ? s.LIT_AMT : f === 'DED_TOTAL' ? ded : f === 'NET' ? s.NET : null;
 			if (k === 'P_PROFIT') return $td.addClass('dp-num').attr('title', '퇴직금은 영업이익에서 빼지 않습니다(매달 퇴직적립으로 이미 뺐음)').text('—');
 			return v === null ? $td : $td.addClass('dp-num').toggleClass('font-weight-bold', /TOTAL$|^NET$/.test(f)).text(dpWon(v));
@@ -1929,6 +1932,7 @@
 			else if (c[0] === 'EMP_TYPE_CD') $td.text(typeName(v));
 			else if (c[2]) $td.addClass('dp-num').text(v ? dpWon(v) : '').append(c[0] === 'SALE_PRICE' && !r.PSEUDO ? dpInfoBtn(r.STAFF_NM + ' 단가·급여 이력', function() { payHistory(r); }) : '');
 			else if (c[0] === 'REMAIN') $td.append($('<span class="dp-pill">').addClass(rm.tone).text(rm.text));
+			else if (c[0] === 'DEPLOY_DAYS') daysCell($td, r.PSEUDO ? 0 : deployDays(r), moment(ym + '-01').daysInMonth(), '', true);
 			else if (c[0] === 'TENURE') $td.text(tenure(r.JOIN_DT));
 			// 퇴사일(12/7 사용자): 인사카드 퇴사일. 기준월에 퇴사하면 빨갛게
 			else if (c[0] === 'LEAVE_DT') { var lv = String(r.LEAVE_DT || staffOf(r.STAFF_SQ).LEAVE_DT || '').substring(0, 10); $td.text(lv).toggleClass('text-danger font-weight-bold', !!lv && lv.substring(0, 7) === ym); }
