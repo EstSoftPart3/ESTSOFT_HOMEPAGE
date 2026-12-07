@@ -667,6 +667,7 @@
 		var adj = own ? baseAdjOf(pr, !!m) : { amt: num(d.BASE_ADJ), why: d.BASE_ADJ_REASON || '' };
 		var payPart = own ? num(pr.EMP_DAYS) && num(pr.TOTAL_DAYS) && num(pr.EMP_DAYS) < num(pr.TOTAL_DAYS) : part; // 화면처럼 급여 일할(근무일수)일 때만 노랑
 		v.P_BASE_AMT = xlNum(o.BASE_AMT, $.extend(payPart ? { bg: XL_PART } : {}, adj.amt ? { n: '기본급 조정 ' + (adj.amt > 0 ? '+' : '') + dpWon(adj.amt) + (adj.why ? ' · ' + adj.why : '') } : {}));
+		if (own && payPart && num(o.MEAL_AMT) && /^(REGULAR|PROBATION)$/.test(pr.EMP_TYPE_CD)) v.P_MEAL_AMT = xlNum(o.MEAL_AMT, { bg: XL_PART }); // 화면처럼 식대 일할도 노랑
 		v.P__SETTLE = xlNum(dpSettleSum(o));
 		out.st = DP_SETTLE.reduce(function(s, x) { s[x[0]] = num(o[x[0]]); return s; }, {});
 		v.P_PAY_TOTAL = xlNum(o.PAY_TOTAL, { b: true }); v.P_DED_TOTAL = xlNum(o.DED_TOTAL, { b: true });
@@ -1027,6 +1028,8 @@
 				if (n && tot && n < tot) $td.addClass('dp-part-pay').attr('title', tot + '일 중 ' + n + '일 근무 — 급여 일할');
 				return dpBasePaint($td, dpWon(r[f]), ba.amt, ba.why, editable && top && top.DEPLOY_SQ ? function() { adjPopup(top, 'BASE'); } : null);
 			}
+			// 정규·수습 무급 휴가 달은 식대도 근무일수로 일할된다(입사·퇴사 달은 식대 0이라 빠짐)
+			if (f === 'MEAL_AMT' && Number(r[f]) && /^(REGULAR|PROBATION)$/.test(r.EMP_TYPE_CD) && Number(r.EMP_DAYS) < Number(r.TOTAL_DAYS)) $td.addClass('dp-part-pay').attr('title', r.TOTAL_DAYS + '일 중 ' + r.EMP_DAYS + '일 — 식대 일할');
 			// 상여: 건마다 「이름:금액」 꼬리표, ＋ 로 여러 건(공통 dpBonusCell)
 			if (f === 'BONUS_AMT') return dpBonusCell($td, r, ym, r.STAFF_NM, pay.closed, function() { loadPay(render); });
 			// 상조회비를 안 내는 정규·수습은 노란 칸(12/2 사용자)
