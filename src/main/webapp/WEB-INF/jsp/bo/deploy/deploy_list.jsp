@@ -232,6 +232,13 @@
 						<button type="button" class="btn btn-sm btn-primary" id="btnClose"></button>
 					</div>
 					</c:if>
+					<c:if test="${!payMode}">
+					<%-- 투입현황 마감(급여관리처럼): 마감된 달은 마감 때 값으로 고정 --%>
+					<div class="d-flex align-items-center ml-2" style="gap:6px">
+						<span class="dp-pill" id="depStatus"></span>
+						<button type="button" class="btn btn-sm btn-primary" id="btnDepClose"></button>
+					</div>
+					</c:if>
 					<span class="ml-2" style="display:inline-flex;gap:6px" id="xlBtns"></span>
 					<button type="button" class="btn btn-sm btn-primary ml-2" id="btnAdd"><i class="fas fa-plus"></i> 추가</button>
 				</div>
@@ -461,6 +468,18 @@
 		$('#keyword').on('input', render);
 		$(document).on('change', '.dp-filter', render);
 		$('[data-view]').on('click', function() { view = $(this).data('view'); $('[data-view]').removeClass('active'); $(this).addClass('active'); render(); });
+		$('#btnDepClose').on('click', function() {
+			var m = ym, again = function() { load(); };
+			if (!DEP.closed) return bootbox.confirm(dpYmLabel(m) + ' 투입현황을 마감할까요?<div class="small text-muted mt-1">지금 그 달에 걸친 투입 건(사람·단가·날짜·업체)을 그대로 저장해 두고, 뒤에 투입 건을 고쳐도 이 달은 저장한 값으로 보입니다. 마감된 달은 목록에서 고칠 수 없습니다.</div>', function(ok) {
+				if (ok) hrPost('/admin/deploy/closeData.do', { YM: m, CLOSE: true }, function() { load(function() { if (ym === m) xlDrive.auto(XL_MAIN); }); });
+			});
+			var hist = DEP.hist.slice(0, 5).map(function(h) { return dpEsc(h.REG_DT + ' ' + (h.EMPLY_NM || '') + ' ' + (h.ACT_CD === 'CLOSE' ? '마감' : '해제 — ' + (h.REASON || ''))); }).join('<br>');
+			bootbox.prompt({ title: dpYmLabel(m) + ' 투입현황 마감 해제 — 해제 사유 (이력에 남습니다)', inputType: 'textarea', message: hist ? '<div class="small text-muted mb-2">' + hist + '</div>' : undefined, callback: function(why) {
+				if (why === null) return;
+				if (!$.trim(why)) { bootbox.alert('해제 사유를 적어 주세요.'); return false; }
+				hrPost('/admin/deploy/closeData.do', { YM: m, CLOSE: false, REASON: why }, again);
+			} });
+		});
 		$('#btnAdd').on('click', function() { if (view !== 'table') $('[data-view=table]').click(); addRow(true); });
 		$('#btnResetCols').on('click', function() { saveOrder(''); order = defaultOrder(); setPayAt(null); try { localStorage.removeItem('dpPayOrder'); } catch (e) {} arrangeAll(); });
 		$('#ym').val(ym).on('change', function() { if (this.value) { ym = this.value; loadPay(render); } });
@@ -640,6 +659,7 @@
 	function load(after) {
 		hrPost('/admin/deploy/deployListData.do', {}, function(res) {
 			data = res.data;
+			DEP.live = null; // 새로 읽은 값이 지금 값
 			hrSetCodes(data.codes);
 			// 급여 모드의 칸 순서는 따로 저장한다(급여 달 자료와 같이 온다, loadPay)
 			applyOrder(lsOrder() || (PAY_MODE ? payColumns || [] : data.columns || [])); // 보기에 담긴 칸 순서(이 브라우저 col: 값)가 먼저, 없으면 계정 저장값
@@ -671,7 +691,35 @@
 	var PAY_DED = [['NP_AMT', '국민연금'], ['HI_AMT', '건강보험'], ['LTC_AMT', '장기요양'], ['EI_AMT', '고용보험'], ['ACC_AMT', '산재'], ['IT_AMT', '소득세'], ['LIT_AMT', '지방소득세'], ['_SETTLE', '정산'], ['MUTUAL_AMT', '상조회비'], ['ETC_DED', '기타공제']];
 	var PAY_PL = [['REAL_SALE', '실매출'], ['BUY', '기타'], ['FEE', '수수료'], ['COMPANY', '회사부담'], ['RETIRE_ACC', '퇴직적립']];
 	var PAY_OWN = ['REGULAR', 'PROBATION', 'SPECIAL', 'FREE', 'FEE_FREE', 'REF_FREE', 'BIZ', 'EMP_INS'];
+	// ── 투입현황 마감(12/7 사용자): 마감된 달은 마감 때 저장한 그 달 투입 건·월별 단가로 그린다(뒤에 투입 건을 고쳐도 그대로). 그 달은 고칠 수 없다 ──
+	var DEP = { closed: false, live: null, info: null, hist: [] };
+	function depSnap(want, next) {
+		if (!DEP.live) DEP.live = { all: data.all, prices: data.prices };
+		data.all = DEP.live.all; data.prices = DEP.live.prices; DEP.closed = false; DEP.info = null; DEP.hist = [];
+		var info = (data.depClosed || {})[want];
+		if (!info) return next();
+		hrPost('/admin/deploy/closeSnapData.do', { YM: want }, function(res) {
+			if (want !== ym) return;
+			var s = res.result, ids = {}, f = moment(want + '-01'), l = f.clone().endOf('month');
+			s.all.forEach(function(x) { ids[x.DEPLOY_SQ] = 1; });
+			// 그 달에 걸친 건은 저장 값으로 바꾸고(마감 뒤 새로 넣거나 날짜가 바뀌어 걸치게 된 건은 뺀다), 다른 달 건은 지금 값 그대로
+			data.all = DEP.live.all.filter(function(x) { return !ids[x.DEPLOY_SQ] && (moment(x.START_DT).isAfter(l) || (x.END_DT && moment(x.END_DT).isBefore(f))); }).concat(s.all);
+			data.prices = $.extend({}, DEP.live.prices, s.prices);
+			DEP.closed = true; DEP.info = info; DEP.hist = s.history || [];
+			next();
+		}, next);
+	}
+	function depHead() {
+		if (PAY_MODE) return;
+		$('#depStatus').text(DEP.closed ? '마감' : '작성중').attr('class', 'dp-pill ' + (DEP.closed ? 'ok' : 'warn')).attr('title', DEP.info ? DEP.info.CLOSE_DT + ' ' + (DEP.info.EMPLY_NM || '') + ' 마감' : '');
+		$('#btnDepClose').text(DEP.closed ? '마감 해제' : '마감');
+		$('#btnAdd').prop('disabled', DEP.closed).attr('title', DEP.closed ? '마감된 달입니다. 마감을 해제한 뒤 추가해 주세요.' : '');
+	}
 	function loadPay(done) {
+		var want = ym;
+		depSnap(want, function() { if (want === ym) { depHead(); loadPay0(done); } });
+	}
+	function loadPay0(done) {
 		var want = ym;
 		if (!data.canPay) return done();
 		hrPost('/admin/pay/monthData.do', { YM: want }, function(res) {
@@ -1928,7 +1976,7 @@
 			else if (c[0] === 'HIST') $td.append(countBtn('✎', counts(data.chgCounts)[r.STAFF_SQ], r.STAFF_NM + ' 수정이력', function() { historyPopup(r); }));
 			else if (c[0] === 'REF_BY') refByCell($td, r.STAFF_SQ, r.STAFF_NM);
 			else if (c[0] === 'REF_PICK') refPickCell($td, r.STAFF_SQ, r.STAFF_NM);
-			else if (EDIT[c[0]]) editCell($td, r, c);
+			else if (EDIT[c[0]] && !DEP.closed) editCell($td, r, c); // 마감된 달은 보기만
 			else if (c[0] === 'EMP_TYPE_CD') $td.text(typeName(v));
 			else if (c[2]) $td.addClass('dp-num').text(v ? dpWon(v) : '').append(c[0] === 'SALE_PRICE' && !r.PSEUDO ? dpInfoBtn(r.STAFF_NM + ' 단가·급여 이력', function() { payHistory(r); }) : '');
 			else if (c[0] === 'REMAIN') $td.append($('<span class="dp-pill">').addClass(rm.tone).text(rm.text));
@@ -1940,6 +1988,7 @@
 			else if (c[0] === 'WORK_AREA') $td.text(v || '').append(farFrom(r.HOME_ADDR, v) ? $('<span class="dp-far">원거리</span>') : '');
 			else if (c[0] === 'PRJ') $td.append(prjBtn(r.STAFF_SQ, r.STAFF_NM));
 			else if (c[0] === 'CLIENT_NM' && r.STATE === 'WAIT') $td.addClass('dp-mute').text('—');
+			else if (c[0] === 'GRADE_CD') $td.text(v ? hrCodeName('HR_DEPLOY_GRADE', v) : ''); // 마감된 달(고치는 칸 아님)
 			else $td.text(v || '');
 			// 급여 모드는 프로젝트 칸이 없어 휴직중·대기중·내근·🏖 표시를 형태 칸 뒤에 붙인다
 			if (PAY_MODE && c[0] === 'EMP_TYPE_CD' && !child) {
@@ -2015,7 +2064,7 @@
 	}
 	// 실매출: 기준월에 일한 날만큼 일할(엑셀 실매출과 같은 값). 일부만 근무하면 마우스를 올려 계산식
 	function realSaleCell($td, r) {
-		var s = saleOf(r), edit = data.canPay && !pay.closed && r.DEPLOY_SQ;
+		var s = saleOf(r), edit = data.canPay && !pay.closed && !DEP.closed && r.DEPLOY_SQ;
 		$td.addClass('dp-num');
 		if (!s.net && !s.adj) return edit ? $td.addClass('edit').attr('title', '눌러서 실매출 조정(사유와 함께 더하거나 빼기)').on('click', function() { adjPopup(r); }) : $td;
 		$td.text(dpWon(s.amt));
@@ -2284,6 +2333,8 @@
 	}
 
 	function openDetail(r) {
+		// 마감된 달의 줄은 저장 값이라, 상세(고치는 창)는 지금 값으로 연다(옛 값으로 덮어쓰지 않게)
+		if (DEP.closed && DEP.live && r.DEPLOY_SQ) r = DEP.live.all.filter(function(x) { return x.DEPLOY_SQ === r.DEPLOY_SQ; })[0] || r;
 		$('#detailFields').empty();
 		detailSections().forEach(function(s, i) {
 			var $sec = $('<div class="col-12 dp-fsec">').appendTo('#detailFields');

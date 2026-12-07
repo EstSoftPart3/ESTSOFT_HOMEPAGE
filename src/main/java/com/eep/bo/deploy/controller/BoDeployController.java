@@ -85,7 +85,37 @@ public class BoDeployController {
 		// 인사카드 휴가(🏖 표시·휴직 판단·상세 팝업 휴가 탭). 직원관리 권한이 없어도 투입현황에서 보이게 서버에서 같이 보낸다
 		out.put("vacations", v.filter(vacations.range("2000-01-01", "2099-12-31")));
 		out.put("secretViewer", v.secret);
+		out.put("depClosed", deployClose.closedMonths()); // 투입현황 마감된 달
 		return json("data", out);
+	}
+
+	@Autowired
+	private com.eep.bo.deploy.service.DeployCloseService deployClose;
+
+	/** 투입현황 마감된 달의 저장 값(그 달에 걸친 투입 건·월별 단가). 시크릿·급여 권한은 목록과 같게 거른다 */
+	@RequestMapping(value = "/admin/deploy/closeSnapData.do", method = RequestMethod.POST)
+	public ModelAndView closeSnapData(@RequestParam("YM") String ym, HttpSession session) {
+		return run(() -> {
+			String id = loginId(session);
+			Map<String, Object> s = deployClose.snap(ym, canPay(id));
+			if (s == null) throw new IllegalArgumentException("마감된 달이 아닙니다.");
+			Map<String, Object> out = secret.view(id).filterMap(s, "all");
+			java.util.Set<String> seen = new java.util.HashSet<>();
+			((List<Map<String, Object>>) out.get("all")).forEach(r -> seen.add(String.valueOf(r.get("DEPLOY_SQ"))));
+			((Map<String, Object>) out.get("prices")).keySet().retainAll(seen);
+			out.put("history", deployClose.history(ym));
+			return out;
+		});
+	}
+
+	/** 투입현황 마감(CLOSE=true) / 해제(사유 필수, 이력에 남음) */
+	@RequestMapping(value = "/admin/deploy/closeData.do", method = RequestMethod.POST)
+	public ModelAndView deployCloseData(@RequestParam("YM") String ym, @RequestParam("CLOSE") boolean close, @RequestParam(value = "REASON", defaultValue = "") String reason, HttpSession session) {
+		return run(() -> {
+			if (close) deployClose.close(ym, loginId(session));
+			else deployClose.reopen(ym, reason, loginId(session));
+			return "OK";
+		});
 	}
 
 	/** 대기 현황 프로필 버전 칩: 그 버전 워드 받기 */
