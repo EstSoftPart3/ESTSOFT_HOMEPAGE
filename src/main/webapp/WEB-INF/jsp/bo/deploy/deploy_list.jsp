@@ -125,6 +125,8 @@
 	.dp-prob.yel { color: #b07a00; font-weight: 700; } .dp-prob.red { color: #c0392b; font-weight: 700; }
 	#dpBody td.dp-in-month { background: #fff3c4 !important; color: #7a5600; font-weight: 700; }
 	#dpBody td.dp-out-month { background: #fde2e1 !important; color: #a32020; font-weight: 700; }
+	/* 기준월 퇴사자(인사카드 퇴사일이 그 달, 12/7 사용자): 투입 칸 전체 빨간 바탕(급여 칸은 그대로) */
+	#dpBody tr.dp-leaving > td:not(.dp-pay) { background: #fde2e1 !important; }
 	.dp-chart { position: relative; margin-bottom: 10px; border: 1px solid #eef1f4; border-radius: 8px; padding: 4px 6px; background: #fff; }
 	.dp-chart-tip { position: absolute; z-index: 5; min-width: 170px; background: #fff; border: 1px solid #dfe5ea; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.16); padding: 8px 10px; pointer-events: none; font-size: 12.5px; }
 	.dp-up { color: #0a7f3f; font-weight: 700; font-size: 11.5px; } .dp-dn { color: #c0392b; font-weight: 700; font-size: 11.5px; }
@@ -1899,6 +1901,7 @@
 	function isSevRow(x) { return /퇴직금/.test(String(x.PRJ_NM || '')); }
 	function viewRow(r, g, child) {
 		var $tr = $('<tr>').toggleClass('dp-secret', !!r.SECRET).toggleClass('dp-sub', !!child).toggleClass('dp-sev', isSevRow(r)), rm = remain(r);
+		$tr.toggleClass('dp-leaving', String(r.LEAVE_DT || staffOf(r.STAFF_SQ).LEAVE_DT || '').substring(0, 7) === ym); // 기준월 퇴사자 줄
 		// 매출이 있는 줄이 둘 이상(같은 정규직에서 프로젝트만 바뀐 사람 등)이면 윗줄 매출단가 아래에 작게 그 달 매출 합계
 		if (!child) {
 			var sales = g.rows.filter(function(x) { return !x.PSEUDO && Number(x.SALE_PRICE); }).map(function(x) { return saleOf(x).amt; });
