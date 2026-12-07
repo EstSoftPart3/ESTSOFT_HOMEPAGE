@@ -497,7 +497,8 @@
 			payCols().forEach(function(c) { if (c[3]) payBand[c[3][0]] = true; });
 			// 줄마다 정산 종류별 값(정산 칸에 실어 둔 것)도 같이 읽는다 — 표를 다시 그리면 사라지므로 표를 읽는 동안에
 			// 12/4 사용자: 화면 글자·색을 긁지 않는다. 표에서는 칸 구성(보이는 칸·순서·합계 칸)만 읽고, 줄 값은 데이터(xlData)로 채운다
-			try { render(); t = xlDrive.table($('#dpBody').closest('table'), { skip: function() { return true; } }); var xd = xlData(t.cols); t.rows = xd.rows; t.keys = xd.keys; st = xd.st; }
+			var bgBy = {}, lv = [];
+			try { render(); t = xlDrive.table($('#dpBody').closest('table'), { skip: function() { return true; } }); bgBy = xlBodyBg(t.cols); var xd = xlData(t.cols); t.rows = xd.rows; t.keys = xd.keys; st = xd.st; lv = xd.lv; }
 			finally { xlOpenAll = keep.all; payOpen = keep.po; payBand = keep.pb; render(); }
 			var ded = xlDedCols(t, st);
 			// 계산 칸은 수식으로(서버 급여 계산과 같은 식: 실지급 = 지급계 − 공제계, 영업이익 = 실매출 − 지급계 − 기타 − 수수료 − 회사부담 − 퇴직적립). 화면 값과 다른 줄은 값 그대로 + 메모
@@ -513,7 +514,10 @@
 			var BAND = { a: ['#e7f5ff', '#a5d8ff'], d: ['#fff0f6', '#fcc2d7'], p: ['#ebfbee', '#b2f2bb'] }, bandOf = function(k) { var c = payCols().filter(function(c) { return c[0] === k; })[0]; return c && BAND[c[2]] ? BAND[c[2]] : /^P_\w+_SETTLE$/.test(k) ? BAND.d : null; };
 			// 머리글 색: 화면 머리글 바탕 그대로(12/7 사용자: 화면 표와 똑같이), 화면에 색이 없는 급여 칸 묶음은 묶음 색
 			var headBg = t.cols.map(function(k, i) { var b = bandOf(k); return (t.headBg && t.headBg[i]) || (b ? b[1] : ''); });
-			xlDrive.paint(t, t.cols.map(function(k) { var b = bandOf(k); return b ? b[0] : null; }), function(i) { return t.keys[i] === '대기중' ? '#dee2e6' : null; });
+			// 칸 바탕: 화면 표 그 칸의 바탕색(12/7 사용자: 화면과 똑같이), 화면에 색이 없으면 급여 칸 묶음 색
+			xlDrive.paint(t, t.cols.map(function(k) { var b = bandOf(k); return bgBy[k] || (/^P_\w+_SETTLE$/.test(k) && bgBy.P__SETTLE) || (b ? b[0] : null); }), function(i) { return t.keys[i] === '대기중' ? '#dee2e6' : null; });
+			// 기준월 퇴사자 줄: 화면처럼 투입 칸(급여 칸 빼고) 전체 빨간 바탕
+			t.rows.forEach(function(r, i) { if (lv[i]) r.forEach(function(c, j) { if (/^P_/.test(t.cols[j])) return; if (c === null || typeof c !== 'object') c = r[j] = { v: c }; c.bg = '#fde2e1'; }); });
 			return xlDrive.grid([{ name: (PAY_MODE ? '급여 ' : '투입 ') + ym, title: moment(ym + '-01').format('YYYY년 M월') + ' ' + (PAY_MODE ? '급여관리' : '투입현황') + (pay.closed ? '' : ' (마감 전 값)'), head: t.head, headBg: headBg, freeze: t.cols.indexOf('STAFF_NM') + 1, rows: xlDrive.grouped(t, order), sum: t.sum }], XL_MAIN.name());
 		} };
 	var xlOpenAll = false; // 엑셀 받는 동안만 true: 모든 사람의 다른 계약 줄을 편다
@@ -550,22 +554,41 @@
 	// 계약마다 한 줄 · 모든 줄에 이름. 급여는 본인 계약 첫 줄에, 업체 몫 계약 줄(P4H·외부)은 그 계약 값. 한 줄 안에서 실매출 − 지급계 − 기타 − 수수료 − 회사부담 − 퇴직적립 = 영업이익
 	// 색은 칸 묶음 색(paint)만 + 음수 빨강 · 일할 노랑 · 합계 칸 굵게. cols = 표 머리글 칸 키(보이는 칸·순서)
 	var XL_PART = '#fff3bf', XL_NEG = '#c0392b', XL_GREY = '#868e96';
+	// 화면 표 칸마다 본문 바탕색(그 칸에서 가장 많이 쓰인 색). 흰·아주 옅은 회색, 줄 단위 색(퇴사자·퇴직금·시크릿)·일할 노랑은 빼고 센다
+	function xlBodyBg(cols) {
+		var out = {};
+		cols.forEach(function(k) {
+			var n = {};
+			$('#dpBody tr:visible').not('.dp-leaving, .dp-sev, .dp-secret').children('td[data-c="' + k + '"]').not('.part, .dp-part-pay').slice(0, 40).each(function() {
+				var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(this).backgroundColor);
+				if (!m || m[4] === '0') return;
+				var c = [m[1], m[2], m[3]].map(Number);
+				if (Math.min.apply(null, c) > 240 && Math.max.apply(null, c) - Math.min.apply(null, c) < 8) return;
+				var h = '#' + c.map(function(x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+				n[h] = (n[h] || 0) + 1;
+			});
+			var best = Object.keys(n).sort(function(a, b) { return n[b] - n[a]; })[0];
+			if (best) out[k] = best;
+		});
+		return out;
+	}
 	function xlData(cols) {
-		var rows = [], keys = [], st = [];
-		function push(vals, key, settle) { rows.push(cols.map(function(k) { return vals[k] === undefined ? '' : vals[k]; })); keys.push(key); st.push(settle || null); }
+		var rows = [], keys = [], st = [], lv = [];
+		function push(vals, key, settle, leaving) { rows.push(cols.map(function(k) { return vals[k] === undefined ? '' : vals[k]; })); keys.push(key); st.push(settle || null); lv.push(!!leaving); }
 		sortGroups(monthGroups()).forEach(function(g) {
 			var xg = xlGroupOf(g), ownFirst = g.rows.filter(function(x) { return PAY_OWN.indexOf(x.EMP_TYPE_CD) >= 0; })[0];
 			g.rows.forEach(function(r, i) {
 				var v = xlInfo(r, g, i > 0), p = xlPay(r, g, i, ownFirst);
-				push($.extend(v, p.v), i ? xlRowGroup(r, g, xg) : xg, p.st);
+				push($.extend(v, p.v), i ? xlRowGroup(r, g, xg) : xg, p.st, leaveDt(r).substring(0, 7) === ym);
 			});
 			sevOf(g.top.STAFF_SQ).forEach(function(s) { push(xlSev(s), xg); });
 		});
 		var all = {}, q = $.trim($('#keyword').val() || '');
 		monthGroups(true).forEach(function(g) { all[g.top.STAFF_SQ] = 1; });
 		(pay.sev || []).filter(function(s) { return !all[s.STAFF_SQ] && (!q || String(s.STAFF_NM).indexOf(q) >= 0); }).forEach(function(s) { push(xlSev(s), '퇴직금'); });
-		return { rows: rows, keys: keys, st: st };
+		return { rows: rows, keys: keys, st: st, lv: lv };
 	}
+	function leaveDt(r) { return String(r.LEAVE_DT || staffOf(r.STAFF_SQ).LEAVE_DT || '').substring(0, 10); } // 인사카드 퇴사일
 	function xlNum(v, opt) { var n = Number(v || 0), o = $.extend({ v: n }, opt || {}); if (n < 0) o.fg = XL_NEG; return o; }
 	// 상태 글: 휴직중·대기중(statusCell 과 같은 글), 내근·휴가 표시(leaveMarks 와 같은 글)
 	function xlStatus(g, r) {
@@ -582,6 +605,8 @@
 		o.PRJ_NM = [stt || r.PRJ_NM || '', lv, g.kind === 'FUTURE' ? moment(r.START_DT).format('M/D') + ' 투입예정' : ''].filter(Boolean).join(' · ');
 		o.SALE_PARTNER_NM = r.SALE_PARTNER_NM || ''; o.BUY_PARTNER_NM = r.BUY_PARTNER_NM || '';
 		o.GRADE_CD = r.GRADE_CD ? hrCodeName('HR_DEPLOY_GRADE', r.GRADE_CD) : '';
+		var ld = leaveDt(r);
+		o.LEAVE_DT = ld && ld.substring(0, 7) === ym ? { v: ld, fg: '#c92a2a', b: true } : ld; // 화면처럼 기준월 퇴사는 빨강
 		o.JOIN_DT = r.JOIN_DT || ''; o.START_DT = r.START_DT || ''; o.END_DT = r.END_DT || '';
 		o.REMAIN = remain(r).text;
 		var dn = r.PSEUDO ? 0 : deployDays(r), dt = moment(ym + '-01').daysInMonth();
