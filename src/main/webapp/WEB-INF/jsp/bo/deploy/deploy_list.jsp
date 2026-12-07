@@ -126,7 +126,7 @@
 	#dpBody td.dp-in-month { background: #fff3c4 !important; color: #7a5600; font-weight: 700; }
 	#dpBody td.dp-out-month { background: #fde2e1 !important; color: #a32020; font-weight: 700; }
 	/* 기준월 퇴사자(인사카드 퇴사일이 그 달, 12/7 사용자): 투입 칸 전체 빨간 바탕(급여 칸은 그대로) */
-	#dpBody td.dp-empty { background: #dee2e6 !important; }
+	#dpBody td.dp-empty, #dpBody tr.dp-future > td { background: #dee2e6 !important; }
 	#dpBody tr.dp-leaving > td:not(.dp-pay):not(.part):not(.dp-part-pay):not(.dp-empty) { background: #fde2e1 !important; } /* 일할 칸(투입일수·실매출) 노랑은 그대로 */
 	.dp-chart { position: relative; margin-bottom: 10px; border: 1px solid #eef1f4; border-radius: 8px; padding: 4px 6px; background: #fff; }
 	.dp-chart-tip { position: absolute; z-index: 5; min-width: 170px; background: #fff; border: 1px solid #dfe5ea; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.16); padding: 8px 10px; pointer-events: none; font-size: 12.5px; }
@@ -517,7 +517,7 @@
 			// 머리글 색: 화면 머리글 바탕 그대로(12/7 사용자: 화면 표와 똑같이), 화면에 색이 없는 급여 칸 묶음은 묶음 색
 			var headBg = t.cols.map(function(k, i) { var b = bandOf(k); return (t.headBg && t.headBg[i]) || (b ? b[1] : ''); });
 			// 칸 바탕: 화면 표 그 칸의 바탕색(12/7 사용자: 화면과 똑같이), 화면에 색이 없으면 급여 칸 묶음 색
-			xlDrive.paint(t, t.cols.map(function(k) { var b = bandOf(k); return bgBy[k] || (/^P_\w+_SETTLE$/.test(k) && bgBy.P__SETTLE) || (b ? b[0] : null); }), function(i) { return t.keys[i] === '대기중' ? '#dee2e6' : null; });
+			xlDrive.paint(t, t.cols.map(function(k) { var b = bandOf(k); return bgBy[k] || (/^P_\w+_SETTLE$/.test(k) && bgBy.P__SETTLE) || (b ? b[0] : null); }), function(i) { return t.keys[i] === '대기중' || t.keys[i] === '투입예정' ? '#dee2e6' : null; }); // 대기중·투입예정 줄은 줄 전체 회색
 			// 기준월 퇴사자 줄: 화면처럼 투입 칸(급여 칸 빼고) 전체 빨간 바탕
 			t.rows.forEach(function(r, i) { if (lv[i]) r.forEach(function(c, j) { if (/^P_/.test(t.cols[j]) || (c && (c.bg === XL_PART || c.bg === XL_EMPTY))) return; /* 일할 칸 노랑·빈 금액 칸 회색은 그대로 */ if (c === null || typeof c !== 'object') c = r[j] = { v: c }; c.bg = '#fde2e1'; }); });
 			return xlDrive.grid([{ name: (PAY_MODE ? '급여 ' : '투입 ') + ym, title: moment(ym + '-01').format('YYYY년 M월') + ' ' + (PAY_MODE ? '급여관리' : '투입현황') + (pay.closed ? '' : ' (마감 전 값)'), head: t.head, headBg: headBg, freeze: t.cols.indexOf('STAFF_NM') + 1, rows: xlDrive.grouped(t, order), sum: t.sum }], XL_MAIN.name());
@@ -2006,6 +2006,7 @@
 	function viewRow(r, g, child) {
 		var $tr = $('<tr>').toggleClass('dp-secret', !!r.SECRET).toggleClass('dp-sub', !!child).toggleClass('dp-sev', isSevRow(r)), rm = remain(r);
 		$tr.toggleClass('dp-leaving', String(r.LEAVE_DT || staffOf(r.STAFF_SQ).LEAVE_DT || '').substring(0, 7) === ym); // 기준월 퇴사자 줄
+		$tr.toggleClass('dp-future', g.kind === 'FUTURE'); // 12/7 사용자: 투입예정(아직 투입 전) 줄은 줄 전체 회색
 		// 매출이 있는 줄이 둘 이상(같은 정규직에서 프로젝트만 바뀐 사람 등)이면 윗줄 매출단가 아래에 작게 그 달 매출 합계
 		if (!child) {
 			var sales = g.rows.filter(function(x) { return !x.PSEUDO && Number(x.SALE_PRICE); }).map(function(x) { return saleOf(x).amt; });
