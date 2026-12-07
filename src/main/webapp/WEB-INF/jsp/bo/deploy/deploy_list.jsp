@@ -2084,7 +2084,7 @@
 	// 칸 하나 바로 수정. 저장되면 다시 불러온다(이력 건수·두 줄 묶음이 바뀔 수 있어서)
 	// 기준월 우리 매출(고객사 직접계약 뺀 값): 일부만 근무하면 일할
 	function saleOf(r, v) {
-		var net = Number((v === undefined ? r.SALE_PRICE : v) || 0) - Number(r.CLIENT_DIRECT_AMT || 0), m = moment(ym + '-01'), last = m.clone().endOf('month'), total = last.date();
+		var net = Number((v === undefined ? r.SALE_PRICE : v) || 0) - Number(r.CLIENT_DIRECT_AMT || 0), m = moment(ym + '-01'), last = m.clone().endOf('month').startOf('day'), total = last.date(); // 말일 0시: 23:59 이면 다음 달 1일 투입도 1일로 셌다
 		var from = moment.max(moment(r.START_DT), m), to = r.END_DT ? moment.min(moment(r.END_DT), last) : last, days = Math.max(0, to.diff(from, 'days') + 1);
 		// shortcut: 일할 버림 단위를 1,000원으로 본다(급여관리 기준값 기본), 기준값을 바꾸면 이 화면 일할 금액만 천 원 단위로 보인다
 		var adj = adjOf(r);
