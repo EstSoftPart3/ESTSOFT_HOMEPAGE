@@ -246,6 +246,9 @@
 					</div>
 					</c:if>
 					<span class="ml-2" style="display:inline-flex;gap:6px" id="xlBtns"></span>
+					<button type="button" class="btn btn-sm btn-outline-success ml-2 dp-pay-only" id="btnOrigDed" title="원본 「직원 투입현황」 엑셀을 올리면 기준월 시트의 공제 칸만 이 화면 공제값으로 채운 파일을 받아요(원본은 저장하지 않아요)">원본에 공제 넣기</button>
+					<input type="file" id="origDedFile" accept=".xlsx,.xlsm" class="d-none">
+
 					<button type="button" class="btn btn-sm btn-primary ml-2" id="btnAdd"><i class="fas fa-plus"></i> 추가</button>
 				</div>
 				<div class="card-body">
@@ -495,11 +498,63 @@
 		});
 		$('#btnAdd').on('click', function() { if (view !== 'table') $('[data-view=table]').click(); addRow(true); });
 		$('#btnManualSort').on('click', function() { setSort('_MANUAL', 1); render(); });
+		$('#btnOrigDed').on('click', function() { $('#origDedFile').val('').click(); });
+		$('#origDedFile').on('change', function() { if (this.files[0]) origDed(this.files[0]); });
 		rowDrag();
 		$('#btnResetCols').on('click', function() { saveOrder(''); order = defaultOrder(); setPayAt(null); try { localStorage.removeItem('dpPayOrder'); } catch (e) {} arrangeAll(); });
 		$('#ym').val(ym).on('change', function() { if (this.value) { ym = this.value; loadPay(render); } });
 		$('#prevYm, #nextYm').on('click', function() { ym = moment(ym + '-01').add(this.id === 'prevYm' ? -1 : 1, 'months').format('YYYY-MM'); $('#ym').val(ym); loadPay(render); });
 	});
+
+	// 원본에 공제 넣기(12/7 사용자): 화면 엑셀과 같은 공제값(XL_DED 13칸)을 줄마다 보내고, 서버가 올린 원본의 기준월 시트 공제 칸만 채워 돌려준다
+	function origDedRows() {
+		var out = [];
+		monthGroups(true).forEach(function(g) {
+			var ownFirst = g.rows.filter(function(x) { return PAY_OWN.indexOf(x.EMP_TYPE_CD) >= 0; })[0];
+			g.rows.forEach(function(r, i) { // xlPay 와 같은 줄 고르기: 본인 계약 첫 줄 = 급여 행, 업체 몫 계약 줄 = 그 줄 값
+				var pr = pay.by[r.STAFF_SQ];
+				if (!pr) return;
+				var m = payParts(r.STAFF_SQ), d = null, own = false;
+				if (m) { if (PAY_OWN.indexOf(r.EMP_TYPE_CD) < 0) d = lineOf(r.STAFF_SQ, r); else own = r === ownFirst; }
+				else own = i === 0;
+				if (!own && !d) return;
+				var o = own ? pr : d;
+				out.push({ N: r.STAFF_NM, S: String(r.START_DT || '').substring(0, 10), V: XL_DED.map(function(x) { return Number(o[x[0]] || 0); }) });
+			});
+		});
+		return out;
+	}
+	function origDed(file) {
+		var rows = origDedRows();
+		if (!rows.length) return bootbox.alert(dpYmLabel(ym) + ' 급여 자료가 없습니다.');
+		var form = function() { var fd = new FormData(); fd.append('file', file); fd.append('YM', ym); fd.append('ROWS', JSON.stringify(rows)); return fd; };
+		var $wait = bootbox.dialog({ message: '원본을 읽는 중…', closeButton: false });
+		$.ajax({ url: '/admin/pay/origDedPreviewData.do', type: 'POST', data: form(), processData: false, contentType: false }).always(function() { $wait.modal('hide'); }).done(function(res) {
+			if (res.error) return bootbox.alert(res.error);
+			var r = res.result, won = function(v) { return v === null || v === undefined ? '(빈칸)' : dpWon(v); };
+			var tbl = function(head, list, cell) { return list.length ? $('<table class="table table-sm table-bordered small mb-2">').append($('<tr>').append(head.map(function(h) { return $('<th>').text(h); })), list.map(function(x) { return $('<tr>').append(cell(x).map(function(v) { return $('<td>').text(v); })); })) : $('<div class="small text-muted mb-2">').text('없음'); };
+			var $m = $('<div>').append(
+				$('<p class="mb-2">').html('시트 <b></b> 의 공제 칸 <b>' + r.CHANGES.length + '칸</b>을 바꿉니다. 다른 칸·수식·서식은 그대로이고, 원본 파일은 저장하지 않아요.').find('b').first().text(r.SHEET).end().end(),
+				$('<div class="font-weight-bold small">').text('바뀌는 칸'), $('<div style="max-height:40vh;overflow:auto">').append(tbl(['행', '이름', '칸', '지금', '넣을 값'], r.CHANGES, function(x) { return [x.ROW, x.NAME, x.COL, won(x.OLD), won(x.NEW)]; })),
+				$('<div class="font-weight-bold small text-danger">').text('원본에만 있는 줄(시스템 짝 없음 — 그대로 둠)'), tbl(['행', '이름', '투입일'], r.UNMATCHED, function(x) { return [x.ROW, x.NAME, x.START]; }),
+				$('<div class="font-weight-bold small text-danger">').text('시스템에만 있는 사람(원본에 줄 없음 — 안 넣음)'), tbl(['이름', '투입일'], r.SYS_ONLY, function(x) { return [x.NAME, x.START]; }),
+				r.FORMULAS.length ? [$('<div class="font-weight-bold small text-danger">').text('수식이 있어 바꾸지 않은 칸'), tbl(['행', '이름', '칸'], r.FORMULAS, function(x) { return [x.ROW, x.NAME, x.COL]; })] : null,
+				$.trim($('#keyword').val()) ? $('<div class="small text-danger">').text('검색어가 있어 찾은 사람만 넣어요.') : null);
+			bootbox.dialog({ title: dpYmLabel(ym) + ' 원본에 공제 넣기 — ' + file.name, size: 'large', message: $m, buttons: {
+				cancel: { label: '닫기', className: 'btn-secondary' },
+				ok: { label: '채운 파일 받기', className: 'btn-success', callback: function() {
+					if (!r.CHANGES.length) { bootbox.alert('바꿀 칸이 없습니다.'); return; }
+					var x = new XMLHttpRequest();
+					x.open('POST', '/admin/pay/origDedFile.do'); x.responseType = 'blob';
+					x.onload = function() {
+						if (x.status !== 200) return bootbox.alert('파일을 만들지 못했습니다.');
+						var a = document.createElement('a'); a.href = URL.createObjectURL(x.response); a.download = file.name.replace(/(\.xls[xm])$/i, '_공제반영$1');
+						document.body.appendChild(a); a.click(); setTimeout(function() { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+					};
+					x.send(form());
+				} } } });
+		}).fail(function() { bootbox.alert('원본을 읽지 못했습니다.'); });
+	}
 
 	// 줄 끌기(12/7 사용자): 성명 앞 ⠿ 를 같은 칩 묶음의 다른 사람 줄 위·아래에 놓으면 「직접 순서」로 바뀌고 모든 관리자가 같은 순서를 본다(엑셀도)
 	function rowDrag() {

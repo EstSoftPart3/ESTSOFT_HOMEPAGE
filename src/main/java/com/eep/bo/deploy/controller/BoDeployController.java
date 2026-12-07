@@ -393,6 +393,57 @@ public class BoDeployController {
 		response.getOutputStream().write(data);
 	}
 
+	// ── 원본 투입현황 엑셀에 공제 넣기(12/7 사용자): 올린 원본의 기준월 시트 공제 13칸만 화면 공제값으로 채워 돌려준다. 원본은 저장하지 않는다 ──
+
+	@Autowired
+	private com.eep.bo.deploy.service.OrigDedService origDed;
+
+	/** 미리보기: 바뀔 칸·짝 없는 줄·수식 칸. ROWS = [{N:이름, S:투입일, V:[공제 13개]}] (화면 엑셀과 같은 값) */
+	@RequestMapping(value = "/admin/pay/origDedPreviewData.do", method = RequestMethod.POST)
+	public ModelAndView origDedPreviewData(@RequestParam("file") MultipartFile file, @RequestParam("YM") String ym, @RequestParam("ROWS") String rows) {
+		return run(() -> {
+			com.eep.bo.deploy.service.OrigDedService.Result r = origDedPlan(file, ym, rows);
+			Map<String, Object> out = new java.util.HashMap<>();
+			out.put("SHEET", r.sheet); out.put("CHANGES", r.changes); out.put("UNMATCHED", r.unmatched); out.put("FORMULAS", r.formulas); out.put("SYS_ONLY", r.sysOnly);
+			return out;
+		});
+	}
+
+	@RequestMapping(value = "/admin/pay/origDedFile.do", method = RequestMethod.POST)
+	public void origDedFile(@RequestParam("file") MultipartFile file, @RequestParam("YM") String ym, @RequestParam("ROWS") String rows, HttpServletResponse response) throws IOException {
+		byte[] data;
+		try {
+			data = origDed.apply(file.getBytes(), origDedPlan(file, ym, rows));
+		} catch (IllegalArgumentException | IllegalStateException e) {
+			response.sendError(HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
+			return;
+		}
+		String name = String.valueOf(file.getOriginalFilename()).replaceAll("[\\\\/:*?\"<>|\\r\\n]", "_").replaceFirst("(?i)(\\.xls[xm])$", "_공제반영$1");
+		response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+		response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''" + URLEncoder.encode(name, "UTF-8").replace("+", "%20"));
+		response.setContentLength(data.length);
+		response.getOutputStream().write(data);
+	}
+
+	private com.eep.bo.deploy.service.OrigDedService.Result origDedPlan(MultipartFile file, String ym, String rows) throws IOException {
+		Upload.check(file, "xlsx", "xlsm");
+		if (!ym.matches("\\d{4}-\\d{2}")) throw new IllegalArgumentException("기준월이 올바르지 않습니다.");
+		List<com.eep.bo.deploy.service.OrigDedService.SysRow> sys = new java.util.ArrayList<>();
+		@SuppressWarnings("unchecked")
+		List<Map<String, Object>> list = (List<Map<String, Object>>) new com.fasterxml.jackson.databind.ObjectMapper().readValue(rows, List.class);
+		for (Map<String, Object> m : list) {
+			com.eep.bo.deploy.service.OrigDedService.SysRow x = new com.eep.bo.deploy.service.OrigDedService.SysRow();
+			x.name = String.valueOf(m.get("N")).trim();
+			x.start = m.get("S") == null ? "" : String.valueOf(m.get("S")).trim();
+			List<?> v = (List<?>) m.get("V");
+			if (v == null || v.size() != com.eep.bo.deploy.service.OrigDedService.N) throw new IllegalArgumentException("공제값이 올바르지 않습니다.");
+			x.v = new long[v.size()];
+			for (int i = 0; i < v.size(); i++) x.v[i] = Math.round(Double.parseDouble(String.valueOf(v.get(i))));
+			sys.add(x);
+		}
+		return origDed.plan(file.getBytes(), ym, sys);
+	}
+
 	// ── 급여관리 ──
 
 	@RequestMapping(PAY_PAGE)
