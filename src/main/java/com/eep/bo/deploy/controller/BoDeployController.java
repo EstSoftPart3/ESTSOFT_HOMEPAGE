@@ -65,7 +65,10 @@ public class BoDeployController {
 
 	@RequestMapping("/admin/deploy/openDeployList.do")
 	public ModelAndView openDeployList() {
-		return new ModelAndView("bo/deploy/deploy_list");
+		// 처음 열 때의 달(12/7 사용자): 마지막으로 마감한 달의 다음 달(이번 달 넘지 않게). 마감한 달이 없으면 이번 달
+		java.time.YearMonth now = java.time.YearMonth.now(java.time.ZoneId.of("Asia/Seoul"));
+		String ym = deployClose.closedMonths().keySet().stream().reduce((a, b) -> b).map(l -> java.time.YearMonth.parse(l).plusMonths(1)).filter(n -> !n.isAfter(now)).orElse(now).toString();
+		return new ModelAndView("bo/deploy/deploy_list").addObject("depYm", ym);
 	}
 
 	@RequestMapping(value = "/admin/deploy/deployListData.do", method = RequestMethod.POST)
@@ -391,6 +394,9 @@ public class BoDeployController {
 		java.time.YearMonth prev = java.time.YearMonth.from(today).minusMonths(1);
 		String payDt = String.valueOf(payrollService.payDates(prev.toString(), prev.toString()).get(0).get("PAY_DT"));
 		String ym = today.isBefore(java.time.LocalDate.parse(payDt.substring(0, 10))) ? prev.toString() : java.time.YearMonth.from(today).toString();
+		// 12/7 사용자: 마감 안 한 달부터 — 마지막 마감 달의 다음 달(이번 달 넘지 않게)
+		String last = payrollService.lastClosedYm();
+		if (last != null) ym = java.util.Collections.min(java.util.Arrays.asList(java.time.YearMonth.parse(last).plusMonths(1), java.time.YearMonth.from(today))).toString();
 		return new ModelAndView("bo/deploy/deploy_list").addObject("payMode", true).addObject("payYm", ym);
 	}
 

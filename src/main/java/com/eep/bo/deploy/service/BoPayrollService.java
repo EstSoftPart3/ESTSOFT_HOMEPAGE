@@ -150,7 +150,12 @@ public class BoPayrollService {
 		return "Y".equals(mapper.selectClosed(one("YM", ym)));
 	}
 
-	static final List<String> ADJ_KINDS = Arrays.asList("SALE", "BASE");
+	/** 마지막으로 마감한 급여 달(없으면 null) */
+	public String lastClosedYm() {
+		return mapper.selectLastClosedYm();
+	}
+
+	static final List<String> ADJ_KINDS =Arrays.asList("SALE", "BASE");
 
 	/** 그 달 그 투입 건에 걸리는 조정 목록(kind = SALE 실매출 / BASE 기본급). 그 달에 넣은 것과 앞 달부터 매달 유지 중인 것 */
 	public List<Map<String, Object>> adjList(String ym, Object deploySq, String kind) {

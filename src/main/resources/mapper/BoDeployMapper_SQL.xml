@@ -151,6 +151,9 @@
 	</select>
 
 	<!-- 급여 -->
+	<select id="selectLastClosedYm" resultType="string">
+		SELECT MAX(PAY_YM) FROM TB_EEP_PAYROLL_CLOSE_M WHERE CLOSED_YN = 'Y'
+	</select>
 	<select id="selectClosed" parameterType="hashMap" resultType="string">
 		SELECT CLOSED_YN FROM TB_EEP_PAYROLL_CLOSE_M WHERE PAY_YM = #{YM}
 	</select>

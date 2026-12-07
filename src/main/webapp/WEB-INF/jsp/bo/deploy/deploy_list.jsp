@@ -402,6 +402,7 @@
 	var ym = moment().format('YYYY-MM'), sortKey = 'JOIN_DT', sortDir = 1;
 	// 급여 모드: ?ym=YYYY-MM 그 달로. ?open=직원(급여 상세)·tab·import 는 한 번 쓰고 주소에서 지운다(화면 탭이 주소를 기억해 팝업이 또 뜨지 않게)
 	var payQuery = '';
+	if (!PAY_MODE) ym = '${depYm}' || ym; // 처음 열 때: 마지막 마감 달의 다음 달(서버가 정해 준 달)
 	if (PAY_MODE) {
 		var ymParam = /[?&]ym=(\d{4}-\d{2})\b/.exec(location.search);
 		// 처음 열 때: 지난달 급여 지급일자 전이면 지난달(서버가 정해 준 달)

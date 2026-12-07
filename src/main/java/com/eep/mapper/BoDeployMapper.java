@@ -51,6 +51,7 @@ public interface BoDeployMapper {
 	public int updateDeployEnd(Map<String, Object> param);						//연장: DEPLOY_SQ, END_DT, (CAN_PAY 면) SALE_PRICE·COST_PRICE, MEMO 덧붙임
 	public List<Map<String, Object>> selectStaffPrjs(Map<String, Object> param);	//STAFF_SQ 의 인사카드 수행이력
 
+	public String selectLastClosedYm();
 	public String selectClosed(Map<String, Object> param);						//PAY_YM 의 CLOSED_YN
 	public int saveClosed(Map<String, Object> param);							//PAY_YM, CLOSED_YN, EMPLY_ID
 	public List<Map<String, Object>> selectPayrollRows(Map<String, Object> param);		//YM 또는 YEAR, STAFF_SQ
