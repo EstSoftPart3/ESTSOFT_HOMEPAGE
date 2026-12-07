@@ -126,7 +126,7 @@
 	#dpBody td.dp-in-month { background: #fff3c4 !important; color: #7a5600; font-weight: 700; }
 	#dpBody td.dp-out-month { background: #fde2e1 !important; color: #a32020; font-weight: 700; }
 	/* 기준월 퇴사자(인사카드 퇴사일이 그 달, 12/7 사용자): 투입 칸 전체 빨간 바탕(급여 칸은 그대로) */
-	#dpBody tr.dp-leaving > td:not(.dp-pay) { background: #fde2e1 !important; }
+	#dpBody tr.dp-leaving > td:not(.dp-pay):not(.part):not(.dp-part-pay) { background: #fde2e1 !important; } /* 일할 칸(투입일수·실매출) 노랑은 그대로 */
 	.dp-chart { position: relative; margin-bottom: 10px; border: 1px solid #eef1f4; border-radius: 8px; padding: 4px 6px; background: #fff; }
 	.dp-chart-tip { position: absolute; z-index: 5; min-width: 170px; background: #fff; border: 1px solid #dfe5ea; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.16); padding: 8px 10px; pointer-events: none; font-size: 12.5px; }
 	.dp-up { color: #0a7f3f; font-weight: 700; font-size: 11.5px; } .dp-dn { color: #c0392b; font-weight: 700; font-size: 11.5px; }
@@ -517,7 +517,7 @@
 			// 칸 바탕: 화면 표 그 칸의 바탕색(12/7 사용자: 화면과 똑같이), 화면에 색이 없으면 급여 칸 묶음 색
 			xlDrive.paint(t, t.cols.map(function(k) { var b = bandOf(k); return bgBy[k] || (/^P_\w+_SETTLE$/.test(k) && bgBy.P__SETTLE) || (b ? b[0] : null); }), function(i) { return t.keys[i] === '대기중' ? '#dee2e6' : null; });
 			// 기준월 퇴사자 줄: 화면처럼 투입 칸(급여 칸 빼고) 전체 빨간 바탕
-			t.rows.forEach(function(r, i) { if (lv[i]) r.forEach(function(c, j) { if (/^P_/.test(t.cols[j])) return; if (c === null || typeof c !== 'object') c = r[j] = { v: c }; c.bg = '#fde2e1'; }); });
+			t.rows.forEach(function(r, i) { if (lv[i]) r.forEach(function(c, j) { if (/^P_/.test(t.cols[j]) || (c && c.bg === XL_PART)) return; /* 일할 칸 노랑은 그대로 */ if (c === null || typeof c !== 'object') c = r[j] = { v: c }; c.bg = '#fde2e1'; }); });
 			return xlDrive.grid([{ name: (PAY_MODE ? '급여 ' : '투입 ') + ym, title: moment(ym + '-01').format('YYYY년 M월') + ' ' + (PAY_MODE ? '급여관리' : '투입현황') + (pay.closed ? '' : ' (마감 전 값)'), head: t.head, headBg: headBg, freeze: t.cols.indexOf('STAFF_NM') + 1, rows: xlDrive.grouped(t, order), sum: t.sum }], XL_MAIN.name());
 		} };
 	var xlOpenAll = false; // 엑셀 받는 동안만 true: 모든 사람의 다른 계약 줄을 편다
