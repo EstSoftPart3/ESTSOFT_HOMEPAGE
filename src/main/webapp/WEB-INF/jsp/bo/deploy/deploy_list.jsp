@@ -611,7 +611,11 @@
 		var dn = r.PSEUDO ? 0 : deployDays(r), dt = moment(ym + '-01').daysInMonth();
 		o.DEPLOY_DAYS = dn && dn < dt ? { v: dn + '/' + dt + '일', bg: XL_PART } : dn ? dn + '/' + dt + '일' : '';
 		o.SALE_PRICE = s && s.net ? s.net : '';
-		o.REAL_SALE = s && (s.net || s.adj) ? $.extend({ v: s.amt }, s.adj ? { n: '실매출 조정 ' + (s.adj.amt > 0 ? '+' : '') + dpWon(s.adj.amt) + ' · ' + s.adj.why } : {}) : '';
+		o.REAL_SALE = s && (s.net || s.adj) ? $.extend({ v: s.amt }, s.days < s.total ? { bg: XL_PART } : {}, s.adj ? { n: '실매출 조정 ' + (s.adj.amt > 0 ? '+' : '') + dpWon(s.adj.amt) + ' · ' + s.adj.why } : {}) : ''; // 일할 계산된 실매출은 노랑(12/7 사용자)
+		// 화면처럼: 기준월 신규 투입은 성명·프로젝트·투입일 노랑, 기준월 철수는 철수일 빨강
+		var IN = { bg: '#fff3c4', fg: '#7a5600', b: true };
+		if (String(r.START_DT || '').substring(0, 7) === ym && !r.PSEUDO) { o.START_DT = $.extend({ v: o.START_DT }, IN); o.PRJ_NM = $.extend({ v: o.PRJ_NM }, IN); if (!child) o.STAFF_NM = $.extend({ v: o.STAFF_NM }, IN); }
+		if (String(r.END_DT || '').substring(0, 7) === ym) o.END_DT = { v: o.END_DT, bg: '#fde2e1', fg: '#a32020', b: true };
 		o.COST_PRICE = r.PSEUDO || !Number(r.COST_PRICE) ? '' : Number(r.COST_PRICE);
 		o.CLIENT_NM = r.STATE === 'WAIT' ? '' : r.CLIENT_NM || '';
 		o.WORK_AREA = (r.WORK_AREA || '') + (farFrom(r.HOME_ADDR, r.WORK_AREA) ? ' 원거리' : '');
@@ -2092,7 +2096,7 @@
 		var s = saleOf(r), edit = data.canPay && !pay.closed && !DEP.closed && r.DEPLOY_SQ;
 		$td.addClass('dp-num');
 		if (!s.net && !s.adj) return edit ? $td.addClass('edit').attr('title', '눌러서 실매출 조정(사유와 함께 더하거나 빼기)').on('click', function() { adjPopup(r); }) : $td;
-		$td.text(dpWon(s.amt));
+		$td.text(dpWon(s.amt)).toggleClass('dp-part-pay', s.days < s.total); // 일할 계산된 실매출은 노랑(12/7 사용자)
 		var tip = s.days < s.total ? '(매출단가 ' + dpWon(s.net) + ' ÷ ' + s.total + '일) × ' + s.days + '일 = ' + dpWon(s.base) : '';
 		if (s.adj) {
 			$td.append($('<div class="dp-adj">').text((s.adj.amt > 0 ? '+' : '') + dpWon(s.adj.amt) + ' 조정'));
