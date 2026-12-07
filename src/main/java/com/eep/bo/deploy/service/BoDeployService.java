@@ -61,7 +61,28 @@ public class BoDeployService {
 		out.put("partners", mapper.selectPartnerList());
 		out.put("columns", columnOrder(loginId));
 		out.put("detailTabs", columnOrder(loginId, DETAIL_TABS_PREF));
+		out.put("rowOrders", rowOrders());
 		return out;
+	}
+
+	/** 투입현황 「직접 순서」(12/7 사용자): 칩 묶음별 사람 순서, 모든 관리자가 같이 쓴다. 칩 → [STAFF_SQ…] */
+	private static final String ROW_PREF_ID = "_SHARED", ROW_PREF = "DEPLOY_ROWS_";
+	private static final Pattern ROW_CHIP = Pattern.compile("[A-Z_][A-Z0-9_]{0,39}"), ROW_ORDER = Pattern.compile("\\d{1,9}(,\\d{1,9})*");
+
+	private Map<String, Object> rowOrders() {
+		Map<String, Object> out = new HashMap<>();
+		mapper.selectPrefsLike(pref(ROW_PREF_ID, ROW_PREF + "%")).forEach(r -> out.put(String.valueOf(r.get("PREF_KEY")).substring(ROW_PREF.length()), Arrays.asList(String.valueOf(r.get("PREF_VAL")).split(","))));
+		return out;
+	}
+
+	/** 빈 값이면 그 묶음 직접 순서를 지운다 */
+	public void saveRowOrder(String chip, String order) {
+		if (chip == null || !ROW_CHIP.matcher(chip).matches()) throw new IllegalArgumentException("알 수 없는 묶음입니다.");
+		Map<String, Object> p = pref(ROW_PREF_ID, ROW_PREF + chip);
+		if (order == null || order.isEmpty()) { mapper.deletePref(p); return; }
+		if (order.length() > 1000 || !ROW_ORDER.matcher(order).matches()) throw new IllegalArgumentException("순서 값이 올바르지 않습니다.");
+		p.put("PREF_VAL", order);
+		mapper.savePref(p);
 	}
 
 	/** 투입 상세 팝업 탭 순서(계정마다). 값은 탭 키(INFO,HIST,CTR…) */

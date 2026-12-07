@@ -33,6 +33,9 @@
 		SELECT PREF_VAL FROM TB_EEP_USER_PREF_R WHERE EMPLY_ID = #{EMPLY_ID} AND PREF_KEY = #{PREF_KEY}
 	</select>
 
+	<select id="selectPrefsLike" parameterType="hashMap" resultType="hashMap">
+		SELECT PREF_KEY, PREF_VAL FROM TB_EEP_USER_PREF_R WHERE EMPLY_ID = #{EMPLY_ID} AND PREF_KEY LIKE #{PREF_KEY}
+	</select>
 	<insert id="savePref" parameterType="hashMap">
 		INSERT INTO TB_EEP_USER_PREF_R (EMPLY_ID, PREF_KEY, PREF_VAL, UPDT_DT)
 		VALUES (#{EMPLY_ID}, #{PREF_KEY}, #{PREF_VAL}, NOW())

@@ -16,6 +16,7 @@ public interface BoDeployMapper {
 	public List<Map<String, Object>> selectCodes();								//HR_EMP_TYPE, HR_DEPLOY_GRADE
 	public List<Map<String, Object>> selectStaffOptions();						//재직·대기 직원
 	public String selectPref(Map<String, Object> param);						//EMPLY_ID, PREF_KEY
+	public List<Map<String, Object>> selectPrefsLike(Map<String, Object> param);	//EMPLY_ID, PREF_KEY(LIKE)
 	public int savePref(Map<String, Object> param);								//EMPLY_ID, PREF_KEY, PREF_VAL
 	public int deletePref(Map<String, Object> param);							//EMPLY_ID, PREF_KEY
 

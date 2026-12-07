@@ -127,6 +127,11 @@
 	#dpBody td.dp-out-month { background: #fde2e1 !important; color: #a32020; font-weight: 700; }
 	/* 기준월 퇴사자(인사카드 퇴사일이 그 달, 12/7 사용자): 투입 칸 전체 빨간 바탕(급여 칸은 그대로) */
 	#dpBody td.dp-empty, #dpBody tr.dp-future > td { background: #dee2e6 !important; }
+	#dpBody .dp-grip { cursor: grab; color: #adb5bd; margin-right: 4px; user-select: none; }
+	#dpBody .dp-grip:hover { color: #0b6e8a; }
+	#dpBody tr.dp-dragging { opacity: .4; }
+	#dpBody tr.dp-drop-t > td { box-shadow: inset 0 3px 0 #0b6e8a; }
+	#dpBody tr.dp-drop-b > td { box-shadow: inset 0 -3px 0 #0b6e8a; }
 	#dpBody tr.dp-leaving > td:not(.dp-pay):not(.part):not(.dp-part-pay):not(.dp-empty) { background: #fde2e1 !important; } /* 일할 칸(투입일수·실매출) 노랑은 그대로 */
 	.dp-chart { position: relative; margin-bottom: 10px; border: 1px solid #eef1f4; border-radius: 8px; padding: 4px 6px; background: #fff; }
 	.dp-chart-tip { position: absolute; z-index: 5; min-width: 170px; background: #fff; border: 1px solid #dfe5ea; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.16); padding: 8px 10px; pointer-events: none; font-size: 12.5px; }
@@ -261,6 +266,7 @@
 									<button type="button" class="btn btn-outline-secondary active" data-view="table">표</button>
 									<button type="button" class="btn btn-outline-secondary" data-view="timeline">타임라인</button>
 								</div>
+								<button type="button" class="btn btn-sm btn-outline-secondary" id="btnManualSort" title="성명 앞 ⠿ 를 끌어 같은 묶음 안 순서를 바꿀 수 있어요(모든 관리자 공용). 머리글을 누르면 그 칸 정렬로 돌아가요">직접 순서</button>
 								<button type="button" class="btn btn-sm btn-outline-secondary" id="btnResetCols">컬럼 순서 초기화</button>
 							</div>
 						</div>
@@ -401,6 +407,10 @@
 	if (pageParam && !PAY_MODE) page = pageParam[1];
 	// 기준월과 체크 칩(급여관리와 같은 구분). [키, 이름, 고용형태들]
 	var ym = moment().format('YYYY-MM'), sortKey = 'JOIN_DT', sortDir = 1;
+	// 정렬은 이 브라우저에 기억(12/7 사용자: 줄을 끌면 「직접 순서」, 새로고침해도 마지막 방식으로)
+	var SORT_LS = 'dpSort:' + location.pathname, sortSaved = /^([A-Z_][A-Z0-9_]*):(-?1)$/.exec(lsGet(SORT_LS) || '');
+	if (sortSaved) { sortKey = sortSaved[1]; sortDir = Number(sortSaved[2]); }
+	function setSort(k, d) { sortKey = k; sortDir = d; lsSet(SORT_LS, k + ':' + d); }
 	// 급여 모드: ?ym=YYYY-MM 그 달로. ?open=직원(급여 상세)·tab·import 는 한 번 쓰고 주소에서 지운다(화면 탭이 주소를 기억해 팝업이 또 뜨지 않게)
 	var payQuery = '';
 	if (!PAY_MODE) ym = '${depYm}' || ym; // 처음 열 때: 마지막 마감 달의 다음 달(서버가 정해 준 달)
@@ -483,10 +493,43 @@
 			} });
 		});
 		$('#btnAdd').on('click', function() { if (view !== 'table') $('[data-view=table]').click(); addRow(true); });
+		$('#btnManualSort').on('click', function() { setSort('_MANUAL', 1); render(); });
+		rowDrag();
 		$('#btnResetCols').on('click', function() { saveOrder(''); order = defaultOrder(); setPayAt(null); try { localStorage.removeItem('dpPayOrder'); } catch (e) {} arrangeAll(); });
 		$('#ym').val(ym).on('change', function() { if (this.value) { ym = this.value; loadPay(render); } });
 		$('#prevYm, #nextYm').on('click', function() { ym = moment(ym + '-01').add(this.id === 'prevYm' ? -1 : 1, 'months').format('YYYY-MM'); $('#ym').val(ym); loadPay(render); });
 	});
+
+	// 줄 끌기(12/7 사용자): 성명 앞 ⠿ 를 같은 칩 묶음의 다른 사람 줄 위·아래에 놓으면 「직접 순서」로 바뀌고 모든 관리자가 같은 순서를 본다(엑셀도)
+	function rowDrag() {
+		var dragSq = null, dragChip = null;
+		function clr() { $('#dpBody tr').removeClass('dp-drop-t dp-drop-b dp-dragging'); }
+		$('#dpBody').on('dragstart', '.dp-grip', function(e) {
+			var $tr = $(this).closest('tr'); dragSq = String($tr.attr('data-sq')); dragChip = $tr.attr('data-chip');
+			e.originalEvent.dataTransfer.effectAllowed = 'move'; try { e.originalEvent.dataTransfer.setData('text/plain', dragSq); } catch (x) {}
+			$tr.addClass('dp-dragging');
+		}).on('dragend', '.dp-grip', function() { dragSq = null; clr(); })
+		.on('dragover', 'tr[data-chip]', function(e) {
+			if (!dragSq || $(this).attr('data-chip') !== dragChip || String($(this).attr('data-sq')) === dragSq) return;
+			e.preventDefault(); $('#dpBody tr').removeClass('dp-drop-t dp-drop-b');
+			var b = this.getBoundingClientRect(); $(this).addClass(e.originalEvent.clientY > b.top + b.height / 2 ? 'dp-drop-b' : 'dp-drop-t');
+		}).on('drop', 'tr[data-chip]', function(e) {
+			if (!dragSq || $(this).attr('data-chip') !== dragChip) return;
+			e.preventDefault();
+			var to = String($(this).attr('data-sq')), below = $(this).hasClass('dp-drop-b'), chip = dragChip, from = dragSq;
+			dragSq = null; clr();
+			if (to === from) return;
+			// 보이는 사람(거르기 뒤) 순서를 바꾸고, 저장된 순서에서 그 사람들 자리에 차례로 채운다(가려진 사람 자리는 그대로)
+			var vis = $('#dpBody tr[data-chip="' + chip + '"]').map(function() { return String($(this).attr('data-sq')); }).get().filter(function(s, i, a) { return a.indexOf(s) === i; });
+			vis.splice(vis.indexOf(from), 1); vis.splice(vis.indexOf(to) + (below ? 1 : 0), 0, from);
+			var full = ((data.rowOrders || {})[chip] || []).slice();
+			vis.forEach(function(s) { if (full.indexOf(s) < 0) full.push(s); });
+			var k = 0; full = full.map(function(s) { return vis.indexOf(s) >= 0 ? vis[k++] : s; });
+			data.rowOrders = data.rowOrders || {}; data.rowOrders[chip] = full;
+			setSort('_MANUAL', 1); render();
+			$.post('/admin/deploy/saveRowOrderData.do', { CHIP: chip, ORDER: full.join(',') }).fail(function() { bootbox.alert('순서를 저장하지 못했습니다. 새로고침 후 다시 해 주세요.'); });
+		});
+	}
 
 	// 「⬇ 엑셀」·「☁ 드라이브」: 지금 보이는 표(칸 순서·거르기·합계) 그대로. 투입 현황 탭의 표 보기에서만
 	var XL_MAIN = { screen: PAY_MODE ? 'XL_PAY' : 'XL_DEPLOY', title: PAY_MODE ? '급여관리' : '투입현황', ym: function() { return ym; },
@@ -1686,7 +1729,9 @@
 		REMAIN: function(g) { return remain(g.top).days; }, TENURE: function(g) { return g.top.JOIN_DT || ''; },
 		HOME_AREA: function(g) { return area(g.top.HOME_ADDR); }, EMP_TYPE_CD: function(g) { return typeLabel(g.top); },
 		MEMOS: function(g) { return counts(data.memoCounts)[g.top.STAFF_SQ] || 0; }, HIST: function(g) { return counts(data.chgCounts)[g.top.STAFF_SQ] || 0; },
-		PRJ: function(g) { return staffOf(g.top.STAFF_SQ).PRJ_CNT || 0; }, REAL_SALE: function(g) { return g.top.PSEUDO ? 0 : saleOf(g.top).amt; }
+		PRJ: function(g) { return staffOf(g.top.STAFF_SQ).PRJ_CNT || 0; }, REAL_SALE: function(g) { return g.top.PSEUDO ? 0 : saleOf(g.top).amt; },
+		// 직접 순서: 칩 묶음별로 끌어 놓은 자리. 아직 자리가 없는 사람(새로 온 사람)은 묶음 맨 뒤, 그 안은 이름순
+		_MANUAL: function(g) { var l = (data.rowOrders || {})[groupChip(g)] || [], i = l.indexOf(String(g.top.STAFF_SQ)); return i < 0 ? 1e6 : i; }
 	};
 	function sortVal(g) { var v = SORT[sortKey] ? SORT[sortKey](g) : g.top[sortKey]; return v === undefined || v === null ? '' : v; }
 	function groupChip(g) { return g.kind ? '_' + g.kind : chipOf(effType(g.top)); }
@@ -1834,10 +1879,11 @@
 			var on = sortKey === c[0];
 			var $th = $('<th>').attr('data-c', c[0]).toggleClass('dp-num', !!c[2]).text(colLabel(c[0]))
 				.append($('<button type="button" class="pl-sort">').toggleClass('on', on).attr('aria-label', c[1] + ' 정렬').text(on ? (sortDir > 0 ? '▲' : '▼') : '↕')
-					.on('click', function(e) { e.stopPropagation(); if (sortKey === c[0]) sortDir = -sortDir; else { sortKey = c[0]; sortDir = 1; } render(); }));
+					.on('click', function(e) { e.stopPropagation(); setSort(c[0], sortKey === c[0] ? -sortDir : 1); render(); }));
 			$h.append($th);
 		});
 		$h.append(payHeads(true)).append($('<th data-c="_ACT">').append('<span class="sr-only">작업</span>'));
+		$('#btnManualSort').toggleClass('active', sortKey === '_MANUAL').attr('aria-pressed', sortKey === '_MANUAL');
 		putSums($h, groups);
 		$('#dpHead').empty().append($h);
 		bindDrag();
@@ -2007,6 +2053,7 @@
 		var $tr = $('<tr>').toggleClass('dp-secret', !!r.SECRET).toggleClass('dp-sub', !!child).toggleClass('dp-sev', isSevRow(r)), rm = remain(r);
 		$tr.toggleClass('dp-leaving', String(r.LEAVE_DT || staffOf(r.STAFF_SQ).LEAVE_DT || '').substring(0, 7) === ym); // 기준월 퇴사자 줄
 		$tr.toggleClass('dp-future', g.kind === 'FUTURE'); // 12/7 사용자: 투입예정(아직 투입 전) 줄은 줄 전체 회색
+		if (!child) $tr.attr({ 'data-sq': g.top.STAFF_SQ, 'data-chip': groupChip(g) }); // 줄 끌기(같은 칩 묶음 안에서만)
 		// 매출이 있는 줄이 둘 이상(같은 정규직에서 프로젝트만 바뀐 사람 등)이면 윗줄 매출단가 아래에 작게 그 달 매출 합계
 		if (!child) {
 			var sales = g.rows.filter(function(x) { return !x.PSEUDO && Number(x.SALE_PRICE); }).map(function(x) { return saleOf(x).amt; });
@@ -2021,7 +2068,7 @@
 			else if (c[0] === 'REAL_SALE') realSaleCell($td, r);
 			else if (c[0] === 'REMAIN' && child) $td.append($('<span class="dp-pill">').addClass(rm.tone).text(rm.text)).append(dpInfoBtn(r.STAFF_NM + ' 투입 상세', function() { openDetail(r); }));
 			// 급여 모드에서 성명을 누르면 급여 상세(명세·월별 내역·상여·메모·수정이력), 투입현황에서는 투입 상세
-			else if (c[0] === 'STAFF_NM') $td.append(dupArrow(g)).append(r.SECRET ? $('<span title="시크릿">').text('🔒 ') : '').append(PAY_MODE && pay.by[r.STAFF_SQ] ? $('<button type="button" class="dp-name">').text(r.STAFF_NM).on('click', function() { payPop(r.STAFF_SQ); })
+			else if (c[0] === 'STAFF_NM') $td.append(child ? null : $('<span class="dp-grip" draggable="true" aria-hidden="true">').attr('title', '끌어서 같은 묶음 안에서 순서 바꾸기(모든 관리자 공용)').text('⠿')).append(dupArrow(g)).append(r.SECRET ? $('<span title="시크릿">').text('🔒 ') : '').append(PAY_MODE && pay.by[r.STAFF_SQ] ? $('<button type="button" class="dp-name">').text(r.STAFF_NM).on('click', function() { payPop(r.STAFF_SQ); })
 				: r.PSEUDO ? $('<span class="font-weight-bold">').text(r.STAFF_NM) : $('<button type="button" class="dp-name">').text(r.STAFF_NM).on('click', function() { openDetail(r); }));
 			else if (c[0] === 'MEMOS') $td.append(countBtn('💬', counts(data.memoCounts)[r.STAFF_SQ], r.STAFF_NM + ' 메모', function() { memoPopup(r); }));
 			else if (c[0] === 'HIST') $td.append(countBtn('✎', counts(data.chgCounts)[r.STAFF_SQ], r.STAFF_NM + ' 수정이력', function() { historyPopup(r); }));
