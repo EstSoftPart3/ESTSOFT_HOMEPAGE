@@ -703,7 +703,28 @@
 		var pick = function(arr) { return idx.map(function(i) { return arr[i]; }); };
 		return { rows: pick(rows), keys: pick(keys), st: pick(st), lv: pick(lv) };
 	}
-	function leaveDt(r) { return String(r.LEAVE_DT || staffOf(r.STAFF_SQ).LEAVE_DT || '').substring(0, 10); } // 인사카드 퇴사일
+	// 퇴사일: 인사카드 퇴사일. 기준월에 아니면 계약직 끊김(12/7 사용자) — 정규·수습 아닌 투입이 기준월에 끝나고 다음 날 이어지는 투입이 없으면 끝난 날(재입사로 인사카드가 덮인 사람)
+	function leaveDt(r) {
+		var card = String(r.LEAVE_DT || staffOf(r.STAFF_SQ).LEAVE_DT || '').substring(0, 10);
+		return card.substring(0, 7) === ym ? card : (gapLeave()[r.STAFF_SQ] || card);
+	}
+	var GAP = {};
+	function gapLeave() {
+		if (GAP.ym === ym && GAP.all === data.all && GAP.n === data.all.length) return GAP.m;
+		var by = {}, m = {}, today = moment().format('YYYY-MM-DD');
+		data.all.forEach(function(x) { if (!x.PSEUDO) (by[x.STAFF_SQ] = by[x.STAFF_SQ] || []).push(x); });
+		Object.keys(by).forEach(function(sq) {
+			by[sq].forEach(function(x) {
+				var end = String(x.END_DT || '').substring(0, 10);
+				if (end.substring(0, 7) !== ym || end >= today || /^(REGULAR|PROBATION)$/.test(x.EMP_TYPE_CD)) return; // 아직 안 끝난 계약(연말 갱신 전)은 퇴사로 안 봄
+				var next = moment(end).add(1, 'days').format('YYYY-MM-DD');
+				var goesOn = by[sq].some(function(y) { return y !== x && String(y.START_DT || '').substring(0, 10) <= next && (!y.END_DT || String(y.END_DT).substring(0, 10) >= next); });
+				if (!goesOn && (!m[sq] || end > m[sq])) m[sq] = end;
+			});
+		});
+		GAP = { ym: ym, all: data.all, n: data.all.length, m: m };
+		return m;
+	}
 	function xlNum(v, opt) { var n = Number(v || 0), o = $.extend({ v: n }, opt || {}); if (n < 0) o.fg = XL_NEG; return o; }
 	// 상태 글: 휴직중·대기중(statusCell 과 같은 글), 내근·휴가 표시(leaveMarks 와 같은 글)
 	function xlStatus(g, r) {
@@ -1497,7 +1518,7 @@
 		}
 		return groups.filter(function(g) { return g.kind ? matches(g.top, kw, true) : g.rows.some(function(x) { return matches(x, kw, anyChip); }); });
 	}
-	function leavingIn(x) { return String(x.LEAVE_DT || '').substring(0, 7) === ym; }
+	function leavingIn(x) { return leaveDt(x).substring(0, 7) === ym; }
 	// 인재추천 탭(12/2, 예전 외부기타): 추천비를 받는 추천인 모두 — 퇴사했거나 계약 중이 아니어도. { s 인사, x 진행 중(없으면 마지막) 투입, links 추천한 사람들, left 퇴사 }
 	function refList() {
 		return Object.keys(REF.byRef || {}).map(function(sq) {
@@ -1759,7 +1780,7 @@
 	// 퇴사일이 기준월인 사람마다 마지막 투입 건
 	function leaversIn() {
 		var seen = {};
-		return data.all.filter(function(x) { return showSecret(x) && leavingIn(x); }).sort(function(a, b) { return String(b.START_DT).localeCompare(String(a.START_DT)); })
+		return data.all.filter(function(x) { return showSecret(x) && leavingIn(x) && String(x.START_DT || '').substring(0, 10) <= leaveDt(x); }) /* 재입사 투입 말고 끝난 투입 */.sort(function(a, b) { return String(b.START_DT).localeCompare(String(a.START_DT)); })
 			.filter(function(x) { return seen[x.STAFF_SQ] ? false : (seen[x.STAFF_SQ] = 1); });
 	}
 	// 기준월에 걸친 투입이 없고 다음 달에 시작하는 투입 건(사람마다 첫 건)
@@ -1906,6 +1927,7 @@
 	// 투입 현황·퇴사자 탭은 같은 표(퇴사자 탭은 기준월 퇴사자만)
 	function mainPage() { return page === 'ACTIVE' || page === 'LEAVE'; }
 	function render() {
+		GAP = {}; // 칸 고침(철수일 등)이 같은 배열 안에서 바뀌므로 그릴 때마다 다시 계산
 		if (data && data.canPay) applyMonthPrices();
 		var idle = idleList(), ending = endingList(), office = officeList(), rest = restList(), showYm = (mainPage() && view === 'table') || page === 'DUE'; // 확인사항 탭의 이상한 것은 기준월 급여 기준
 		renderViews(idle, ending, office, rest);
@@ -2108,7 +2130,7 @@
 	function isSevRow(x) { return /퇴직금/.test(String(x.PRJ_NM || '')); }
 	function viewRow(r, g, child) {
 		var $tr = $('<tr>').toggleClass('dp-secret', !!r.SECRET).toggleClass('dp-sub', !!child).toggleClass('dp-sev', isSevRow(r)), rm = remain(r);
-		$tr.toggleClass('dp-leaving', String(r.LEAVE_DT || staffOf(r.STAFF_SQ).LEAVE_DT || '').substring(0, 7) === ym); // 기준월 퇴사자 줄
+		$tr.toggleClass('dp-leaving', leavingIn(r)); // 기준월 퇴사자 줄
 		$tr.toggleClass('dp-future', g.kind === 'FUTURE'); // 12/7 사용자: 투입예정(아직 투입 전) 줄은 줄 전체 회색
 		if (!child) $tr.attr({ 'data-sq': g.top.STAFF_SQ, 'data-chip': groupChip(g) }); // 줄 끌기(같은 칩 묶음 안에서만)
 		// 매출이 있는 줄이 둘 이상(같은 정규직에서 프로젝트만 바뀐 사람 등)이면 윗줄 매출단가 아래에 작게 그 달 매출 합계
@@ -2138,7 +2160,7 @@
 			else if (c[0] === 'DEPLOY_DAYS') daysCell($td, r.PSEUDO ? 0 : deployDays(r), moment(ym + '-01').daysInMonth(), '', true);
 			else if (c[0] === 'TENURE') $td.text(tenure(r.JOIN_DT));
 			// 퇴사일(12/7 사용자): 인사카드 퇴사일. 기준월에 퇴사하면 빨갛게
-			else if (c[0] === 'LEAVE_DT') { var lv = String(r.LEAVE_DT || staffOf(r.STAFF_SQ).LEAVE_DT || '').substring(0, 10); $td.text(lv).toggleClass('text-danger font-weight-bold', !!lv && lv.substring(0, 7) === ym); }
+			else if (c[0] === 'LEAVE_DT') { var lv = leaveDt(r); $td.text(lv).toggleClass('text-danger font-weight-bold', !!lv && lv.substring(0, 7) === ym); }
 			else if (c[0] === 'HOME_AREA') $td.text(area(r.HOME_ADDR));
 			else if (c[0] === 'WORK_AREA') $td.text(v || '').append(farFrom(r.HOME_ADDR, v) ? $('<span class="dp-far">원거리</span>') : '');
 			else if (c[0] === 'PRJ') $td.append(prjBtn(r.STAFF_SQ, r.STAFF_NM));
