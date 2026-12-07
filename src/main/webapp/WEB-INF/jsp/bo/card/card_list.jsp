@@ -587,7 +587,8 @@
 		var $bar = periodBar(cFrom, cTo, function(f, t) { cFrom = f; cTo = t; cRes = null; loadClosed(); }).appendTo($b);
 		if (!cRes) { $b.append('<p class="text-muted mt-3 mb-0">불러오는 중입니다.</p>'); loadClosed(); return; }
 		$bar.append($('<button type="button" class="btn btn-sm btn-primary ml-auto"><i class="fas fa-file-excel"></i> 엑셀 내려받기</button>').prop('disabled', !cRes.length).click(downloadExcel));
-		$bar.append($(xlDrive.buttons(cardSpec(cFrom, cTo), { noDownload: true })).prop('disabled', !cRes.length));
+		// buttons() 는 jQuery 객체 배열이라 $() 로 감싸면 .prop 이 깨진다(마감 탭 오류) — 하나뿐인 ☁ 버튼을 바로 쓴다
+		$bar.append(xlDrive.buttons(cardSpec(cFrom, cTo), { noDownload: true })[0].prop('disabled', !cRes.length));
 		if (manager) $bar.append($('<button type="button" class="btn btn-sm btn-outline-danger">마감 풀기</button>').prop('disabled', !cRes.length).click(reopen));
 		if (!cRes.length) { $b.append('<p class="text-muted mt-3 mb-0">이 기간에 마감된 건이 없습니다. 정산 탭에서 마감하면 여기에 모입니다.</p>'); return; }
 		var groups = {}, order = [], total = 0;
