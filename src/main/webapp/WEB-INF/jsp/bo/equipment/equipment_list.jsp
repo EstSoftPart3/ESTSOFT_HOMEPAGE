@@ -69,7 +69,7 @@
 								<tbody id="listBody"></tbody>
 							</table>
 						</div>
-						<div class="small text-muted px-3 py-2">브랜드, 모델, 시리얼은 칸을 누르면 바로 수정되고, 💬 로 메모를 남깁니다. 장비 비밀번호는 적지 마세요. 상태와 사용자는 대여·반납 처리로만 바뀝니다.</div>
+						<div class="small text-muted px-3 py-2">브랜드, 모델, 시리얼, 용도(대여 중인 장비)는 칸을 누르면 바로 수정되고, 💬 로 메모를 남깁니다. 장비 비밀번호는 적지 마세요. 상태와 사용자는 대여·반납 처리로만 바뀝니다.</div>
 					</div>
 				</div>
 			<%@ include file="/WEB-INF/jsp/bo/boinclude/page_close.jspf"%>
@@ -310,7 +310,7 @@
 			} else {
 				$who.addClass('text-muted').text(r.LOCATION_NM || '');
 			}
-			$tr.append($who).append($('<td>').text(r.START_DT || '')).append($('<td>').text(r.PURPOSE_NM || ''));
+			$tr.append($who).append($('<td>').text(r.START_DT || '')).append(purposeCell(r));
 			$tr.append($('<td>').text(r.AUDIT_EXCL_YN === 'Y' ? '조사 제외' : (r.LAST_CHECK_DT || '')));
 			$tr.append($('<td>').append(hrMemoBtn(MEMO_API, r.EQP_SQ, r.MEMO_CNT, r.EQP_NO, function() { load(); })));
 			$b.append($tr);
@@ -340,6 +340,13 @@
 	function field($el, r, name, label, type) {
 		return hrEditable($el, { url: '/admin/equipment/saveEquipmentFieldData.do', key: { EQP_SQ: r.EQP_SQ }, field: name, type: type, label: r.EQP_NO + ' ' + label,
 			show: function() { return r[name]; }, value: function() { return r[name]; }, saved: function(v) { r[name] = v; } });
+	}
+
+	/** 용도는 진행 중 대여의 값이라 대여 중인 줄만 바로 고친다(장비카드 대여이력과 같은 저장). 고치면 용도 칩 건수도 바로 맞춘다 */
+	function purposeCell(r) {
+		if (!r.RENT_SQ) return $('<td>').text(r.PURPOSE_NM || '');
+		return hrEditable($('<td>'), { url: '/admin/equipment/saveRentFieldData.do', key: { RENT_SQ: r.RENT_SQ }, field: 'PURPOSE_NM', label: r.EQP_NO + ' 용도',
+			show: function() { return r.PURPOSE_NM; }, value: function() { return r.PURPOSE_NM; }, saved: function(v) { r.PURPOSE_NM = v || null; renderChips(); } });
 	}
 
 	function selected() { return $('#listBody .eq-check:checked').map(function() { return find(this.value); }).get(); }
