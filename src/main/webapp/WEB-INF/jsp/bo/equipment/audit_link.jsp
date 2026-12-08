@@ -28,7 +28,16 @@ body { margin: 0; background: #eef1f4; color: #212529; font: 15px/1.6 "Malgun Go
 .grp { margin-top: 14px; background: #f4f7f9; border: 1px solid #e1e7ec; border-radius: 10px; padding: 10px 10px 12px; }
 .grp-h { display: flex; justify-content: space-between; align-items: center; font-weight: 700; color: #0a4a78; padding: 0 2px; }
 .grp-h span { font-weight: 400; font-size: 12px; color: #6c757d; }
-.memo { border: 0; background: none; color: #0b6e8a; font: inherit; font-size: 12px; padding: 4px 0 0; cursor: pointer; text-decoration: underline; }
+.eq .fold-no { display: none; }
+/* 접힌 카드: 한 줄(✓ 이름 · 번호 | 작은 버튼) */
+.eq.fold { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #f3faf7; border-color: #cfe6dc; }
+.eq.fold .hd { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; font-size: 13px; }
+.eq.fold .hd::before { content: '\2713  '; color: #0b6e8a; font-weight: 700; }
+.eq.fold .hd b { font-weight: 600; }
+.eq.fold .fold-no { display: inline; color: #212529; font-weight: 700; font-size: 12px; margin-left: 6px; }
+.eq.fold .sub, .eq.fold textarea { display: none; }
+.eq.fold .opts { margin-top: 0; flex: 0 0 auto; gap: 4px; }
+.eq.fold .opts button { flex: 0 0 auto; font-size: 12px; padding: 3px 8px; }
 .eq.bad { border-color: #e8a0a0; }
 .eq .sub { color: #6c757d; font-size: 12px; }
 .eq .eq-no { color: #212529; font-size: 13.5px; font-weight: 700; letter-spacing: .2px; }
@@ -86,7 +95,9 @@ textarea { width: 100%; min-height: 60px; margin-top: 8px; font: inherit; font-s
 		}
 		grp.list.push(r); grpOf[r.EQP_SQ] = grp;
 		var p = pick[r.EQP_SQ], box = el('div', 'eq');
-		box.appendChild(el('b', null, [r.BRAND_NM, r.MODEL_NM].filter(Boolean).join(' ') || (types[r.TYPE_CD] || r.TYPE_CD || '')));
+		// 12/8 사용자: 「이상 없음」이면 카드를 한 줄로 얇게(✓ 이름 · 번호 + 작은 버튼). 줄을 누르면 다시 펼쳐 특이사항을 적는다
+		var hd = el('div', 'hd'); hd.appendChild(el('b', null, [r.BRAND_NM, r.MODEL_NM].filter(Boolean).join(' ') || (types[r.TYPE_CD] || r.TYPE_CD || ''))); hd.appendChild(el('span', 'fold-no', r.EQP_NO)); box.appendChild(hd);
+		hd.onclick = function() { if (box.classList.contains('fold')) { box.memoOpen = true; paint(); note.focus(); } };
 		// 12/8 사용자: 사내관리번호(장비에 붙은 라벨)를 굵게 강조
 		var no = el('div', 'sub'); no.appendChild(el('b', 'eq-no', r.EQP_NO)); if (r.START_DT) no.appendChild(document.createTextNode(' · 대여 ' + r.START_DT)); box.appendChild(no);
 		// 12/8 사용자: 어디에 쓰는지(용도 2단계, 예: 내부사용(서버))도 보이게. 틀리면 특이사항에 적는다
@@ -96,18 +107,15 @@ textarea { width: 100%; min-height: 60px; margin-top: 8px; font: inherit; font-s
 		note.oninput = function() { p.NOTE = note.value; paint(); };
 		Object.keys(LABEL).forEach(function(k) {
 			var b = el('button', k, LABEL[k]); b.type = 'button';
-			b.onclick = function() { p.RESULT_CD = k; paint(); };
+			b.onclick = function() { p.RESULT_CD = k; box.memoOpen = false; paint(); };
 			opts.appendChild(b);
 		});
-		// 12/8 사용자: 「이상 없음」이면 특이사항 칸을 접는다(버튼은 그대로, 문제 있음·분실로 바꾸면 다시 열림). 적을 게 있으면 「＋ 특이사항 적기」
-		var memo = el('button', 'memo', '＋ 특이사항 적기'); memo.type = 'button';
-		memo.onclick = function() { box.memoOpen = true; paint(); note.focus(); };
-		box.appendChild(opts); box.appendChild(note); box.appendChild(memo);
+		box.appendChild(opts); box.appendChild(note);
 		box.paint = function() {
 			Array.prototype.forEach.call(opts.children, function(b) { b.setAttribute('aria-pressed', b.className === p.RESULT_CD); });
-			box.className = 'eq' + (p.RESULT_CD && p.RESULT_CD !== 'OK' ? ' bad' : '');
 			var fold = p.RESULT_CD === 'OK' && !box.memoOpen && !p.NOTE.trim();
-			note.hidden = fold; memo.hidden = !fold;
+			box.className = 'eq' + (p.RESULT_CD && p.RESULT_CD !== 'OK' ? ' bad' : '') + (fold ? ' fold' : '');
+			hd.title = fold ? '눌러서 펼치기(특이사항 적기)' : '';
 		};
 		grp.appendChild(box);
 	});
