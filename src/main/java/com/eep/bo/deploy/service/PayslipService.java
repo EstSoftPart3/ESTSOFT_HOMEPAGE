@@ -185,8 +185,9 @@ public class PayslipService {
 		return img == null || img.indexOf(',') < 0 ? null : java.util.Base64.getDecoder().decode(img.substring(img.indexOf(',') + 1));
 	}
 
-	public boolean hasSeal() {
-		return equipmentMapper.selectSeal() != null;
+	/** 등록된 직인 이미지(data URL), 없으면 null — 직인 창 미리보기·버튼 색 */
+	public String sealImage() {
+		return equipmentMapper.selectSeal();
 	}
 
 	private byte[] logo() {

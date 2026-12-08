@@ -134,7 +134,7 @@ public class BoPayslipController {
 
 	@RequestMapping(value = "/admin/pay/slip/sealData.do", method = RequestMethod.POST)
 	public ModelAndView sealData() {
-		return run(() -> service.hasSeal());
+		return run(() -> service.sealImage());
 	}
 
 	@RequestMapping(value = "/admin/pay/slip/saveSealData.do", method = RequestMethod.POST)

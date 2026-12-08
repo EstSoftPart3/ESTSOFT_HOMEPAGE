@@ -119,7 +119,7 @@
 								<button type="button" class="btn btn-sm btn-primary" id="btnMail">📧 메일 보내기</button>
 								<button type="button" class="btn btn-sm btn-outline-secondary" disabled title="문자 업체가 정해지면 추가됩니다">💬 문자 보내기 (준비 중)</button>
 								<button type="button" class="btn btn-sm btn-outline-secondary" id="btnZip">⬇ PDF 내려받기(zip)</button>
-								<button type="button" class="btn btn-sm btn-outline-secondary" id="btnSeal">🔴 직인 <span id="sealState"></span></button>
+								<button type="button" class="btn btn-sm btn-outline-secondary" id="btnSeal">직인 <span id="sealState"></span></button>
 							</div>
 						</div>
 						<div class="pl-scroll">
@@ -139,6 +139,8 @@
 				<div class="modal-header"><h5 class="modal-title" id="sealTitle">회사 직인 등록</h5><button type="button" class="close" data-dismiss="modal" aria-label="닫기"><span aria-hidden="true">&times;</span></button></div>
 				<div class="modal-body">
 					<p class="small text-muted">급여명세서의 「(인)」 자리와 장비 대여증서에 같이 찍힙니다. 500KB 이하의 PNG 또는 JPG 파일을 올려 주세요(배경이 투명한 PNG 가 가장 깔끔합니다). 다시 올리면 바뀝니다.</p>
+					<div id="sealNow" class="text-center mb-3 p-3" style="border:1px dashed #ccd3da;border-radius:8px;background:#fafbfc"></div>
+					<label for="sealFile" class="small font-weight-bold mb-1">새로 올리기(지금 직인을 바꿈)</label><br>
 					<input type="file" id="sealFile" accept="image/png,image/jpeg" aria-label="직인 이미지 파일">
 				</div>
 			</div>
@@ -266,7 +268,15 @@
 		$('#psBody').on('change', 'input.ps-chk', function() { if (this.checked) picked[this.value] = true; else delete picked[this.value]; paintBar(); });
 		$('#btnMail').on('click', openSend);
 		// 회사 직인: 장비 관리와 같은 한 장을 여기서도 올린다
-		hrPost('/admin/pay/slip/sealData.do', {}, function(res) { $('#sealState').text(res.result ? '등록됨' : '미등록'); });
+		// 12/8 사용자: 창에 지금 직인을 보이고, 버튼은 등록됨 초록 · 미등록 빨강
+		function sealPaint(img) {
+			$('#btnSeal').toggleClass('btn-outline-success', !!img).toggleClass('btn-outline-danger', !img).removeClass('btn-outline-secondary')
+				.attr('title', img ? '직인 등록됨 — 눌러서 보기·바꾸기' : '직인이 없어 명세서에 「(인)」 글자만 찍힙니다 — 눌러서 올리기');
+			$('#sealState').text(img ? '🟢 등록됨' : '🔴 미등록');
+			$('#sealNow').empty().append(img ? [$('<div class="small text-success font-weight-bold mb-2">').text('지금 등록된 직인'), $('<img alt="등록된 회사 직인">').attr('src', img).css({ maxWidth: '160px', maxHeight: '160px' })]
+				: $('<div class="small text-danger font-weight-bold">').text('등록된 직인이 없습니다'));
+		}
+		hrPost('/admin/pay/slip/sealData.do', {}, function(res) { sealPaint(res.result); });
 		$('#btnSeal').on('click', function() { $('#sealFile').val(''); $('#sealModal').modal('show'); });
 		$('#sealFile').on('change', function() {
 			var file = this.files[0];
@@ -274,7 +284,7 @@
 			if (file.size > 500 * 1024) { bootbox.alert('500KB 이하 이미지를 올려 주세요.'); return; }
 			var reader = new FileReader();
 			reader.onload = function() {
-				hrPost('/admin/pay/slip/saveSealData.do', { IMG: reader.result }, function() { $('#sealModal').modal('hide'); $('#sealState').text('등록됨'); bootbox.alert('직인을 등록했습니다. 미리보기로 명세서에 찍힌 모양을 확인해 보세요.'); });
+				hrPost('/admin/pay/slip/saveSealData.do', { IMG: reader.result }, function() { $('#sealModal').modal('hide'); sealPaint(reader.result); bootbox.alert('직인을 등록했습니다. 미리보기로 명세서에 찍힌 모양을 확인해 보세요.'); });
 			};
 			reader.readAsDataURL(file);
 		});
