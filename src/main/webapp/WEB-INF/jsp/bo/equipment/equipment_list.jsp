@@ -19,8 +19,7 @@
 	.eq-todo { background: #fff5dc; color: #7a5600; border-radius: 6px; padding: 7px 12px; font-weight: 600; font-size: 13px; }
 	.bo-flt .eq-chks { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 0 !important; }
 	.bo-flt .eq-chks > * { flex: 0 0 auto; white-space: nowrap; }
-	#purposeChks { flex: 1 1 100% !important; }
-	.bo-flt .eq-chks > .eq-br { flex: 0 0 100%; height: 0; }
+	#purposeChks, #purposeSubChks { flex: 1 1 100% !important; }
 	#labelSheet { display: none; }
 	@media print {
 		body * { visibility: hidden; }
@@ -60,6 +59,9 @@
 						</div>
 						<div class="flt-row">
 							<div class="pl-chks eq-chks" id="purposeChks" role="group" aria-label="용도로 거르기"></div>
+						</div>
+						<div class="flt-row" id="purposeSubRow" style="display:none;">
+							<div class="pl-chks eq-chks" id="purposeSubChks" role="group" aria-label="용도 세부로 거르기"></div>
 						</div>
 					</div>
 
@@ -342,23 +344,23 @@
 		// 12/8 사용자: 평소(1단계 전부 켬)엔 1단계만. 1단계를 골라 좁히면 켠 1단계 뒤에 2단계 칩을 전부 켠 채로 펼치고, 그 묶음은 줄을 바꾼다
 		var tops = hrAllCodes('EQP_PURPOSE').map(function(c) { return { k: c.NM, subs: purposeSubs(c.CD).map(function(s) { return c.NM + '(' + s + ')'; }) }; }).concat({ k: '_NONE', subs: [] });
 		tops.forEach(function(t) { if (!(t.k in purposeChk)) purposeChk[t.k] = true; });
-		var allOn = tops.every(function(t) { return purposeChk[t.k]; }), pc = [], open = {};
+		// 12/8 사용자: 1단계 줄은 고정, 2단계는 그 아래 따로 한 줄(켠 1단계 순서대로 「내부사용 › 서버」)
+		var allOn = tops.every(function(t) { return purposeChk[t.k]; }), pc = [], sc = [], open = {};
 		var topOf = function(r) { return purposeKey(r).replace(/\(.*$/, ''); };
-		var br = function() { if (pc.length && pc[pc.length - 1].k !== undefined) pc.push($('<span class="eq-br" aria-hidden="true">')); }; // 줄바꿈이 겹치지 않게
 		tops.forEach(function(t) {
 			var show = !allOn && purposeChk[t.k] && t.subs.length;
 			// 새로 펼치거나 접힌 묶음의 2단계는 모두 켠다(접힌 채로 숨은 거르기가 남지 않게)
 			if (!show || !purposeOpen[t.k]) t.subs.forEach(function(s) { purposeChk[s] = true; });
-			if (show) { open[t.k] = true; br(); }
 			pc.push({ k: t.k, name: t.k === '_NONE' ? '용도 없음' : t.k, n: inSt.filter(function(r) { return topOf(r) === t.k; }).length });
 			if (show) {
-				pc.push.apply(pc, t.subs.map(function(s) { return { k: s, name: '└ ' + s.replace(/^.*?\(|\)$/g, ''), n: inSt.filter(function(r) { return purposeKey(r) === s; }).length }; }));
-				br();
+				open[t.k] = true;
+				sc.push.apply(sc, t.subs.map(function(s) { return { k: s, name: t.k + ' › ' + s.replace(/^.*?\(|\)$/g, ''), n: inSt.filter(function(r) { return purposeKey(r) === s; }).length }; }));
 			}
 		});
-		if (pc[pc.length - 1].k === undefined) pc.pop();
 		purposeOpen = open;
 		boChips('#purposeChks', pc, purposeChk, render);
+		$('#purposeSubRow').toggle(!!sc.length); // flt-row 의 display 가 hidden 속성을 이겨서 style 로
+		if (sc.length) boChips('#purposeSubChks', sc, purposeChk, render); else $('#purposeSubChks').empty();
 		$('#stChks').prop('hidden', tab === 'REVIEW');
 	}
 
