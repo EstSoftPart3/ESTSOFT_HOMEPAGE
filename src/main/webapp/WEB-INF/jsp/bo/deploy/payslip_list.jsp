@@ -591,7 +591,7 @@
 		$('#note').prop('hidden', !note).text(note);
 		renderChips();
 		var list = shown(), $h = $('<tr>').append($('<th>').append($('<input type="checkbox" id="pickAll">').attr('aria-label', '보이는 사람 전체 선택').prop('checked', list.length > 0 && list.every(function(r) { return picked[r.STAFF_SQ]; }))));
-		[['성명', 'STAFF_NM'], ['형태', 'TYPE'], ['프로젝트', 'PRJ'], ['지급계', 'PAY_TOTAL', 'dp-num'], ['공제계', 'DED_TOTAL', 'dp-num'], ['실지급', 'NET', 'dp-num'], ['생년월일(암호)', 'HAS_BIRTH'], ['받는 메일', 'EMAIL'], ['발송', 'LAST']].forEach(function(c) {
+		[['성명', 'STAFF_NM'], ['형태', 'TYPE'], ['입사일', 'JOIN_DT'], ['프로젝트', 'PRJ'], ['지급계', 'PAY_TOTAL', 'dp-num'], ['공제계', 'DED_TOTAL', 'dp-num'], ['실지급', 'NET', 'dp-num'], ['생년월일(암호)', 'HAS_BIRTH'], ['받는 메일', 'EMAIL'], ['발송', 'LAST']].forEach(function(c) {
 			var on = sortKey === c[1];
 			$h.append($('<th>').addClass(c[2] || '').text(c[0]).append($('<button type="button" class="pl-sort">').toggleClass('on', on).attr('aria-label', c[0] + ' 정렬').text(on ? (sortDir > 0 ? '▲' : '▼') : '↕')
 				.on('click', function() { if (sortKey === c[1]) sortDir = -sortDir; else { sortKey = c[1]; sortDir = 1; } render(); })));
@@ -603,7 +603,7 @@
 			$b.append($('<tr>').toggleClass('ps-secret', !!r.SECRET)
 				.append($('<td>').append($('<input type="checkbox" class="ps-chk">').val(r.STAFF_SQ).prop('checked', !!picked[r.STAFF_SQ]).attr('aria-label', r.STAFF_NM + ' 선택')))
 				.append($('<td>').append(r.SECRET ? $('<span title="시크릿">').text('🔒 ') : '').append($('<b>').text(r.STAFF_NM)))
-				.append($('<td>').text(typeText(r))).append($('<td class="ps-prj">').text(r.PRJ || '').attr('title', r.PRJ || ''))
+				.append($('<td>').text(typeText(r))).append($('<td class="text-nowrap">').text(r.JOIN_DT || '')).append($('<td class="ps-prj">').text(r.PRJ || '').attr('title', r.PRJ || ''))
 				.append($('<td class="dp-num">').text(dpWon(r.PAY_TOTAL))).append($('<td class="dp-num">').text(dpWon(r.DED_TOTAL))).append($('<td class="dp-num font-weight-bold">').text(dpWon(r.NET)))
 				.append($('<td>').append(r.HAS_BIRTH ? $('<span class="dp-pill ok">').text('●●●●●●●● 있음') : $('<span class="dp-pill bad" title="인사카드에 주민번호를 넣어야 암호를 걸 수 있습니다">').text('주민번호 없음')))
 				.append($('<td>').append(r.EMAIL ? document.createTextNode(r.EMAIL) : $('<span class="dp-pill bad" title="인사카드의 개인 메일">').text('없음')))

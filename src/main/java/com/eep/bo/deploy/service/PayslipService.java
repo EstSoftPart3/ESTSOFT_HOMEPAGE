@@ -101,6 +101,7 @@ public class PayslipService {
 			row.put("PRJ", prj.isEmpty() ? "" : prj.get(0) + (prj.size() > 1 ? " 외 " + (prj.size() - 1) : ""));
 			row.put("HAS_BIRTH", !birth8(s).isEmpty());
 			row.put("EMAIL", str(s.get("EMAIL")).trim());
+			row.put("JOIN_DT", str(s.get("JOIN_DT")).length() >= 10 ? str(s.get("JOIN_DT")).substring(0, 10) : "");
 			row.put("LAST", last.get(sq));
 			rows.add(row);
 		}
