@@ -42,16 +42,19 @@
 
 				<div class="card-body">
 					<div id="alerts" class="mb-2" role="group" aria-label="처리할 일"></div>
-					<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 상태 탭·검색·초기화, 2줄 드롭다운 --%>
+					<%-- 보기 탭(목록 자체를 바꾸는 상위 선택, 다른 화면과 같이 거르기 상자 밖 위로). 그 아래 검색필터(bo-flt, 공통): 1줄 상태 칩·검색·초기화, 2줄 구분·용도 칩 --%>
+					<div class="cate-tabs tab-main" id="tabs" role="tablist" aria-label="보기"></div>
 					<div class="bo-flt">
 						<div class="flt-row">
-							<div class="cate-tabs flt-tabs" id="tabs" role="tablist" aria-label="장비 상태"></div>
+							<div class="pl-chks flt-chk" id="stChks" role="group" aria-label="상태로 거르기"></div>
 							<input type="search" id="keyword" class="form-control form-control-sm flt-q" placeholder="장비번호·모델·시리얼·사용자·메모" aria-label="검색 (장비번호·모델·시리얼·사용자·메모)">
 							<div class="flt-tool"><button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetFilters();"><i class="fas fa-undo"></i> 초기화</button></div>
 						</div>
 						<div class="flt-row">
-							<select id="fType" class="form-control form-control-sm" aria-label="구분"></select>
-							<select id="fPurpose" class="form-control form-control-sm" aria-label="용도"></select>
+							<div class="pl-chks flt-chk" id="typeChks" role="group" aria-label="구분으로 거르기"></div>
+						</div>
+						<div class="flt-row">
+							<div class="pl-chks flt-chk" id="purposeChks" role="group" aria-label="용도로 거르기"></div>
 						</div>
 					</div>
 
@@ -185,17 +188,17 @@
 	var STATUS = { RENT: '대여중', STOCK: '보관중', DISPOSED: '폐기', LOST: '분실' };
 	// 특이사항·이슈는 메모로 합쳤다. 목록 💬 버튼과 장비카드 메모 칸에서 쌓는다
 	var MEMO_API = hrMemoApi('/admin/equipment/', 'equipment');
-	var rows = [], staff = [], tab = 'HAVE', alertKey = null, holderKey = null, opened = null, card = null, picked = [];
+	var rows = [], staff = [], tab = 'LIST', alertKey = null, holderKey = null, opened = null, card = null, picked = [];
+	// 체크 칩(공통 boChips): 상태는 보유(대여중·보관중)만 켠 채 시작, 구분·용도는 처음 보는 값을 켠 채로 더한다
+	var ST_DEF = { RENT: true, STOCK: true, DISPOSED: false, LOST: false }, stChk = $.extend({}, ST_DEF), typeChk = {}, purposeChk = {};
 	// 관리자 홈 바로가기: ?alert=left|sign(알림 필터) · ?tab=REVIEW(검토 필요)
 	var alertParam = /[?&]alert=(left|sign|audit)\b/.exec(location.search), tabParam = /[?&]tab=(REVIEW)\b/.exec(location.search);
 	if (alertParam) alertKey = alertParam[1];
 	if (tabParam) tab = tabParam[1];
 
 	$(function() {
-		hrFillSelect('#fType', 'EQP_TYPE', ['', '전체']);
 		hrFillSelect('#nType', 'EQP_TYPE', ['', '']);
 		$('#keyword').on('input', render);
-		$('#fType, #fPurpose').on('change', render);
 		$('#checkAll').on('change', function() { $('#listBody .eq-check').prop('checked', this.checked); });
 		$('#rStaff').on('input', function() { var s = staffPicked(); $('#staffHint').text(s && !s.EMPLY_ID ? '홈페이지 계정과 연결되지 않아 게스트로 처리합니다. 담당자 화면에서 서명하거나 서명본을 올립니다.' : ''); });
 		$('#rAdd').on('keydown change', function(e) { if (e.type === 'keydown' && e.key !== 'Enter') return; e.preventDefault(); addPicked(); });
@@ -216,10 +219,6 @@
 			rows = res.result.list || [];
 			staff = res.result.staff || [];
 			$('#sealState').text(res.result.seal ? '등록됨' : '미등록');
-			var keep = $('#fPurpose').val();
-			$('#fPurpose').empty().append('<option value="">전체</option>');
-			rows.map(function(r) { return r.PURPOSE_NM; }).filter(Boolean).filter(function(v, i, a) { return a.indexOf(v) === i; }).sort().forEach(function(v) { $('#fPurpose').append($('<option>').val(v).text(v)); });
-			$('#fPurpose').val(keep || '');
 			$('#staffList').empty();
 			staff.forEach(function(s) { $('#staffList').append($('<option>').val(staffLabel(s))); });
 			render();
@@ -242,35 +241,55 @@
 		sign: ['증서 서명 대기', function(r) { return r.SIGN_WAIT === 'Y'; }]
 	};
 
+	function purposeKey(r) { return r.PURPOSE_NM || '_NONE'; }
+	// 검토 필요 탭은 폐기·분실 장비도 봐야 해서 상태 칩을 쓰지 않는다
+	function stOk(r) { return tab === 'REVIEW' || !!stChk[r.STATUS_CD]; }
 	function filtered() {
-		var kw = $.trim($('#keyword').val()).toLowerCase(), type = $('#fType').val(), purpose = $('#fPurpose').val();
-		return rows.filter(function(r) {
-			if (tab === 'HAVE' && !have(r) || tab === 'RENT' && r.STATUS_CD !== 'RENT' || tab === 'STOCK' && r.STATUS_CD !== 'STOCK' || tab === 'GONE' && have(r) || tab === 'REVIEW' && !needsReview(r)) return false;
-			if (type && r.TYPE_CD !== type || purpose && r.PURPOSE_NM !== purpose) return false;
+		var kw = $.trim($('#keyword').val()).toLowerCase();
+		var list = rows.filter(function(r) {
+			if (tab === 'REVIEW' && !needsReview(r) || !stOk(r) || !typeChk[r.TYPE_CD] || !purposeChk[purposeKey(r)]) return false;
 			if (alertKey && !ALERTS[alertKey][1](r)) return false;
 			if (holderKey && r.HOLDER_NM !== holderKey) return false;
 			return !kw || [r.EQP_NO, r.MODEL_NM, r.BRAND_NM, r.SERIAL_NO, r.HOLDER_NM, r.LOCATION_NM, r.MEMO].some(function(v) { return v && String(v).toLowerCase().indexOf(kw) >= 0; });
+		});
+		// 칩 순서대로 묶는다: 상태 → 구분 → 원래 순서
+		var at = {};
+		rows.forEach(function(r, i) { at[r.EQP_SQ] = i; });
+		return list.sort(function(a, b) {
+			return boChipRank('#stChks', a.STATUS_CD) - boChipRank('#stChks', b.STATUS_CD) || boChipRank('#typeChks', a.TYPE_CD) - boChipRank('#typeChks', b.TYPE_CD) || at[a.EQP_SQ] - at[b.EQP_SQ];
 		});
 	}
 
 	function resetFilters() {
 		$('#keyword').val('');
-		$('#fType, #fPurpose').val('');
+		$.extend(stChk, ST_DEF);
+		[typeChk, purposeChk].forEach(function(o) { Object.keys(o).forEach(function(k) { o[k] = true; }); });
 		alertKey = holderKey = null;
 		render();
+	}
+
+	function renderChips() {
+		var count = function(f) { return rows.filter(f).length; }, inSt = rows.filter(stOk);
+		boChips('#stChks', Object.keys(STATUS).map(function(k) { return { k: k, name: STATUS[k], n: count(function(r) { return r.STATUS_CD === k; }) }; }), stChk, render);
+		// 구분은 공통코드 순서, 장비가 있는 코드만. 건수는 켠 상태 안에서 센다
+		var types = Object.keys(TYPE).concat(rows.map(function(r) { return r.TYPE_CD; })).filter(function(k, i, a) { return k && a.indexOf(k) === i && rows.some(function(r) { return r.TYPE_CD === k; }); });
+		types.forEach(function(k) { if (!(k in typeChk)) typeChk[k] = true; });
+		boChips('#typeChks', types.map(function(k) { return { k: k, name: TYPE[k] || k, n: inSt.filter(function(r) { return r.TYPE_CD === k; }).length }; }), typeChk, render);
+		var purposes = rows.map(purposeKey).filter(function(k, i, a) { return a.indexOf(k) === i; }).sort(function(a, b) { return (a === '_NONE') - (b === '_NONE') || a.localeCompare(b); });
+		purposes.forEach(function(k) { if (!(k in purposeChk)) purposeChk[k] = true; });
+		boChips('#purposeChks', purposes.map(function(k) { return { k: k, name: k === '_NONE' ? '용도 없음' : k, n: inSt.filter(function(r) { return purposeKey(r) === k; }).length }; }), purposeChk, render);
+		$('#stChks').prop('hidden', tab === 'REVIEW');
 	}
 
 	function render() {
 		var $a = $('#alerts').empty();
 		Object.keys(ALERTS).forEach(function(k) {
 			var n = rows.filter(ALERTS[k][1]).length;
-			if (n) $a.append($('<button type="button">').toggleClass('on', alertKey === k).attr('aria-pressed', alertKey === k).text(ALERTS[k][0] + ' ' + n).on('click', function() { alertKey = alertKey === k ? null : k; if (alertKey) tab = 'HAVE'; render(); }));
+			if (n) $a.append($('<button type="button">').toggleClass('on', alertKey === k).attr('aria-pressed', alertKey === k).text(ALERTS[k][0] + ' ' + n).on('click', function() { alertKey = alertKey === k ? null : k; if (alertKey) { tab = 'LIST'; stChk.RENT = stChk.STOCK = true; } render(); }));
 		});
 		if (holderKey) $a.append($('<button type="button" class="on">').text(holderKey + ' 장비만 보는 중 ✕').on('click', function() { holderKey = null; render(); }));
-		var count = function(f) { return rows.filter(f).length; };
-		$('#tabs').empty().append(hrTab('HAVE', '보유', count(have), tab === 'HAVE')).append(hrTab('RENT', '대여중', count(function(r) { return r.STATUS_CD === 'RENT'; }), tab === 'RENT'))
-			.append(hrTab('STOCK', '보관중', count(function(r) { return r.STATUS_CD === 'STOCK'; }), tab === 'STOCK')).append(hrTab('GONE', '폐기·분실', count(function(r) { return !have(r); }), tab === 'GONE'))
-			.append(hrTab('REVIEW', '검토 필요', count(needsReview), tab === 'REVIEW'));
+		$('#tabs').empty().append(hrTab('LIST', '장비 목록', rows.length, tab === 'LIST')).append(hrTab('REVIEW', '검토 필요', rows.filter(needsReview).length, tab === 'REVIEW'));
+		renderChips();
 		var list = filtered(), focus = tab === 'REVIEW', $b = $('#listBody').empty();
 		$('#mainTable').prop('hidden', focus);
 		$('#focusTable').prop('hidden', !focus);
