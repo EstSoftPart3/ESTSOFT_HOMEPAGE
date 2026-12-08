@@ -43,6 +43,7 @@
 				<div class="card-header d-flex flex-wrap align-items-center" style="gap:8px">
 					<h3 class="card-title bTitle"><b>급여명세서</b></h3>
 					<span class="dp-pill" id="status"></span>
+					<button type="button" class="btn btn-sm" id="btnSlipClose" hidden></button>
 					<div class="ml-auto d-flex align-items-center flex-wrap" style="gap:6px">
 						<button type="button" class="btn btn-sm btn-outline-secondary" id="btnConf">⚙ 보내는 메일 설정</button>
 						<button type="button" class="btn btn-sm btn-outline-secondary" id="prevYm" aria-label="이전 달">◀</button>
@@ -254,7 +255,7 @@
 	// 체크 칩: 고용형태 [키, 이름, 형태들] + 발송 상태
 	var TYPES = [['REGULAR', '정규', ['REGULAR']], ['PROBATION', '수습', ['PROBATION']], ['SPECIAL', '특고프리', ['SPECIAL']], ['FREE', '일반프리', ['FREE', 'FEE_FREE']],['BIZ', '사업자·기타', ['BIZ', 'EMP_INS', 'ETC']], ['EXTERNAL', '외부업체', ['EXTERNAL']]];
 	var SENT = [['NONE', '미발송'], ['OK', '보냄'], ['FAIL', '실패']];
-	var ym = moment().subtract(1, 'months').format('YYYY-MM'), rows = [], monthClosed = false, ready = false, secretViewer = false, checked = { _SECRET: false }, picked = {}, sortKey = 'JOIN_DT', sortDir = 1; // 12/8 사용자: 기본 = 칩 순서 → 입사일 → 이름
+	var ym = moment().subtract(1, 'months').format('YYYY-MM'), rows = [], monthClosed = false, slipClosed = false, ready = false, secretViewer = false, checked = { _SECRET: false }, picked = {}, sortKey = 'JOIN_DT', sortDir = 1; // 12/8 사용자: 기본 = 칩 순서 → 입사일 → 이름
 	var conf = null, confTab = 'account', oEditors = [], editorReady = false, pvTimer = null, sending = false;
 	TYPES.concat(SENT).forEach(function(c) { checked[c[0]] = true; });
 	// 급여관리 화면의 탭으로 열릴 때: ?embed=1&page=slip|tax&ym=YYYY-MM
@@ -268,6 +269,14 @@
 		$('#psHead').on('change', '#pickAll', function() { var on = this.checked; shown().forEach(function(r) { if (on) picked[r.STAFF_SQ] = true; else delete picked[r.STAFF_SQ]; }); render(); });
 		$('#psBody').on('change', 'input.ps-chk', function() { if (this.checked) picked[this.value] = true; else delete picked[this.value]; paintBar(); });
 		$('#btnMail').on('click', openSend);
+		// 12/8 사용자: 달마다 「다 보냈다」 마감. 안 보내는 사람·수기 발송도 보낸 것으로 치고, 메일은 안 나간다
+		$('#btnSlipClose').on('click', function() {
+			var close = !slipClosed, left = rows.filter(function(r) { return !r.LAST || r.LAST.RESULT !== 'OK'; }).length;
+			bootbox.confirm(close ? dpYmLabel(ym) + ' 명세서를 발송 마감할까요?' + (left ? '<br>시스템에서 안 보낸 ' + left + '명도 보낸 것으로 칩니다(메일은 보내지 않습니다).' : '')
+				: dpYmLabel(ym) + ' 발송 마감을 풀까요? 다시 보낼 수 있게 됩니다.', function(ok) {
+				if (ok) hrPost('/admin/pay/slip/closeData.do', { YM: ym, CLOSE: close ? 'Y' : 'N' }, load);
+			});
+		});
 		// 회사 직인: 장비 관리와 같은 한 장을 여기서도 올린다
 		// 12/8 사용자: 창에 지금 직인을 보이고, 버튼은 등록됨 초록 · 미등록 빨강
 		function sealPaint(img) {
@@ -332,6 +341,7 @@
 		$('[data-page]').each(function() { $(this).prop('hidden', $(this).attr('data-page') !== (DOC[key] ? 'doc' : key)); });
 		$('#btnConf').toggle(!DOC[key]); // 자료 메일 탭은 「메일 설정」 탭 안에서 고친다
 		$('#chks, #sentChks').prop('hidden', key !== 'slip');
+		$('#btnSlipClose').prop('hidden', key !== 'slip' || !monthClosed);
 		$('#pageTabs').toggleClass('flt-keep', key !== 'slip'); // 칩이 없는 화면은 접혀도 탭을 남긴다
 		if (DOC[key]) initDoc();
 	}
@@ -558,12 +568,12 @@
 
 	function chipOf(type) { var c = TYPES.filter(function(c) { return c[2].indexOf(type) >= 0; })[0]; return c ? c[0] : 'BIZ'; }
 	function typesOf(r) { var t = (r.TYPES || []).filter(Boolean); return t.length ? t : [r.EMP_TYPE_CD]; }
-	function sentOf(r) { return r.LAST ? r.LAST.RESULT : 'NONE'; }
+	function sentOf(r) { return r.LAST ? r.LAST.RESULT : slipClosed ? 'OK' : 'NONE'; } // 발송 마감한 달의 미발송 = 수기로 보냄(보낸 것으로 친다)
 	function typeText(r) { var t = typesOf(r); return t.indexOf('REGULAR') >= 0 || t.indexOf('PROBATION') >= 0 ? '정규' + (t.length > 1 && t.some(function(x) { return x !== 'REGULAR' && x !== 'PROBATION'; }) ? ' 외' : '') : TYPE_NM[t[0]] || t[0] || ''; }
 
 	function load() {
 		hrPost('/admin/pay/slip/listData.do', { YM: ym }, function(res) {
-			rows = res.result.rows; monthClosed = res.result.closed; ready = res.result.ready; secretViewer = res.result.secretViewer;
+			rows = res.result.rows; monthClosed = res.result.closed; slipClosed = !!res.result.slipClosed; ready = res.result.ready; secretViewer = res.result.secretViewer;
 			$('#payDt').text('지급일자 ' + (res.result.PAY_DT || ''));
 			render();
 		});
@@ -587,8 +597,9 @@
 	function pickedRows() { return rows.filter(function(r) { return picked[r.STAFF_SQ] && visible(r); }); }
 
 	function render() {
-		$('#status').text(monthClosed ? '마감' : '작성중').attr('class', 'dp-pill ' + (monthClosed ? 'ok' : 'warn'));
-		var note = !monthClosed ? dpYmLabel(ym) + '은 아직 작성중입니다. 급여관리에서 마감한 뒤 보낼 수 있습니다(미리보기는 됩니다).' : !ready ? '보내는 계정의 연결 확인이 안 됐습니다. 시스템관리 › 메일 설정에서 연결 확인을 해 주세요.' : '';
+		$('#status').text(slipClosed ? '✔ 발송 마감' : monthClosed ? '마감 · 발송중' : '작성중').attr('class', 'dp-pill ' + (slipClosed || monthClosed ? 'ok' : 'warn'));
+		$('#btnSlipClose').prop('hidden', !monthClosed || page !== 'slip').text(slipClosed ? '발송 마감 해제' : '✔ 발송 마감').attr('class', 'btn btn-sm ' + (slipClosed ? 'btn-outline-secondary' : 'btn-success'));
+		var note = slipClosed ? dpYmLabel(ym) + ' 명세서는 발송 마감했습니다. 시스템에서 안 보낸 사람도 보낸 것으로 칩니다.' : !monthClosed ? dpYmLabel(ym) + '은 아직 작성중입니다. 급여관리에서 마감한 뒤 보낼 수 있습니다(미리보기는 됩니다).' : !ready ? '보내는 계정의 연결 확인이 안 됐습니다. 시스템관리 › 메일 설정에서 연결 확인을 해 주세요.' : '';
 		$('#note').prop('hidden', !note).text(note);
 		renderChips();
 		var list = shown(), $h = $('<tr>').append($('<th>').append($('<input type="checkbox" id="pickAll">').attr('aria-label', '보이는 사람 전체 선택').prop('checked', list.length > 0 && list.every(function(r) { return picked[r.STAFF_SQ]; }))));
@@ -624,13 +635,13 @@
 	function paintBar() {
 		var n = pickedRows().length;
 		$('#pickCount').text(n + '명 선택');
-		$('#btnMail').prop('disabled', !n || !monthClosed || !ready).attr('title', !monthClosed ? '마감된 달만 보낼 수 있습니다' : !ready ? '보내는 계정 연결 확인이 필요합니다(메일 설정)' : '');
+		$('#btnMail').prop('disabled', !n || !monthClosed || !ready || slipClosed).attr('title', !monthClosed ? '마감된 달만 보낼 수 있습니다' : slipClosed ? '발송 마감한 달입니다(해제하면 보낼 수 있습니다)' : !ready ? '보내는 계정 연결 확인이 필요합니다(메일 설정)' : '');
 		$('#btnZip').prop('disabled', !n || !monthClosed).attr('title', monthClosed ? '' : '마감된 달만 내려받을 수 있습니다');
 	}
 
 	// 발송 칸: 마지막 발송 결과. 누르면 그 사람의 발송 이력
 	function lastPill(r) {
-		var l = r.LAST, $p = $('<button type="button" class="dp-pill ps-log">').addClass(!l ? '' : l.RESULT === 'OK' ? 'ok' : 'bad').text(!l ? '미발송' : (l.RESULT === 'OK' ? '📧 ' : '📧 실패 ') + l.REG_DT)
+		var l = r.LAST, $p = $('<button type="button" class="dp-pill ps-log">').addClass(!l ? (slipClosed ? 'ok' : '') : l.RESULT === 'OK' ? 'ok' : 'bad').text(!l ? (slipClosed ? '✔ 마감(수기)' : '미발송') :(l.RESULT === 'OK' ? '📧 ' : '📧 실패 ') + l.REG_DT)
 			.attr('aria-label', r.STAFF_NM + ' 발송 이력');
 		return $p.on('click', function() {
 			hrPost('/admin/pay/slip/logData.do', { YM: ym, STAFF_SQ: r.STAFF_SQ }, function(res) {

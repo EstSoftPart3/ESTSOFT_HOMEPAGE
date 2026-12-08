@@ -52,6 +52,20 @@ public class BoPayslipController {
 		});
 	}
 
+	/** 발송 마감·해제(CLOSE=Y|N). 메일은 안 보내고 그 달을 보낸 것으로만 친다 */
+	@RequestMapping(value = "/admin/pay/slip/closeData.do", method = RequestMethod.POST)
+	public ModelAndView closeData(@RequestParam("YM") String ym, @RequestParam("CLOSE") String close, HttpSession session) {
+		return run(() -> {
+			service.closeSlip(ym, "Y".equals(close), loginId(session));
+			return service.slipClosed(ym);
+		});
+	}
+
+	@RequestMapping(value = "/admin/pay/slip/openYmData.do", method = RequestMethod.POST)
+	public ModelAndView openYmData() {
+		return run(() -> service.firstOpenYm());
+	}
+
 	/** 미리보기: 암호 없는 PDF 를 브라우저에서 바로 본다 */
 	@RequestMapping(value = "/admin/pay/slip/preview.do", method = RequestMethod.GET)
 	public void preview(@RequestParam("YM") String ym, @RequestParam("STAFF_SQ") int staffSq, HttpSession session, HttpServletResponse response) throws IOException {

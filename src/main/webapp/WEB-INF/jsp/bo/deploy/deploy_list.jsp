@@ -922,10 +922,10 @@
 		});
 		$('#btnImport').on('click', function() { payPop(0, 0, true); });
 		$('#btnSev').on('click', function() { sevList(); });
-		$('#payTabs').on('click', '.cate-tab', function() { payTabShow($(this).attr('data-tab')); });
+		$('#payTabs').on('click', '.cate-tab', function() { payTabGo($(this).attr('data-tab')); });
 		// 달을 바꾸면 틀 안 화면도 그 달로(ym 이 바뀐 뒤에 돌게 한 박자 늦춘다)
 		$('#ym, #prevYm, #nextYm').on('change click', function() { setTimeout(function() { payTabShow(payTab); }, 0); });
-		payTabShow(/[?&]sub=(slip|tax|p4h|bonus|ref)\b/.test(payQuery) ? RegExp.$1 : 'main');
+		payTabGo(/[?&]sub=(slip|tax|p4h|bonus|ref)\b/.test(payQuery) ? RegExp.$1 : 'main');
 		// 메모·이력 버튼(예전에는 급여관리를 새 탭으로 열던 링크)은 이 화면 위 급여 상세 팝업으로
 		$(document).on('click', '#dpBody a.pl-btn[href*="openPayList.do"]', function(e) {
 			var o = /[?&]open=(\d+)/.exec(this.getAttribute('href')), t = /[?&]tab=(\d)/.exec(this.getAttribute('href'));
@@ -934,6 +934,14 @@
 	}
 	// 화면 탭: 급여관리(이 표) / 급여명세서 / 세무서 자료. 뒤 둘은 같은 달로 틀 안에 띄우고, 표로 돌아오면 급여를 다시 읽는다(그사이 마감이 바뀌었을 수 있다)
 	var payTab = 'main', payFrameSrc = '';
+	// 12/8 사용자: 급여명세서 탭은 발송 마감 안 된 가장 이른 달로 연다(다 닫았으면 다음 달)
+	function payTabGo(key) {
+		if (key !== 'slip' || payTab === 'slip') return payTabShow(key);
+		hrPost('/admin/pay/slip/openYmData.do', {}, function(res) {
+			payTabShow(key);
+			if (res.result && res.result !== ym) $('#ym').val(res.result).trigger('change');
+		});
+	}
 	function payTabShow(key) {
 		var back = payTab !== 'main' && key === 'main', main = key === 'main';
 		payTab = key;

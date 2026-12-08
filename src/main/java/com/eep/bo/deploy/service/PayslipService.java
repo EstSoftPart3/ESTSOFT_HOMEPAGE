@@ -72,6 +72,50 @@ public class PayslipService {
 	@Autowired
 	private SecretFilter secret;
 
+	private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+	@Autowired
+	public void setDataSource(@org.springframework.beans.factory.annotation.Qualifier("dataSource") javax.sql.DataSource dataSource) {
+		jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+	}
+
+	@javax.annotation.PostConstruct
+	public void ensureSchema() {
+		try {
+			jdbc.execute("CREATE TABLE IF NOT EXISTS TB_EEP_PAYSLIP_CLOSE_M (PAY_YM CHAR(7) NOT NULL PRIMARY KEY, EMPLY_ID VARCHAR(50) NULL, REG_DT DATETIME NULL, MEMO VARCHAR(200) NULL)"
+					+ " COMMENT='급여명세서 발송 마감(달마다, 안 보내는 사람·수기 발송도 보낸 것으로 친다)'");
+		} catch (RuntimeException e) {
+			System.out.println("PAYSLIP_CLOSE_SCHEMA_ERROR " + e.getClass().getSimpleName());
+		}
+	}
+
+	// ── 발송 마감(12/8): 그 달 명세서를 다 보냈다고 사람이 닫는다. 메일은 안 나간다 ──
+
+	public boolean slipClosed(String ym) {
+		return jdbc.queryForObject("SELECT COUNT(*) FROM TB_EEP_PAYSLIP_CLOSE_M WHERE PAY_YM = ?", Integer.class, ym) > 0;
+	}
+
+	public void closeSlip(String ym, boolean close, String loginId) {
+		require(ym != null && ym.matches("\\d{4}-\\d{2}"), "달이 올바르지 않습니다.");
+		if (close) {
+			require(payroll.closed(ym), "급여관리에서 마감한 달만 발송 마감할 수 있습니다.");
+			jdbc.update("INSERT IGNORE INTO TB_EEP_PAYSLIP_CLOSE_M (PAY_YM, EMPLY_ID, REG_DT) VALUES (?, ?, NOW())", ym, loginId);
+		} else {
+			jdbc.update("DELETE FROM TB_EEP_PAYSLIP_CLOSE_M WHERE PAY_YM = ?", ym);
+		}
+	}
+
+	/** 급여명세서 탭이 처음 열 달: 급여 마감됐는데 발송 마감 안 된 가장 이른 달, 없으면 마지막 발송 마감 다음 달 */
+	public String firstOpenYm() {
+		List<String> open = jdbc.queryForList("SELECT C.PAY_YM FROM TB_EEP_PAYROLL_CLOSE_M C WHERE C.CLOSED_YN = 'Y'"
+				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_PAYSLIP_CLOSE_M S WHERE S.PAY_YM = C.PAY_YM) ORDER BY C.PAY_YM LIMIT 1", String.class);
+		if (!open.isEmpty()) {
+			return open.get(0);
+		}
+		String last = jdbc.queryForObject("SELECT MAX(PAY_YM) FROM TB_EEP_PAYSLIP_CLOSE_M", String.class);
+		return last == null ? null : java.time.YearMonth.parse(last).plusMonths(1).toString();
+	}
+
 	// ── 목록·명세서 ──
 
 	/** 급여관리와 같은 사람 목록 + 명세서를 보낼 수 있는지(생년월일·메일) + 마지막 발송 */
@@ -109,7 +153,8 @@ public class PayslipService {
 		out.put("rows", rows);
 		out.put("closed", month.get("closed"));
 		out.put("PAY_DT", month.get("PAY_DT"));
-		out.put("ready", "Y".equals(mailConf.accountInfo(MailConfService.PAYSLIP).get("VERIFIED_YN")));
+		out.put("slipClosed", slipClosed(ym));
+		out.put("ready","Y".equals(mailConf.accountInfo(MailConfService.PAYSLIP).get("VERIFIED_YN")));
 		return out;
 	}
 
@@ -234,6 +279,7 @@ public class PayslipService {
 	/** 한 사람에게 보낸다. 결과는 발송 이력에 남고, 실패해도 예외 대신 { RESULT: FAIL, MSG } 로 돌려준다(여러 명을 이어서 보내므로) */
 	public Map<String, Object> send(String ym, Object staffSq, String baseUrl, String loginId) {
 		require(payroll.closed(ym), "마감된 달만 보낼 수 있습니다. 급여관리에서 먼저 마감해 주세요.");
+		require(!slipClosed(ym), "발송 마감한 달입니다. 더 보내려면 「발송 마감 해제」를 먼저 눌러 주세요.");
 		Map<String, Object> conf = conf(MailConfService.PAYSLIP);
 		require("Y".equals(conf.get("VERIFIED_YN")), NOT_VERIFIED);
 		Map<String, Object> slip = slip(ym, staffSq), log = new HashMap<>();
