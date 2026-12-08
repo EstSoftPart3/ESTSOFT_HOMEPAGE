@@ -17,6 +17,10 @@
 	.eq-fix, #cardBody .eq-fix td { background: #fff8e3; }
 	.eq-need { color: #a87900; outline: 1px solid #e0a800; outline-offset: -3px; }
 	.eq-todo { background: #fff5dc; color: #7a5600; border-radius: 6px; padding: 7px 12px; font-weight: 600; font-size: 13px; }
+	.bo-flt .eq-chks { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 0 !important; }
+	.bo-flt .eq-chks > * { flex: 0 0 auto; white-space: nowrap; }
+	#purposeChks { flex: 1 1 100% !important; }
+	.bo-flt .eq-chks > .eq-br { flex: 0 0 100%; height: 0; }
 	#labelSheet { display: none; }
 	@media print {
 		body * { visibility: hidden; }
@@ -51,10 +55,11 @@
 							<div class="flt-tool"><button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetFilters();"><i class="fas fa-undo"></i> 초기화</button></div>
 						</div>
 						<div class="flt-row">
-							<div class="pl-chks flt-chk" id="typeChks" role="group" aria-label="구분으로 거르기"></div>
+							<%-- 구분·용도 칩은 flt-chk 대신 eq-chks: 틀고정(접힘) 때 상태 칩·검색만 한 줄로 남고 이 둘은 접혀 요약 글로 보인다 --%>
+							<div class="pl-chks eq-chks" id="typeChks" role="group" aria-label="구분으로 거르기"></div>
 						</div>
 						<div class="flt-row">
-							<div class="pl-chks flt-chk" id="purposeChks" role="group" aria-label="용도로 거르기"></div>
+							<div class="pl-chks eq-chks" id="purposeChks" role="group" aria-label="용도로 거르기"></div>
 						</div>
 					</div>
 
@@ -335,7 +340,13 @@
 		boChips('#typeChks', types.map(function(k) { return { k: k, name: TYPE[k] || k, n: inSt.filter(function(r) { return r.TYPE_CD === k; }).length }; }), typeChk, render);
 		var purposes = purposeChipKeys();
 		purposes.forEach(function(k) { if (!(k in purposeChk)) purposeChk[k] = true; });
-		boChips('#purposeChks', purposes.map(function(k) { return { k: k, name: k === '_NONE' ? '용도 없음' : k, n: inSt.filter(function(r) { return purposeKey(r) === k; }).length }; }), purposeChk, render);
+		// 1단계마다 줄을 바꾼다(첫 줄 앞, 용도 없음 앞 포함). 줄바꿈은 칩이 아닌 구분 요소라 끌어 옮겨도 묶음이 그대로면 다시 끼워진다
+		var tops = hrAllCodes('EQP_PURPOSE').map(function(c) { return c.NM; }), pc = [];
+		purposes.forEach(function(k, i) {
+			if (i && (tops.indexOf(k) >= 0 || k === '_NONE')) pc.push($('<span class="eq-br" aria-hidden="true">'));
+			pc.push({ k: k, name: k === '_NONE' ? '용도 없음' : k, n: inSt.filter(function(r) { return purposeKey(r) === k; }).length });
+		});
+		boChips('#purposeChks', pc, purposeChk, render);
 		$('#stChks').prop('hidden', tab === 'REVIEW');
 	}
 
