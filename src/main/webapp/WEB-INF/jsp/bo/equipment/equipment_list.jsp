@@ -259,11 +259,12 @@
 		if (!p) return '기타';
 		return p.sub && purposeSubs(p.cd).indexOf(p.sub) >= 0 ? p.top + '(' + p.sub + ')' : p.top;
 	}
-	function purposeChipKeys() {
-		var out = [];
-		hrAllCodes('EQP_PURPOSE').forEach(function(c) { out.push(c.NM); purposeSubs(c.CD).forEach(function(s) { out.push(c.NM + '(' + s + ')'); }); });
-		return out.concat('_NONE');
+	/** 1단계 칩이 꺼지면 그 아래는 모두 빠지고, 켜진 1단계 안에서는 펼친 2단계 칩으로 한 번 더 거른다 */
+	function purposeOk(r) {
+		var k = purposeKey(r), top = k.replace(/\(.*$/, '');
+		return !!purposeChk[top] && (k === top || purposeChk[k] !== false);
 	}
+	var purposeOpen = {}; // 지금 2단계를 펼친 1단계
 	/** 1단계 고르기 + 2단계 고르기(직접 입력 포함). .value() 로 저장할 글자 */
 	function purposePicker(v) {
 		var p = purposeSplit(v), $w = $('<div class="d-flex flex-wrap" style="gap:4px;">');
@@ -310,7 +311,7 @@
 	function filtered() {
 		var kw = $.trim($('#keyword').val()).toLowerCase();
 		var list = rows.filter(function(r) {
-			if (tab === 'REVIEW' && !needsReview(r) || !stOk(r) || !typeChk[r.TYPE_CD] || !purposeChk[purposeKey(r)]) return false;
+			if (tab === 'REVIEW' && !needsReview(r) || !stOk(r) || !typeChk[r.TYPE_CD] || !purposeOk(r)) return false;
 			if (alertKey && !ALERTS[alertKey][1](r)) return false;
 			if (holderKey && r.HOLDER_NM !== holderKey) return false;
 			return !kw || [r.EQP_NO, r.MODEL_NM, r.BRAND_NM, r.SERIAL_NO, r.HOLDER_NM, r.LOCATION_NM, r.PURPOSE_NM, r.MEMO].some(function(v) { return v && String(v).toLowerCase().indexOf(kw) >= 0; });
@@ -338,14 +339,25 @@
 		var types = Object.keys(TYPE).concat(rows.map(function(r) { return r.TYPE_CD; })).filter(function(k, i, a) { return k && a.indexOf(k) === i && rows.some(function(r) { return r.TYPE_CD === k; }); });
 		types.forEach(function(k) { if (!(k in typeChk)) typeChk[k] = true; });
 		boChips('#typeChks', types.map(function(k) { return { k: k, name: TYPE[k] || k, n: inSt.filter(function(r) { return r.TYPE_CD === k; }).length }; }), typeChk, render);
-		var purposes = purposeChipKeys();
-		purposes.forEach(function(k) { if (!(k in purposeChk)) purposeChk[k] = true; });
-		// 1단계마다 줄을 바꾼다(첫 줄 앞, 용도 없음 앞 포함). 줄바꿈은 칩이 아닌 구분 요소라 끌어 옮겨도 묶음이 그대로면 다시 끼워진다
-		var tops = hrAllCodes('EQP_PURPOSE').map(function(c) { return c.NM; }), pc = [];
-		purposes.forEach(function(k, i) {
-			if (i && (tops.indexOf(k) >= 0 || k === '_NONE')) pc.push($('<span class="eq-br" aria-hidden="true">'));
-			pc.push({ k: k, name: k === '_NONE' ? '용도 없음' : k, n: inSt.filter(function(r) { return purposeKey(r) === k; }).length });
+		// 12/8 사용자: 평소(1단계 전부 켬)엔 1단계만. 1단계를 골라 좁히면 켠 1단계 뒤에 2단계 칩을 전부 켠 채로 펼치고, 그 묶음은 줄을 바꾼다
+		var tops = hrAllCodes('EQP_PURPOSE').map(function(c) { return { k: c.NM, subs: purposeSubs(c.CD).map(function(s) { return c.NM + '(' + s + ')'; }) }; }).concat({ k: '_NONE', subs: [] });
+		tops.forEach(function(t) { if (!(t.k in purposeChk)) purposeChk[t.k] = true; });
+		var allOn = tops.every(function(t) { return purposeChk[t.k]; }), pc = [], open = {};
+		var topOf = function(r) { return purposeKey(r).replace(/\(.*$/, ''); };
+		var br = function() { if (pc.length && pc[pc.length - 1].k !== undefined) pc.push($('<span class="eq-br" aria-hidden="true">')); }; // 줄바꿈이 겹치지 않게
+		tops.forEach(function(t) {
+			var show = !allOn && purposeChk[t.k] && t.subs.length;
+			// 새로 펼치거나 접힌 묶음의 2단계는 모두 켠다(접힌 채로 숨은 거르기가 남지 않게)
+			if (!show || !purposeOpen[t.k]) t.subs.forEach(function(s) { purposeChk[s] = true; });
+			if (show) { open[t.k] = true; br(); }
+			pc.push({ k: t.k, name: t.k === '_NONE' ? '용도 없음' : t.k, n: inSt.filter(function(r) { return topOf(r) === t.k; }).length });
+			if (show) {
+				pc.push.apply(pc, t.subs.map(function(s) { return { k: s, name: '└ ' + s.replace(/^.*?\(|\)$/g, ''), n: inSt.filter(function(r) { return purposeKey(r) === s; }).length }; }));
+				br();
+			}
 		});
+		if (pc[pc.length - 1].k === undefined) pc.pop();
+		purposeOpen = open;
 		boChips('#purposeChks', pc, purposeChk, render);
 		$('#stChks').prop('hidden', tab === 'REVIEW');
 	}
