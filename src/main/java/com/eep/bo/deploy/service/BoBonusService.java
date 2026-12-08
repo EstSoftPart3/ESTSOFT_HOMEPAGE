@@ -1,5 +1,6 @@
 package com.eep.bo.deploy.service;
 
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -387,6 +388,10 @@ public class BoBonusService {
 		return out;
 	}
 
+	private static String shortDt(LocalDate d) {
+		return (d.getYear() % 100) + "." + d.getMonthValue() + "." + d.getDayOfMonth();
+	}
+
 	private static boolean decided(Map<String, Object> s) {
 		return str(s.get("ADJ_REASON")).startsWith(PAID_NOTE);
 	}
@@ -423,7 +428,19 @@ public class BoBonusService {
 		d.put("LEFT", left);
 		if (referral) fact(f, left ? "추천인 퇴직" + (who.get("LEAVE_DT") == null ? "" : "(" + str(who.get("LEAVE_DT")).substring(0, Math.min(10, str(who.get("LEAVE_DT")).length())) + ")") : "추천인 재직 중", left);
 		else if (left) fact(f, "퇴직" + (who.get("LEAVE_DT") == null ? "" : "(" + str(who.get("LEAVE_DT")).substring(0, Math.min(10, str(who.get("LEAVE_DT")).length())) + ")"), true);
-		if (Boolean.TRUE.equals(s.get("OK")) || Boolean.TRUE.equals(s.get("MET"))) {
+		// 12/8 사용자: 지급 조건을 한눈에 — 「26.4.1 ~ 26.9.30 · 6개월 만근」
+		LocalDate b0 = PayCalc.date(s.get("BASE_DT")), a0 = PayCalc.date(s.get("ACHIEVE_DT"));
+		String cond = str(s.get("COND"));
+		int mo = BoPayrollService.n(s.get("MONTHS")) > 0 ? (int) BoPayrollService.n(s.get("MONTHS")) : 0;
+		boolean goal = b0 != null && a0 != null && !"ADD".equals(cond);
+		if (goal) {
+			d.put("GOAL_OK", Boolean.TRUE.equals(s.get("OK")) || Boolean.TRUE.equals(s.get("MET")));
+			d.put("GOAL_TXT", mo == 0 ? (referral ? "추천인재 투입" : "계약 시작") : mo + "개월 " + ("FULL".equals(cond) ? "만근" : "CUM".equals(cond) ? "누적 근무" : "TENURE".equals(cond) ? "근속" : "경과"));
+			d.put("GOAL_SPAN", "CUM".equals(cond) && !str(s.get("WORK_SPAN")).isEmpty() ? s.get("WORK_SPAN") : mo == 0 ? shortDt(b0) : shortDt(b0) + " ~ " + shortDt(a0.minusDays(1)));
+		}
+		if (goal && (Boolean.TRUE.equals(s.get("OK")) || Boolean.TRUE.equals(s.get("MET")))) {
+			// 조건 칸(GOAL_*)으로 보이므로 「채움」 사실은 따로 안 적는다
+		} else if (Boolean.TRUE.equals(s.get("OK")) || Boolean.TRUE.equals(s.get("MET"))) {
 			Object target = s.get("TARGET");
 			fact(f, target != null ? "근무 " + (str(s.get("WORK_SPAN")).isEmpty() ? target + "일" : s.get("WORK_SPAN")) + " — 채움" :str(s.get("ACHIEVE_DT")).isEmpty() ? "지급 달을 정한 회차" : str(s.get("ACHIEVE_DT")) + " 조건 채움", false);
 		} else {

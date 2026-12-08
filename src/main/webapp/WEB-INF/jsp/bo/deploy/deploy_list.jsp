@@ -1594,11 +1594,17 @@
 			$('<button type="button" class="btn btn-sm btn-outline-info py-0">').text('익월이관').attr('title', '사유를 적고 한 달 미뤄요(다음 달에 다시 물어요)').on('click', function() { dueDecide(d, 'NEXT'); }), ' ',
 			$('<button type="button" class="btn btn-sm btn-outline-danger py-0">').text('미지급').attr('title', '사유를 적고 이 회차를 빼요(나중에 다시 지급으로 되돌릴 수 있어요)').on('click', function() { dueDecide(d, 'STOP'); }));
 	}
+	// 지급 조건(12/8 사용자: 한눈에): 초록 「✓ 6개월 만근」 + 기간, 못 채웠으면 빨강. 나머지 사실은 아래 작은 글씨
 	function dueFacts(d) {
-		return (d.FACTS || []).map(function(f) { return $('<div>').addClass(f.bad ? 'text-danger font-weight-bold' : '').text(f.t); });
+		var out = [];
+		if (d.GOAL_TXT) out.push($('<div class="d-flex align-items-center flex-wrap" style="gap:6px">').append(
+			$('<span class="badge">').addClass(d.GOAL_OK ? 'badge-success' : 'badge-danger').css({ fontSize: '12px', padding: '4px 8px' }).text((d.GOAL_OK ? '✓ ' : '✕ ') + d.GOAL_TXT + (d.GOAL_OK ? ' 달성' : ' 못 채움')),
+			$('<span class="font-weight-bold">').text(d.GOAL_SPAN || '')));
+		(d.FACTS || []).forEach(function(f) { out.push($('<div class="small">').addClass(f.bad ? 'text-danger font-weight-bold' : 'text-muted').text(f.t)); });
+		return out;
 	}
 	function renderDueTab() {
-		var $t = $('<table class="table table-sm cal-table mb-0">').append('<thead><tr><th>받는 사람</th><th>상여 · 회차</th><th>대상</th><th class="dp-num">금액</th><th>지급 달</th><th>시스템이 확인한 사실</th><th>결정</th></tr></thead>');
+		var $t = $('<table class="table table-sm cal-table mb-0">').append('<thead><tr><th>받는 사람</th><th>상여 · 회차</th><th>대상</th><th class="dp-num">금액</th><th>지급 달</th><th>지급 조건</th><th>결정</th></tr></thead>');
 		var $b = $('<tbody>').appendTo($t), sum = 0;
 		if (!DUE.list.length) boEmpty($b, '이번 달 결정할 상여 · 인재추천이 없어요.');
 		DUE.list.forEach(function(d) {
@@ -1609,7 +1615,7 @@
 				.append($('<td>').text(d.REFERRAL ? '추천인재 ' + (d.PERSON_NM || '') : '본인'))
 				.append($('<td class="dp-num">').text(dpWon(d.AMT)))
 				.append($('<td>').text(d.YM ? dpYmLabel(d.YM) : '—').append(d.LATE ? $('<div>').append($('<span class="badge badge-danger">').text('지급누락')) : ''))
-				.append($('<td class="small" style="white-space:normal;min-width:260px">').append(dueFacts(d)))
+				.append($('<td style="white-space:normal;min-width:300px">').append(dueFacts(d)))
 				.append($('<td>').append(dueButtons(d))));
 		});
 		var $all = $('<button type="button" class="btn btn-sm btn-success ml-auto">').text('사실에 빨간 줄 없는 것 모두 지급').prop('disabled', !DUE.list.some(dueClean)).on('click', function() {
@@ -1766,7 +1772,7 @@
 		var dues = DUE.list.filter(function(d) { return String(d.RECIPIENT_SQ) === sq || String(d.PERSON_SQ) === sq; });
 		var odds = oddList().filter(function(o) { return String(o.r.STAFF_SQ) === sq; });
 		$('#chkCnt').text(dues.length + odds.length);
-		var $d = $('<table class="table table-sm mb-2">').append('<thead><tr><th>상여 · 회차</th><th>받는 사람</th><th class="dp-num">금액</th><th>지급 달</th><th>시스템이 확인한 사실</th><th>결정</th></tr></thead>'), $db = $('<tbody>').appendTo($d);
+		var $d = $('<table class="table table-sm mb-2">').append('<thead><tr><th>상여 · 회차</th><th>받는 사람</th><th class="dp-num">금액</th><th>지급 달</th><th>지급 조건</th><th>결정</th></tr></thead>'), $db = $('<tbody>').appendTo($d);
 		if (!dues.length) $db.append($('<tr>').append($('<td colspan="6" class="text-muted">').text('결정할 상여 · 인재추천이 없어요.')));
 		dues.forEach(function(d) {
 			$db.append($('<tr>').toggleClass('table-warning', !!d.LATE).append($('<td>').text(d.BONUS_NM + ' ' + d.STEP + (d.REFERRAL ? ' (' + (d.PERSON_NM || '') + ')' : '')),
