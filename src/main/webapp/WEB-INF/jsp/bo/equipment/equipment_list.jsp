@@ -227,7 +227,10 @@
 		});
 	}
 
-	function staffLabel(s) { return [s.STAFF_NM, s.GENDER, s.DEPT_NM || s.ORG_NM || '소속 없음', s.PHONE].filter(Boolean).join(' · ') + ' · #' + s.STAFF_SQ; }
+	function staffLabel(s) {
+		var leave = s.LEAVE_DT == null ? '' : '퇴사 ' + s.LEAVE_DT;
+		return [s.STAFF_NM, s.GENDER, s.DEPT_NM || s.ORG_NM || '소속 없음', s.PHONE, s.JOIN_DT && '입사 ' + s.JOIN_DT, leave.trim()].filter(Boolean).join(' · ') + ' · #' + s.STAFF_SQ;
+	}
 	function staffPicked() { var v = $('#rStaff').val(); return staff.filter(function(s) { return staffLabel(s) === v; })[0]; }
 	function have(r) { return r.STATUS_CD === 'RENT' || r.STATUS_CD === 'STOCK'; }
 	function needsReview(r) { return r.REVIEW_OPEN > 0 || r.REVIEW_NODATE > 0 || r.REVIEW_NOEND > 0; }

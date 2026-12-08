@@ -30,7 +30,9 @@
 	</select>
 
 	<select id="selectStaffOptions" resultType="hashMap">
-		SELECT STAFF_SQ, STAFF_NM, DEPT_NM, ORG_NM, EMPLY_ID, PHONE, RRN_ENC FROM TB_EEP_HR_STAFF_M WHERE STATUS_CD &lt;&gt; 'LEFT' ORDER BY STAFF_NM
+		SELECT STAFF_SQ, STAFF_NM, DEPT_NM, ORG_NM, EMPLY_ID, PHONE, RRN_ENC, DATE_FORMAT(JOIN_DT, '%Y-%m-%d') AS JOIN_DT
+			, CASE WHEN STATUS_CD = 'LEFT' THEN IFNULL(DATE_FORMAT(LEAVE_DT, '%Y-%m-%d'), '') END AS LEAVE_DT
+		FROM TB_EEP_HR_STAFF_M ORDER BY STATUS_CD = 'LEFT', STAFF_NM
 	</select>
 
 	<select id="selectActiveNos" parameterType="hashMap" resultType="string">
