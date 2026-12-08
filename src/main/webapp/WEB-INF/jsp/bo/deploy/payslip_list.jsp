@@ -251,9 +251,9 @@
 	<%@ include file="/WEB-INF/jsp/bo/boinclude/include_mail_sender.jspf"%>
 
 	<script>
-	var TYPE_NM = { REGULAR: '정규', PROBATION: '수습', SPECIAL: '특고프리', FREE: '일반프리', FEE_FREE: '일반프리(수수료)',BIZ: '사업자프리', EMP_INS: '고용보험알바', ETC: '기타계약', EXTERNAL: '외부업체' };
+	var TYPE_NM = { REGULAR: '정규', PROBATION: '수습', SPECIAL: '특고프리', FREE: '일반프리', FEE_FREE: '일반프리(수수료)',BIZ: '사업자프리', EMP_INS: '고용보험알바', ETC: '기타계약', ETC_P4H: 'P4H', EXTERNAL: '외부업체' };
 	// 체크 칩: 고용형태 [키, 이름, 형태들] + 발송 상태
-	var TYPES = [['REGULAR', '정규', ['REGULAR']], ['PROBATION', '수습', ['PROBATION']], ['SPECIAL', '특고프리', ['SPECIAL']], ['FREE', '일반프리', ['FREE', 'FEE_FREE']],['BIZ', '사업자·기타', ['BIZ', 'EMP_INS', 'ETC']], ['EXTERNAL', '외부업체', ['EXTERNAL']]];
+	var TYPES = [['REGULAR', '정규', ['REGULAR']], ['PROBATION', '수습', ['PROBATION']], ['SPECIAL', '특고프리', ['SPECIAL']], ['FREE', '일반프리', ['FREE', 'FEE_FREE']],['BIZ', '사업자프리', ['BIZ']], ['EMP_INS', '고용보험알바', ['EMP_INS']], ['ETC_P4H', 'P4H', ['ETC_P4H']], ['ETC', '기타계약', ['ETC']], ['EXTERNAL', '외부업체', ['EXTERNAL']]];
 	var SENT = [['NONE', '미발송'], ['OK', '보냄'], ['FAIL', '실패']];
 	var ym = moment().subtract(1, 'months').format('YYYY-MM'), rows = [], monthClosed = false, slipClosed = false, ready = false, secretViewer = false, checked = { _SECRET: false }, picked = {}, sortKey = 'JOIN_DT', sortDir = 1; // 12/8 사용자: 기본 = 칩 순서 → 입사일 → 이름
 	var conf = null, confTab = 'account', oEditors = [], editorReady = false, pvTimer = null, sending = false;
@@ -566,7 +566,7 @@
 		});
 	}
 
-	function chipOf(type) { var c = TYPES.filter(function(c) { return c[2].indexOf(type) >= 0; })[0]; return c ? c[0] : 'BIZ'; }
+	function chipOf(type) { var c = TYPES.filter(function(c) { return c[2].indexOf(type) >= 0; })[0]; return c ? c[0] : 'ETC'; } // 모르는 형태는 기타계약 칩으로
 	function typesOf(r) { var t = (r.TYPES || []).filter(Boolean); return t.length ? t : [r.EMP_TYPE_CD]; }
 	function sentOf(r) { return r.LAST ? r.LAST.RESULT : slipClosed ? 'OK' : 'NONE'; } // 발송 마감한 달의 미발송 = 수기로 보냄(보낸 것으로 친다)
 	function typeText(r) { var t = typesOf(r); return t.indexOf('REGULAR') >= 0 || t.indexOf('PROBATION') >= 0 ? '정규' + (t.length > 1 && t.some(function(x) { return x !== 'REGULAR' && x !== 'PROBATION'; }) ? ' 외' : '') : TYPE_NM[t[0]] || t[0] || ''; }
