@@ -18,6 +18,26 @@
 	.au-who { font-size: 12px; white-space: nowrap; }
 	@media (max-width: 768px) { .au-layout { grid-template-columns: 1fr; } }
 	.m-back { display: none; } @media (max-width: 767px) { .m-back { display: inline-block; } }
+	/* 보고서 문서(화면·인쇄 같은 모양, PDF 는 서버가 같은 모델로 그린다) */
+	.rp-doc { border: 1px solid #d5dbe0; border-radius: 8px; padding: 22px 28px; background: #fff; max-width: 860px; margin: 10px auto 0; color: #222; }
+	.rp-doc h2 { text-align: center; font-size: 20px; font-weight: 700; margin: 0 0 6px; letter-spacing: 1px; }
+	.rp-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; font-size: 12px; color: #555; border-bottom: 2px solid #222; padding-bottom: 10px; margin-bottom: 14px; }
+	.rp-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 6px; }
+	.rp-card { border: 1px solid #e1e6ea; border-radius: 8px; padding: 10px 12px; text-align: center; }
+	.rp-card span { font-size: 12px; color: #666; } .rp-card b { display: block; font-size: 22px; margin-top: 2px; }
+	.rp-card.bad b { color: #c2410c; }
+	.rp-sec { font-weight: 700; font-size: 14px; margin: 16px 0 6px; border-left: 4px solid #0b6e8a; padding-left: 8px; }
+	.rp-doc table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+	.rp-doc th, .rp-doc td { border: 1px solid #d5dbe0; padding: 5px 8px; text-align: center; }
+	.rp-doc th { background: #f3f6f8; } .rp-doc tr.sum td { background: #f3f6f8; font-weight: 700; }
+	.rp-doc td.l { text-align: left; } .rp-doc .bad { color: #b91c1c; font-weight: 700; } .rp-doc .muted { color: #888; }
+	.rp-foot { font-size: 12px; color: #666; margin-top: 10px; }
+	@media (max-width: 767px) { .rp-cards { grid-template-columns: repeat(2, 1fr); } .rp-doc { padding: 14px; } }
+	@media print {
+		body * { visibility: hidden; }
+		#repDoc, #repDoc * { visibility: visible; }
+		#repDoc { position: absolute; left: 0; top: 0; width: 100%; max-width: none; border: 0; margin: 0; }
+	}
 </style>
 
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_open.jspf"%>
@@ -78,12 +98,10 @@
 								<div class="d-flex flex-wrap my-2" style="gap:6px;">
 									<button type="button" class="btn btn-sm btn-primary" onclick="copyReport();"><i class="fas fa-copy"></i> 요약 복사</button>
 									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="reportPdf();"><i class="fas fa-file-pdf"></i> PDF 받기</button>
-									<span class="small text-muted align-self-center">수량은 이 회차 조사 대상(영구 대여 등 제외 장비 빼고) 기준입니다.</span>
+									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print();"><i class="fas fa-print"></i> 인쇄</button>
+									<span class="small text-muted align-self-center">요약 복사는 메신저에 붙여 넣을 보고 글을 복사합니다.</span>
 								</div>
-								<div class="row">
-									<div class="col-md-5 mb-2"><div class="border rounded p-2"><b>결과</b><pre class="mb-0 mt-1" id="repResult" style="white-space:pre-wrap;font-family:inherit;font-size:13px;"></pre></div></div>
-									<div class="col-md-7 mb-2"><div class="border rounded p-2"><b>특이사항</b><div class="mt-1" id="repIssue"></div></div></div>
-								</div>
+								<div class="rp-doc" id="repDoc"></div>
 							</div>
 							<div class="table-responsive px-3" id="tableWrap">
 								<table class="table table-sm cal-table mb-0">
@@ -314,15 +332,16 @@
 		var locs = {};
 		stock.forEach(function(r) { var b = String(r.HOLDER_NM).replace(/\s*\(.*\)\s*$/, ''); (locs[b] = locs[b] || []).push(r); });
 		var order = Object.keys(locs).sort(function(a, b) { var p = function(x) { return x === '장비실' ? 0 : x === '교육실' ? 1 : 2; }; return p(a) - p(b) || a.localeCompare(b); });
-		var no = 0;
+		var no = 0, tbl = []; // tbl: 보고서 표 [{ loc, v: [모니터 정상, 모니터 고장, 노트북 정상, 노트북 고장] }]
 		order.forEach(function(loc) {
-			var lines = [];
+			var lines = [], v = [];
 			KINDS.forEach(function(k) {
 				var list = locs[loc].filter(function(r) { return r.TYPE_CD === k[0]; }), bad = list.filter(function(r) { return /고장/.test(r.HOLDER_NM) || r.RESULT_CD === 'BAD'; }).length;
 				if (list.length - bad) lines.push('- 정상 ' + k[1] + ' ' + (list.length - bad));
 				if (bad) lines.push('- 고장 ' + k[1] + ' ' + bad);
+				v.push(list.length - bad, bad);
 			});
-			if (lines.length) { L.push('1.' + (++no) + '. ' + loc + ' 잔여수량'); L.push.apply(L, lines); }
+			if (lines.length) { L.push('1.' + (++no) + '. ' + loc + ' 잔여수량'); L.push.apply(L, lines); tbl.push({ loc: loc, v: v }); }
 		});
 		if (!no) L.push('- 없음');
 		L.push('', '2. 대여수량', '- ' + KINDS.map(function(k) { return k[1] + ' ' + cnt(rent, k[0]); }).join(', '));
@@ -337,19 +356,51 @@
 			else { T.push('- ' + g[1] + ' :'); is[g[0]].forEach(function(r) { T.push('  · ' + line(r)); }); }
 		});
 		if (none) T.push('※ 미응답 ' + none + '대' + (current.STATUS_CD === 'OPEN' ? '(진행 중)' : ''));
-		return { title: L[0].replace(/[\[\]]/g, ''), result: result, issues: is, line: line, none: none, text: result + '\n' + T.join('\n') };
+		return { title: L[0].replace(/[\[\]]/g, ''), issues: is, none: none, tbl: tbl, short: short,
+			tot: KINDS.map(function(k) { return cnt(rows, k[0]); }), rent: KINDS.map(function(k) { return cnt(rent, k[0]); }), stockN: KINDS.reduce(function(s, k) { return s + cnt(stock, k[0]); }, 0),
+			text: result + '\n' + T.join('\n') };
+	}
+
+	/** 보고서 문서 모델: 화면·인쇄·PDF 가 같은 모델을 그린다. 칸은 글자 또는 { t, bad } */
+	function reportModel() {
+		var rp = report(), checks = rows.map(function(r) { return (r.CHECK_DT || '').substring(0, 10); }).filter(Boolean).sort();
+		var bad = function(n) { return n ? { t: String(n), bad: true } : '0'; };
+		var sum = [0, 0, 0, 0];
+		var stockRows = rp.tbl.map(function(x) { x.v.forEach(function(n, i) { sum[i] += n; }); return [x.loc, String(x.v[0]), bad(x.v[1]), String(x.v[2]), bad(x.v[3]), String(x.v.reduce(function(a, b) { return a + b; }, 0))]; });
+		if (stockRows.length) stockRows.push({ sum: true, cells: ['합계', String(sum[0]), bad(sum[1]), String(sum[2]), bad(sum[3]), String(sum.reduce(function(a, b) { return a + b; }, 0))] });
+		var issueRows = [];
+		[['stock', '보관중'], ['rent', '대여중']].forEach(function(g) {
+			var list = rp.issues[g[0]];
+			if (!list.length) issueRows.push([g[1], '-', '-', '-', { t: '한 달간 특이사항 없음', muted: true }]);
+			list.forEach(function(r) { issueRows.push([g[1], rp.short(r.EQP_NO) + ' ' + (TYPE[r.TYPE_CD] || ''), r.HOLDER_NM || '', r.RESULT_CD === 'OK' ? '확인' : { t: RESULT[r.RESULT_CD], bad: true }, r.NOTE || '']); });
+		});
+		var badN = rows.filter(function(r) { return r.RESULT_CD === 'BAD' || r.RESULT_CD === 'LOST'; }).length;
+		var foot = ['※ 수량은 이 회차 조사 대상 기준입니다(영구 대여 등 조사 제외 장비 빼고, 모니터·노트북만).'];
+		if (rp.none) foot.push('※ 미응답 ' + rp.none + '대' + (current.STATUS_CD === 'OPEN' ? '(진행 중)' : ''));
+		return {
+			title: rp.title,
+			meta: ['조사 대상 ' + rows.length + '대', checks.length ? '확인 ' + checks[0] + (checks[0] !== checks[checks.length - 1] ? ' ~ ' + checks[checks.length - 1] : '') : '확인 전', current.CLOSE_DT ? '마감 ' + current.CLOSE_DT : '진행 중'],
+			cards: [['모니터', String(rp.tot[0])], ['노트북', String(rp.tot[1])], ['대여 / 보관', (rp.rent[0] + rp.rent[1]) + ' / ' + rp.stockN], ['이상 · 분실', String(badN), badN > 0]],
+			sections: [
+				{ title: '1. 보관 현황', head: ['위치', '모니터 정상', '모니터 고장', '노트북 정상', '노트북 고장', '계'], rows: stockRows.length ? stockRows : [['보관 장비 없음', '-', '-', '-', '-', '0']], left: [0] },
+				{ title: '2. 대여 현황', head: ['구분', '모니터', '노트북', '계'], rows: [['대여', String(rp.rent[0]), String(rp.rent[1]), String(rp.rent[0] + rp.rent[1])]], left: [] },
+				{ title: '3. 장비 특이사항', head: ['구분', '장비', '사용자·위치', '결과', '내용'], rows: issueRows, left: [4], widths: [1, 1.4, 1.4, 0.8, 3] }
+			],
+			foot: foot
+		};
 	}
 
 	function renderReport() {
-		var rp = report(), $i = $('#repIssue').empty();
-		$('#repResult').text(rp.result);
-		[['stock', '보관중'], ['rent', '대여중']].forEach(function(g) {
-			var list = rp.issues[g[0]];
-			$i.append($('<div class="small font-weight-bold mt-1">').text(g[1] + ' ' + list.length + '건'));
-			if (!list.length) $i.append($('<div class="small text-muted">').text('한달간 특이사항 없음'));
-			else $i.append($('<ul class="small mb-1 pl-3">').append(list.map(function(r) { return $('<li>').text(rp.line(r)); })));
+		var m = reportModel(), $d = $('#repDoc').empty();
+		var cell = function(tag, c, left) { var o = typeof c === 'object' ? c : { t: c }; return $('<' + tag + '>').text(o.t).toggleClass('l', !!left).toggleClass('bad', !!o.bad).toggleClass('muted', !!o.muted); };
+		$d.append($('<h2>').text(m.title)).append($('<div class="rp-meta">').append(m.meta.map(function(t) { return $('<span>').text(t); })));
+		$d.append($('<div class="rp-cards">').append(m.cards.map(function(c) { return $('<div class="rp-card">').toggleClass('bad', !!c[2]).append($('<span>').text(c[0]), $('<b>').text(c[1])); })));
+		m.sections.forEach(function(s) {
+			var $t = $('<table>').append($('<tr>').append(s.head.map(function(h) { return $('<th>').text(h); })));
+			s.rows.forEach(function(r) { var cs = r.cells || r; $t.append($('<tr>').toggleClass('sum', !!r.sum).append(cs.map(function(c, i) { return cell('td', c, s.left.indexOf(i) >= 0); }))); });
+			$d.append($('<div class="rp-sec">').text(s.title), $t);
 		});
-		if (rp.none) $i.append($('<div class="small text-danger mt-1">').text('미응답 ' + rp.none + '대' + (current.STATUS_CD === 'OPEN' ? ' (진행 중)' : '')));
+		$d.append($('<div class="rp-foot">').append(m.foot.map(function(t) { return $('<div>').text(t); })));
 	}
 
 	function copyReport() {
@@ -360,8 +411,8 @@
 	}
 
 	function reportPdf() {
-		var rp = report(), fd = new FormData();
-		fd.append('TITLE', rp.title); fd.append('TEXT', rp.text);
+		var rp = reportModel(), fd = new FormData();
+		fd.append('TITLE', rp.title); fd.append('MODEL', JSON.stringify(rp));
 		fetch('/admin/equipment/auditReportPdf.do', { method: 'POST', body: fd, credentials: 'same-origin' }).then(function(r) {
 			// 로그인이 풀리면 로그인 화면(HTML)이 오므로 PDF 인지 확인한다
 			if (!r.ok || (r.headers.get('Content-Type') || '').indexOf('pdf') < 0) throw new Error();
