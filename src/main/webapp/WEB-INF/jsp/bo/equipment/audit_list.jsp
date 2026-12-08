@@ -3,9 +3,6 @@
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_head.jspf"%>
 <style>
 	.eq-no { font-family: Consolas, monospace; font-size: 12px; white-space: nowrap; }
-	.au-layout { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 14px; align-items: start; }
-	.au-round { display: flex; justify-content: space-between; gap: 6px; width: 100%; padding: 6px 10px; border: 1px solid rgba(17,17,17,.12); border-radius: 6px; background: #fff; font-size: 13px; margin-bottom: 6px; }
-	.au-round.active { border-color: #0b6e8a; font-weight: 700; }
 	.au-bar { height: 8px; background: #eef1f4; border-radius: 4px; overflow: hidden; }
 	.au-bar i { display: block; height: 100%; background: #0b6e8a; }
 	#body select { width: 96px; height: 26px; padding: 0 4px; font-size: 12px; }
@@ -16,8 +13,6 @@
 	.au-chk-col { width: 34px; text-align: center; }
 	.au-link { background: none; border: 0; padding: 0; color: #0b6e8a; text-decoration: underline; }
 	.au-who { font-size: 12px; white-space: nowrap; }
-	@media (max-width: 768px) { .au-layout { grid-template-columns: 1fr; } }
-	.m-back { display: none; } @media (max-width: 767px) { .m-back { display: inline-block; } }
 	/* 보고서 문서(화면·인쇄 같은 모양, PDF 는 서버가 같은 모델로 그린다) */
 	.rp-doc { border: 1px solid #d5dbe0; border-radius: 8px; padding: 22px 28px; background: #fff; max-width: 860px; margin: 10px auto 0; color: #222; }
 	.rp-doc h2 { text-align: center; font-size: 20px; font-weight: 700; margin: 0 0 6px; letter-spacing: 1px; }
@@ -45,21 +40,20 @@
 					<h3 class="card-title bTitle"><b>전수조사</b></h3>
 					<div class="bo-actions">
 						<button type="button" class="btn btn-sm btn-outline-secondary ms-gear" onclick="mailSender.open('전수조사', ['EQP_AUDIT']);">⚙ 보내는 메일 설정</button>
-						<label for="newYm" class="sr-only">조사 월</label>
-						<%-- 새 회차를 만들 달(목록을 거르는 달이 아니라 월별 화면으로 보지 않는다) --%>
-						<input type="month" id="newYm" class="form-control form-control-sm" style="width:160px;" data-notmonth>
-						<button type="button" class="btn btn-sm btn-primary" onclick="createRound();"><i class="fas fa-plus"></i> 새 회차</button>
+						<%-- 다른 월별 화면(투입현황·급여관리)처럼 위에서 달을 고르면 그 달 회차를 보인다. 회차가 없으면 만들기 --%>
+						<label for="ym" class="mb-0 small text-muted">조사 월</label>
+						<button type="button" class="btn btn-sm btn-outline-secondary" onclick="moveYm(-1);" aria-label="이전 달">◀</button>
+						<input type="month" id="ym" class="form-control form-control-sm" style="width:150px;">
+						<button type="button" class="btn btn-sm btn-outline-secondary" onclick="moveYm(1);" aria-label="다음 달">▶</button>
 					</div>
 				</div>
 
 				<div class="card-body">
-					<div class="au-layout">
-						<div id="rounds" role="group" aria-label="조사 회차"></div>
+					<div>
 						<div class="cal-panel">
 							<div class="cal-panel-head">
-								<button type="button" class="btn btn-sm btn-light m-back" onclick="document.getElementById('rounds').scrollIntoView({ behavior: 'smooth' });">← 목록</button>
-								<span id="title">회차를 골라 주세요</span>
-								<span class="au-tools">
+								<span id="title"></span>
+								<span class="au-tools" id="roundTools">
 									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="downloadXl();">엑셀 내려받기</button>
 									<button type="button" class="btn btn-sm btn-primary au-open" id="btnMail" onclick="sendMail(false);" hidden><i class="fas fa-envelope"></i> 메일 보내기</button>
 									<button type="button" class="btn btn-sm btn-outline-primary au-open" id="btnRemind" onclick="sendMail(true);" hidden><i class="fas fa-envelope"></i> 미제출자 다시 보내기</button>
@@ -67,6 +61,11 @@
 									<button type="button" class="btn btn-sm btn-primary" id="btnClose" onclick="closeRound();" hidden>회차 마감</button>
 								</span>
 							</div>
+							<div class="text-center text-muted py-5" id="noRound" hidden>
+								<div class="mb-2" id="noRoundMsg"></div>
+								<button type="button" class="btn btn-sm btn-primary" onclick="createRound();"><i class="fas fa-plus"></i> 이 달 회차 만들기</button>
+							</div>
+							<div id="roundBody">
 							<%-- 검색필터 한 영역(bo-flt, 공통): 응답상태 칩·검색·보기 한 줄 --%>
 							<div class="bo-flt mx-3 mt-2">
 								<div class="flt-row">
@@ -110,6 +109,7 @@
 								</table>
 							</div>
 							<div class="small text-muted px-3 py-2">대여자는 「메일 보내기」로 받은 본인 링크(로그인 없이)나 홈페이지 내 장비에서 응답합니다. 메일 주소가 없는 사람과 보관 장비는 담당자가 수기로 확인해 입력합니다.</div>
+							</div>
 						</div>
 					</div>
 				</div>
@@ -126,7 +126,7 @@
 	var MEMO_API = hrMemoApi('/admin/equipment/', 'audit');
 
 	$(function() {
-		$('#newYm').val(moment().format('YYYY-MM'));
+		$('#ym').val(moment().format('YYYY-MM')).on('change', pickYm);
 		$('[data-view]').on('click', function() { view = $(this).data('view'); render(); });
 		$('#q').on('input', render);
 		$('#chkAll').on('change', function() { var on = this.checked; visible().forEach(function(r) { if (on) picked[r.EQP_SQ] = true; else delete picked[r.EQP_SQ]; }); render(); });
@@ -174,19 +174,27 @@
 		$t.text(msg).stop(true, true).fadeIn(100).delay(1500).fadeOut(300);
 	}
 
-	function loadRounds(pick) {
-		hrPost('/admin/equipment/auditListData.do', {}, function(res) {
-			rounds = res.result || [];
-			var $r = $('#rounds').empty();
-			if (!rounds.length) $r.append('<div class="small text-muted">회차가 없습니다.</div>');
-			var want = pick || (current && current.AUDIT_SQ) || (rounds[0] && rounds[0].AUDIT_SQ);
-			rounds.forEach(function(x) {
-				$r.append($('<button type="button" class="au-round">').toggleClass('active', x.AUDIT_SQ === want).attr('aria-pressed', x.AUDIT_SQ === want).append($('<span>').text(x.AUDIT_YM)).append($('<span class="eq-pill">').toggleClass('warn', x.STATUS_CD === 'OPEN').text(x.STATUS_CD === 'OPEN' ? '진행' : '마감'))
-					.on('click', function() { loadRounds(x.AUDIT_SQ); if (matchMedia('(max-width: 767px)').matches) $('#title').closest('.cal-panel')[0].scrollIntoView({ behavior: 'smooth' }); }));
-			});
-			current = rounds.filter(function(x) { return x.AUDIT_SQ === want; })[0] || null;
-			if (current) loadDetail();
-		});
+	function ymText(ym) { var p = String(ym).split('-'); return p[0] + '년 ' + Number(p[1]) + '월'; }
+
+	function loadRounds() {
+		hrPost('/admin/equipment/auditListData.do', {}, function(res) { rounds = res.result || []; pickYm(); });
+	}
+
+	function moveYm(d) {
+		$('#ym').val(moment($('#ym').val() + '-01').add(d, 'month').format('YYYY-MM'));
+		pickYm();
+	}
+
+	/** 위에서 고른 달의 회차. 없으면 「이 달 회차 만들기」 */
+	function pickYm() {
+		var ym = $('#ym').val();
+		current = rounds.filter(function(x) { return x.AUDIT_YM === ym; })[0] || null;
+		rows = []; picked = {};
+		$('#noRound').prop('hidden', !!current);
+		$('#roundBody, #roundTools').prop('hidden', !current);
+		if (current) { loadDetail(); return; }
+		$('#title').text(ymText(ym) + ' 전수조사');
+		$('#noRoundMsg').text(ymText(ym) + ' 회차가 없습니다. 만들면 지금의 대여 현황으로 조사 대상을 만듭니다.');
 	}
 
 	function loadDetail() {
@@ -194,16 +202,16 @@
 	}
 
 	function createRound() {
-		var ym = $('#newYm').val();
-		bootbox.confirm(ym + ' 회차를 만들까요? 지금의 대여 현황으로 조사 대상을 만듭니다.', function(ok) {
-			if (ok) hrPost('/admin/equipment/createAuditData.do', { AUDIT_YM: ym }, function(res) { loadRounds(res.result); });
+		var ym = $('#ym').val();
+		bootbox.confirm(ymText(ym) + ' 회차를 만들까요? 지금의 대여 현황으로 조사 대상을 만듭니다.', function(ok) {
+			if (ok) hrPost('/admin/equipment/createAuditData.do', { AUDIT_YM: ym }, function() { loadRounds(); });
 		});
 	}
 
 	function closeRound() {
 		var none = rows.filter(function(r) { return r.RESULT_CD === 'NONE'; }).length;
-		bootbox.confirm((none ? '미응답 ' + none + '대가 남아 있습니다. ' : '') + current.AUDIT_YM + ' 회차를 마감할까요? 마감하면 고칠 수 없습니다.', function(ok) {
-			if (ok) hrPost('/admin/equipment/closeAuditData.do', { AUDIT_SQ: current.AUDIT_SQ }, function() { loadRounds(current.AUDIT_SQ); });
+		bootbox.confirm((none ? '미응답 ' + none + '대가 남아 있습니다. ' : '') + ymText(current.AUDIT_YM) + ' 회차를 마감할까요? 마감하면 고칠 수 없습니다.', function(ok) {
+			if (ok) hrPost('/admin/equipment/closeAuditData.do', { AUDIT_SQ: current.AUDIT_SQ }, function() { loadRounds(); });
 		});
 	}
 
@@ -219,7 +227,7 @@
 		if (!list.length) { bootbox.alert(again ? '제출하지 않은 사람 중 메일을 보낼 사람이 없습니다.' : '아직 메일을 받지 않은 사람이 없습니다. 「미제출자 다시 보내기」를 써 주세요.'); return; }
 		// 받는 사람(이름 · 주소)을 보여 주고 확인받는다
 		var $to = $('<ol class="small mb-0 pl-4" style="max-height:260px;overflow:auto">').append(list.map(function(r) { return $('<li>').text(r.HOLDER_NM + ' · ' + r.MAIL_ADDR); }));
-		var $msg = $('<div>').append($('<p class="mb-2">').text(list.length + '명에게 ' + current.AUDIT_YM + ' 전수조사 메일을 ' + (again ? '다시 ' : '') + '보낼까요?' + (again ? ' 새 링크로 보내 예전 메일의 링크는 끝납니다.' : '')))
+		var $msg = $('<div>').append($('<p class="mb-2">').text(list.length + '명에게 ' + ymText(current.AUDIT_YM) + ' 전수조사 메일을 ' + (again ? '다시 ' : '') + '보낼까요?' + (again ? ' 새 링크로 보내 예전 메일의 링크는 끝납니다.' : '')))
 			.append($('<b class="small">').text('받는 사람')).append($to);
 		bootbox.confirm({ title: again ? '미제출자 다시 보내기' : '메일 보내기', message: $msg, locale: 'ko' }, function(ok) {
 			if (!ok) return;
@@ -277,7 +285,7 @@
 		rows.forEach(function(r) { n[r.RESULT_CD]++; });
 		var done = rows.length ? Math.round((rows.length - n.NONE) * 100 / rows.length) : 0;
 		var ps = people(), sub = ps.filter(function(r) { return r.SUBMIT_DT; }).length, noMail = ps.filter(function(r) { return r.HAS_MAIL === 'N'; }).length;
-		$('#title').text(current.AUDIT_YM + ' 전수조사');
+		$('#title').text(ymText(current.AUDIT_YM) + ' 전수조사 ').append($('<span class="eq-pill">').toggleClass('warn', open).text(open ? '진행 중' : '마감 ' + (current.CLOSE_DT || '')));
 		$('#summary').text('대상 ' + rows.length + '대 · 확인 ' + n.OK + ' · 이상 ' + n.BAD + ' · 분실 ' + n.LOST + ' · 미응답 ' + n.NONE + ' · 제출 ' + sub + ' / ' + ps.length + '명' + (noMail ? ' · 메일 주소 없음 ' + noMail + '명' : ''));
 		$('#bar').css('width', done + '%');
 		$('#barWrap').attr('aria-label', '진행률 ' + done + '퍼센트');
