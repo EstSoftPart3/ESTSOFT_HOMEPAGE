@@ -114,7 +114,7 @@
 						<div class="col-12 mb-2" id="staffBox"><label for="rStaff">직원 *</label><input id="rStaff" class="form-control form-control-sm" list="staffList" autocomplete="off"><div class="small text-muted" id="staffHint"></div>
 							<div class="small text-muted">대여는 직원(교육생은 직원관리 대기)에게만 합니다. 교육실·서버용처럼 사람이 아닌 곳은 대여하지 말고 보관 위치로 적어 주세요.</div></div>
 						<div class="col-md-6 mb-2"><label for="rStart">대여일 *</label><input type="date" id="rStart" class="form-control form-control-sm" required></div>
-						<div class="col-md-6 mb-2"><label for="rPurpose">용도</label><input id="rPurpose" class="form-control form-control-sm" list="purposes"></div>
+						<div class="col-md-6 mb-2"><label>용도</label><div id="rPurposeBox"></div></div>
 						<div class="col-md-6 mb-2"><label for="rProject">프로젝트·현장</label><input id="rProject" class="form-control form-control-sm"></div>
 						<div class="col-md-6 mb-2"><label for="rHandover">인계자</label><input id="rHandover" class="form-control form-control-sm"></div>
 						<div class="col-12 mb-2"><label for="rAdd">장비 (보관중 장비를 번호나 모델로 검색해 Enter)</label><input id="rAdd" class="form-control form-control-sm" list="stockList" autocomplete="off"><div id="rPicked" class="mt-2"></div></div>
@@ -178,7 +178,6 @@
 	<datalist id="staffList"></datalist>
 	<datalist id="stockList"></datalist>
 	<datalist id="locations"><option value="장비실"><option value="교육실"></datalist>
-	<datalist id="purposes"><option value="프로젝트"><option value="부트캠프"><option value="연구용"><option value="재택근무용"><option value="교육용"><option value="서버용"></datalist>
 
 	<%@ include file="/WEB-INF/jsp/bo/boinclude/page_script.jspf"%>
 	<script>$(function() { hrDriveGear('EQUIP'); }); // 드라이브 폴더·파일 이름 규칙 ⚙</script>
@@ -241,7 +240,66 @@
 		sign: ['증서 서명 대기', function(r) { return r.SIGN_WAIT === 'Y'; }]
 	};
 
-	function purposeKey(r) { return r.PURPOSE_NM || '_NONE'; }
+	// ── 용도: 1단계 EQP_PURPOSE, 2단계 EQP_PURPOSE_<1단계 코드>(공통코드). 저장은 「1단계(2단계)」, 2단계는 직접 입력도 된다 ──
+	var rentPurpose = null;
+	function purposeSubs(cd) { return hrAllCodes('EQP_PURPOSE_' + cd).map(function(c) { return c.NM; }); }
+	function purposeSplit(v) {
+		var m = /^(.*?)\((.*)\)$/.exec(v || ''), top = hrAllCodes('EQP_PURPOSE').filter(function(c) { return c.NM === (m ? m[1] : v); })[0];
+		return top ? { cd: top.CD, top: top.NM, sub: m ? m[2] : '' } : null;
+	}
+	/** 칩은 1단계와 코드에 있는 2단계까지만 고정. 직접 입력한 2단계는 1단계 칩으로, 코드에 없는 글은 기타로 묶고 검색어로 찾는다 */
+	function purposeKey(r) {
+		if (!r.PURPOSE_NM) return '_NONE';
+		var p = purposeSplit(r.PURPOSE_NM);
+		if (!p) return '기타';
+		return p.sub && purposeSubs(p.cd).indexOf(p.sub) >= 0 ? p.top + '(' + p.sub + ')' : p.top;
+	}
+	function purposeChipKeys() {
+		var out = [];
+		hrAllCodes('EQP_PURPOSE').forEach(function(c) { out.push(c.NM); purposeSubs(c.CD).forEach(function(s) { out.push(c.NM + '(' + s + ')'); }); });
+		return out.concat('_NONE');
+	}
+	/** 1단계 고르기 + 2단계 고르기(직접 입력 포함). .value() 로 저장할 글자 */
+	function purposePicker(v) {
+		var p = purposeSplit(v), $w = $('<div class="d-flex flex-wrap" style="gap:4px;">');
+		var $a = $('<select class="form-control form-control-sm" style="width:auto;" aria-label="용도">').append('<option value="">선택 안 함</option>');
+		hrAllCodes('EQP_PURPOSE').forEach(function(c) { $a.append($('<option>').val(c.CD).text(c.NM)); });
+		var $b = $('<select class="form-control form-control-sm" style="width:auto;" aria-label="용도 세부">'), $t = $('<input class="form-control form-control-sm" style="width:160px;" placeholder="세부 직접 입력" aria-label="용도 세부 직접 입력">');
+		function subs(keep) {
+			var list = purposeSubs($a.val());
+			$b.empty().append('<option value="">세부 없음</option>');
+			list.forEach(function(s) { $b.append($('<option>').val(s).text(s)); });
+			$b.append('<option value="_IN">직접 입력…</option>');
+			if (keep && list.indexOf(keep) < 0) { $b.val('_IN'); $t.val(keep); } else $b.val(keep || '');
+			$b.prop('hidden', !$a.val()); $t.prop('hidden', !$a.val() || $b.val() !== '_IN');
+		}
+		$a.val(p ? p.cd : '').on('change', function() { $t.val(''); subs(''); });
+		$b.on('change', function() { $t.prop('hidden', this.value !== '_IN'); if (this.value === '_IN') $t.focus(); });
+		subs(p ? p.sub : '');
+		$w.append($a, $b, $t);
+		// 코드에 없는 옛 글은 그대로 보여 주고, 고르지 않으면 그대로 둔다
+		if (v && !p) $w.append($('<div class="small text-muted w-100">').text('지금 값: ' + v + ' (고르면 바뀝니다)'));
+		$w.value = function() {
+			if (!$a.val()) return v && !p ? v : '';
+			var sub = $b.val() === '_IN' ? $.trim($t.val()) : $b.val();
+			return $a.find('option:selected').text() + (sub ? '(' + sub + ')' : '');
+		};
+		return $w;
+	}
+	/** 칸을 누르면 용도 고르기 창. 진행 중이든 지난 대여든 그 대여 줄의 용도를 바꾼다 */
+	function purposeEditCell(rent, label, after) {
+		var $td = $('<td class="hr-cell" tabindex="0" title="눌러서 용도 바꾸기">').text(rent.PURPOSE_NM || '');
+		var open = function() {
+			var pk = purposePicker(rent.PURPOSE_NM || '');
+			bootbox.confirm({ title: label + ' 용도', message: pk, locale: 'ko', callback: function(ok) {
+				if (!ok) return;
+				var v = pk.value();
+				if (v === (rent.PURPOSE_NM || '')) return;
+				hrPost('/admin/equipment/saveRentFieldData.do', { RENT_SQ: rent.RENT_SQ, FIELD: 'PURPOSE_NM', VALUE: v }, function() { rent.PURPOSE_NM = v || null; $td.text(v); if (after) after(v); });
+			} });
+		};
+		return $td.on('click', open).on('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); open(); } });
+	}
 	// 검토 필요 탭은 폐기·분실 장비도 봐야 해서 상태 칩을 쓰지 않는다
 	function stOk(r) { return tab === 'REVIEW' || !!stChk[r.STATUS_CD]; }
 	function filtered() {
@@ -250,7 +308,7 @@
 			if (tab === 'REVIEW' && !needsReview(r) || !stOk(r) || !typeChk[r.TYPE_CD] || !purposeChk[purposeKey(r)]) return false;
 			if (alertKey && !ALERTS[alertKey][1](r)) return false;
 			if (holderKey && r.HOLDER_NM !== holderKey) return false;
-			return !kw || [r.EQP_NO, r.MODEL_NM, r.BRAND_NM, r.SERIAL_NO, r.HOLDER_NM, r.LOCATION_NM, r.MEMO].some(function(v) { return v && String(v).toLowerCase().indexOf(kw) >= 0; });
+			return !kw || [r.EQP_NO, r.MODEL_NM, r.BRAND_NM, r.SERIAL_NO, r.HOLDER_NM, r.LOCATION_NM, r.PURPOSE_NM, r.MEMO].some(function(v) { return v && String(v).toLowerCase().indexOf(kw) >= 0; });
 		});
 		// 칩 순서대로 묶는다: 상태 → 구분 → 원래 순서
 		var at = {};
@@ -275,7 +333,7 @@
 		var types = Object.keys(TYPE).concat(rows.map(function(r) { return r.TYPE_CD; })).filter(function(k, i, a) { return k && a.indexOf(k) === i && rows.some(function(r) { return r.TYPE_CD === k; }); });
 		types.forEach(function(k) { if (!(k in typeChk)) typeChk[k] = true; });
 		boChips('#typeChks', types.map(function(k) { return { k: k, name: TYPE[k] || k, n: inSt.filter(function(r) { return r.TYPE_CD === k; }).length }; }), typeChk, render);
-		var purposes = rows.map(purposeKey).filter(function(k, i, a) { return a.indexOf(k) === i; }).sort(function(a, b) { return (a === '_NONE') - (b === '_NONE') || a.localeCompare(b); });
+		var purposes = purposeChipKeys();
 		purposes.forEach(function(k) { if (!(k in purposeChk)) purposeChk[k] = true; });
 		boChips('#purposeChks', purposes.map(function(k) { return { k: k, name: k === '_NONE' ? '용도 없음' : k, n: inSt.filter(function(r) { return purposeKey(r) === k; }).length }; }), purposeChk, render);
 		$('#stChks').prop('hidden', tab === 'REVIEW');
@@ -285,7 +343,13 @@
 		var $a = $('#alerts').empty();
 		Object.keys(ALERTS).forEach(function(k) {
 			var n = rows.filter(ALERTS[k][1]).length;
-			if (n) $a.append($('<button type="button">').toggleClass('on', alertKey === k).attr('aria-pressed', alertKey === k).text(ALERTS[k][0] + ' ' + n).on('click', function() { alertKey = alertKey === k ? null : k; if (alertKey) { tab = 'LIST'; stChk.RENT = stChk.STOCK = true; } render(); }));
+			// 누르면 다른 거르기(검색어·칩·사람)를 풀고 그 장비만 바로 보인다. 켜진 알림은 ✕ 로 끈다
+			if (n) $a.append($('<button type="button">').toggleClass('on', alertKey === k).attr({ 'aria-pressed': alertKey === k, title: alertKey === k ? '눌러서 끄기' : '이 장비만 보기' }).text(ALERTS[k][0] + ' ' + n + (alertKey === k ? ' ✕' : '')).on('click', function() {
+				alertKey = alertKey === k ? null : k;
+				if (alertKey) { tab = 'LIST'; holderKey = null; $('#keyword').val(''); $.extend(stChk, { RENT: true, STOCK: true, DISPOSED: true, LOST: true }); [typeChk, purposeChk].forEach(function(o) { Object.keys(o).forEach(function(x) { o[x] = true; }); }); }
+				else $.extend(stChk, ST_DEF);
+				render();
+			}));
 		});
 		if (holderKey) $a.append($('<button type="button" class="on">').text(holderKey + ' 장비만 보는 중 ✕').on('click', function() { holderKey = null; render(); }));
 		$('#tabs').empty().append(hrTab('LIST', '장비 목록', rows.length, tab === 'LIST')).append(hrTab('REVIEW', '검토 필요', rows.filter(needsReview).length, tab === 'REVIEW'));
@@ -342,11 +406,10 @@
 			show: function() { return r[name]; }, value: function() { return r[name]; }, saved: function(v) { r[name] = v; } });
 	}
 
-	/** 용도는 진행 중 대여의 값이라 대여 중인 줄만 바로 고친다(장비카드 대여이력과 같은 저장). 고치면 용도 칩 건수도 바로 맞춘다 */
+	/** 용도는 진행 중 대여의 값이라 대여 중인 줄만 고친다. 고치면 용도 칩 건수도 바로 맞춘다 */
 	function purposeCell(r) {
 		if (!r.RENT_SQ) return $('<td>').text(r.PURPOSE_NM || '');
-		return hrEditable($('<td>'), { url: '/admin/equipment/saveRentFieldData.do', key: { RENT_SQ: r.RENT_SQ }, field: 'PURPOSE_NM', label: r.EQP_NO + ' 용도',
-			show: function() { return r.PURPOSE_NM; }, value: function() { return r.PURPOSE_NM; }, saved: function(v) { r.PURPOSE_NM = v || null; renderChips(); } });
+		return purposeEditCell(r, r.EQP_NO, function() { renderChips(); });
 	}
 
 	function selected() { return $('#listBody .eq-check:checked').map(function() { return find(this.value); }).get(); }
@@ -421,7 +484,7 @@
 			var need = rentNeeds(x) || [];
 			var $tr = $('<tr>').toggleClass('eq-fix', need.length > 0).append(rentCell(x, 'HOLDER_NM', '사용자')).append(rentCell(x, 'START_DT', '대여일', 'date', need.indexOf('START_DT') >= 0));
 			if (x.OPEN_YN === 'Y') $tr.append($('<td>').append('<span class="eq-pill rent">사용 중</span>')); else $tr.append(rentCell(x, 'END_DT', '반납일', 'date', need.indexOf('END_DT') >= 0));
-			$tr.append(rentCell(x, 'PURPOSE_NM', '용도')).append(rentCell(x, 'PROJECT_NM', '프로젝트')).append(rentCell(x, 'HANDOVER_NM', '인계자'));
+			$tr.append(purposeEditCell(x, (x.HOLDER_NM || '') + ' 대여', reloadCard)).append(rentCell(x, 'PROJECT_NM', '프로젝트')).append(rentCell(x, 'HANDOVER_NM', '인계자'));
 			var $doc = $('<td>');
 			if (x.RENT_GROUP) $doc.append($('<a target="_blank" rel="noopener">').attr('href', '/admin/equipment/certificate.do?group=' + encodeURIComponent(x.RENT_GROUP)).text(x.SIGN_DT ? '서명 완료' : '서명 대기'));
 			var $check = $('<td>');
@@ -488,6 +551,8 @@
 		rows.filter(function(r) { return r.STATUS_CD === 'STOCK'; }).forEach(function(r) { $('#stockList').append($('<option>').val(stockLabel(r))); });
 		picked = (list || selected()).filter(function(r) { return r.STATUS_CD === 'STOCK'; });
 		paintPicked();
+		rentPurpose = purposePicker('');
+		$('#rPurposeBox').empty().append(rentPurpose);
 		$('#rentModal').modal('show');
 	}
 
@@ -512,7 +577,7 @@
 		if (!s) { bootbox.alert('직원을 목록에서 골라 주세요.'); return; }
 		if (!picked.length) { bootbox.alert('대여할 장비를 골라 주세요.'); return; }
 		hrPost('/admin/equipment/rentEquipmentData.do', { EQP_SQS: picked.map(function(r) { return r.EQP_SQ; }).join(','), STAFF_SQ: s.STAFF_SQ,
-			START_DT: $('#rStart').val(), PURPOSE_NM: $('#rPurpose').val(), PROJECT_NM: $('#rProject').val(), HANDOVER_NM: $('#rHandover').val() }, function(res) {
+			START_DT: $('#rStart').val(), PURPOSE_NM: rentPurpose.value(), PROJECT_NM: $('#rProject').val(), HANDOVER_NM: $('#rHandover').val() }, function(res) {
 			$('#rentModal').modal('hide');
 			load();
 			var url = '/admin/equipment/certificate.do?group=' + encodeURIComponent(res.result.RENT_GROUP);
