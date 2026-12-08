@@ -26,6 +26,7 @@ body { margin: 0; background: #eef1f4; color: #212529; font: 15px/1.6 "Malgun Go
 .eq { border: 1px solid #dee2e6; border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
 .eq.bad { border-color: #e8a0a0; }
 .eq .sub { color: #6c757d; font-size: 12px; }
+.eq .eq-no { color: #212529; font-size: 13.5px; font-weight: 700; letter-spacing: .2px; }
 .opts { display: flex; gap: 6px; margin-top: 8px; }
 .opts button { flex: 1; font: inherit; font-size: 14px; border-radius: 6px; padding: 8px 4px; border: 1px solid #adb5bd; background: #fff; cursor: pointer; }
 .opts button[aria-pressed="true"].OK { background: #0b6e8a; border-color: #0b6e8a; color: #fff; }
@@ -74,7 +75,8 @@ textarea { width: 100%; min-height: 60px; margin-top: 8px; font: inherit; font-s
 		var p = pick[r.EQP_SQ], box = el('div', 'eq');
 		box.appendChild(el('b', null, (types[r.TYPE_CD] || r.TYPE_CD || '') + ' '));
 		box.appendChild(document.createTextNode([r.BRAND_NM, r.MODEL_NM].filter(Boolean).join(' ')));
-		box.appendChild(el('div', 'sub', r.EQP_NO + (r.START_DT ? ' · 대여 ' + r.START_DT : '')));
+		// 12/8 사용자: 사내관리번호(장비에 붙은 라벨)를 굵게 강조
+		var no = el('div', 'sub'); no.appendChild(el('b', 'eq-no', r.EQP_NO)); if (r.START_DT) no.appendChild(document.createTextNode(' · 대여 ' + r.START_DT)); box.appendChild(no);
 		// 12/8 사용자: 어디에 쓰는지(용도 2단계, 예: 내부사용(서버))도 보이게. 틀리면 특이사항에 적는다
 		box.appendChild(el('div', 'sub', '용도 ' + (r.PURPOSE_NM || '적힌 용도 없음')));
 		var opts = el('div', 'opts'); opts.setAttribute('role', 'group'); opts.setAttribute('aria-label', r.EQP_NO + ' 상태');
