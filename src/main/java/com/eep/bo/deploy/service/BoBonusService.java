@@ -372,6 +372,8 @@ public class BoBonusService {
 		for (Map<String, Object> p : payroll.bonusPlans()) {
 			String ym = str(p.get("YM"));
 			if (refSqs.contains(str(p.get("BONUS_SQ"))) || ym.isEmpty() || ym.compareTo(now) > 0 || Boolean.TRUE.equals(p.get("STOP")) || decided(p)) continue;
+			// 12/8 사용자: 결정제 앞 달(DECIDE_FROM 전)은 조건을 채우면 이미 급여 상여에 들어가 있다 — 지급누락이 아니니 묻지 않는다
+			if (ym.compareTo(BoPayrollService.DECIDE_FROM) < 0 && Boolean.TRUE.equals(p.get("OK"))) continue;
 			// 마감한 달은 결정 없이 마감된 것(WAIT)만 다시 올린다
 			if ((closed.computeIfAbsent(ym, payroll::closed) && !Boolean.TRUE.equals(p.get("WAIT"))) || acked.contains(p.get("RECIPIENT_SQ") + ":" + ym)) continue;
 			Map<String, Object> d = row(p, str(p.get("BONUS_SQ")), names, byStaff, p.get("RECIPIENT_SQ"));
