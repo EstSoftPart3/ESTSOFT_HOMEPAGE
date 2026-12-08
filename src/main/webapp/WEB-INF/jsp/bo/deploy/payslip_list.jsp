@@ -253,11 +253,18 @@
 	<script>
 	var TYPE_NM = { REGULAR: '정규', PROBATION: '수습', SPECIAL: '특고프리', FREE: '일반프리', FEE_FREE: '일반프리(수수료)',BIZ: '사업자프리', EMP_INS: '고용보험알바', ETC: '기타계약', ETC_P4H: 'P4H', EXTERNAL: '외부업체' };
 	// 체크 칩: 고용형태 [키, 이름, 형태들] + 발송 상태
-	var TYPES = [['REGULAR', '정규', ['REGULAR']], ['PROBATION', '수습', ['PROBATION']], ['SPECIAL', '특고프리', ['SPECIAL']], ['FREE', '일반프리', ['FREE', 'FEE_FREE']],['BIZ', '사업자프리', ['BIZ']], ['EMP_INS', '고용보험알바', ['EMP_INS']], ['ETC_P4H', 'P4H', ['ETC_P4H']], ['ETC', '기타계약', ['ETC']], ['EXTERNAL', '외부업체', ['EXTERNAL']]];
+	var TYPES = [['REGULAR', '정규', ['REGULAR']], ['PROBATION', '수습', ['PROBATION']], ['SPECIAL', '특고프리', ['SPECIAL']], ['EMP_INS', '고용보험알바', ['EMP_INS']], ['FREE', '일반프리', ['FREE', 'FEE_FREE']], ['BIZ', '사업자프리', ['BIZ']], ['ETC_P4H', 'P4H', ['ETC_P4H']], ['ETC', '기타계약', ['ETC']], ['EXTERNAL', '외부업체', ['EXTERNAL']]];
 	var SENT = [['NONE', '미발송'], ['OK', '보냄'], ['FAIL', '실패']];
 	var ym = moment().subtract(1, 'months').format('YYYY-MM'), rows = [], monthClosed = false, slipClosed = false, ready = false, secretViewer = false, checked = { _SECRET: false }, picked = {}, sortKey = 'JOIN_DT', sortDir = 1; // 12/8 사용자: 기본 = 칩 순서 → 입사일 → 이름
 	var conf = null, confTab = 'account', oEditors = [], editorReady = false, pvTimer = null, sending = false;
-	TYPES.concat(SENT).forEach(function(c) { checked[c[0]] = true; });
+	// 12/8 사용자: 기본 = 우리가 급여 주는 형태(정규·수습·특고프리·고용보험알바) + 미발송만. 켜고 끈 칩·정렬은 이 브라우저에 바로 저장(🔒 시크릿은 늘 꺼진 채 시작)
+	var VIEW_KEY = 'payslipView';
+	TYPES.concat(SENT).forEach(function(c) { checked[c[0]] = ['REGULAR', 'PROBATION', 'SPECIAL', 'EMP_INS', 'NONE'].indexOf(c[0]) >= 0; });
+	try {
+		var sv = JSON.parse(localStorage.getItem(VIEW_KEY));
+		if (sv) { Object.keys(sv.checked || {}).forEach(function(k) { if (k in checked && k !== '_SECRET') checked[k] = !!sv.checked[k]; }); if (sv.sortKey) { sortKey = sv.sortKey; sortDir = sv.sortDir === -1 ? -1 : 1; } }
+	} catch (e) {}
+	function saveView() { try { var c = $.extend({}, checked); delete c._SECRET; localStorage.setItem(VIEW_KEY, JSON.stringify({ checked: c, sortKey: sortKey, sortDir: sortDir })); } catch (e) {} }
 	// 급여관리 화면의 탭으로 열릴 때: ?embed=1&page=slip|tax&ym=YYYY-MM
 	var EMBED = /[?&]embed=1\b/.test(location.search), qPage = /[?&]page=(slip|tax|p4h)\b/.exec(location.search), qYm = /[?&]ym=(\d{4}-\d{2})\b/.exec(location.search);
 	if (qYm) ym = qYm[1];
@@ -597,6 +604,7 @@
 	function pickedRows() { return rows.filter(function(r) { return picked[r.STAFF_SQ] && visible(r); }); }
 
 	function render() {
+		saveView();
 		$('#status').text(slipClosed ? '✔ 발송 마감' : monthClosed ? '마감 · 발송중' : '작성중').attr('class', 'dp-pill ' + (slipClosed || monthClosed ? 'ok' : 'warn'));
 		$('#btnSlipClose').prop('hidden', !monthClosed || page !== 'slip').text(slipClosed ? '발송 마감 해제' : '✔ 발송 마감').attr('class', 'btn btn-sm ' + (slipClosed ? 'btn-outline-secondary' : 'btn-success'));
 		var note = slipClosed ? dpYmLabel(ym) + ' 명세서는 발송 마감했습니다. 시스템에서 안 보낸 사람도 보낸 것으로 칩니다.' : !monthClosed ? dpYmLabel(ym) + '은 아직 작성중입니다. 급여관리에서 마감한 뒤 보낼 수 있습니다(미리보기는 됩니다).' : !ready ? '보내는 계정의 연결 확인이 안 됐습니다. 시스템관리 › 메일 설정에서 연결 확인을 해 주세요.' : '';
