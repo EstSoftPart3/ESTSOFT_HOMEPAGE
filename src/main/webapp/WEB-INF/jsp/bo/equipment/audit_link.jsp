@@ -75,6 +75,8 @@ textarea { width: 100%; min-height: 60px; margin-top: 8px; font: inherit; font-s
 		box.appendChild(el('b', null, (types[r.TYPE_CD] || r.TYPE_CD || '') + ' '));
 		box.appendChild(document.createTextNode([r.BRAND_NM, r.MODEL_NM].filter(Boolean).join(' ')));
 		box.appendChild(el('div', 'sub', r.EQP_NO + (r.START_DT ? ' · 대여 ' + r.START_DT : '')));
+		// 12/8 사용자: 어디에 쓰는지(용도 2단계, 예: 내부사용(서버))도 보이게. 틀리면 특이사항에 적는다
+		box.appendChild(el('div', 'sub', '용도 ' + (r.PURPOSE_NM || '적힌 용도 없음')));
 		var opts = el('div', 'opts'); opts.setAttribute('role', 'group'); opts.setAttribute('aria-label', r.EQP_NO + ' 상태');
 		var note = el('textarea'); note.placeholder = '특이사항 (문제 있음·분실은 꼭 적어 주세요)'; note.value = p.NOTE; note.setAttribute('aria-label', r.EQP_NO + ' 특이사항'); note.maxLength = 1000;
 		note.oninput = function() { p.NOTE = note.value; paint(); };

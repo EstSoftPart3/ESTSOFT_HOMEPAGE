@@ -242,7 +242,7 @@
 	</select>
 
 	<select id="selectAuditLinkRows" parameterType="hashMap" resultType="hashMap">
-		SELECT d.EQP_SQ, d.RESULT_CD, d.NOTE, e.EQP_NO, e.TYPE_CD, e.BRAND_NM, e.MODEL_NM, DATE_FORMAT(r.START_DT, '%Y-%m-%d') AS START_DT
+		SELECT d.EQP_SQ, d.RESULT_CD, d.NOTE, e.EQP_NO, e.TYPE_CD, e.BRAND_NM, e.MODEL_NM, DATE_FORMAT(r.START_DT, '%Y-%m-%d') AS START_DT, r.PURPOSE_NM
 		FROM TB_EEP_EQP_AUDIT_D d
 		JOIN TB_EEP_EQP_M e ON e.EQP_SQ = d.EQP_SQ
 		LEFT JOIN TB_EEP_EQP_RENT_H r ON r.EQP_SQ = d.EQP_SQ AND r.OPEN_YN = 'Y'
