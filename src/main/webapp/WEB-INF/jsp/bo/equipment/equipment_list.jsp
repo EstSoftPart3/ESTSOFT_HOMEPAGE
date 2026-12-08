@@ -266,7 +266,7 @@
 		var k = purposeKey(r), top = k.replace(/\(.*$/, '');
 		return !!purposeChk[top] && (k === top || purposeChk[k] !== false);
 	}
-	var purposeOpen = {}; // 지금 2단계를 펼친 1단계
+	var purposeOpen = {}, purposeWas = {}; // 지금 2단계를 펼친 1단계, 지난번 그릴 때 1단계 켜짐
 	/** 1단계 고르기 + 2단계 고르기(직접 입력 포함). .value() 로 저장할 글자 */
 	function purposePicker(v) {
 		var p = purposeSplit(v), $w = $('<div class="d-flex flex-wrap" style="gap:4px;">');
@@ -341,23 +341,26 @@
 		var types = Object.keys(TYPE).concat(rows.map(function(r) { return r.TYPE_CD; })).filter(function(k, i, a) { return k && a.indexOf(k) === i && rows.some(function(r) { return r.TYPE_CD === k; }); });
 		types.forEach(function(k) { if (!(k in typeChk)) typeChk[k] = true; });
 		boChips('#typeChks', types.map(function(k) { return { k: k, name: TYPE[k] || k, n: inSt.filter(function(r) { return r.TYPE_CD === k; }).length }; }), typeChk, render);
-		// 12/8 사용자: 평소(1단계 전부 켬)엔 1단계만. 1단계를 골라 좁히면 켠 1단계 뒤에 2단계 칩을 전부 켠 채로 펼치고, 그 묶음은 줄을 바꾼다
+		// 12/8 사용자: 평소(1단계 전부 켬)엔 1단계만. 꺼져 있던 1단계를 켜면 그 2단계 칩을 전부 켠 채로 아래 줄에 펼친다
 		var tops = hrAllCodes('EQP_PURPOSE').map(function(c) { return { k: c.NM, subs: purposeSubs(c.CD).map(function(s) { return c.NM + '(' + s + ')'; }) }; }).concat({ k: '_NONE', subs: [] });
 		tops.forEach(function(t) { if (!(t.k in purposeChk)) purposeChk[t.k] = true; });
 		// 12/8 사용자: 1단계 줄은 고정, 2단계는 그 아래 따로 한 줄(켠 1단계 순서대로 「내부사용 › 서버」)
 		var allOn = tops.every(function(t) { return purposeChk[t.k]; }), pc = [], sc = [], open = {};
 		var topOf = function(r) { return purposeKey(r).replace(/\(.*$/, ''); };
 		tops.forEach(function(t) {
-			var show = !allOn && purposeChk[t.k] && t.subs.length;
+			// 12/8 사용자: 다른 칩을 끄기만 해서는 펼치지 않는다. 꺼져 있던 1단계를 켠 순간 펼치고, 켜져 있는 동안 유지
+			var show = !allOn && purposeChk[t.k] && t.subs.length && (purposeOpen[t.k] || purposeWas[t.k] === false);
 			// 새로 펼치거나 접힌 묶음의 2단계는 모두 켠다(접힌 채로 숨은 거르기가 남지 않게)
 			if (!show || !purposeOpen[t.k]) t.subs.forEach(function(s) { purposeChk[s] = true; });
 			pc.push({ k: t.k, name: t.k === '_NONE' ? '용도 없음' : t.k, n: inSt.filter(function(r) { return topOf(r) === t.k; }).length });
 			if (show) {
 				open[t.k] = true;
-				sc.push.apply(sc, t.subs.map(function(s) { return { k: s, name: t.k + ' › ' + s.replace(/^.*?\(|\)$/g, ''), n: inSt.filter(function(r) { return purposeKey(r) === s; }).length }; }));
+				// 건수 0 인 2단계는 숨긴다(켠 채로 두어 거르기에 영향 없음)
+				sc.push.apply(sc, t.subs.map(function(s) { return { k: s, name: t.k + ' › ' + s.replace(/^.*?\(|\)$/g, ''), n: inSt.filter(function(r) { return purposeKey(r) === s; }).length }; }).filter(function(c) { return c.n > 0; }));
 			}
 		});
 		purposeOpen = open;
+		tops.forEach(function(t) { purposeWas[t.k] = !!purposeChk[t.k]; });
 		boChips('#purposeChks', pc, purposeChk, render);
 		$('#purposeSubRow').toggle(!!sc.length); // flt-row 의 display 가 hidden 속성을 이겨서 style 로
 		if (sc.length) boChips('#purposeSubChks', sc, purposeChk, render); else $('#purposeSubChks').empty();
