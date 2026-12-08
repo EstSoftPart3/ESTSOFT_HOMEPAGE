@@ -81,9 +81,22 @@ public class BoEquipmentService {
 	public Map<String, Object> list() {
 		Map<String, Object> out = new HashMap<>();
 		out.put("list", mapper.selectEquipmentList());
-		out.put("staff", mapper.selectStaffOptions());
+		List<Map<String, Object>> staff = mapper.selectStaffOptions();
+		for (Map<String, Object> s : staff) s.put("GENDER", gender((String) s.remove("RRN_ENC")));	// 같은 이름 구분용, 주민번호는 내보내지 않음
+		out.put("staff", staff);
 		out.put("seal", mapper.selectSeal() != null);
 		return out;
+	}
+
+	/** 주민번호 7번째 자리: 홀수 남, 짝수 여. 없거나 풀리지 않으면 null */
+	static String gender(String stored) {
+		if (stored == null || stored.isEmpty()) return null;
+		try {
+			String d = (common.util.RrnCipher.isEncrypted(stored) ? common.util.RrnCipher.decrypt(stored) : stored).replaceAll("[^0-9]", "");
+			return d.length() < 7 ? null : (d.charAt(6) - '0') % 2 == 1 ? "남" : "여";
+		} catch (RuntimeException e) {
+			return null;
+		}
 	}
 
 	public Map<String, Object> card(Object eqpSq) {

@@ -227,7 +227,7 @@
 		});
 	}
 
-	function staffLabel(s) { return s.STAFF_NM + ' · ' + (s.DEPT_NM || s.ORG_NM || '소속 없음') + ' · #' + s.STAFF_SQ; }
+	function staffLabel(s) { return [s.STAFF_NM, s.GENDER, s.DEPT_NM || s.ORG_NM || '소속 없음', s.PHONE].filter(Boolean).join(' · ') + ' · #' + s.STAFF_SQ; }
 	function staffPicked() { var v = $('#rStaff').val(); return staff.filter(function(s) { return staffLabel(s) === v; })[0]; }
 	function have(r) { return r.STATUS_CD === 'RENT' || r.STATUS_CD === 'STOCK'; }
 	function needsReview(r) { return r.REVIEW_OPEN > 0 || r.REVIEW_NODATE > 0 || r.REVIEW_NOEND > 0; }

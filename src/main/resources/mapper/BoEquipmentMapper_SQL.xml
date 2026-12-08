@@ -30,7 +30,7 @@
 	</select>
 
 	<select id="selectStaffOptions" resultType="hashMap">
-		SELECT STAFF_SQ, STAFF_NM, DEPT_NM, ORG_NM, EMPLY_ID FROM TB_EEP_HR_STAFF_M WHERE STATUS_CD &lt;&gt; 'LEFT' ORDER BY STAFF_NM
+		SELECT STAFF_SQ, STAFF_NM, DEPT_NM, ORG_NM, EMPLY_ID, PHONE, RRN_ENC FROM TB_EEP_HR_STAFF_M WHERE STATUS_CD &lt;&gt; 'LEFT' ORDER BY STAFF_NM
 	</select>
 
 	<select id="selectActiveNos" parameterType="hashMap" resultType="string">
