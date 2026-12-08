@@ -328,9 +328,11 @@
 		paintBulk();
 	}
 
-	/** 보고서: 월 장비 전수조사 보고 양식(총 수량 → 보관중 위치별 정상·고장 → 대여수량 → 특이사항). 수량은 모니터·노트북만 */
+	/** 보고서: 월 장비 전수조사 보고 양식(총 수량 → 보관중 위치별 정상·고장 → 대여수량 → 특이사항). 수량은 이 회차에 있는 구분 전부 */
 	function report() {
-		var KINDS = [['MT', '모니터'], ['NB', '노트북']], short = function(no) { return String(no).replace(/^ESTSW[-_]EQPMNT[-_]/, ''); };
+		// 12/8 사용자: 모니터·노트북만이 아니라 이 회차에 있는 구분 전부(공통코드 순서)
+		var KINDS = Object.keys(TYPE).concat(rows.map(function(r) { return r.TYPE_CD; })).filter(function(k, i, a) { return k && a.indexOf(k) === i && rows.some(function(r) { return r.TYPE_CD === k; }); }).map(function(k) { return [k, TYPE[k] || k]; });
+		var short = function(no) { return String(no).replace(/^ESTSW[-_]EQPMNT[-_]/, ''); };
 		var ym = current.AUDIT_YM.split('-'), cnt = function(list, t) { return list.filter(function(r) { return r.TYPE_CD === t; }).length; };
 		var stock = rows.filter(function(r) { return r.STOCK_YN === 'Y'; }), rent = rows.filter(function(r) { return r.STOCK_YN !== 'Y'; });
 		var L = ['[' + ym[0] + '년 ' + Number(ym[1]) + '월 장비 전수조사 보고]', ''];
@@ -340,7 +342,7 @@
 		var locs = {};
 		stock.forEach(function(r) { var b = String(r.HOLDER_NM).replace(/\s*\(.*\)\s*$/, ''); (locs[b] = locs[b] || []).push(r); });
 		var order = Object.keys(locs).sort(function(a, b) { var p = function(x) { return x === '장비실' ? 0 : x === '교육실' ? 1 : 2; }; return p(a) - p(b) || a.localeCompare(b); });
-		var no = 0, tbl = []; // tbl: 보고서 표 [{ loc, v: [모니터 정상, 모니터 고장, 노트북 정상, 노트북 고장] }]
+		var no = 0, tbl = []; // tbl: 보고서 표 [{ loc, v: [구분마다 정상, 고장 …] }]
 		order.forEach(function(loc) {
 			var lines = [], v = [];
 			KINDS.forEach(function(k) {
@@ -364,40 +366,54 @@
 			else { T.push('- ' + g[1] + ' :'); is[g[0]].forEach(function(r) { T.push('  · ' + line(r)); }); }
 		});
 		if (none) T.push('※ 미응답 ' + none + '대' + (current.STATUS_CD === 'OPEN' ? '(진행 중)' : ''));
-		return { title: L[0].replace(/[\[\]]/g, ''), issues: is, none: none, tbl: tbl, short: short,
+		return { title: L[0].replace(/[\[\]]/g, ''), issues: is, none: none, tbl: tbl, short: short, kinds: KINDS,
 			tot: KINDS.map(function(k) { return cnt(rows, k[0]); }), rent: KINDS.map(function(k) { return cnt(rent, k[0]); }), stockN: KINDS.reduce(function(s, k) { return s + cnt(stock, k[0]); }, 0),
 			text: result + '\n' + T.join('\n') };
 	}
 
-	/** 보고서 문서 모델: 화면·인쇄·PDF 가 같은 모델을 그린다. 칸은 글자 또는 { t, bad } */
+	/** 보고서 문서 모델: 화면·인쇄·PDF·엑셀이 같은 모델을 쓴다(PDF 는 모양만 따로). 칸은 글자 또는 { t, bad, muted }. chart: 종류별 [이름, 대여, 보관 정상, 보관 고장] */
 	function reportModel() {
-		var rp = report(), checks = rows.map(function(r) { return (r.CHECK_DT || '').substring(0, 10); }).filter(Boolean).sort();
+		var rp = report(), K = rp.kinds, checks = rows.map(function(r) { return (r.CHECK_DT || '').substring(0, 10); }).filter(Boolean).sort();
 		var bad = function(n) { return n ? { t: String(n), bad: true } : '0'; };
-		var sum = [0, 0, 0, 0];
-		var stockRows = rp.tbl.map(function(x) { x.v.forEach(function(n, i) { sum[i] += n; }); return [x.loc, String(x.v[0]), bad(x.v[1]), String(x.v[2]), bad(x.v[3]), String(x.v.reduce(function(a, b) { return a + b; }, 0))]; });
-		if (stockRows.length) stockRows.push({ sum: true, cells: ['합계', String(sum[0]), bad(sum[1]), String(sum[2]), bad(sum[3]), String(sum.reduce(function(a, b) { return a + b; }, 0))] });
+		var isBad = function(r) { return r.RESULT_CD === 'BAD' || r.RESULT_CD === 'LOST'; };
+		var ok = function(i) { return rp.tbl.reduce(function(s, x) { return s + x.v[2 * i]; }, 0); }, broken = function(i) { return rp.tbl.reduce(function(s, x) { return s + x.v[2 * i + 1]; }, 0); };
+		// 1. 종류별: 전체·대여·보관 정상·보관 고장·이상·분실
+		var tot = [0, 0, 0, 0, 0], chart = [];
+		var kindRows = K.map(function(k, i) {
+			var v = [rp.tot[i], rp.rent[i], ok(i), broken(i), rows.filter(function(r) { return r.TYPE_CD === k[0] && isBad(r); }).length];
+			v.forEach(function(n, j) { tot[j] += n; });
+			chart.push([k[1], v[1], v[2], v[3]]);
+			return [k[1], String(v[0]), String(v[1]), String(v[2]), bad(v[3]), bad(v[4])];
+		});
+		kindRows.push({ sum: true, cells: ['합계', String(tot[0]), String(tot[1]), String(tot[2]), bad(tot[3]), bad(tot[4])] });
+		// 2. 보관 위치별: 칸마다 수량, 고장이 있으면 「6 (고장 3)」
+		var colSum = K.map(function() { return [0, 0]; });
+		var cell = function(o, b) { return o + b === 0 ? { t: '-', muted: true } : b ? { t: (o + b) + ' (고장 ' + b + ')', bad: true } : String(o); };
+		var stockRows = rp.tbl.map(function(x) {
+			return [x.loc].concat(K.map(function(k, i) { colSum[i][0] += x.v[2 * i]; colSum[i][1] += x.v[2 * i + 1]; return cell(x.v[2 * i], x.v[2 * i + 1]); }), String(x.v.reduce(function(a, b) { return a + b; }, 0)));
+		});
+		if (stockRows.length) stockRows.push({ sum: true, cells: ['합계'].concat(colSum.map(function(c) { return cell(c[0], c[1]); }), String(rp.stockN)) });
 		var issueRows = [];
 		[['stock', '보관중'], ['rent', '대여중']].forEach(function(g) {
 			var list = rp.issues[g[0]];
 			if (!list.length) issueRows.push([g[1], '-', '-', '-', { t: '한 달간 특이사항 없음', muted: true }]);
 			list.forEach(function(r) { issueRows.push([g[1], rp.short(r.EQP_NO) + ' ' + (TYPE[r.TYPE_CD] || ''), r.HOLDER_NM || '', r.RESULT_CD === 'OK' ? '확인' : { t: RESULT[r.RESULT_CD], bad: true }, r.NOTE || '']); });
 		});
-		var badN = rows.filter(function(r) { return r.RESULT_CD === 'BAD' || r.RESULT_CD === 'LOST'; }).length;
-		var foot = ['※ 수량은 이 회차 조사 대상 기준입니다(영구 대여 등 조사 제외 장비 빼고, 모니터·노트북만).'];
+		var foot = ['※ 수량은 이 회차 조사 대상 기준입니다(영구 대여 등 조사 제외 장비는 빠짐).', '※ 보관 고장: 보관 위치에 「고장」이 붙었거나 이번 결과가 이상인 장비.'];
 		if (rp.none) foot.push('※ 미응답 ' + rp.none + '대' + (current.STATUS_CD === 'OPEN' ? '(진행 중)' : ''));
 		return {
 			title: rp.title,
 			meta: ['조사 대상 ' + rows.length + '대', checks.length ? '확인 ' + checks[0] + (checks[0] !== checks[checks.length - 1] ? ' ~ ' + checks[checks.length - 1] : '') : '확인 전', current.CLOSE_DT ? '마감 ' + current.CLOSE_DT : '진행 중'],
-			cards: [['모니터', String(rp.tot[0])], ['노트북', String(rp.tot[1])], ['대여 / 보관', (rp.rent[0] + rp.rent[1]) + ' / ' + rp.stockN], ['이상 · 분실', String(badN), badN > 0]],
+			cards: [['전체 장비', String(rows.length)], ['대여', String(tot[1])], ['보관', String(rp.stockN)], ['이상 · 분실', String(tot[4]), tot[4] > 0]],
+			chart: chart,
 			sections: [
-				{ title: '1. 보관 현황', head: ['위치', '모니터 정상', '모니터 고장', '노트북 정상', '노트북 고장', '계'], rows: stockRows.length ? stockRows : [['보관 장비 없음', '-', '-', '-', '-', '0']], left: [0] },
-				{ title: '2. 대여 현황', head: ['구분', '모니터', '노트북', '계'], rows: [['대여', String(rp.rent[0]), String(rp.rent[1]), String(rp.rent[0] + rp.rent[1])]], left: [] },
-				{ title: '3. 장비 특이사항', head: ['구분', '장비', '사용자·위치', '결과', '내용'], rows: issueRows, left: [4], widths: [1, 1.4, 1.4, 0.8, 3] }
+				{ title: '1. 종류별 현황', head: ['구분', '전체', '대여', '보관 정상', '보관 고장', '이상·분실'], rows: kindRows, left: [0] },
+				{ title: '2. 보관 위치별', head: ['위치'].concat(K.map(function(k) { return k[1]; }), '계'), rows: stockRows.length ? stockRows : [['보관 장비 없음'].concat(K.map(function() { return '-'; }), '0')], left: [0], widths: [1.4].concat(K.map(function() { return 1; }), 0.7) },
+				{ title: '3. 장비 특이사항', head: ['구분', '장비', '사용자·위치', '결과', '내용'], rows: issueRows, left: [4], widths: [0.9, 1.3, 1.8, 0.7, 3] }
 			],
 			foot: foot
 		};
 	}
-
 	function renderReport() {
 		var m = reportModel(), $d = $('#repDoc').empty();
 		var cell = function(tag, c, left) { var o = typeof c === 'object' ? c : { t: c }; return $('<' + tag + '>').text(o.t).toggleClass('l', !!left).toggleClass('bad', !!o.bad).toggleClass('muted', !!o.muted); };
@@ -456,10 +472,10 @@
 		return $c;
 	}
 
-	/** 공통 엑셀(xlDrive.grid): 1 조사 목록(보관·대여 묶음, 결과 색) 2 요약(보관 위치별·대여, 소계·합계) */
+	/** 공통 엑셀(xlDrive.grid): 조사 목록(보관·대여 묶음, 결과 색) + 보고서 표마다 시트(종류별·보관 위치별·특이사항) */
 	function downloadXl() {
 		if (!current) return;
-		var rp = report(), m = reportModel(), LOOK = { BAD: { bg: '#fde2e2', fg: '#b91c1c', b: true }, LOST: { bg: '#fde2e2', fg: '#b91c1c', b: true }, NONE: { fg: '#b45309' } };
+		var m = reportModel(), LOOK = { BAD: { bg: '#fde2e2', fg: '#b91c1c', b: true }, LOST: { bg: '#fde2e2', fg: '#b91c1c', b: true }, NONE: { fg: '#b45309' } };
 		var list = [];
 		[['Y', '보관중'], ['N', '대여중']].forEach(function(g) {
 			var rs = rows.filter(function(r) { return (r.STOCK_YN === 'Y' ? 'Y' : 'N') === g[0]; })
@@ -472,15 +488,17 @@
 					r.RESPONSE_CD ? r.CHECKER_NM || '' : '', (r.CHECK_DT || '').substring(0, 16), r.NOTE || '', Number(r.MEMO_CNT) || 0]);
 			});
 		});
-		var red = function(n) { return n ? { v: n, fg: '#b91c1c', b: true } : 0; };
-		var sum = [];
-		rp.tbl.forEach(function(x) { sum.push(['보관', x.loc, x.v[0], red(x.v[1]), x.v[2], red(x.v[3]), x.v[0] + x.v[1] + x.v[2] + x.v[3]]); });
-		if (sum.length) { sum.unshift({ grp: '보관 현황' }); sum.push({ sub: '보관 소계' }); }
-		sum.push({ grp: '대여 현황' }, ['대여', '대여 중', rp.rent[0], '', rp.rent[1], '', rp.rent[0] + rp.rent[1]], { sub: '대여 소계' });
+		// 보고서 표(종류별·보관 위치별·특이사항)를 시트로. 숫자 글자는 숫자 칸, 이상·고장은 빨강, 합계 줄은 굵게
+		var xc = function(c, sum) {
+			var o = typeof c === 'object' ? c : { t: c }, v = /^\d+$/.test(o.t) ? Number(o.t) : o.t;
+			return o.bad ? { v: v, fg: '#b91c1c', b: true } : sum ? { v: v, b: true } : o.muted ? { v: v, fg: '#888888' } : v;
+		};
+		var secs = m.sections.map(function(s) {
+			return { name: s.title.replace(/^\d+\.\s*/, ''), title: m.title + ' · ' + s.title.replace(/^\d+\.\s*/, ''), head: s.head, rows: s.rows.map(function(r) { var cs = r.cells || r; return cs.map(function(c) { return xc(c, !!r.sum); }); }) };
+		});
 		xlDrive.grid([
-			{ name: '조사 목록', title: m.title + '  (' + m.meta.join(' · ') + ')', head: ['사용자·위치', '장비번호', '구분', '모델', '결과', '확인자', '확인일시', '응답 메모', '장비 메모'], rows: list, freeze: 2 },
-			{ name: '요약', title: m.title + '  ' + m.cards.map(function(c) { return c[0] + ' ' + c[1]; }).join(' · '), head: ['구분', '위치', '모니터 정상', '모니터 고장', '노트북 정상', '노트북 고장', '계'], rows: sum, sum: [2, 3, 4, 5, 6] }
-		], m.title).then(function(b) { xlDrive.save(b, m.title); }).catch(function() { bootbox.alert('엑셀을 만들지 못했습니다. 다시 로그인한 뒤 해 주세요.'); });
+			{ name: '조사 목록', title: m.title + '  (' + m.meta.join(' · ') + ')', head: ['사용자·위치', '장비번호', '구분', '모델', '결과', '확인자', '확인일시', '응답 메모', '장비 메모'], rows: list, freeze: 2 }
+		].concat(secs), m.title).then(function(b) { xlDrive.save(b, m.title); }).catch(function() { bootbox.alert('엑셀을 만들지 못했습니다. 다시 로그인한 뒤 해 주세요.'); });
 	}
 	</script>
 </body>
