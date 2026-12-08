@@ -43,6 +43,12 @@ public final class GridExcel {
 	private GridExcel() {
 	}
 
+	/** 시스템이 엑셀에 남기는 메모 머리(12/8 사용자): 사람 메모와 구분되게 「[시스템 12/8] 내용」 */
+	public static String sysNote(String text) {
+		java.time.LocalDate d = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+		return "[시스템 " + d.getMonthValue() + "/" + d.getDayOfMonth() + "] " + text;
+	}
+
 	@SuppressWarnings("unchecked")
 	public static byte[] build(String json) {
 		List<Map<String, Object>> sheets;
@@ -139,7 +145,8 @@ public final class GridExcel {
 							ClientAnchor a = wb.getCreationHelper().createClientAnchor();
 							a.setCol1(i + 1); a.setCol2(i + 4); a.setRow1(r - 1); a.setRow2(r + 2);
 							Comment cm = dr.createCellComment(a);
-							cm.setString(wb.getCreationHelper().createRichTextString(str(note)));
+							cm.setString(wb.getCreationHelper().createRichTextString(sysNote(str(note))));
+							cm.setAuthor("시스템");
 							xr.getCell(i).setCellComment(cm);
 						}
 					}

@@ -537,7 +537,7 @@
 			var r = res.result, won = function(v) { return v === null || v === undefined ? '(빈칸)' : dpWon(v); };
 			var tbl = function(head, list, cell) { return list.length ? $('<table class="table table-sm table-bordered small mb-2">').append($('<tr>').append(head.map(function(h) { return $('<th>').text(h); })), list.map(function(x) { return $('<tr>').append(cell(x).map(function(v) { return $('<td>').text(v); })); })) : $('<div class="small text-muted mb-2">').text('없음'); };
 			var $m = $('<div>').append(
-				$('<p class="mb-2">').html('시트 <b></b> 의 공제 칸 <b>' + r.CHANGES.length + '칸</b>을 바꿉니다. 다른 칸·수식·서식은 그대로이고, 원본 파일은 저장하지 않아요.').find('b').first().text(r.SHEET).end().end(),
+				$('<p class="mb-2">').html('시트 <b></b> 의 공제 칸 <b>' + r.CHANGES.length + '칸</b>을 바꿉니다. 다른 칸·수식·서식은 그대로이고, 원본 파일은 저장하지 않아요.<br><span class="small text-muted">바뀐 칸에는 「[시스템 날짜] 지금 → 넣은 값」 메모를 남겨요. 사람이 쓴 메모가 있으면 그대로 두고 아래에 덧붙여요.</span>').find('b').first().text(r.SHEET).end().end(),
 				$('<div class="font-weight-bold small">').text('바뀌는 칸'), $('<div style="max-height:40vh;overflow:auto">').append(tbl(['행', '이름', '칸', '지금', '넣을 값'], r.CHANGES, function(x) { return [x.ROW, x.NAME, x.COL, won(x.OLD), won(x.NEW)]; })),
 				$('<div class="font-weight-bold small text-danger">').text('원본에만 있는 줄(시스템 짝 없음 — 그대로 둠)'), tbl(['행', '이름', '투입일'], r.UNMATCHED, function(x) { return [x.ROW, x.NAME, x.START]; }),
 				$('<div class="font-weight-bold small text-danger">').text('시스템에만 있는 사람(원본에 줄 없음 — 안 넣음)'), tbl(['이름', '투입일'], r.SYS_ONLY, function(x) { return [x.NAME, x.START]; }),

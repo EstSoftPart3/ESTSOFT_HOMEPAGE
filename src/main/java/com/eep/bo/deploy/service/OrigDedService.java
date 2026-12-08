@@ -48,6 +48,7 @@ public class OrigDedService {
 		public String sheet;
 		public List<Map<String, Object>> changes = new ArrayList<>(), unmatched = new ArrayList<>(), formulas = new ArrayList<>(), sysOnly = new ArrayList<>();
 		public Map<String, Long> writes = new LinkedHashMap<>(); // A1 주소 → 값
+		public Map<String, String> notes = new LinkedHashMap<>(); // A1 주소 → 시스템 메모(지금 → 넣은 값)
 	}
 
 	public Result plan(byte[] file, String ym, List<SysRow> sys) throws IOException {
@@ -97,6 +98,7 @@ public class OrigDedService {
 					if (blank && nv == 0) continue; // 빈 칸은 0 이면 그대로 빈 칸
 					if (!blank && old == nv) continue;
 					res.writes.put(ref, nv);
+					res.notes.put(ref, com.eep.bo.my.GridExcel.sysNote((blank ? "빈칸" : String.format("%,d", old)) + " → " + String.format("%,d", nv)));
 					res.changes.add(map("ROW", r + 1, "NAME", name, "COL", head(df, s, headRow, dedCol + k), "OLD", blank ? null : old, "NEW", nv));
 				}
 			}
@@ -120,6 +122,7 @@ public class OrigDedService {
 		String xml = new String(parts.get(sheetPath), StandardCharsets.UTF_8);
 		for (Map.Entry<String, Long> w : res.writes.entrySet()) xml = setCell(xml, w.getKey(), w.getValue());
 		parts.put(sheetPath, xml.getBytes(StandardCharsets.UTF_8));
+		if (!res.notes.isEmpty()) XlsxNotes.write(parts, sheetPath, res.notes);
 		String wbx = new String(parts.get("xl/workbook.xml"), StandardCharsets.UTF_8);
 		Matcher cp = Pattern.compile("<calcPr\\b[^>]*?/?>").matcher(wbx);
 		if (cp.find()) {
