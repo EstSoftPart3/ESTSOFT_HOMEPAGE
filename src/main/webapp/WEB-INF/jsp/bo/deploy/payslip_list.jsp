@@ -254,7 +254,7 @@
 	// 체크 칩: 고용형태 [키, 이름, 형태들] + 발송 상태
 	var TYPES = [['REGULAR', '정규', ['REGULAR']], ['PROBATION', '수습', ['PROBATION']], ['SPECIAL', '특고프리', ['SPECIAL']], ['FREE', '일반프리', ['FREE', 'FEE_FREE']],['BIZ', '사업자·기타', ['BIZ', 'EMP_INS', 'ETC']], ['EXTERNAL', '외부업체', ['EXTERNAL']]];
 	var SENT = [['NONE', '미발송'], ['OK', '보냄'], ['FAIL', '실패']];
-	var ym = moment().subtract(1, 'months').format('YYYY-MM'), rows = [], monthClosed = false, ready = false, secretViewer = false, checked = { _SECRET: false }, picked = {}, sortKey = 'STAFF_NM', sortDir = 1;
+	var ym = moment().subtract(1, 'months').format('YYYY-MM'), rows = [], monthClosed = false, ready = false, secretViewer = false, checked = { _SECRET: false }, picked = {}, sortKey = 'JOIN_DT', sortDir = 1; // 12/8 사용자: 기본 = 칩 순서 → 입사일 → 이름
 	var conf = null, confTab = 'account', oEditors = [], editorReady = false, pvTimer = null, sending = false;
 	TYPES.concat(SENT).forEach(function(c) { checked[c[0]] = true; });
 	// 급여관리 화면의 탭으로 열릴 때: ?embed=1&page=slip|tax&ym=YYYY-MM
@@ -580,7 +580,8 @@
 			var x = SORT[sortKey] ? SORT[sortKey](a) : a[sortKey], y = SORT[sortKey] ? SORT[sortKey](b) : b[sortKey];
 			x = x === undefined || x === null ? '' : x; y = y === undefined || y === null ? '' : y;
 			// 형태 칩, 그다음 발송 상태 칩 순서대로 묶는다(끌어 바꾼 순서, 안 바꿨으면 기본 칩 순서)
-			return (b.SECRET ? 1 : 0) - (a.SECRET ? 1 : 0) || boChipRank('#chks', chipOf(typesOf(a)[0])) - boChipRank('#chks', chipOf(typesOf(b)[0])) || boChipRank('#sentChks', sentOf(a)) - boChipRank('#sentChks', sentOf(b)) || sortDir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true }));
+			return (b.SECRET ? 1 : 0) - (a.SECRET ? 1 : 0) || boChipRank('#chks', chipOf(typesOf(a)[0])) - boChipRank('#chks', chipOf(typesOf(b)[0])) || boChipRank('#sentChks', sentOf(a)) - boChipRank('#sentChks', sentOf(b)) || sortDir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true }))
+				|| String(a.JOIN_DT || '').localeCompare(String(b.JOIN_DT || '')) || String(a.STAFF_NM || '').localeCompare(String(b.STAFF_NM || ''), 'ko');
 		});
 	}
 	function pickedRows() { return rows.filter(function(r) { return picked[r.STAFF_SQ] && visible(r); }); }
