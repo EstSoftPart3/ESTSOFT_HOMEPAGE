@@ -23,7 +23,12 @@ body { margin: 0; background: #eef1f4; color: #212529; font: 15px/1.6 "Malgun Go
 .card { background: #fff; border-radius: 0 0 10px 10px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .msg { background: #fff; border-radius: 10px; padding: 28px 18px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .msg b { display: block; font-size: 18px; margin-bottom: 6px; }
-.eq { border: 1px solid #dee2e6; border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
+.eq { border: 1px solid #dee2e6; border-radius: 8px; padding: 10px 12px; margin-top: 8px; background: #fff; }
+/* 12/8 사용자: 장비 구분별 영역 */
+.grp { margin-top: 14px; background: #f4f7f9; border: 1px solid #e1e7ec; border-radius: 10px; padding: 10px 10px 12px; }
+.grp-h { display: flex; justify-content: space-between; align-items: center; font-weight: 700; color: #0a4a78; padding: 0 2px; }
+.grp-h span { font-weight: 400; font-size: 12px; color: #6c757d; }
+.memo { border: 0; background: none; color: #0b6e8a; font: inherit; font-size: 12px; padding: 4px 0 0; cursor: pointer; text-decoration: underline; }
 .eq.bad { border-color: #e8a0a0; }
 .eq .sub { color: #6c757d; font-size: 12px; }
 .eq .eq-no { color: #212529; font-size: 13.5px; font-weight: 700; letter-spacing: .2px; }
@@ -71,10 +76,17 @@ textarea { width: 100%; min-height: 60px; margin-top: 8px; font: inherit; font-s
 	card.appendChild(el('div', null, (view.name || '') + ' 님이 빌려 간 장비 ' + rows.length + '대입니다. 장비마다 상태를 고르고 제출해 주세요.'));
 	if (view.submitted) card.appendChild(el('div', 'info', view.submitted + ' 에 제출했습니다. 마감 전까지 고쳐서 다시 제출할 수 있습니다.'));
 
+	// 12/8 사용자: 장비 구분별로 영역을 나눈다(줄은 구분 순서로 온다). 머리에 구분·대수·고른 수
+	var grp = null, grpOf = {};
 	rows.forEach(function(r) {
+		if (!grp || grp.cd !== r.TYPE_CD) {
+			grp = el('div', 'grp'); grp.cd = r.TYPE_CD; grp.list = [];
+			var h = el('div', 'grp-h'); h.appendChild(document.createTextNode(types[r.TYPE_CD] || r.TYPE_CD || '기타')); grp.cnt = el('span'); h.appendChild(grp.cnt); grp.appendChild(h);
+			card.appendChild(grp);
+		}
+		grp.list.push(r); grpOf[r.EQP_SQ] = grp;
 		var p = pick[r.EQP_SQ], box = el('div', 'eq');
-		box.appendChild(el('b', null, (types[r.TYPE_CD] || r.TYPE_CD || '') + ' '));
-		box.appendChild(document.createTextNode([r.BRAND_NM, r.MODEL_NM].filter(Boolean).join(' ')));
+		box.appendChild(el('b', null, [r.BRAND_NM, r.MODEL_NM].filter(Boolean).join(' ') || (types[r.TYPE_CD] || r.TYPE_CD || '')));
 		// 12/8 사용자: 사내관리번호(장비에 붙은 라벨)를 굵게 강조
 		var no = el('div', 'sub'); no.appendChild(el('b', 'eq-no', r.EQP_NO)); if (r.START_DT) no.appendChild(document.createTextNode(' · 대여 ' + r.START_DT)); box.appendChild(no);
 		// 12/8 사용자: 어디에 쓰는지(용도 2단계, 예: 내부사용(서버))도 보이게. 틀리면 특이사항에 적는다
@@ -87,12 +99,17 @@ textarea { width: 100%; min-height: 60px; margin-top: 8px; font: inherit; font-s
 			b.onclick = function() { p.RESULT_CD = k; paint(); };
 			opts.appendChild(b);
 		});
-		box.appendChild(opts); box.appendChild(note);
+		// 12/8 사용자: 「이상 없음」이면 특이사항 칸을 접는다(버튼은 그대로, 문제 있음·분실로 바꾸면 다시 열림). 적을 게 있으면 「＋ 특이사항 적기」
+		var memo = el('button', 'memo', '＋ 특이사항 적기'); memo.type = 'button';
+		memo.onclick = function() { box.memoOpen = true; paint(); note.focus(); };
+		box.appendChild(opts); box.appendChild(note); box.appendChild(memo);
 		box.paint = function() {
 			Array.prototype.forEach.call(opts.children, function(b) { b.setAttribute('aria-pressed', b.className === p.RESULT_CD); });
 			box.className = 'eq' + (p.RESULT_CD && p.RESULT_CD !== 'OK' ? ' bad' : '');
+			var fold = p.RESULT_CD === 'OK' && !box.memoOpen && !p.NOTE.trim();
+			note.hidden = fold; memo.hidden = !fold;
 		};
-		card.appendChild(box);
+		grp.appendChild(box);
 	});
 	card.appendChild(el('div', 'note', '목록에 없는 장비를 갖고 있거나 이미 반납한 장비가 보이면 그 장비의 특이사항에 적어 주세요. 이 링크는 본인만 사용해 주세요.'));
 
@@ -107,6 +124,7 @@ textarea { width: 100%; min-height: 60px; margin-top: 8px; font: inherit; font-s
 	}
 	function paint() {
 		Array.prototype.forEach.call(card.querySelectorAll('.eq'), function(b) { b.paint(); });
+		Array.prototype.forEach.call(card.querySelectorAll('.grp'), function(g) { var done = g.list.filter(function(r) { return pick[r.EQP_SQ].RESULT_CD; }).length; g.cnt.textContent = g.list.length + '대 · 고름 ' + done + '/' + g.list.length; });
 		var why = problem(); left.textContent = why; send.disabled = !!why;
 	}
 	paint();
