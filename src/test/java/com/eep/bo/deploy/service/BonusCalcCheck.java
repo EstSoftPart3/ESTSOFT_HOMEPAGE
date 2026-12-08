@@ -38,6 +38,11 @@ public class BonusCalcCheck {
 		same(p.get("2:6").get("WHY"), "퇴직", "퇴사로 못 채움");
 		same(p.get("2:6").get("YM"), "", "못 채우면 지급월 없음");
 		same(p.get("1:0").get("RECIPIENT_SQ"), 9, "받는 사람은 추천인");
+		// 12/8 엑셀 규칙: 채운 기간 마지막 날이 든 달 + 익월(취업축하)·익익월(연차수당)
+		same(BonusCalc.payYm(LocalDate.parse("2026-10-01"), 3, "FULL", "NEXT"), "2026-10", "7/1 입사 취업축하 10월");
+		same(BonusCalc.payYm(LocalDate.parse("2026-10-01"), 3, "FULL", "NEXT2"), "2026-11", "7/1 입사 연차수당 11월");
+		same(BonusCalc.payYm(LocalDate.parse("2026-10-20"), 3, "FULL", "NEXT2"), "2026-12", "7/20 입사 연차수당 12월");
+		same(BonusCalc.payYm(LocalDate.parse("2026-04-10"), 3, "FULL", "NEXT2"), "2026-06", "1/10~4/9 → 6월분");
 		// 회차 조정: 2의 6개월(퇴직으로 못 채움)을 금액·달 지정, 추가 회차 하나
 		List<Map<String, Object>> adjs = Arrays.asList(map("BONUS_SQ", 6, "STAFF_SQ", 2, "MONTHS", 6, "AMT", 50000L, "YM", "2027-03", "REASON", "메모"),
 				map("BONUS_SQ", 6, "STAFF_SQ", 2, "MONTHS", 200, "AMT", 70000L, "YM", "2027-06", "REASON", "나머지"));

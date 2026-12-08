@@ -79,7 +79,7 @@
 							<div class="form-group col-md-4"><label for="bBase">기준일</label>
 								<select id="bBase" class="form-control form-control-sm"></select></div>
 							<div class="form-group col-md-4"><label for="bWhen">지급 시점</label>
-								<select id="bWhen" class="form-control form-control-sm"><option value="NEXT">채운 다음 달 급여</option><option value="SAME">채운 달 급여</option></select></div>
+								<select id="bWhen" class="form-control form-control-sm"><option value="NEXT">채운 다음 달 급여(익월)</option><option value="NEXT2">채운 다다음 달 급여(익익월)</option><option value="SAME">채운 달 급여</option></select></div>
 							<div class="form-group col-md-12 d-flex align-items-end" style="gap:14px">
 								<div class="custom-control custom-switch"><input type="checkbox" class="custom-control-input" id="bUse"><label class="custom-control-label" for="bUse">사용</label></div>
 								<div class="form-check" id="bPerBox"><input type="checkbox" class="form-check-input" id="bPer"><label class="form-check-label" for="bPer">사람마다 금액</label></div>
@@ -170,7 +170,7 @@
 			// 12/4 사용자: 회차가 여러 개인 항목(인재추천·연차수당 …)은 지급 한 건마다 한 줄 — 항목 공통 칸은 rowspan 으로 묶음
 			var st = dpSteps(b.STEPS), split = st.length > 1 && !(b.KIND_CD === 'REPEAT' && b.CYCLE_M), rs = split ? st.length : 1;
 			var nameTd = function(i) { return $('<td>').append($('<b>').text(b.BONUS_NM), split ? $('<span class="small text-muted ml-1">').text((i + 1) + '회차') : ''); };
-			var ruleTd = function(i) { return $('<td>').text(split ? dpStepText(st[i]) + (b.PAY_WHEN === 'SAME' ? ' (채운 달 지급)' : '') : dpBonusRuleText(b)); };
+			var ruleTd = function(i) { return $('<td>').text(split ? dpStepText(st[i]) + (b.PAY_WHEN === 'SAME' ? ' (채운 달 지급)' : b.PAY_WHEN === 'NEXT2' ? ' (익익월 지급)' : '') : dpBonusRuleText(b)); };
 			var $tr = $('<tr>').toggleClass('text-muted', !on).append($('<td>').append($sw)).append(nameTd(0))
 				.append($('<td>').text(k === 'REFERRER' ? '인재추천 · 틀 ' + (b.GROUP_NM || '기본') : dpBonusGroup(b)))
 				.append($('<td>').append($('<span class="bn-chip">').addClass(k === 'REPEAT' ? 'rep' : k === 'REFERRER' ? 'ref' : '').text(dpBonusKindText(b))))
@@ -294,7 +294,7 @@
 		$('#bGroupSel').val(b ? tabOf(b) : preset || (KTAB !== 'ALL' ? KTAB : groupOpts()[0]));
 		$('#bGroup').val(b && kindOf(b) === 'REFERRER' ? b.GROUP_NM || '' : '');
 		$('#bBase').val(b ? b.BASE_CD : 'JOIN');
-		$('#bWhen').val(b && b.PAY_WHEN === 'SAME' ? 'SAME' : 'NEXT');
+		$('#bWhen').val(b && (b.PAY_WHEN === 'SAME' || b.PAY_WHEN === 'NEXT2') ? b.PAY_WHEN : 'NEXT');
 		$('#bUse').prop('checked', b ? b.USE_YN === 'Y' : true);
 		$('#bPer').prop('checked', !!b && b.PER_AMT_YN === 'Y');
 		$('#bRepMode').val(b && b.KIND_CD === 'REPEAT' && !b.CYCLE_M ? 'LIST' : 'CYCLE');

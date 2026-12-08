@@ -61,6 +61,11 @@ public class PayBonusItemService {
 		return out;
 	}
 
+	/** 끝 달이 있는 줄 전부(규칙 상여와 겹치는지 볼 때) */
+	public List<Map<String, Object>> dated() {
+		return jdbc.queryForList("SELECT " + COLS + " FROM TB_EEP_PAY_BONUS_R WHERE END_YM IS NOT NULL");
+	}
+
 	/** 한 사람의 줄 전부(최근 시작 먼저) */
 	public List<Map<String, Object>> list(int staffSq) {
 		return jdbc.queryForList("SELECT " + COLS + " FROM TB_EEP_PAY_BONUS_R WHERE STAFF_SQ = ? ORDER BY START_YM DESC, ITEM_SQ DESC", staffSq);

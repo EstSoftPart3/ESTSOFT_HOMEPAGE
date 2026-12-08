@@ -646,7 +646,29 @@ public class BoPayrollService {
 	static final String DECIDE_FROM = "2026-12";
 
 	private List<Map<String, Object>> plans(List<Map<String, Object>> deploys) {
-		List<Map<String, Object>> out = BonusCalc.plans(mapper.selectBonusList(), mapper.selectBonusApplies(), deploys, mapper.selectBonusStops(), mapper.selectBonusAdjs(), LocalDate.now());
+		List<Map<String, Object>> bonuses = mapper.selectBonusList();
+		List<Map<String, Object>> out = BonusCalc.plans(bonuses, mapper.selectBonusApplies(), deploys, mapper.selectBonusStops(), mapper.selectBonusAdjs(), LocalDate.now());
+		// 12/8: 같은 달에 같은 이름의 상여 줄을 사람이 넣어 뒀으면(급여관리 엑셀에서 옮긴 연차수당 등) 그 줄로 준 것 — 규칙 회차는 지급완료로 두고 합계에 다시 넣지 않는다
+		Map<String, String> names = new HashMap<>();
+		bonuses.forEach(b -> names.put(str(b.get("BONUS_SQ")), str(b.get("BONUS_NM"))));
+		Map<String, String> items = new HashMap<>();
+		for (Map<String, Object> i : bonusItems.dated()) {
+			for (YearMonth m = YearMonth.parse(str(i.get("START_YM"))), e = YearMonth.parse(str(i.get("END_YM"))); !m.isAfter(e); m = m.plusMonths(1)) {
+				items.merge(i.get("STAFF_SQ") + ":" + m, str(i.get("KIND_NM")), (x, y) -> x + "," + y);
+			}
+		}
+		for (Map<String, Object> p : out) {
+			String nm = names.getOrDefault(str(p.get("BONUS_SQ")), ""), got = items.get(p.get("RECIPIENT_SQ") + ":" + p.get("YM"));
+			if (got == null || Boolean.TRUE.equals(p.get("REFERRAL")) || Boolean.TRUE.equals(p.get("STOP"))) continue;
+			for (String k : got.split(",")) {
+				if (k.length() >= 3 && (nm.contains(k) || k.contains(nm))) {
+					p.put("ADJ_REASON", BoBonusService.PAID_NOTE + " · 상여 줄(" + k + ")로 지급");
+					p.put("OK", false);
+					p.put("ITEM_PAID", true);
+					break;
+				}
+			}
+		}
 		for (Map<String, Object> p : out) {
 			String ym = str(p.get("YM"));
 			if (ym.compareTo(DECIDE_FROM) < 0 || Boolean.TRUE.equals(p.get("STOP")) || str(p.get("ADJ_REASON")).startsWith(BoBonusService.PAID_NOTE)) {

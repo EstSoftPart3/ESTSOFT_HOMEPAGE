@@ -92,6 +92,7 @@ public final class BonusCalc {
 			boolean referral = "REFERRER".equals(b == null ? null : b.get("TARGET_CD"));
 			Object recipient = referral ? a.get("REFERRER_SQ") : a.get("STAFF_SQ");
 			LocalDate base = b == null || ds == null ? null : base(str(b.get("BASE_CD")), ds);
+			if (base != null && PayCalc.date(a.get("BASE_DT")) != null) base = PayCalc.date(a.get("BASE_DT")); // 이 사람만 기준일(재투입·복직 뒤 다시 세기)
 			if (base == null || recipient == null || str(recipient).isEmpty()) {
 				continue;
 			}
@@ -141,7 +142,7 @@ public final class BonusCalc {
 				}
 				// 사람별 금액: 「사람마다 금액」을 허용했거나 계약 형태 기본 금액(DEF)
 				long amt = ("Y".equals(b.get("PER_AMT_YN")) || "Y".equals(a.get("DEF"))) && a.get("AMT") != null ? BoPayrollService.n(a.get("AMT")) : (Long) s.get("AMT");
-				String ym = achieve == null ? "" : YearMonth.from(achieve).plusMonths("SAME".equals(b.get("PAY_WHEN")) ? 0 : 1).toString();
+				String ym = achieve == null ? "" : payYm(achieve, months, cond, str(b.get("PAY_WHEN")));
 				// 계약 형태 기본으로 켜진 사람은 기본으로 정한 달부터만(지난 회차가 지급누락으로 쏟아지지 않게)
 				if (!str(a.get("FROM_YM")).isEmpty() && !ym.isEmpty() && ym.compareTo(str(a.get("FROM_YM"))) < 0 && j == null) {
 					continue;
@@ -179,6 +180,16 @@ public final class BonusCalc {
 			}
 		}
 		return out;
+	}
+
+	/**
+	 * 지급 달 = 채운 기간의 마지막 날이 든 달 + (SAME 0 · NEXT 익월 1 · NEXT2 익익월 2).
+	 * 12/8 사용자 엑셀: 7/1 입사 → 9/30 까지 3개월 → 취업축하 10월·연차수당 11월, 1/10 → 4/9 → 연차수당 6월.
+	 * 만근(FULL) 회차만 마지막 날로 보고, 계약 시(0개월)·누적(CUM)·추가 회차는 예전처럼 달성일 기준
+	 */
+	static String payYm(LocalDate achieve, int months, String cond, String payWhen) {
+		LocalDate last = months > 0 && "FULL".equals(cond) ? achieve.minusDays(1) : achieve;
+		return YearMonth.from(last).plusMonths("SAME".equals(payWhen) ? 0 : "NEXT2".equals(payWhen) ? 2 : 1).toString();
 	}
 
 	/**

@@ -361,7 +361,7 @@ function dpBonusRuleText(b) {
 	if (!st.length) t = '연결마다 지급 달·금액 직접 지정';
 	else if (b.KIND_CD === 'REPEAT' && b.CYCLE_M) t = (st[0].m ? st[0].m + '개월' : '계약 시') + '부터 ' + b.CYCLE_M + '개월마다 ' + (b.REPEAT_CNT ? b.REPEAT_CNT + '회' : '퇴사까지') + ' · 회당 ' + dpWon(st[0].a) + (st[0].c !== 'NONE' ? ' · ' + (hrCodeMap('BONUS_COND')[st[0].c] || st[0].c) : '');
 	else t = st.map(dpStepText).join(' · ');
-	return t + (b.PAY_WHEN === 'SAME' ? ' (채운 달 지급)' : '');
+	return t + (b.PAY_WHEN === 'SAME' ? ' (채운 달 지급)' : b.PAY_WHEN === 'NEXT2' ? ' (익익월 지급)' : '');
 }
 // 회차 상태: 지급완료 · 익월이관 · 미지급 · 지급누락 · 결정 대기 · 예정. p = 회차(plans/steps), due = 이 회차의 결정할 것(없으면 null)
 // 반환 { t 이름, cls 배지, why 사유, need 사유를 꼭 적어야 함 }

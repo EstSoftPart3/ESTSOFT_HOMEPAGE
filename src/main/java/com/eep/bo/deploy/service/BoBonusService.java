@@ -114,7 +114,7 @@ public class BoBonusService {
 		p.put("GROUP_NM", grp.isEmpty() ? null : grp);
 		p.put("CYCLE_M", "REPEAT".equals(kind) ? cycle : null);
 		p.put("REPEAT_CNT", "REPEAT".equals(kind) && cycle != null ? cnt : null);
-		p.put("PAY_WHEN", "SAME".equals(p.get("PAY_WHEN")) ? "SAME" : "NEXT");
+		p.put("PAY_WHEN", "SAME".equals(p.get("PAY_WHEN")) || "NEXT2".equals(p.get("PAY_WHEN")) ? p.get("PAY_WHEN") : "NEXT");
 		Map<String, Object> old = str(p.get("BONUS_SQ")).isEmpty() ? null : mapper.selectBonusList().stream().filter(b -> str(b.get("BONUS_SQ")).equals(str(p.get("BONUS_SQ")))).findFirst().orElse(null);
 		String def = referral ? "" : mergeTypeDef(old == null ? "" : str(old.get("TYPE_DEF")), str(p.get("TYPE_DEF")));
 		require(def.length() <= 500, "계약 형태별 기본이 너무 깁니다.");
