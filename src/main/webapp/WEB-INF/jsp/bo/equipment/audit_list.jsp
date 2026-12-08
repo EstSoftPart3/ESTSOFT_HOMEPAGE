@@ -60,7 +60,7 @@
 								<button type="button" class="btn btn-sm btn-light m-back" onclick="document.getElementById('rounds').scrollIntoView({ behavior: 'smooth' });">← 목록</button>
 								<span id="title">회차를 골라 주세요</span>
 								<span class="au-tools">
-									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="downloadCsv();">엑셀 내려받기</button>
+									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="downloadXl();">엑셀 내려받기</button>
 									<button type="button" class="btn btn-sm btn-primary au-open" id="btnMail" onclick="sendMail(false);" hidden><i class="fas fa-envelope"></i> 메일 보내기</button>
 									<button type="button" class="btn btn-sm btn-outline-primary au-open" id="btnRemind" onclick="sendMail(true);" hidden><i class="fas fa-envelope"></i> 미제출자 다시 보내기</button>
 									<button type="button" class="btn btn-sm btn-outline-secondary au-open" id="btnTest" onclick="sendTest();" hidden><i class="fas fa-envelope"></i> 나에게 시험 보내기</button>
@@ -448,23 +448,31 @@
 		return $c;
 	}
 
-	function csvCell(v) {
-		var s = v === undefined || v === null ? '' : String(v);
-		if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // 엑셀이 수식으로 실행하지 않게 한다
-		return '"' + s.replace(/"/g, '""') + '"';
-	}
-
-	function downloadCsv() {
+	/** 공통 엑셀(xlDrive.grid): 1 조사 목록(보관·대여 묶음, 결과 색) 2 요약(보관 위치별·대여, 소계·합계) */
+	function downloadXl() {
 		if (!current) return;
-		var head = ['사용자·위치', '장비번호', '구분', '모델', '응답상태', '확인자', '응답 메모', '장비 메모 건수'];
-		var lines = [head.map(csvCell).join(',')].concat(rows.map(function(r) {
-			return [r.HOLDER_NM, r.EQP_NO, TYPE[r.TYPE_CD], r.MODEL_NM, RESULT[r.RESULT_CD], checker(r), r.NOTE, r.MEMO_CNT].map(csvCell).join(',');
-		}));
-		var a = document.createElement('a');
-		a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-		a.download = '전수조사_' + current.AUDIT_YM + '.csv';
-		a.click();
-		URL.revokeObjectURL(a.href);
+		var rp = report(), m = reportModel(), LOOK = { BAD: { bg: '#fde2e2', fg: '#b91c1c', b: true }, LOST: { bg: '#fde2e2', fg: '#b91c1c', b: true }, NONE: { fg: '#b45309' } };
+		var list = [];
+		[['Y', '보관중'], ['N', '대여중']].forEach(function(g) {
+			var rs = rows.filter(function(r) { return (r.STOCK_YN === 'Y' ? 'Y' : 'N') === g[0]; })
+				.sort(function(a, b) { return String(a.HOLDER_NM || '').localeCompare(String(b.HOLDER_NM || '')) || String(a.EQP_NO).localeCompare(String(b.EQP_NO)); });
+			if (!rs.length) return;
+			list.push({ grp: g[1] + ' ' + rs.length + '대' });
+			rs.forEach(function(r) {
+				var lk = LOOK[r.RESULT_CD];
+				list.push([r.HOLDER_NM || '', r.EQP_NO, TYPE[r.TYPE_CD] || '', r.MODEL_NM || '', lk ? $.extend({ v: RESULT[r.RESULT_CD] }, lk) : RESULT[r.RESULT_CD],
+					r.RESPONSE_CD ? r.CHECKER_NM || '' : '', (r.CHECK_DT || '').substring(0, 16), r.NOTE || '', Number(r.MEMO_CNT) || 0]);
+			});
+		});
+		var red = function(n) { return n ? { v: n, fg: '#b91c1c', b: true } : 0; };
+		var sum = [];
+		rp.tbl.forEach(function(x) { sum.push(['보관', x.loc, x.v[0], red(x.v[1]), x.v[2], red(x.v[3]), x.v[0] + x.v[1] + x.v[2] + x.v[3]]); });
+		if (sum.length) { sum.unshift({ grp: '보관 현황' }); sum.push({ sub: '보관 소계' }); }
+		sum.push({ grp: '대여 현황' }, ['대여', '대여 중', rp.rent[0], '', rp.rent[1], '', rp.rent[0] + rp.rent[1]], { sub: '대여 소계' });
+		xlDrive.grid([
+			{ name: '조사 목록', title: m.title + '  (' + m.meta.join(' · ') + ')', head: ['사용자·위치', '장비번호', '구분', '모델', '결과', '확인자', '확인일시', '응답 메모', '장비 메모'], rows: list, freeze: 2 },
+			{ name: '요약', title: m.title + '  ' + m.cards.map(function(c) { return c[0] + ' ' + c[1]; }).join(' · '), head: ['구분', '위치', '모니터 정상', '모니터 고장', '노트북 정상', '노트북 고장', '계'], rows: sum, sum: [2, 3, 4, 5, 6] }
+		], m.title).then(function(b) { xlDrive.save(b, m.title); }).catch(function() { bootbox.alert('엑셀을 만들지 못했습니다. 다시 로그인한 뒤 해 주세요.'); });
 	}
 	</script>
 </body>
