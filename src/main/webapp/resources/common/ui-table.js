@@ -716,7 +716,8 @@
 			var t = pgTable(b);
 			if (!t || !b.offsetParent || t.classList.contains('cd-on')) { if (t) t.style.removeProperty('--pg-y'); return; }
 			if (b._top) b._top.classList.add('pg');
-			var bar = b._top && !b._top.hidden ? b._top.offsetHeight : 0, r = b.getBoundingClientRect();
+			// 상자 위쪽에 제목·설명이 표보다 먼저 있으면(투입현황 상여 결정) 상자가 아닌 표 위치로 잰다 — 머리글이 그만큼 아래로 밀려 줄을 덮던 것
+			var bar = b._top && !b._top.hidden ? b._top.offsetHeight : 0, r = t.getBoundingClientRect();
 			var y = Math.round(Math.max(0, Math.min(top + bar - r.top, r.height - (t.tHead ? t.tHead.offsetHeight : 0) - 40)));
 			var v = y + 'px';
 			if (t.style.getPropertyValue('--pg-y') !== v) t.style.setProperty('--pg-y', v);

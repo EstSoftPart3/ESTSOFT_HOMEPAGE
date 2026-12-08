@@ -174,6 +174,7 @@
 	.dp-st.o { background: #2f4a6d; color: #fff; } .dp-st.r { background: #e7f0ff; color: #1c4f9c; border: 1px solid #b6cdf3; margin-left: 0; } .dp-st.w { background: #fff3e0; color: #8a5a00; border: 1px solid #f3cf8d; margin-left: 0; }
 	.dp-lv { border-radius: 9px; padding: 0 6px; font-size: 11px; font-weight: 700; margin-left: 6px; line-height: 18px; }
 	.dp-lv.p { background: #fff1d6; border: 1px solid #f0c36d; color: #7a5600; } .dp-lv.u { background: #f1f3f5; border: 1px solid #c5ccd3; color: #495057; }
+	.dp-sub .dp-headbar, .dp-sub #views { display: none !important; }
 	#dpHead th { position: sticky; top: 0; z-index: 3; background: #fafbfc; box-shadow: 0 1px 0 rgba(17,17,17,.1); vertical-align: top; } /* 칸 이름은 늘 윗줄, 합계는 그 아래 */
 	#dpHead th:last-child { right: 0; z-index: 4; }
 	.pl-sort { background: none; border: 0; padding: 0 0 0 3px; color: #9aa4ac; font-size: 10px; cursor: pointer; }
@@ -408,6 +409,8 @@
 	// 관리자 홈 바로가기: ?page=IDLE(대기 현황) · ENDING(철수 임박)
 	var pageParam = /[?&]page=(IDLE|ENDING|FUTURE|OFFICE|REST|LEAVE|REF|DUE|BONUS)\b/.exec(location.search);
 	if (pageParam && !PAY_MODE) page = pageParam[1];
+	// 12/8 사용자: 급여관리 탭 틀(?embed=1&page=BONUS·REF) 안에서는 투입현황 머리(제목·버튼)와 보기 탭을 숨기고 그 화면만
+	if (pageParam && !PAY_MODE && /[?&]embed=1\b/.test(location.search)) document.documentElement.classList.add('dp-sub');
 	// 기준월과 체크 칩(급여관리와 같은 구분). [키, 이름, 고용형태들]
 	// 기본 정렬(12/7 사용자): 직접 순서(끌어 둔 자리) + 자리 없는 사람은 입사일순
 	var ym = moment().format('YYYY-MM'), sortKey = '_MANUAL', sortDir = 1;
