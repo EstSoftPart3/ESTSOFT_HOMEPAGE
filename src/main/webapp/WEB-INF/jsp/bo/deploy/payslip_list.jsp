@@ -55,6 +55,7 @@
 					<%-- 검색필터 한 영역(bo-flt, 공통): 1줄 체크 칩(명세서 화면만), 2줄 화면 탭 --%>
 					<div class="bo-flt">
 						<div class="flt-row"><div class="pl-chks flt-chk" id="chks" role="group" aria-label="보기 구분"></div></div>
+						<div class="flt-row"><div class="pl-chks flt-chk" id="sentChks" role="group" aria-label="발송 상태"></div></div>
 						<div class="flt-row"><div class="cate-tabs flt-tabs" id="pageTabs" role="tablist" aria-label="화면 구분"></div></div>
 					</div>
 					<%-- 자료 메일 공통 틀(세무서 자료·P4H 원천세): 위 버튼 줄 + [목록 | 메일 설정 | 보낸 기록]. 종류마다 다른 것은 스크립트의 DOC 에만 적는다 --%>
@@ -330,7 +331,7 @@
 		$('#pageTabs').empty().append(hrTab('slip', '급여명세서', '', key === 'slip')).append(hrTab('tax', '세무서 자료', '', key === 'tax'));
 		$('[data-page]').each(function() { $(this).prop('hidden', $(this).attr('data-page') !== (DOC[key] ? 'doc' : key)); });
 		$('#btnConf').toggle(!DOC[key]); // 자료 메일 탭은 「메일 설정」 탭 안에서 고친다
-		$('#chks').prop('hidden', key !== 'slip');
+		$('#chks, #sentChks').prop('hidden', key !== 'slip');
 		$('#pageTabs').toggleClass('flt-keep', key !== 'slip'); // 칩이 없는 화면은 접혀도 탭을 남긴다
 		if (DOC[key]) initDoc();
 	}
@@ -569,8 +570,9 @@
 	}
 
 	function visible(r) {
-		if (r.SECRET && !checked._SECRET) return false;
-		return checked[sentOf(r)] && typesOf(r).some(function(t) { return checked[chipOf(t)]; });
+		if (!checked[sentOf(r)]) return false;
+		if (r.SECRET) return !!checked._SECRET; // 시크릿은 형태 칩과 따로: 시크릿 칩만으로 보임
+		return typesOf(r).some(function(t) { return checked[chipOf(t)]; });
 	}
 	var SORT = { TYPE: typeText, HAS_BIRTH: function(r) { return r.HAS_BIRTH ? 1 : 0; }, LAST: function(r) { return r.LAST ? r.LAST.REG_DT : ''; } };
 	function shown() {
@@ -578,7 +580,7 @@
 			var x = SORT[sortKey] ? SORT[sortKey](a) : a[sortKey], y = SORT[sortKey] ? SORT[sortKey](b) : b[sortKey];
 			x = x === undefined || x === null ? '' : x; y = y === undefined || y === null ? '' : y;
 			// 형태 칩, 그다음 발송 상태 칩 순서대로 묶는다(끌어 바꾼 순서, 안 바꿨으면 기본 칩 순서)
-			return (b.SECRET ? 1 : 0) - (a.SECRET ? 1 : 0) || boChipRank('#chks', chipOf(typesOf(a)[0])) - boChipRank('#chks', chipOf(typesOf(b)[0])) || boChipRank('#chks', sentOf(a)) - boChipRank('#chks', sentOf(b)) || sortDir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true }));
+			return (b.SECRET ? 1 : 0) - (a.SECRET ? 1 : 0) || boChipRank('#chks', chipOf(typesOf(a)[0])) - boChipRank('#chks', chipOf(typesOf(b)[0])) || boChipRank('#sentChks', sentOf(a)) - boChipRank('#sentChks', sentOf(b)) || sortDir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true }));
 		});
 	}
 	function pickedRows() { return rows.filter(function(r) { return picked[r.STAFF_SQ] && visible(r); }); }
@@ -614,9 +616,8 @@
 	function renderChips() {
 		var chips = secretViewer ? [{ k: '_SECRET', name: '🔒 시크릿', cls: 'secret', n: rows.filter(function(r) { return r.SECRET; }).length }] : [];
 		TYPES.forEach(function(c) { chips.push({ k: c[0], name: c[1], n: rows.filter(function(r) { return typesOf(r).some(function(t) { return chipOf(t) === c[0]; }); }).length }); });
-		chips.push('<span class="pl-sep" aria-hidden="true"></span>');
-		SENT.forEach(function(c) { chips.push({ k: c[0], name: c[1], n: rows.filter(function(r) { return sentOf(r) === c[0]; }).length }); });
 		boChips('#chks', chips, checked, render);
+		boChips('#sentChks', SENT.map(function(c) { return { k: c[0], name: c[1], n: rows.filter(function(r) { return sentOf(r) === c[0]; }).length }; }), checked, render);
 	}
 
 	function paintBar() {
