@@ -155,6 +155,18 @@ public class BoEquipmentController {
 		return call(() -> service.sendAuditMails(auditSq, "Y".equals(again)));
 	}
 
+	/** 전수조사 보고서 PDF: 화면에서 만든 보고 글을 그대로 찍는다(주소에 udit 가 있어 전수조사 권한으로 열린다) */
+	@RequestMapping(value = "/admin/equipment/auditReportPdf.do", method = RequestMethod.POST)
+	public void auditReportPdf(@RequestParam("TITLE") String title, @RequestParam("TEXT") String text, javax.servlet.http.HttpServletResponse res) throws java.io.IOException {
+		if (text.length() > 50000) { res.sendError(400, "보고 글이 너무 깁니다."); return; }
+		byte[] pdf = com.eep.bo.equipment.service.AuditReportPdf.build(text);
+		String file = java.net.URLEncoder.encode(title.replaceAll("[\\\\/:*?\"<>|\\r\\n]", "_") + ".pdf", "UTF-8").replace("+", "%20");
+		res.setContentType("application/pdf");
+		res.setHeader("Content-Disposition", "attachment; filename*=UTF-8''" + file);
+		res.setContentLength(pdf.length);
+		res.getOutputStream().write(pdf);
+	}
+
 	/** 시험 메일을 받을 내 메일 주소(보내기 전 확인 창에 보인다) */
 	@RequestMapping(value = "/admin/equipment/auditTestMailData.do", method = RequestMethod.POST)
 	public ModelAndView auditTestMailData(HttpSession session) {

@@ -56,6 +56,7 @@
 										<span class="btn-group btn-group-sm" role="group" aria-label="보기">
 											<button type="button" class="btn btn-outline-secondary" data-view="person" aria-pressed="true">사람별</button>
 											<button type="button" class="btn btn-outline-secondary" data-view="equipment" aria-pressed="false">장비별</button>
+											<button type="button" class="btn btn-outline-secondary" data-view="report" aria-pressed="false">보고서</button>
 										</span>
 									</div>
 								</div>
@@ -72,7 +73,19 @@
 									<button type="button" class="btn btn-sm btn-link ml-auto" id="bulkClear">선택 해제</button>
 								</div>
 							</div>
-							<div class="table-responsive px-3">
+							<%-- 보고서 보기: 결과(수량)와 특이사항을 나눠 보이고, 보고 글 복사·PDF 받기 --%>
+							<div class="px-3" id="report" hidden>
+								<div class="d-flex flex-wrap my-2" style="gap:6px;">
+									<button type="button" class="btn btn-sm btn-primary" onclick="copyReport();"><i class="fas fa-copy"></i> 요약 복사</button>
+									<button type="button" class="btn btn-sm btn-outline-secondary" onclick="reportPdf();"><i class="fas fa-file-pdf"></i> PDF 받기</button>
+									<span class="small text-muted align-self-center">수량은 이 회차 조사 대상(영구 대여 등 제외 장비 빼고) 기준입니다.</span>
+								</div>
+								<div class="row">
+									<div class="col-md-5 mb-2"><div class="border rounded p-2"><b>결과</b><pre class="mb-0 mt-1" id="repResult" style="white-space:pre-wrap;font-family:inherit;font-size:13px;"></pre></div></div>
+									<div class="col-md-7 mb-2"><div class="border rounded p-2"><b>특이사항</b><div class="mt-1" id="repIssue"></div></div></div>
+								</div>
+							</div>
+							<div class="table-responsive px-3" id="tableWrap">
 								<table class="table table-sm cal-table mb-0">
 									<thead><tr><th class="au-chk-col" id="chkHead"><input type="checkbox" id="chkAll" aria-label="보이는 장비 모두 선택"></th><th>사용자·위치</th><th>장비번호</th><th>구분</th><th>모델</th><th>응답상태</th><th>확인자</th><th>메모</th></tr></thead>
 									<tbody id="body"></tbody>
@@ -254,6 +267,9 @@
 		// 응답상태 칩(공통): 여러 개를 함께 켜고, 끌어서 순서를 바꾸면 장비별 보기가 그 순서로 묶인다
 		boChips('#auChks', [{ k: 'OK', name: '확인', n: n.OK }, { k: 'NONE', name: '미응답', n: n.NONE }, { k: 'BAD', name: '이상', n: n.BAD }, { k: 'LOST', name: '분실', n: n.LOST }], shown, render);
 		$('[data-view]').each(function() { $(this).attr('aria-pressed', $(this).data('view') === view); });
+		$('#report').prop('hidden', view !== 'report');
+		$('#tableWrap').prop('hidden', view === 'report');
+		if (view === 'report') { $('#bulk').prop('hidden', true); renderReport(); return; }
 		$('#chkHead').toggle(open);
 		var list = visible(), byPerson = view === 'person';
 		// 응답상태 칩 순서대로 묶는다. 장비별은 줄마다, 사람별은 그 사람 장비 중 가장 앞 칩 기준으로 사람째(사람 안 장비 순서는 그대로)
@@ -284,6 +300,78 @@
 				.append($('<td>').append(memoCell(r))));
 		});
 		paintBulk();
+	}
+
+	/** 보고서: 월 장비 전수조사 보고 양식(총 수량 → 보관중 위치별 정상·고장 → 대여수량 → 특이사항). 수량은 모니터·노트북만 */
+	function report() {
+		var KINDS = [['MT', '모니터'], ['NB', '노트북']], short = function(no) { return String(no).replace(/^ESTSW[-_]EQPMNT[-_]/, ''); };
+		var ym = current.AUDIT_YM.split('-'), cnt = function(list, t) { return list.filter(function(r) { return r.TYPE_CD === t; }).length; };
+		var stock = rows.filter(function(r) { return r.STOCK_YN === 'Y'; }), rent = rows.filter(function(r) { return r.STOCK_YN !== 'Y'; });
+		var L = ['[' + ym[0] + '년 ' + Number(ym[1]) + '월 장비 전수조사 보고]', ''];
+		KINDS.forEach(function(k) { L.push(k[1] + ' 총 수량 : ' + cnt(rows, k[0]) + '개'); });
+		L.push('', '1. 보관중');
+		// 위치는 「장비실(고장품)」처럼 괄호를 떼고 묶는다. 괄호에 고장이 있거나 이번 결과가 이상이면 고장
+		var locs = {};
+		stock.forEach(function(r) { var b = String(r.HOLDER_NM).replace(/\s*\(.*\)\s*$/, ''); (locs[b] = locs[b] || []).push(r); });
+		var order = Object.keys(locs).sort(function(a, b) { var p = function(x) { return x === '장비실' ? 0 : x === '교육실' ? 1 : 2; }; return p(a) - p(b) || a.localeCompare(b); });
+		var no = 0;
+		order.forEach(function(loc) {
+			var lines = [];
+			KINDS.forEach(function(k) {
+				var list = locs[loc].filter(function(r) { return r.TYPE_CD === k[0]; }), bad = list.filter(function(r) { return /고장/.test(r.HOLDER_NM) || r.RESULT_CD === 'BAD'; }).length;
+				if (list.length - bad) lines.push('- 정상 ' + k[1] + ' ' + (list.length - bad));
+				if (bad) lines.push('- 고장 ' + k[1] + ' ' + bad);
+			});
+			if (lines.length) { L.push('1.' + (++no) + '. ' + loc + ' 잔여수량'); L.push.apply(L, lines); }
+		});
+		if (!no) L.push('- 없음');
+		L.push('', '2. 대여수량', '- ' + KINDS.map(function(k) { return k[1] + ' ' + cnt(rent, k[0]); }).join(', '));
+		var result = L.join('\n');
+		// 특이사항: 이상·분실, 그리고 본인이 남긴 응답 메모
+		var issue = function(list) { return list.filter(function(r) { return r.RESULT_CD === 'BAD' || r.RESULT_CD === 'LOST' || (r.RESPONSE_CD === 'SELF' && r.NOTE); }); };
+		var line = function(r) { return short(r.EQP_NO) + ' ' + (TYPE[r.TYPE_CD] || r.TYPE_CD) + '(' + (r.HOLDER_NM || '') + ') ' + RESULT[r.RESULT_CD] + (r.NOTE ? ' - ' + r.NOTE : ''); };
+		var is = { stock: issue(stock), rent: issue(rent) }, none = rows.filter(function(r) { return r.RESULT_CD === 'NONE'; }).length;
+		var T = ['', '3. 장비 특이사항 :'];
+		[['stock', '보관중'], ['rent', '대여중']].forEach(function(g) {
+			if (!is[g[0]].length) T.push('- ' + g[1] + ' : 한달간 특이사항 없음');
+			else { T.push('- ' + g[1] + ' :'); is[g[0]].forEach(function(r) { T.push('  · ' + line(r)); }); }
+		});
+		if (none) T.push('※ 미응답 ' + none + '대' + (current.STATUS_CD === 'OPEN' ? '(진행 중)' : ''));
+		return { title: L[0].replace(/[\[\]]/g, ''), result: result, issues: is, line: line, none: none, text: result + '\n' + T.join('\n') };
+	}
+
+	function renderReport() {
+		var rp = report(), $i = $('#repIssue').empty();
+		$('#repResult').text(rp.result);
+		[['stock', '보관중'], ['rent', '대여중']].forEach(function(g) {
+			var list = rp.issues[g[0]];
+			$i.append($('<div class="small font-weight-bold mt-1">').text(g[1] + ' ' + list.length + '건'));
+			if (!list.length) $i.append($('<div class="small text-muted">').text('한달간 특이사항 없음'));
+			else $i.append($('<ul class="small mb-1 pl-3">').append(list.map(function(r) { return $('<li>').text(rp.line(r)); })));
+		});
+		if (rp.none) $i.append($('<div class="small text-danger mt-1">').text('미응답 ' + rp.none + '대' + (current.STATUS_CD === 'OPEN' ? ' (진행 중)' : '')));
+	}
+
+	function copyReport() {
+		var text = report().text, ok = function() { hrToast('보고 요약을 복사했습니다'); };
+		if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(ok); return; }
+		var $t = $('<textarea style="position:fixed;left:-9999px">').val(text).appendTo('body');
+		$t[0].select(); document.execCommand('copy'); $t.remove(); ok();
+	}
+
+	function reportPdf() {
+		var rp = report(), fd = new FormData();
+		fd.append('TITLE', rp.title); fd.append('TEXT', rp.text);
+		fetch('/admin/equipment/auditReportPdf.do', { method: 'POST', body: fd, credentials: 'same-origin' }).then(function(r) {
+			// 로그인이 풀리면 로그인 화면(HTML)이 오므로 PDF 인지 확인한다
+			if (!r.ok || (r.headers.get('Content-Type') || '').indexOf('pdf') < 0) throw new Error();
+			return r.blob();
+		}).then(function(b) {
+			var a = document.createElement('a');
+			a.href = URL.createObjectURL(b); a.download = rp.title + '.pdf';
+			document.body.appendChild(a); a.click(); a.remove();
+			setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
+		}).catch(function() { bootbox.alert('PDF 를 만들지 못했습니다. 다시 로그인한 뒤 해 주세요.'); });
 	}
 
 	function resultControl(r, open) {
