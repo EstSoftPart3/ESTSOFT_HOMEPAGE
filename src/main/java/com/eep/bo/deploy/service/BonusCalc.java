@@ -157,6 +157,7 @@ public final class BonusCalc {
 					m.put("ADJ_BY", j.get("EMPLY_NM"));
 				}
 				m.put("BONUS_SQ", b.get("BONUS_SQ"));
+				m.put("KIND_CD", b.get("KIND_CD")); // 꼬리표 색: 반복 = 노랑, 일회성 = 초록
 				// 인재추천의 계약 시 회차는 화면 용어대로 「1개월」(투입 익월 지급)
 				String step = "ADD".equals(cond) ? (manual ? (++added) + "회" : "추가 " + (++added)) : months == 0 ? (referral ? "1개월" : "계약") : months + "개월";
 				m.put("STEP", step);

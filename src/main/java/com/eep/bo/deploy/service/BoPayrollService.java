@@ -373,6 +373,15 @@ public class BoPayrollService {
 		Map<String, List<Map<String, Object>>> plans = BonusCalc.byRecipient(bonusPlans());
 		retire(ym, rows, plans);
 		Map<String, List<Map<String, Object>>> lines = bonusItems.byMonth(ym);
+		// 꼬리표 색: 직접 넣은 줄도 이름이 상여관리 상여와 겹치면(취업축하 ⊂ 취업축하금) 그 종류(REPEAT·ONCE)를 붙인다
+		List<Map<String, Object>> masters = mapper.selectBonusList();
+		lines.values().forEach(l -> l.forEach(i -> {
+			String k = str(i.get("KIND_NM"));
+			for (Map<String, Object> b : masters) {
+				String nm = str(b.get("BONUS_NM"));
+				if (k.length() >= 3 && !nm.isEmpty() && (nm.contains(k) || k.contains(nm))) { i.put("BONUS_KIND", b.get("KIND_CD")); break; }
+			}
+		}));
 		for (Map<String, Object> r : rows) {
 			r.put("BONUS_PLAN", plans.getOrDefault(String.valueOf(r.get("STAFF_SQ")), new ArrayList<>()));
 			r.put("BONUS_ITEMS", lines.getOrDefault(String.valueOf(r.get("STAFF_SQ")), new ArrayList<>()));

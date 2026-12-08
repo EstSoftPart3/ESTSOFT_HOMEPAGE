@@ -182,7 +182,7 @@ function dpBasePaint($c, shown, adj, why, open) {
 	return $c;
 }
 
-// 상여 칸(투입현황·급여관리 공통): 합계 아래에 건마다 「이름:금액」 꼬리표. 🧮 = 규칙 상여(상여 칩·인재추천), 노랑 = 매달·여러 회, 흰색 = 이 달만, 회색 = 예전에 직접 넣은 값.
+// 상여 칸(투입현황·급여관리 공통): 합계 아래에 건마다 「이름:금액」 꼬리표. 🧮 = 상여관리 상여(반복 노랑·일회성 초록), 직접 넣은 줄은 매달·여러 회 노랑, 이름이 상여관리 상여와 겹치면 그 색(BONUS_KIND), 나머지 이 달만은 빨강(택시비 등), 회색 = 예전에 직접 넣은 값.
 // ＋ 나 꼬리표를 누르면 상여 창(dpBonusPopup). r = 급여 행(BONUS_AMT·BONUS_PLAN·BONUS_ITEMS·MANUAL_FIELDS), locked = 마감 달(보기만), saved = 바뀐 뒤 다시 읽기
 var DP_BONUS_KINDS = ['체제비', '등급수당', '교통비', '연차수당', '취업축하', '근속상여', '계약연장', '인재추천', '명절상여', '성과급', '기타'];
 function dpBonusKinds() { var c = typeof hrAllCodes === 'function' ? (hrAllCodes('PAY_BONUS_KIND') || []) : []; return c.length ? c.map(function(x) { return x.NM; }) : DP_BONUS_KINDS; }
@@ -222,8 +222,8 @@ function dpBonusCell($td, r, ym, who, locked, saved) {
 	var $tags = $('<div style="text-align:left;line-height:1.5">');
 	function open(e) { e.stopPropagation(); if (window.dpHide) dpHide(); dpBonusPopup({ r: r, ym: ym, who: who, locked: locked, done: saved }); }
 	if (manual) $tags.append($('<button type="button" class="dp-stl" style="background:#eef1f4;border-color:#cfd6dc;color:#555">').text('직접:' + dpWon(r.BONUS_AMT)).attr('title', '예전에 상여 칸에 직접 넣은 값 — 눌러서 상여 줄로 옮기세요').prop('disabled', locked).on('click', open));
-	plans.forEach(function(p) { $tags.append($('<button type="button" class="dp-stl" style="background:#eef9f2;border-color:#b9e0c7;color:#17692f">').text('🧮 ' + (p.LABEL || '규칙 상여') + ':' + dpWon(p.AMT)).attr('title', '상여 칩·인재추천 규칙으로 계산된 상여').prop('disabled', locked).on('click', open)); });
-	items.forEach(function(i) { var w = dpBonusWhen(i, ym); $tags.append($('<button type="button" class="dp-stl">').css(w ? { background: '#fff8e8', borderColor: '#e7cf97' } : { background: '#f4f8fc', borderColor: '#c9d6e2', color: '#2f4a6d' }).text(i.KIND_NM + ':' + dpWon(i.AMT) + (w ? ' · ' + w : '')).attr('title', i.MEMO || '').prop('disabled', locked).on('click', open)); });
+	plans.forEach(function(p) { var rep = p.KIND_CD === 'REPEAT'; $tags.append($('<button type="button" class="dp-stl">').css(rep ? { background: '#fff8e8', borderColor: '#e7cf97', color: '#7a5600' } : { background: '#eef9f2', borderColor: '#b9e0c7', color: '#17692f' }).text('🧮 ' + (p.LABEL || '규칙 상여') + ':' + dpWon(p.AMT)).attr('title', '상여관리에 등록된 ' + (rep ? '고정(반복) 상여' : '일회성 상여')).prop('disabled', locked).on('click', open)); });
+	items.forEach(function(i) { var w = dpBonusWhen(i, ym); $tags.append($('<button type="button" class="dp-stl">').css(w || i.BONUS_KIND === 'REPEAT' ? { background: '#fff8e8', borderColor: '#e7cf97', color: '#7a5600' } : i.BONUS_KIND ? { background: '#eef9f2', borderColor: '#b9e0c7', color: '#17692f' } : { background: '#fdecec', borderColor: '#efb4b4', color: '#a32020' }).text(i.KIND_NM + ':' + dpWon(i.AMT) + (w ? ' · ' + w : '')).attr('title', i.MEMO || '').prop('disabled', locked).on('click', open)); });
 	if (!locked) $tags.append($('<button type="button" class="dp-stl-add">').text('＋').attr({ title: '상여 추가(여러 건)', 'aria-label': who + ' 상여 추가' }).on('click', open));
 	return $td.append($tags);
 }
