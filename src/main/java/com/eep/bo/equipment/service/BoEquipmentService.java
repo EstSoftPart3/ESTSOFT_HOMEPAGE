@@ -293,6 +293,10 @@ public class BoEquipmentService {
 		return mapper.selectAuditDetail(one("AUDIT_SQ", auditSq));
 	}
 
+	public List<Map<String, Object>> auditExcl() {
+		return mapper.selectAuditExcl();
+	}
+
 	public void saveAuditResult(Map<String, Object> param) {
 		checkResult(str(param, "RESULT_CD"), true);
 		if (mapper.updateAuditResult(param) != 1) throw new IllegalArgumentException("마감된 회차는 고칠 수 없습니다.");

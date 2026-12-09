@@ -114,7 +114,7 @@
 								</div>
 								<div class="rp-doc" id="repDoc"></div>
 							</div>
-							<div class="table-responsive px-3" id="tableWrap">
+							<%-- 조사 제외 장비(장비대장 「조사」 칸이 제외인 것, 지금 기준). 회차에 안 들어가므로 보기만 --%>
 								<table class="table table-sm cal-table mb-0">
 									<thead><tr><th class="au-chk-col" id="chkHead"><input type="checkbox" id="chkAll" aria-label="보이는 장비 모두 선택"></th><th>사용자·위치</th><th>장비번호</th><th>구분</th><th>모델</th><th>응답상태</th><th>확인자</th><th>메모</th></tr></thead>
 									<tbody id="body"></tbody>
@@ -133,7 +133,7 @@
 	<script>
 	var TYPE = hrCodeMap('EQP_TYPE');
 	var RESULT = { NONE: '미응답', OK: '확인', BAD: '이상', LOST: '분실' };
-	var rounds = [], current = null, rows = [], view = 'person', picked = {}, shown = { OK: true, NONE: true, BAD: true, LOST: true };
+	var rounds = [], current = null, rows = [], excl = [], view = 'person', picked = {}, shown = { OK: true, NONE: true, BAD: true, LOST: true };
 	// 전수조사 권한만 있어도 열리는 주소(/admin/equipment/*udit*)로 장비대장과 같은 장비 메모를 쓴다
 	var MEMO_API = hrMemoApi('/admin/equipment/', 'audit');
 
@@ -213,6 +213,7 @@
 
 	function loadDetail() {
 		hrPost('/admin/equipment/auditDetailData.do', { AUDIT_SQ: current.AUDIT_SQ }, function(res) { rows = res.result || []; render(); });
+		hrPost('/admin/equipment/auditExclData.do', {}, function(res) { excl = res.result || []; render(); });
 	}
 
 	function createRound() {
@@ -320,7 +321,10 @@
 		boChips('#auChks', [{ k: 'OK', name: '확인', n: n.OK }, { k: 'NONE', name: '미응답', n: n.NONE }, { k: 'BAD', name: '이상', n: n.BAD }, { k: 'LOST', name: '분실', n: n.LOST }], shown, render);
 		$('[data-view]').each(function() { $(this).attr('aria-pressed', $(this).data('view') === view); });
 		$('#report').prop('hidden', view !== 'report');
-		$('#tableWrap').prop('hidden', view === 'report');
+		$('#exclBtn').text('조사 제외 ' + excl.length);
+		$('#tableWrap').prop('hidden', view === 'report' || view === 'excl');
+		$('#exclWrap').prop('hidden', view !== 'excl');
+		if (view === 'excl') { $('#bulk').prop('hidden', true); renderExcl(); return; }
 		if (view === 'report') { $('#bulk').prop('hidden', true); renderReport(); return; }
 		$('#chkHead').toggle(open);
 		var list = visible(), byPerson = view === 'person';
@@ -440,6 +444,16 @@
 			foot: foot
 		};
 	}
+	function renderExcl() {
+		var q = $.trim($('#q').val()).toLowerCase(), $b = $('#exclBody').empty();
+		var list = excl.filter(function(r) { return !q || [r.HOLDER_NM, r.EQP_NO, r.MODEL_NM].join(' ').toLowerCase().indexOf(q) >= 0; });
+		if (!list.length) { boEmpty($b, '조사 제외 장비가 없습니다.'); return; }
+		list.forEach(function(r) {
+			$b.append($('<tr>').append($('<td>').text(r.HOLDER_NM || ''), $('<td>').text(r.EQP_NO), $('<td>').text(TYPE[r.TYPE_CD] || r.TYPE_CD), $('<td>').text([r.BRAND_NM, r.MODEL_NM].filter(Boolean).join(' ')),
+				$('<td>').text(r.STATUS_CD === 'RENT' ? '대여' : '보관'), $('<td>').text(r.START_DT || ''), $('<td>').text(r.PURPOSE_NM || '')));
+		});
+	}
+
 	function renderReport() {
 		var m = reportModel(), $d = $('#repDoc').empty();
 		var cell = function(tag, c, left) { var o = typeof c === 'object' ? c : { t: c }; return $('<' + tag + '>').text(o.t).toggleClass('l', !!left).toggleClass('bad', !!o.bad).toggleClass('muted', !!o.muted); };

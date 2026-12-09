@@ -163,6 +163,15 @@
 		WHERE e.STATUS_CD IN ('RENT', 'STOCK') AND e.AUDIT_EXCL_YN = 'N'
 	</insert>
 
+	<!-- 조사 제외 장비(지금 기준, 대여·보관 중인 것만). 회차에는 안 들어가 전수조사 화면에서 따로 본다 -->
+	<select id="selectAuditExcl" resultType="hashMap">
+		SELECT e.EQP_SQ, e.EQP_NO, e.TYPE_CD, e.BRAND_NM, e.MODEL_NM, e.STATUS_CD, COALESCE(r.HOLDER_NM, e.LOCATION_NM) AS HOLDER_NM, DATE_FORMAT(r.START_DT, '%Y-%m-%d') AS START_DT, r.PURPOSE_NM
+		FROM TB_EEP_EQP_M e
+		LEFT JOIN TB_EEP_EQP_RENT_H r ON r.EQP_SQ = e.EQP_SQ AND r.OPEN_YN = 'Y'
+		WHERE e.STATUS_CD IN ('RENT', 'STOCK') AND e.AUDIT_EXCL_YN = 'Y'
+		ORDER BY e.TYPE_CD, e.EQP_NO
+	</select>
+
 	<!-- 전수조사 메일 주소: 인사카드 개인 메일, 없으면 회사 메일, 계정 메일 순 (s = 직원카드, se = 그 계정) -->
 	<sql id="auditMail">COALESCE(NULLIF(TRIM(s.EMAIL), ''), NULLIF(TRIM(s.COMPANY_EMAIL), ''), NULLIF(TRIM(se.EMPLY_EMAIL), ''))</sql>
 

@@ -132,6 +132,12 @@ public class BoEquipmentController {
 		return call(() -> service.auditDetail(auditSq));
 	}
 
+	/** 조사 제외 장비(지금 기준). 주소가 *udit* 라 전수조사 권한으로 열린다 */
+	@RequestMapping(value = "/admin/equipment/auditExclData.do", method = RequestMethod.POST)
+	public ModelAndView auditExclData() {
+		return call(() -> service.auditExcl());
+	}
+
 	@RequestMapping(value = "/admin/equipment/saveAuditResultData.do", method = RequestMethod.POST)
 	public ModelAndView saveAuditResultData(@RequestParam Map<String, Object> param, HttpSession session) {
 		return write(param, session, () -> service.saveAuditResult(param));

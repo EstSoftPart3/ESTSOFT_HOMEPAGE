@@ -72,7 +72,7 @@
 								<tbody id="focusBody"></tbody>
 							</table>
 							<table data-no-card class="table table-sm table-hover cal-table mb-0" id="mainTable">
-								<thead><tr><th><input type="checkbox" id="checkAll" aria-label="이 목록 모두 선택"></th><th>장비번호</th><th>구분</th><th>브랜드</th><th>모델</th><th>시리얼</th><th>상태</th><th>사용자·위치</th><th>대여일</th><th>용도</th><th>최근 점검</th><th>메모</th></tr></thead>
+								<thead><tr><th><input type="checkbox" id="checkAll" aria-label="이 목록 모두 선택"></th><th>장비번호</th><th>구분</th><th>브랜드</th><th>모델</th><th>시리얼</th><th>상태</th><th>사용자·위치</th><th>대여일</th><th>용도</th><th>조사</th><th>최근 점검</th><th>메모</th></tr></thead>
 								<tbody id="listBody"></tbody>
 							</table>
 						</div>
@@ -196,7 +196,7 @@
 	var MEMO_API = hrMemoApi('/admin/equipment/', 'equipment');
 	var rows = [], staff = [], tab = 'LIST', alertKey = null, holderKey = null, opened = null, card = null, picked = [];
 	// 체크 칩(공통 boChips): 상태는 보유(대여중·보관중)만 켠 채 시작, 구분·용도는 처음 보는 값을 켠 채로 더한다
-	var ST_DEF = { RENT: true, STOCK: true, DISPOSED: false, LOST: false }, stChk = $.extend({}, ST_DEF), typeChk = {}, purposeChk = {};
+	var ST_DEF = { RENT: true, STOCK: true, DISPOSED: false, LOST: false }, stChk = $.extend({}, ST_DEF), typeChk = {}, purposeChk = {}, exclChk = { N: true, Y: true };
 	// 관리자 홈 바로가기: ?alert=left|sign(알림 필터) · ?tab=REVIEW(검토 필요)
 	var alertParam = /[?&]alert=(left|sign|audit)\b/.exec(location.search), tabParam = /[?&]tab=(REVIEW)\b/.exec(location.search);
 	if (alertParam) alertKey = alertParam[1];
@@ -313,7 +313,7 @@
 	function filtered() {
 		var kw = $.trim($('#keyword').val()).toLowerCase();
 		var list = rows.filter(function(r) {
-			if (tab === 'REVIEW' && !needsReview(r) || !stOk(r) || !typeChk[r.TYPE_CD] || !purposeOk(r)) return false;
+			if (tab === 'REVIEW' && !needsReview(r) || !stOk(r) || !typeChk[r.TYPE_CD] || !purposeOk(r) || !exclChk[r.AUDIT_EXCL_YN === 'Y' ? 'Y' : 'N']) return false;
 			if (alertKey && !ALERTS[alertKey][1](r)) return false;
 			if (holderKey && r.HOLDER_NM !== holderKey) return false;
 			return !kw || [r.EQP_NO, r.MODEL_NM, r.BRAND_NM, r.SERIAL_NO, r.HOLDER_NM, r.LOCATION_NM, r.PURPOSE_NM, r.MEMO].some(function(v) { return v && String(v).toLowerCase().indexOf(kw) >= 0; });
@@ -329,7 +329,7 @@
 	function resetFilters() {
 		$('#keyword').val('');
 		$.extend(stChk, ST_DEF);
-		[typeChk, purposeChk].forEach(function(o) { Object.keys(o).forEach(function(k) { o[k] = true; }); });
+		[typeChk, purposeChk, exclChk].forEach(function(o) { Object.keys(o).forEach(function(k) { o[k] = true; }); });
 		alertKey = holderKey = null;
 		render();
 	}
@@ -364,6 +364,8 @@
 		boChips('#purposeChks', pc, purposeChk, render);
 		$('#purposeSubRow').toggle(!!sc.length); // flt-row 의 display 가 hidden 속성을 이겨서 style 로
 		if (sc.length) boChips('#purposeSubChks', sc, purposeChk, render); else $('#purposeSubChks').empty();
+		// 전수조사 대상·제외(장비의 「조사 제외」 값). 건수는 켠 상태 안에서
+		boChips('#exclChks', [{ k: 'N', name: '조사 대상', n: inSt.filter(function(r) { return r.AUDIT_EXCL_YN !== 'Y'; }).length }, { k: 'Y', name: '조사 제외', n: inSt.filter(function(r) { return r.AUDIT_EXCL_YN === 'Y'; }).length }], exclChk, render);
 		$('#stChks').prop('hidden', tab === 'REVIEW');
 	}
 
@@ -374,7 +376,7 @@
 			// 누르면 다른 거르기(검색어·칩·사람)를 풀고 그 장비만 바로 보인다. 켜진 알림은 ✕ 로 끈다
 			if (n) $a.append($('<button type="button">').toggleClass('on', alertKey === k).attr({ 'aria-pressed': alertKey === k, title: alertKey === k ? '눌러서 끄기' : '이 장비만 보기' }).text(ALERTS[k][0] + ' ' + n + (alertKey === k ? ' ✕' : '')).on('click', function() {
 				alertKey = alertKey === k ? null : k;
-				if (alertKey) { tab = 'LIST'; holderKey = null; $('#keyword').val(''); $.extend(stChk, { RENT: true, STOCK: true, DISPOSED: true, LOST: true }); [typeChk, purposeChk].forEach(function(o) { Object.keys(o).forEach(function(x) { o[x] = true; }); }); }
+				if (alertKey) { tab = 'LIST'; holderKey = null; $('#keyword').val(''); $.extend(stChk, { RENT: true, STOCK: true, DISPOSED: true, LOST: true }); [typeChk, purposeChk, exclChk].forEach(function(o) { Object.keys(o).forEach(function(x) { o[x] = true; }); }); }
 				else $.extend(stChk, ST_DEF);
 				render();
 			}));
@@ -403,7 +405,8 @@
 				$who.addClass('text-muted').text(r.LOCATION_NM || '');
 			}
 			$tr.append($who).append($('<td>').text(r.START_DT || '')).append(purposeCell(r));
-			$tr.append($('<td>').text(r.AUDIT_EXCL_YN === 'Y' ? '조사 제외' : (r.LAST_CHECK_DT || '')));
+			// 조사 대상·제외는 목록에서 바로 바꾼다(바꾸면 칩 건수도 맞춤)
+		$tr.append(exclCell(r)).append($('<td>').text(r.AUDIT_EXCL_YN === 'Y' ? '' : (r.LAST_CHECK_DT || '')));
 			$tr.append($('<td>').append(hrMemoBtn(MEMO_API, r.EQP_SQ, r.MEMO_CNT, r.EQP_NO, function() { load(); })));
 			$b.append($tr);
 		});
@@ -438,6 +441,14 @@
 	function purposeCell(r) {
 		if (!r.RENT_SQ) return $('<td>').text(r.PURPOSE_NM || '');
 		return purposeEditCell(r, r.EQP_NO, function() { renderChips(); });
+	}
+
+	/** 조사 대상·제외 칸: 눌러서 바로 바꾼다(다음 회차 만들 때부터 반영) */
+	function exclCell(r) {
+		return hrEditable($('<td>'), { url: '/admin/equipment/saveEquipmentFieldData.do', key: { EQP_SQ: r.EQP_SQ }, field: 'AUDIT_EXCL_YN', type: { list: [['N', '대상'], ['Y', '제외']] }, label: r.EQP_NO + ' 조사 제외',
+			show: function() { return r.AUDIT_EXCL_YN === 'Y' ? '제외' : '대상'; }, value: function() { return r.AUDIT_EXCL_YN === 'Y' ? 'Y' : 'N'; },
+			paint: function($td, v) { $td.append($('<span class="eq-pill">').toggleClass('warn', v === '제외').text(v)); },
+			saved: function(v) { r.AUDIT_EXCL_YN = v; renderChips(); } });
 	}
 
 	function selected() { return $('#listBody .eq-check:checked').map(function() { return find(this.value); }).get(); }
