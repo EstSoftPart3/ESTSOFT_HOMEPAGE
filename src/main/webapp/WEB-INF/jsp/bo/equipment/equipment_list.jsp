@@ -50,6 +50,7 @@
 					<div class="bo-flt">
 						<div class="flt-row">
 							<div class="pl-chks flt-chk" id="stChks" role="group" aria-label="상태로 거르기"></div>
+							<div class="pl-chks flt-chk" id="exclChks" role="group" aria-label="전수조사 대상으로 거르기"></div>
 							<input type="search" id="keyword" class="form-control form-control-sm flt-q" placeholder="장비번호·모델·시리얼·사용자·메모" aria-label="검색 (장비번호·모델·시리얼·사용자·메모)">
 							<div class="flt-tool"><button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetFilters();"><i class="fas fa-undo"></i> 초기화</button></div>
 						</div>

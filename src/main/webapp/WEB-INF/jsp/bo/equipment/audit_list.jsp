@@ -89,6 +89,7 @@
 							<div class="bo-flt mx-3 mt-2">
 								<div class="flt-row">
 									<div class="flt-chk" id="auChks" role="group" aria-label="응답상태로 거르기"></div>
+									<div class="flt-chk" id="wayChks" role="group" aria-label="응답 방법으로 거르기"></div>
 									<input type="search" id="q" class="form-control form-control-sm flt-q" placeholder="이름·장비번호 검색" aria-label="이름·장비번호 검색">
 									<div class="flt-tool">
 										<span class="btn-group btn-group-sm mr-1" role="group" aria-label="묶음 접고 펴기" id="foldTools"><button type="button" class="btn btn-outline-secondary" onclick="foldAll(false);">▾ 모두 펼치기</button><button type="button" class="btn btn-outline-secondary" onclick="foldAll(true);">▸ 모두 접기</button></span>
@@ -96,6 +97,7 @@
 											<button type="button" class="btn btn-outline-secondary" data-view="person" aria-pressed="true">사람별</button>
 											<button type="button" class="btn btn-outline-secondary" data-view="equipment" aria-pressed="false">장비별</button>
 											<button type="button" class="btn btn-outline-secondary" data-view="report" aria-pressed="false">보고서</button>
+											<button type="button" class="btn btn-outline-secondary" data-view="excl" aria-pressed="false" id="exclBtn">조사 제외</button>
 										</span>
 									</div>
 								</div>
