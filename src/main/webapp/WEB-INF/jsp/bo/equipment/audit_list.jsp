@@ -86,6 +86,8 @@
 							</div>
 							<div id="roundBody">
 							<%-- 검색필터 한 영역(bo-flt, 공통): 응답상태 칩·검색·보기 한 줄 --%>
+							<%-- 12/9 사용자: 칩 위 상위 탭(발송 전 · 미응답 · 응답 완료). 응답 완료 안에서만 이상 없음·이상·분실 칩 --%>
+							<div class="cate-tabs tab-main mx-3 mt-2" id="auTabs" role="tablist" aria-label="응답 단계"></div>
 							<div class="bo-flt mx-3 mt-2">
 								<div class="flt-row">
 									<div class="flt-chk" id="auChks" role="group" aria-label="응답상태로 거르기"></div>
@@ -157,6 +159,7 @@
 		$('#ym').val(moment().format('YYYY-MM')).on('change', pickYm);
 		$('[data-view]').on('click', function() { view = $(this).data('view'); render(); });
 		$('#q').on('input', render);
+		$('#auTabs').on('click', '.cate-tab', function() { auTab = $(this).data('tab'); picked = {}; render(); });
 		$('#chkAll').on('change', function() { var on = this.checked; visible().forEach(function(r) { if (on) picked[r.EQP_SQ] = true; else delete picked[r.EQP_SQ]; }); render(); });
 		$('#body').on('change', '.au-chk', function() { if (this.checked) picked[this.value] = true; else delete picked[this.value]; paintBulk(); });
 		$('#bulk [data-result]').on('click', function() { saveMany($(this).data('result')); });
@@ -167,11 +170,15 @@
 	/** 응답 방법(12/9 사용자): 대여 중이 아닌 것(장비실·교육실 등 회사에 있는 것)과 메일도 계정도 없는 대여 장비는 담당자가 입력하는 수기 확인(HAND), 나머지는 본인 응답(MAIL) */
 	function way(r) { return r.STOCK_YN === 'Y' || r.STATUS_CD !== 'RENT' || r.GUEST_YN === 'Y' && r.HAS_MAIL !== 'Y' ? 'HAND' : 'MAIL'; }
 
-	/** 응답상태 탭·검색을 거친 지금 보이는 행 */
+	/** 응답 단계(상위 탭): 응답 완료(DONE) / 메일 응답인데 아직 안 보낸 것(PRE) / 나머지 미응답(WAIT, 메일 보냈거나 수기 확인) */
+	var auTab = null;
+	function stage(r) { return r.RESULT_CD !== 'NONE' ? 'DONE' : way(r) === 'MAIL' && !r.SEND_DT ? 'PRE' : 'WAIT'; }
+
+	/** 응답 단계 탭·칩·검색을 거친 지금 보이는 행 */
 	function visible() {
 		var q = $.trim($('#q').val()).toLowerCase();
 		return rows.filter(function(r) {
-			return shown[r.RESULT_CD] && ways[way(r)] && (!q || [r.HOLDER_NM, r.EQP_NO, r.DEPT_NM, r.MODEL_NM].join(' ').toLowerCase().indexOf(q) >= 0);
+			return stage(r) === auTab && (auTab !== 'DONE' || shown[r.RESULT_CD]) && ways[way(r)] && (!q || [r.HOLDER_NM, r.EQP_NO, r.DEPT_NM, r.MODEL_NM].join(' ').toLowerCase().indexOf(q) >= 0);
 		});
 	}
 
@@ -222,7 +229,7 @@
 	function pickYm() {
 		var ym = $('#ym').val();
 		current = rounds.filter(function(x) { return x.AUDIT_YM === ym; })[0] || null;
-		rows = []; picked = {};
+		rows = []; picked = {}; auTab = null;
 		$('#noRound').prop('hidden', !!current);
 		$('#roundBody, #roundTools').prop('hidden', !current);
 		if (current) { loadDetail(); return; }
@@ -337,11 +344,19 @@
 		$('#barWrap').attr('aria-label', '진행률 ' + done + '퍼센트');
 		$('#btnClose, .au-open').prop('hidden', !open);
 		// 응답상태 칩(공통): 여러 개를 함께 켜고, 끌어서 순서를 바꾸면 장비별 보기가 그 순서로 묶인다
+		// 12/9 사용자: 상위 탭 발송 전 · 미응답 · 응답 완료(처음엔 발송 전이 있으면 발송 전, 없으면 미응답)
+		var st = { PRE: 0, WAIT: 0, DONE: 0 };
+		rows.forEach(function(r) { st[stage(r)]++; });
+		if (!auTab) auTab = st.PRE ? 'PRE' : 'WAIT';
+		$('#auTabs').empty().append(hrTab('PRE', '발송 전', st.PRE, auTab === 'PRE'), hrTab('WAIT', '미응답', st.WAIT, auTab === 'WAIT'), hrTab('DONE', '응답 완료', st.DONE, auTab === 'DONE')).toggle(view !== 'report' && view !== 'excl');
 		var w = { MAIL: 0, HAND: 0 };
-		rows.forEach(function(r) { w[way(r)]++; });
+		rows.forEach(function(r) { if (stage(r) === auTab) w[way(r)]++; });
 		// 12/9 사용자: 수기 확인은 응답상태와 따로 칩으로
 		boChips('#wayChks', [{ k: 'MAIL', name: '메일 응답', n: w.MAIL }, { k: 'HAND', name: '수기 확인', n: w.HAND }], ways, render);
-		boChips('#auChks', [{ k: 'OK', name: '이상 없음', n: n.OK }, { k: 'NONE', name: '미응답', n: n.NONE }, { k: 'BAD', name: '이상', n: n.BAD }, { k: 'LOST', name: '분실', n: n.LOST }], shown, render);
+		// 응답 완료 탭에서만 이상 없음·이상·분실 칩
+		if (auTab === 'DONE') boChips('#auChks', [{ k: 'OK', name: '이상 없음', n: n.OK }, { k: 'BAD', name: '이상', n: n.BAD }, { k: 'LOST', name: '분실', n: n.LOST }], shown, render);
+		else $('#auChks').empty();
+		$('#auChks').toggle(auTab === 'DONE');
 		$('[data-view]').each(function() { $(this).attr('aria-pressed', $(this).data('view') === view); });
 		$('#report').prop('hidden', view !== 'report');
 		$('#exclBtn').text('조사 제외 ' + excl.length);
