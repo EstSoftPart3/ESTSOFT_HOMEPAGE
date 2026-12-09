@@ -164,6 +164,8 @@
 		var open = current && current.STATUS_CD === 'OPEN', n = pickedSqs().length, vis = visible().length;
 		$('#bulk').prop('hidden', !open || !n);
 		$('#bulkCnt').text('선택 ' + n + '대');
+		var ps = pickedStaff().length;
+		$('#btnMail').html('<i class="fas fa-envelope"></i> ' + (ps ? '선택한 ' + ps + '명에게 메일' : '메일 보내기'));
 		$('#chkAll').prop('checked', !!vis && n === vis).prop('indeterminate', n > 0 && n < vis);
 	}
 
@@ -234,23 +236,34 @@
 		return Object.keys(p).map(function(k) { return p[k]; });
 	}
 
+	/** 체크한 장비의 대여자(직원카드 있는 사람) */
+	function pickedStaff() {
+		var sqs = pickedSqs(), s = {};
+		rows.forEach(function(r) { if (r.STAFF_SQ && sqs.indexOf(r.EQP_SQ) >= 0) s[r.STAFF_SQ] = true; });
+		return Object.keys(s);
+	}
+
 	function sendMail(again) {
-		var list = people().filter(function(r) { return r.HAS_MAIL === 'Y' && !r.SUBMIT_DT && (again || !r.SEND_DT); });
-		if (!list.length) { bootbox.alert(again ? '제출하지 않은 사람 중 메일을 보낼 사람이 없습니다.' : '아직 메일을 받지 않은 사람이 없습니다. 「미제출자 다시 보내기」를 써 주세요.'); return; }
+		// 장비를 체크해 두면 그 대여자에게만(이미 받았어도 새 링크로), 아니면 전체
+		var only = again ? [] : pickedStaff();
+		var list = people().filter(function(r) { return r.HAS_MAIL === 'Y' && !r.SUBMIT_DT && (only.length ? only.indexOf(String(r.STAFF_SQ)) >= 0 : again || !r.SEND_DT); });
+		if (!list.length) { bootbox.alert(only.length ? '체크한 장비의 대여자 중 메일을 보낼 사람이 없습니다(이미 제출했거나 메일 주소 없음).' : again ? '제출하지 않은 사람 중 메일을 보낼 사람이 없습니다.' : '아직 메일을 받지 않은 사람이 없습니다. 「미제출자 다시 보내기」를 써 주세요.'); return; }
 		// 받는 사람(이름 · 주소)을 보여 주고 확인받는다
 		var $to = $('<ol class="small mb-0 pl-4" style="max-height:260px;overflow:auto">').append(list.map(function(r) { return $('<li>').text(r.HOLDER_NM + ' · ' + r.MAIL_ADDR); }));
-		var $msg = $('<div>').append($('<p class="mb-2">').text(list.length + '명에게 ' + ymText(current.AUDIT_YM) + ' 전수조사 메일을 ' + (again ? '다시 ' : '') + '보낼까요?' + (again ? ' 새 링크로 보내 예전 메일의 링크는 끝납니다.' : '')))
+		var resend = again || list.some(function(r) { return r.SEND_DT; });
+		var $msg = $('<div>').append($('<p class="mb-2">').text(list.length + '명에게 ' + ymText(current.AUDIT_YM) + ' 전수조사 메일을 ' + (again ? '다시 ' : '') + '보낼까요?' + (resend ? ' 이미 받은 사람은 새 링크로 보내 예전 메일의 링크는 끝납니다.' : '')))
 			.append($('<b class="small">').text('받는 사람')).append($to);
-		bootbox.confirm({ title: again ? '미제출자 다시 보내기' : '메일 보내기', message: $msg, locale: 'ko' }, function(ok) {
+		// message 는 HTML 글로 넘긴다(jQuery 요소를 옵션에 넣으면 bootbox 가 옵션을 합치다 깨져 빈 창이 뜬다)
+		bootbox.confirm({ title: again ? '미제출자 다시 보내기' : only.length ? '선택한 사람에게 메일 보내기' : '메일 보내기', message: $msg.prop('outerHTML'), locale: 'ko' }, function(ok) {
 			if (!ok) return;
 			$('.au-open').prop('disabled', true);
 			var done = function() { $('.au-open').prop('disabled', false); };
-			hrPost('/admin/equipment/sendAuditMailData.do', { AUDIT_SQ: current.AUDIT_SQ, AGAIN: again ? 'Y' : 'N' }, function(res) {
+			hrPost('/admin/equipment/sendAuditMailData.do', { AUDIT_SQ: current.AUDIT_SQ, AGAIN: again ? 'Y' : 'N', STAFF: list.map(function(r) { return r.STAFF_SQ; }).join(',') }, function(res) {
 				done();
 				var r = res.result || {}, fail = r.FAIL || [];
 				var $m = $('<div>').append($('<p>').text(r.SENT + '명에게 보냈습니다.'));
 				if (fail.length) $m.append($('<p class="text-danger mb-1">').text('못 보낸 사람 ' + fail.length + '명')).append($('<ul class="small mb-0">').append(fail.map(function(f) { return $('<li>').text(f); })));
-				bootbox.alert({ message: $m });
+				bootbox.alert({ message: $m.prop('outerHTML') });
 				loadDetail();
 			}, done);
 		});

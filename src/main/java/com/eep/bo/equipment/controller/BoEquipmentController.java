@@ -151,8 +151,8 @@ public class BoEquipmentController {
 
 	/** AGAIN=Y 면 제출 안 한 사람 모두에게 새 링크로 다시, 아니면 아직 안 받은 사람만 */
 	@RequestMapping(value = "/admin/equipment/sendAuditMailData.do", method = RequestMethod.POST)
-	public ModelAndView sendAuditMailData(@RequestParam("AUDIT_SQ") int auditSq, @RequestParam(value = "AGAIN", required = false) String again) {
-		return call(() -> service.sendAuditMails(auditSq, "Y".equals(again)));
+	public ModelAndView sendAuditMailData(@RequestParam("AUDIT_SQ") int auditSq, @RequestParam(value = "AGAIN", required = false) String again, @RequestParam(value = "STAFF", required = false) String staff) {
+		return call(() -> service.sendAuditMails(auditSq, "Y".equals(again), staff));
 	}
 
 	/** 전수조사 보고서 PDF: 화면이 만든 보고서 모델(JSON)을 그대로 그린다(주소에 udit 가 있어 전수조사 권한으로 열린다) */

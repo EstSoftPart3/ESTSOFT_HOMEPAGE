@@ -331,13 +331,16 @@ public class BoEquipmentService {
 	private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
 
 	/** @param again true 면 제출 안 한 사람 모두(새 링크로 다시), false 면 아직 안 받은 사람만. @return SENT 보낸 수, FAIL 못 보낸 사람(이유) */
-	public Map<String, Object> sendAuditMails(int auditSq, boolean again) {
+	public Map<String, Object> sendAuditMails(int auditSq, boolean again, String staff) {
 		Map<String, Object> a = mapper.selectAuditOne(one("AUDIT_SQ", auditSq));
 		if (a == null || !"OPEN".equals(a.get("STATUS_CD"))) throw new IllegalArgumentException("진행 중인 회차만 메일을 보낼 수 있습니다.");
+		// staff(쉼표 목록)가 오면 확인창에 보인 그 사람들에게만(이미 받았어도 새 링크로)
+		java.util.Set<String> only = staff == null || staff.trim().isEmpty() ? null : new java.util.HashSet<>(java.util.Arrays.asList(staff.split("\\s*,\\s*")));
 		int sent = 0;
 		List<String> fail = new ArrayList<>();
 		for (Map<String, Object> t : mapper.selectAuditTargets(one("AUDIT_SQ", auditSq))) {
-			if (t.get("SUBMIT_DT") != null || (!again && t.get("SEND_DT") != null)) continue;
+			if (t.get("SUBMIT_DT") != null) continue;
+			if (only != null ? !only.contains(String.valueOf(t.get("STAFF_SQ"))) : !again && t.get("SEND_DT") != null) continue;
 			String who = str(t, "HOLDER_NM"), addr = str(t, "ADDR");
 			if (addr.isEmpty()) { fail.add(who + "(메일 주소 없음)"); continue; }
 			try {
