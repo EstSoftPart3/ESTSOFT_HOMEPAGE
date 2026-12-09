@@ -103,6 +103,7 @@ public class BoEquipmentService {
 		Map<String, Object> p = one("EQP_SQ", eqpSq), out = new HashMap<>();
 		out.put("rents", mapper.selectRentList(p));
 		out.put("files", mapper.selectFileList(p));
+		out.put("audits", mapper.selectEqpAudits(p)); // 달마다 전수조사 응답·특이사항
 		return out;
 	}
 

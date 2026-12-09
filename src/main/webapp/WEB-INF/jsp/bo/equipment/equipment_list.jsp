@@ -476,7 +476,22 @@
 		function rents() { paintRents($b); }
 		function memos() { $b.append('<div class="hr-section">메모</div>'); hrMemoFeed($('<div>').appendTo($b), MEMO_API, r.EQP_SQ, function() { load(); }); }
 		function files() { paintFiles($b, r); }
-		(tab === 'REVIEW' ? [rents, basic, memos, files] : [basic, rents, memos, files]).forEach(function(paint) { paint(); });
+		(tab === 'REVIEW' ? [rents, basic, audits, memos, files] : [basic, rents, audits, memos, files]).forEach(function(paint) { paint(); });
+
+		// 12/9 사용자: 전수조사에서 제출한 응답·특이사항을 달마다 목록으로
+		function audits() {
+			var list = card.audits || [], R = { NONE: '미응답', OK: '확인', BAD: '이상', LOST: '분실' };
+			$b.append($('<div class="hr-section">').text('전수조사 이력 ' + list.length));
+			if (!list.length) { $b.append($('<div class="small text-muted mb-2">').text('조사한 기록이 없습니다.')); return; }
+			var $t = $('<table class="table table-sm mb-2"><thead><tr><th>조사 월</th><th>사용자·위치</th><th>응답</th><th>확인자</th><th>특이사항</th></tr></thead><tbody></tbody></table>');
+			list.forEach(function(a) {
+				var bad = a.RESULT_CD === 'BAD' || a.RESULT_CD === 'LOST';
+				$t.find('tbody').append($('<tr>').append($('<td>').text(a.AUDIT_YM + (a.ROUND_ST === 'OPEN' ? ' (진행 중)' : '')), $('<td>').text(a.HOLDER_NM || ''),
+					$('<td>').append($('<span class="eq-pill">').toggleClass('bad', bad).toggleClass('warn', a.RESULT_CD === 'NONE').text(R[a.RESULT_CD] || a.RESULT_CD)),
+					$('<td>').text(a.RESPONSE_CD ? (a.CHECKER_NM || '') + ' ' + (a.CHECK_DT || '') : ''), $('<td>').css('white-space', 'normal').toggleClass('text-danger', bad).text(a.NOTE || '')));
+			});
+			$b.append($('<div class="table-responsive">').append($t));
+		}
 		paintFoot(r);
 
 		function basic() {

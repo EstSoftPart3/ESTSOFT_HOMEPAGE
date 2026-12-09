@@ -163,6 +163,16 @@
 		WHERE e.STATUS_CD IN ('RENT', 'STOCK') AND e.AUDIT_EXCL_YN = 'N'
 	</insert>
 
+	<!-- 장비카드: 이 장비의 전수조사 이력(최근 달부터). 확인자는 본인 응답이면 대여자, 아니면 담당자 -->
+	<select id="selectEqpAudits" parameterType="hashMap" resultType="hashMap">
+		SELECT m.AUDIT_YM, m.STATUS_CD AS ROUND_ST, d.HOLDER_NM, d.RESULT_CD, d.NOTE, d.RESPONSE_CD, DATE_FORMAT(d.CHECK_DT, '%Y-%m-%d %H:%i') AS CHECK_DT
+			, CASE WHEN d.RESPONSE_CD = 'SELF' THEN d.HOLDER_NM ELSE IFNULL(ce.EMPLY_NM, d.CHECK_EMPLY_ID) END AS CHECKER_NM
+		FROM TB_EEP_EQP_AUDIT_D d JOIN TB_EEP_EQP_AUDIT_M m ON m.AUDIT_SQ = d.AUDIT_SQ
+		LEFT JOIN TB_EEP_EMPLY_M ce ON ce.EMPLY_ID = d.CHECK_EMPLY_ID
+		WHERE d.EQP_SQ = #{EQP_SQ}
+		ORDER BY m.AUDIT_YM DESC
+	</select>
+
 	<!-- 조사 제외 장비(지금 기준, 대여·보관 중인 것만). 회차에는 안 들어가 전수조사 화면에서 따로 본다 -->
 	<select id="selectAuditExcl" resultType="hashMap">
 		SELECT e.EQP_SQ, e.EQP_NO, e.TYPE_CD, e.BRAND_NM, e.MODEL_NM, e.STATUS_CD, COALESCE(r.HOLDER_NM, e.LOCATION_NM) AS HOLDER_NM, DATE_FORMAT(r.START_DT, '%Y-%m-%d') AS START_DT, r.PURPOSE_NM

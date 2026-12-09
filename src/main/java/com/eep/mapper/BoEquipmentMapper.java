@@ -42,6 +42,7 @@ public interface BoEquipmentMapper {
 	public int insertAudit(Map<String, Object> param);
 	public int insertAuditDetail(Map<String, Object> param);
 	public List<Map<String, Object>> selectAuditDetail(Map<String, Object> param);
+	public List<Map<String, Object>> selectEqpAudits(Map<String, Object> param);		//EQP_SQ. 장비카드 전수조사 이력
 	public List<Map<String, Object>> selectAuditExcl();								//조사 제외 장비(지금 기준)
 	public int updateAuditResult(Map<String, Object> param);			//담당자 입력. 진행 중 회차만
 	public int updateAuditResults(Map<String, Object> param);			//AUDIT_SQ, EQP_SQS[], RESULT_CD 일괄. 메모는 그대로, 진행 중 회차만
