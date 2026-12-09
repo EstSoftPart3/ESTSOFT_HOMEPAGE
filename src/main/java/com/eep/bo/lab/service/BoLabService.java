@@ -9,7 +9,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -298,7 +298,9 @@ public class BoLabService {
 			x.put("ROLE_CD", r.get("ROLE_CD"));
 			x.put("ADDR", hasText(company) ? company : personal);
 			x.put("KIND", hasText(company) ? "COMPANY" : hasText(personal) ? "PERSONAL" : "NONE");
-			x.put("ITEMS", workItems(str(j.get("CONTENT")), nm));
+			List<Map<String, Object>> details = workDetails(str(j.get("CONTENT")), nm);
+			x.put("ITEMS", titles(details));
+			x.put("DETAILS", details); // 업무요약 복사용: 항목마다 기간·내용 줄
 			x.put("FROM_DT", r.get("FROM_DT"));
 			x.put("TO_DT", r.get("TO_DT"));
 			out.add(x);
@@ -777,29 +779,53 @@ public class BoLabService {
 	 * 형식 1: 제목 줄 다음 줄이 "담당자: 이름 ..." / 형식 2: "- 제목 (이름 연구원, 기간)"
 	 */
 	static List<String> workItems(String html, String name) {
+		return titles(workDetails(html, name));
+	}
+
+	private static List<String> titles(List<Map<String, Object>> details) {
+		List<String> out = new ArrayList<>();
+		for (Map<String, Object> d : details) out.add(str(d.get("ITEM")));
+		return out;
+	}
+
+	/** workItems 와 같은 항목에 기간(PERIOD)과 내용 줄(LINES)을 붙인다. 내용 = "내용:" 뒤 문장과 그 아래 '·' 줄 */
+	static List<Map<String, Object>> workDetails(String html, String name) {
 		String text = HtmlUtils.htmlUnescape(html.replaceAll("(?i)<br\\s*/?>|</p>|</div>|</li>|</tr>|</h\\d>", "\n").replaceAll("<[^>]*>", "")).replace(' ', ' ');
 		List<String> lines = new ArrayList<>();
 		for (String l : text.split("\n")) if (!l.trim().isEmpty()) lines.add(l.trim());
-		Set<String> out = new LinkedHashSet<>();
-		Pattern inline = Pattern.compile("^[-•*]\\s*(.+?)\\s*\\(" + Pattern.quote(name) + "(?![가-힣]).*");
+		Map<String, Map<String, Object>> out = new LinkedHashMap<>();
+		Pattern inline = Pattern.compile("^[-•*]\\s*(.+?)\\s*\\(" + Pattern.quote(name) + "(?![가-힣])[^,)]*(?:,\\s*([^)]*))?.*");
 		for (int i = 0; i < lines.size() && out.size() < 30; i++) {
 			String l = lines.get(i);
 			if (l.matches("^담당자\\s*[:：].*") && l.matches(".*[:：,\\s]" + Pattern.quote(name) + "(?![가-힣]).*") && i > 0) {
-				String content = "";
+				String content = "", period = "";
+				List<String> body = new ArrayList<>();
 				for (int k = i + 1; k < Math.min(i + 4, lines.size()); k++) {
-					if (lines.get(k).matches("^내용\\s*[:：].*")) { content = lines.get(k).replaceFirst("^내용\\s*[:：]\\s*", ""); break; }
+					String c = lines.get(k);
+					if (c.matches("^기간\\s*[:：].*")) period = c.replaceFirst("^기간\\s*[:：]\\s*", "");
+					if (c.matches("^내용\\s*[:：].*")) {
+						content = c.replaceFirst("^내용\\s*[:：]\\s*", "");
+						if (!content.isEmpty()) body.add(content);
+						for (int b = k + 1; b < lines.size() && lines.get(b).matches("^[·•].*"); b++) body.add(lines.get(b).replaceFirst("^[·•]\\s*", ""));
+						break;
+					}
 				}
-				addItem(out, cleanItem(lines.get(i - 1)), content);
+				addItem(out, cleanItem(lines.get(i - 1)), content, period, body);
 			}
 			Matcher m = inline.matcher(l);
-			if (m.matches()) addItem(out, cleanItem(m.group(1)), "");
+			if (m.matches()) addItem(out, cleanItem(m.group(1)), "", m.group(2) == null ? "" : m.group(2).trim(), new ArrayList<>());
 		}
-		return new ArrayList<>(out);
+		return new ArrayList<>(out.values());
 	}
 
-	private static void addItem(Set<String> out, String item, String fallback) {
+	private static void addItem(Map<String, Map<String, Object>> out, String item, String fallback, String period, List<String> body) {
 		String v = item.isEmpty() ? fallback.trim() : item;
-		if (!v.isEmpty()) out.add(v);
+		if (v.isEmpty() || out.containsKey(v)) return;
+		Map<String, Object> d = new HashMap<>();
+		d.put("ITEM", v);
+		d.put("PERIOD", period);
+		d.put("LINES", body);
+		out.put(v, d);
 	}
 
 	private static final Pattern CODE = Pattern.compile("^[A-Za-z][A-Za-z_]*\\d+[A-Za-z]?$");

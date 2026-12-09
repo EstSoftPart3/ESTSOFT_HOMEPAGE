@@ -195,8 +195,20 @@
 		return $('<div class="lab-stepbox">').append($fold, $full);
 	}
 
-	function summaryText(x, ym) {
-		return x.STAFF_NM + '(' + (x.ROLE_CD === 'HEAD' ? '연구소장' : '연구원') + ') · ' + ym + '\n' + (x.ITEMS.length ? x.ITEMS.map(function(i) { return '- ' + i; }).join('\n') : '- 담당 항목 없음');
+	/** 2026-11 → 2026년 11월 */
+	function ymText(ym) { var p = String(ym || '').split('-'); return p.length === 2 ? p[0] + '년 ' + Number(p[1]) + '월' : ym; }
+
+	/** 사람별 복사 문구: 항목마다 번호 · 기간 · 내용 줄. withYm 이면 머리에 달을 붙인다(사람별 복사) */
+	function summaryText(x, ym, withYm) {
+		var head = x.STAFF_NM + '(' + (x.ROLE_CD === 'HEAD' ? '연구소장' : '연구원') + ')' + (withYm ? ' · ' + ymText(ym) : '');
+		var list = x.DETAILS || x.ITEMS.map(function(i) { return { ITEM: i }; });
+		if (!list.length) return head + '\n- 담당 항목 없음';
+		return head + '\n' + list.map(function(d, n) {
+			var t = /^\d+[.)]\s/.test(d.ITEM) ? d.ITEM : (n + 1) + '. ' + d.ITEM;
+			if (d.PERIOD) t += '\n   기간: ' + d.PERIOD;
+			(d.LINES || []).forEach(function(l) { t += '\n   · ' + l; });
+			return t;
+		}).join('\n\n');
 	}
 
 	function copyText(text, msg) {
@@ -209,7 +221,7 @@
 	function drawSummary($b, r) {
 		var j = r.journal, list = r.recipients || [];
 		$b.append($('<div class="lab-actions">').append($('<button type="button" class="btn btn-sm btn-primary">전체 복사</button>').prop('disabled', !list.length).click(function() {
-			copyText(list.map(function(x) { return summaryText(x, j.YM); }).join('\n\n'), '전체 업무요약을 복사했습니다');
+			copyText(ymText(j.YM) + ' 연구일지\n\n' + list.map(function(x) { return summaryText(x, j.YM); }).join('\n\n\n'), '전체 업무요약을 복사했습니다');
 		})));
 		if (!list.length) { $b.append('<p class="text-muted mb-0">그 달에 소속된 연구원이 없습니다.</p>'); return; }
 		var $g = $('<div class="lab-cards">').appendTo($b);
@@ -217,7 +229,7 @@
 			var $c = $('<div class="lab-card">').toggleClass('empty', !x.ITEMS.length).appendTo($g);
 			$c.append($('<h5>').append($('<span>').text(x.STAFF_NM), $('<span class="role">').toggleClass('head', x.ROLE_CD === 'HEAD').text(x.ROLE_CD === 'HEAD' ? '연구소장' : '연구원'),
 				$('<span class="cnt">').text(x.ITEMS.length + '건'),
-				$('<button type="button" class="btn btn-sm btn-outline-secondary">복사</button>').attr('aria-label', x.STAFF_NM + ' 업무요약 복사').click(function() { copyText(summaryText(x, j.YM), x.STAFF_NM + ' 업무요약을 복사했습니다'); })));
+				$('<button type="button" class="btn btn-sm btn-outline-secondary">복사</button>').attr('aria-label', x.STAFF_NM + ' 업무요약 복사').click(function() { copyText(summaryText(x, j.YM, true), x.STAFF_NM + ' 업무요약을 복사했습니다'); })));
 			if (x.ITEMS.length) $c.append($('<ul>').append(x.ITEMS.map(function(i) { return $('<li>').text(i); })));
 			else $c.append($('<p class="mb-0">').text('일지에서 담당 항목을 찾지 못했습니다. 본문에 "담당자: ' + x.STAFF_NM + '" 처럼 적으면 여기에 모입니다.'));
 		});
@@ -287,9 +299,10 @@
 		var byName = {}, order = [];
 		picked.slice().reverse().forEach(function(m) {
 			m.people.forEach(function(x) {
-				if (!byName[x.STAFF_NM]) { byName[x.STAFF_NM] = { STAFF_NM: x.STAFF_NM, ROLE_CD: x.ROLE_CD, ITEMS: [] }; order.push(x.STAFF_NM); }
+				if (!byName[x.STAFF_NM]) { byName[x.STAFF_NM] = { STAFF_NM: x.STAFF_NM, ROLE_CD: x.ROLE_CD, ITEMS: [], DETAILS: [] }; order.push(x.STAFF_NM); }
 				if (x.ROLE_CD === 'HEAD') byName[x.STAFF_NM].ROLE_CD = 'HEAD';
 				x.ITEMS.forEach(function(i) { byName[x.STAFF_NM].ITEMS.push(m.YM + ' · ' + i); });
+				(x.DETAILS || []).forEach(function(d) { byName[x.STAFF_NM].DETAILS.push($.extend({}, d, { ITEM: m.YM + ' · ' + d.ITEM.replace(/^\d+[.)]\s+/, '') })); });
 			});
 		});
 		drawSummary($b, { journal: { YM: workPick === 'ALL' ? '과제 전체' : workPick + '년' }, recipients: order.map(function(n) { return byName[n]; }) });

@@ -55,6 +55,14 @@ public class BoLabServiceCheck {
 				Arrays.asList("툴팁이 열리지 않던 오류를 고쳤습니다."), "제목이 코드뿐이면 내용 문장");
 		same(BoLabService.workItems(hwp, "이정수"), Arrays.asList("입사지원 로직", "추천 공고"), "괄호 이름 형식, 비슷한 이름 제외");
 		same(BoLabService.workItems(hwp, "이슬이").size(), 0, "담당 없음");
+		// 업무요약 복사용 기간·내용 줄
+		List<Map<String, Object>> det = BoLabService.workDetails("<p>1. 보드 이전</p><p>담당자: 오민형 연구소장</p><p>기간: 2026년 11월 02일 ~ 2026년 11월 05일</p><p>내용:</p><p>· 가 이전</p><p>· 나 추가</p><p><br></p><p>2. 다음</p><p>담당자: 이국환 연구원</p>", "오민형");
+		same(det.size(), 1, "상세 1건");
+		same(det.get(0).get("ITEM"), "1. 보드 이전", "상세 제목");
+		same(det.get(0).get("PERIOD"), "2026년 11월 02일 ~ 2026년 11월 05일", "상세 기간");
+		same(det.get(0).get("LINES"), Arrays.asList("가 이전", "나 추가"), "상세 내용 줄(다음 항목 앞에서 멈춤)");
+		same(BoLabService.workDetails(hwp, "이정수").get(0).get("PERIOD"), "12월 1일 ~ 12월 31일", "괄호 형식 기간");
+		same(BoLabService.workDetails(hwp, "백바울").get(0).get("PERIOD"), "9월", "기간만 있고 내용 없음");
 		Map<String, Object> mj = new HashMap<>();
 		mj.put("YM", "2026-02"); mj.put("PRJ_NM", "과제 & A"); mj.put("PERIOD", "2025-01-01 ~ 2026-12-31");
 		mj.put("PDF_LINK", "https://drive.google.com/file/d/X/view"); mj.put("DRIVE_FOLDER_ID", "F1-x");
