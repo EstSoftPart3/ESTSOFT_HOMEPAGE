@@ -123,6 +123,12 @@
 								<div class="rp-doc" id="repDoc"></div>
 							</div>
 							<%-- 조사 제외 장비(장비대장 「조사」 칸이 제외인 것, 지금 기준). 회차에 안 들어가므로 보기만 --%>
+							<div class="table-responsive px-3" id="exclWrap" hidden>
+								<div class="small text-muted my-1">영구 대여 등으로 조사에서 빼 둔 장비입니다(지금 기준). 대상으로 바꾸려면 장비대장 목록의 「조사」 칸을 누르세요. 바꾸면 다음 회차부터 들어갑니다.</div>
+								<table class="table table-sm cal-table mb-0"><thead><tr><th>사용자·위치</th><th>장비번호</th><th>구분</th><th>모델</th><th>상태</th><th>대여일</th><th>용도</th></tr></thead><tbody id="exclBody"></tbody></table>
+							</div>
+							<%-- 사람별·장비별 목록(보고서·조사 제외 보기에서는 숨김) --%>
+							<div class="table-responsive px-3" id="tableWrap">
 								<table class="table table-sm cal-table mb-0">
 									<thead><tr><th class="au-chk-col" id="chkHead"><input type="checkbox" id="chkAll" aria-label="보이는 장비 모두 선택"></th><th>사용자·위치</th><th>장비번호</th><th>구분</th><th>모델</th><th>응답상태</th><th>확인자</th><th>메모</th></tr></thead>
 									<tbody id="body"></tbody>
@@ -141,7 +147,7 @@
 	<script>
 	var TYPE = hrCodeMap('EQP_TYPE');
 	var RESULT = { NONE: '미응답', OK: '이상 없음', BAD: '이상', LOST: '분실' };
-	var rounds = [], current = null, rows = [], excl = [], fold = {}, view = 'person', picked = {}, shown = { OK: true, NONE: true, BAD: true, LOST: true }, ways = { MAIL: true, HAND: true, STOCK: true };
+	var rounds = [], current = null, rows = [], excl = [], fold = {}, view = 'person', picked = {}, shown = { OK: true, NONE: true, BAD: true, LOST: true }, ways = { MAIL: true, HAND: true };
 	// 전수조사 권한만 있어도 열리는 주소(/admin/equipment/*udit*)로 장비대장과 같은 장비 메모를 쓴다
 	var MEMO_API = hrMemoApi('/admin/equipment/', 'audit');
 
@@ -156,8 +162,8 @@
 		loadRounds();
 	});
 
-	/** 응답 방법: 보관 장비(STOCK), 메일도 계정도 없어 담당자가 입력할 대여 장비(HAND, 이름 옆 「수기 확인」과 같은 기준), 나머지는 본인 응답(MAIL) */
-	function way(r) { return r.STOCK_YN === 'Y' ? 'STOCK' : r.GUEST_YN === 'Y' && r.HAS_MAIL !== 'Y' ? 'HAND' : 'MAIL'; }
+	/** 응답 방법(12/9 사용자): 대여 중이 아닌 것(장비실·교육실 등 회사에 있는 것)과 메일도 계정도 없는 대여 장비는 담당자가 입력하는 수기 확인(HAND), 나머지는 본인 응답(MAIL) */
+	function way(r) { return r.STOCK_YN === 'Y' || r.STATUS_CD !== 'RENT' || r.GUEST_YN === 'Y' && r.HAS_MAIL !== 'Y' ? 'HAND' : 'MAIL'; }
 
 	/** 응답상태 탭·검색을 거친 지금 보이는 행 */
 	function visible() {
@@ -329,10 +335,10 @@
 		$('#barWrap').attr('aria-label', '진행률 ' + done + '퍼센트');
 		$('#btnClose, .au-open').prop('hidden', !open);
 		// 응답상태 칩(공통): 여러 개를 함께 켜고, 끌어서 순서를 바꾸면 장비별 보기가 그 순서로 묶인다
-		var w = { MAIL: 0, HAND: 0, STOCK: 0 };
+		var w = { MAIL: 0, HAND: 0 };
 		rows.forEach(function(r) { w[way(r)]++; });
 		// 12/9 사용자: 수기 확인은 응답상태와 따로 칩으로
-		boChips('#wayChks', [{ k: 'MAIL', name: '메일 응답', n: w.MAIL }, { k: 'HAND', name: '수기 확인', n: w.HAND }, { k: 'STOCK', name: '보관', n: w.STOCK }], ways, render);
+		boChips('#wayChks', [{ k: 'MAIL', name: '메일 응답', n: w.MAIL }, { k: 'HAND', name: '수기 확인', n: w.HAND }], ways, render);
 		boChips('#auChks', [{ k: 'OK', name: '이상 없음', n: n.OK }, { k: 'NONE', name: '미응답', n: n.NONE }, { k: 'BAD', name: '이상', n: n.BAD }, { k: 'LOST', name: '분실', n: n.LOST }], shown, render);
 		$('[data-view]').each(function() { $(this).attr('aria-pressed', $(this).data('view') === view); });
 		$('#report').prop('hidden', view !== 'report');
@@ -372,8 +378,8 @@
 				// 직원이면 이름을 눌러 인사카드를 새 탭에서 연다. 게스트·보관 장비는 글자만
 				$h.append(r0.STAFF_SQ ? $('<a target="_blank" rel="noopener" class="au-link font-weight-bold">').attr({ href: '/admin/staff/openStaffList.do?STAFF_SQ=' + r0.STAFF_SQ, title: '인사카드 열기' }).text(g.k).on('click', function(e) { e.stopPropagation(); }) : $('<b>').text(g.k));
 				if (r0.DEPT_NM) $h.append($('<span class="small text-muted">').text(' ' + r0.DEPT_NM));
-				// 메일이 있으면 계정 없는 사람도 링크로 응답한다. 수기 확인은 메일도 계정도 없는 대여자만
-				if (r0.STATUS_CD === 'RENT' && r0.GUEST_YN === 'Y' && r0.HAS_MAIL !== 'Y') $h.append(' <span class="eq-pill warn">수기 확인</span>');
+				// 메일이 있으면 계정 없는 사람도 링크로 응답한다. 수기 확인은 회사에 있는 장비와 메일도 계정도 없는 대여자(way)
+				if (way(r0) === 'HAND') $h.append(' <span class="eq-pill warn">수기 확인</span>');
 				var pill = mailPill(r0);
 				if (pill) $h.append(' ', pill);
 			} else $h.append($('<b>').text(g.k));
