@@ -13,25 +13,37 @@
 	.au-chk-col { width: 34px; text-align: center; }
 	.au-link { background: none; border: 0; padding: 0; color: #0b6e8a; text-decoration: underline; }
 	.au-who { font-size: 12px; white-space: nowrap; }
-	/* 보고서 문서(화면·인쇄 같은 모양, PDF 는 서버가 같은 모델로 그린다) */
-	.rp-doc { border: 1px solid #d5dbe0; border-radius: 8px; padding: 22px 28px; background: #fff; max-width: 860px; margin: 10px auto 0; color: #222; }
-	.rp-doc h2 { text-align: center; font-size: 20px; font-weight: 700; margin: 0 0 6px; letter-spacing: 1px; }
-	.rp-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; font-size: 12px; color: #555; border-bottom: 2px solid #222; padding-bottom: 10px; margin-bottom: 14px; }
-	.rp-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 6px; }
-	.rp-card { border: 1px solid #e1e6ea; border-radius: 8px; padding: 10px 12px; text-align: center; }
-	.rp-card span { font-size: 12px; color: #666; } .rp-card b { display: block; font-size: 22px; margin-top: 2px; }
-	.rp-card.bad b { color: #c2410c; }
-	.rp-sec { font-weight: 700; font-size: 14px; margin: 16px 0 6px; border-left: 4px solid #0b6e8a; padding-left: 8px; }
+	/* 보고서 대시보드(화면 너비를 다 씀). PDF 는 서버가 같은 모델로 문서 모양으로 그린다 */
+	.rp-doc { margin: 8px 0 0; color: #222; }
+	.rp-doc h2 { display: inline; font-size: 18px; font-weight: 700; margin: 0 12px 0 0; }
+	.rp-meta { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: #666; }
+	.rp-head { margin-bottom: 10px; }
+	.rp-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
+	.rp-card { border: 1px solid #e1e6ea; border-left: 4px solid #0b6e8a; border-radius: 8px; padding: 12px 16px; background: #fff; }
+	.rp-card span { font-size: 12px; color: #666; } .rp-card b { display: block; font-size: 28px; line-height: 1.2; }
+	.rp-card.bad { border-left-color: #c2410c; } .rp-card.bad b { color: #c2410c; }
+	.rp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+	.rp-box { border: 1px solid #e1e6ea; border-radius: 8px; padding: 12px 14px; background: #fff; min-width: 0; }
+	.rp-sec { font-weight: 700; font-size: 14px; margin: 0 0 8px; border-left: 4px solid #0b6e8a; padding-left: 8px; }
+	.rp-bars { margin-bottom: 12px; font-size: 12px; }
+	.rp-bar { display: grid; grid-template-columns: 70px 1fr 120px; align-items: center; gap: 8px; margin: 4px 0; }
+	.rp-bar .tr { display: flex; height: 16px; background: #f1f4f6; border-radius: 3px; overflow: hidden; }
+	.rp-bar .tr i { display: block; height: 100%; }
+	.rp-bar .n { color: #555; white-space: nowrap; }
+	.rp-leg { display: flex; gap: 12px; font-size: 11.5px; color: #555; margin-bottom: 4px; }
+	.rp-leg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
 	.rp-doc table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
 	.rp-doc th, .rp-doc td { border: 1px solid #d5dbe0; padding: 5px 8px; text-align: center; }
 	.rp-doc th { background: #f3f6f8; } .rp-doc tr.sum td { background: #f3f6f8; font-weight: 700; }
 	.rp-doc td.l { text-align: left; } .rp-doc .bad { color: #b91c1c; font-weight: 700; } .rp-doc .muted { color: #888; }
 	.rp-foot { font-size: 12px; color: #666; margin-top: 10px; }
-	@media (max-width: 767px) { .rp-cards { grid-template-columns: repeat(2, 1fr); } .rp-doc { padding: 14px; } }
+	@media (max-width: 991px) { .rp-grid { grid-template-columns: 1fr; } }
+	@media (max-width: 767px) { .rp-cards { grid-template-columns: repeat(2, 1fr); } }
 	@media print {
 		body * { visibility: hidden; }
 		#repDoc, #repDoc * { visibility: visible; }
 		#repDoc { position: absolute; left: 0; top: 0; width: 100%; max-width: none; border: 0; margin: 0; }
+		.rp-grid { grid-template-columns: 1fr; }
 	}
 </style>
 
@@ -286,7 +298,8 @@
 		var done = rows.length ? Math.round((rows.length - n.NONE) * 100 / rows.length) : 0;
 		var ps = people(), sub = ps.filter(function(r) { return r.SUBMIT_DT; }).length, noMail = ps.filter(function(r) { return r.HAS_MAIL === 'N'; }).length;
 		$('#title').text(ymText(current.AUDIT_YM) + ' 전수조사 ').append($('<span class="eq-pill">').toggleClass('warn', open).text(open ? '진행 중' : '마감 ' + (current.CLOSE_DT || '')));
-		$('#summary').text('대상 ' + rows.length + '대 · 확인 ' + n.OK + ' · 이상 ' + n.BAD + ' · 분실 ' + n.LOST + ' · 미응답 ' + n.NONE + ' · 제출 ' + sub + ' / ' + ps.length + '명' + (noMail ? ' · 메일 주소 없음 ' + noMail + '명' : ''));
+		// 확인·이상·분실·미응답 건수는 위 응답상태 칩에 있으므로 여기선 칩에 없는 것만
+		$('#summary').text('대상 ' + rows.length + '대 · 진행률 ' + done + '% · 제출 ' + sub + ' / ' + ps.length + '명' + (noMail ? ' · 메일 주소 없음 ' + noMail + '명' : ''));
 		$('#bar').css('width', done + '%');
 		$('#barWrap').attr('aria-label', '진행률 ' + done + '퍼센트');
 		$('#btnClose, .au-open').prop('hidden', !open);
@@ -417,13 +430,23 @@
 	function renderReport() {
 		var m = reportModel(), $d = $('#repDoc').empty();
 		var cell = function(tag, c, left) { var o = typeof c === 'object' ? c : { t: c }; return $('<' + tag + '>').text(o.t).toggleClass('l', !!left).toggleClass('bad', !!o.bad).toggleClass('muted', !!o.muted); };
-		$d.append($('<h2>').text(m.title)).append($('<div class="rp-meta">').append(m.meta.map(function(t) { return $('<span>').text(t); })));
+		$d.append($('<div class="rp-head">').append($('<h2>').text(m.title), $('<div class="rp-meta">').append(m.meta.map(function(t) { return $('<span>').text(t); }))));
 		$d.append($('<div class="rp-cards">').append(m.cards.map(function(c) { return $('<div class="rp-card">').toggleClass('bad', !!c[2]).append($('<span>').text(c[0]), $('<b>').text(c[1])); })));
-		m.sections.forEach(function(s) {
+		// 대시보드: 위 두 칸(종류별 막대+표 | 보관 위치별), 아래 전체 너비(특이사항)
+		var box = function(s) {
 			var $t = $('<table>').append($('<tr>').append(s.head.map(function(h) { return $('<th>').text(h); })));
 			s.rows.forEach(function(r) { var cs = r.cells || r; $t.append($('<tr>').toggleClass('sum', !!r.sum).append(cs.map(function(c, i) { return cell('td', c, s.left.indexOf(i) >= 0); }))); });
-			$d.append($('<div class="rp-sec">').text(s.title), $t);
+			return $('<div class="rp-box">').append($('<div class="rp-sec">').text(s.title), $('<div class="table-responsive">').append($t));
+		};
+		var C = ['#0b6e8a', '#8cc8d8', '#f4a3a3'], max = Math.max.apply(null, m.chart.map(function(c) { return c[1] + c[2] + c[3]; }).concat(1));
+		var $bars = $('<div class="rp-bars">').append($('<div class="rp-leg">').append(['대여', '보관 정상', '보관 고장'].map(function(t, i) { return $('<span>').append($('<i>').css('background', C[i]), t); })));
+		m.chart.forEach(function(c) {
+			var $tr = $('<div class="tr">');
+			[c[1], c[2], c[3]].forEach(function(n, i) { if (n) $tr.append($('<i>').css({ width: (n * 100 / max) + '%', background: C[i] }).attr('title', n)); });
+			$bars.append($('<div class="rp-bar">').append($('<span>').text(c[0]), $tr, $('<span class="n">').text((c[1] + c[2] + c[3]) + '대 · 대여 ' + c[1] + ' · 보관 ' + (c[2] + c[3]))));
 		});
+		var b1 = box(m.sections[0]); b1.find('.rp-sec').after($bars);
+		$d.append($('<div class="rp-grid">').append(b1, box(m.sections[1])), box(m.sections[2]));
 		$d.append($('<div class="rp-foot">').append(m.foot.map(function(t) { return $('<div>').text(t); })));
 	}
 
