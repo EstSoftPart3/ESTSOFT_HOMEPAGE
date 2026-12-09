@@ -253,8 +253,8 @@
 		var resend = again || list.some(function(r) { return r.SEND_DT; });
 		var $msg = $('<div>').append($('<p class="mb-2">').text(list.length + '명에게 ' + ymText(current.AUDIT_YM) + ' 전수조사 메일을 ' + (again ? '다시 ' : '') + '보낼까요?' + (resend ? ' 이미 받은 사람은 새 링크로 보내 예전 메일의 링크는 끝납니다.' : '')))
 			.append($('<b class="small">').text('받는 사람')).append($to);
-		// message 는 HTML 글로 넘긴다(jQuery 요소를 옵션에 넣으면 bootbox 가 옵션을 합치다 깨져 빈 창이 뜬다)
-		bootbox.confirm({ title: again ? '미제출자 다시 보내기' : only.length ? '선택한 사람에게 메일 보내기' : '메일 보내기', message: $msg.prop('outerHTML'), locale: 'ko' }, function(ok) {
+		// 옵션 객체로 부를 땐 callback 도 옵션 안에(두 번째 인자로 주면 bootbox 5 가 객체를 메시지로 읽어 빈 창이 뜬다)
+		bootbox.confirm({ title: again ? '미제출자 다시 보내기' : only.length ? '선택한 사람에게 메일 보내기' : '메일 보내기', message: $msg.prop('outerHTML'), locale: 'ko', callback: function(ok) {
 			if (!ok) return;
 			$('.au-open').prop('disabled', true);
 			var done = function() { $('.au-open').prop('disabled', false); };
@@ -266,7 +266,7 @@
 				bootbox.alert({ message: $m.prop('outerHTML') });
 				loadDetail();
 			}, done);
-		});
+		} });
 	}
 
 	/** 고른 대여자에게 갈 메일을 내 메일로 [테스트]. 시험 링크는 제출해도 저장되지 않는다 */
