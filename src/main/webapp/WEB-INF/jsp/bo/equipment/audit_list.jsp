@@ -141,7 +141,7 @@
 	<script>
 	var TYPE = hrCodeMap('EQP_TYPE');
 	var RESULT = { NONE: '미응답', OK: '이상 없음', BAD: '이상', LOST: '분실' };
-	var rounds = [], current = null, rows = [], excl = [], fold = {}, view = 'person', picked = {}, shown = { OK: true, NONE: true, BAD: true, LOST: true };
+	var rounds = [], current = null, rows = [], excl = [], fold = {}, view = 'person', picked = {}, shown = { OK: true, NONE: true, BAD: true, LOST: true }, ways = { MAIL: true, HAND: true, STOCK: true };
 	// 전수조사 권한만 있어도 열리는 주소(/admin/equipment/*udit*)로 장비대장과 같은 장비 메모를 쓴다
 	var MEMO_API = hrMemoApi('/admin/equipment/', 'audit');
 
@@ -156,11 +156,14 @@
 		loadRounds();
 	});
 
+	/** 응답 방법: 보관 장비(STOCK), 메일도 계정도 없어 담당자가 입력할 대여 장비(HAND, 이름 옆 「수기 확인」과 같은 기준), 나머지는 본인 응답(MAIL) */
+	function way(r) { return r.STOCK_YN === 'Y' ? 'STOCK' : r.GUEST_YN === 'Y' && r.HAS_MAIL !== 'Y' ? 'HAND' : 'MAIL'; }
+
 	/** 응답상태 탭·검색을 거친 지금 보이는 행 */
 	function visible() {
 		var q = $.trim($('#q').val()).toLowerCase();
 		return rows.filter(function(r) {
-			return shown[r.RESULT_CD] && (!q || [r.HOLDER_NM, r.EQP_NO, r.DEPT_NM, r.MODEL_NM].join(' ').toLowerCase().indexOf(q) >= 0);
+			return shown[r.RESULT_CD] && ways[way(r)] && (!q || [r.HOLDER_NM, r.EQP_NO, r.DEPT_NM, r.MODEL_NM].join(' ').toLowerCase().indexOf(q) >= 0);
 		});
 	}
 
@@ -326,6 +329,10 @@
 		$('#barWrap').attr('aria-label', '진행률 ' + done + '퍼센트');
 		$('#btnClose, .au-open').prop('hidden', !open);
 		// 응답상태 칩(공통): 여러 개를 함께 켜고, 끌어서 순서를 바꾸면 장비별 보기가 그 순서로 묶인다
+		var w = { MAIL: 0, HAND: 0, STOCK: 0 };
+		rows.forEach(function(r) { w[way(r)]++; });
+		// 12/9 사용자: 수기 확인은 응답상태와 따로 칩으로
+		boChips('#wayChks', [{ k: 'MAIL', name: '메일 응답', n: w.MAIL }, { k: 'HAND', name: '수기 확인', n: w.HAND }, { k: 'STOCK', name: '보관', n: w.STOCK }], ways, render);
 		boChips('#auChks', [{ k: 'OK', name: '이상 없음', n: n.OK }, { k: 'NONE', name: '미응답', n: n.NONE }, { k: 'BAD', name: '이상', n: n.BAD }, { k: 'LOST', name: '분실', n: n.LOST }], shown, render);
 		$('[data-view]').each(function() { $(this).attr('aria-pressed', $(this).data('view') === view); });
 		$('#report').prop('hidden', view !== 'report');
