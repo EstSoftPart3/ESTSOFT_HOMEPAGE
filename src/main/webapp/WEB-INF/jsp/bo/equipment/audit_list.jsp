@@ -104,7 +104,7 @@
 								<div class="au-bulk" id="bulk" hidden role="group" aria-label="선택한 장비 결과 바꾸기">
 									<b id="bulkCnt"></b>
 									<span>응답상태를</span>
-									<button type="button" class="btn btn-sm btn-outline-primary" data-result="OK">확인</button>
+									<button type="button" class="btn btn-sm btn-outline-primary" data-result="OK">이상 없음</button>
 									<button type="button" class="btn btn-sm btn-outline-danger" data-result="BAD">이상</button>
 									<button type="button" class="btn btn-sm btn-outline-dark" data-result="LOST">분실</button>
 									<button type="button" class="btn btn-sm btn-outline-secondary" data-result="NONE">미응답</button>
@@ -140,7 +140,7 @@
 
 	<script>
 	var TYPE = hrCodeMap('EQP_TYPE');
-	var RESULT = { NONE: '미응답', OK: '확인', BAD: '이상', LOST: '분실' };
+	var RESULT = { NONE: '미응답', OK: '이상 없음', BAD: '이상', LOST: '분실' };
 	var rounds = [], current = null, rows = [], excl = [], fold = {}, view = 'person', picked = {}, shown = { OK: true, NONE: true, BAD: true, LOST: true };
 	// 전수조사 권한만 있어도 열리는 주소(/admin/equipment/*udit*)로 장비대장과 같은 장비 메모를 쓴다
 	var MEMO_API = hrMemoApi('/admin/equipment/', 'audit');
@@ -326,7 +326,7 @@
 		$('#barWrap').attr('aria-label', '진행률 ' + done + '퍼센트');
 		$('#btnClose, .au-open').prop('hidden', !open);
 		// 응답상태 칩(공통): 여러 개를 함께 켜고, 끌어서 순서를 바꾸면 장비별 보기가 그 순서로 묶인다
-		boChips('#auChks', [{ k: 'OK', name: '확인', n: n.OK }, { k: 'NONE', name: '미응답', n: n.NONE }, { k: 'BAD', name: '이상', n: n.BAD }, { k: 'LOST', name: '분실', n: n.LOST }], shown, render);
+		boChips('#auChks', [{ k: 'OK', name: '이상 없음', n: n.OK }, { k: 'NONE', name: '미응답', n: n.NONE }, { k: 'BAD', name: '이상', n: n.BAD }, { k: 'LOST', name: '분실', n: n.LOST }], shown, render);
 		$('[data-view]').each(function() { $(this).attr('aria-pressed', $(this).data('view') === view); });
 		$('#report').prop('hidden', view !== 'report');
 		$('#exclBtn').text('조사 제외 ' + excl.length);
@@ -371,7 +371,7 @@
 				if (pill) $h.append(' ', pill);
 			} else $h.append($('<b>').text(g.k));
 			var notes = g.rows.filter(function(r) { return r.NOTE; }).length;
-			$h.append($('<span class="au-cnt">').text(g.rows.length + '대 · 확인 ' + c.OK + (c.BAD ? ' · 이상 ' + c.BAD : '') + (c.LOST ? ' · 분실 ' + c.LOST : '') + (c.NONE ? ' · 미응답 ' + c.NONE : '') + (notes ? ' · 특이사항 ' + notes : '')).toggleClass('bad', !!(c.BAD + c.LOST)));
+			$h.append($('<span class="au-cnt">').text(g.rows.length + '대 · 이상 없음 ' + c.OK + (c.BAD ? ' · 이상 ' + c.BAD : '') + (c.LOST ? ' · 분실 ' + c.LOST : '') + (c.NONE ? ' · 미응답 ' + c.NONE : '') + (notes ? ' · 특이사항 ' + notes : '')).toggleClass('bad', !!(c.BAD + c.LOST)));
 			$b.append($('<tr class="au-grp">').attr({ tabindex: 0, 'aria-expanded': !folded, title: folded ? '눌러서 펼치기' : '눌러서 접기' }).append($h).on('click keydown', function(e) {
 				if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
 				e.preventDefault(); fold[fk] = !folded; render();
@@ -466,7 +466,7 @@
 		[['stock', '보관중'], ['rent', '대여중']].forEach(function(g) {
 			var list = rp.issues[g[0]];
 			if (!list.length) issueRows.push([g[1], '-', '-', '-', { t: '한 달간 특이사항 없음', muted: true }]);
-			list.forEach(function(r) { issueRows.push([g[1], rp.short(r.EQP_NO) + ' ' + (TYPE[r.TYPE_CD] || ''), r.HOLDER_NM || '', r.RESULT_CD === 'OK' ? '확인' : { t: RESULT[r.RESULT_CD], bad: true }, r.NOTE || '']); });
+			list.forEach(function(r) { issueRows.push([g[1], rp.short(r.EQP_NO) + ' ' + (TYPE[r.TYPE_CD] || ''), r.HOLDER_NM || '', r.RESULT_CD === 'OK' ? '이상 없음' : { t: RESULT[r.RESULT_CD], bad: true }, r.NOTE || '']); });
 		});
 		var foot = ['※ 수량은 이 회차 조사 대상 기준입니다(영구 대여 등 조사 제외 장비는 빠짐).', '※ 보관 고장: 보관 위치에 「고장」이 붙었거나 이번 결과가 이상인 장비.'];
 		if (rp.none) foot.push('※ 미응답 ' + rp.none + '대' + (current.STATUS_CD === 'OPEN' ? '(진행 중)' : ''));

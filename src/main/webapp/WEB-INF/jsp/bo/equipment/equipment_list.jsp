@@ -480,7 +480,7 @@
 
 		// 12/9 사용자: 전수조사에서 제출한 응답·특이사항을 달마다 목록으로
 		function audits() {
-			var list = card.audits || [], R = { NONE: '미응답', OK: '확인', BAD: '이상', LOST: '분실' };
+			var list = card.audits || [], R = { NONE: '미응답', OK: '이상 없음', BAD: '이상', LOST: '분실' };
 			$b.append($('<div class="hr-section">').text('전수조사 이력 ' + list.length));
 			if (!list.length) { $b.append($('<div class="small text-muted mb-2">').text('조사한 기록이 없습니다.')); return; }
 			var $t = $('<table class="table table-sm mb-2"><thead><tr><th>조사 월</th><th>사용자·위치</th><th>응답</th><th>확인자</th><th>특이사항</th></tr></thead><tbody></tbody></table>');
