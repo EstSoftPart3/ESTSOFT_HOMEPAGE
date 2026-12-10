@@ -38,7 +38,19 @@ public class BoPayTransferController {
 	public ModelAndView listData(@RequestParam("YM") String ym, HttpSession session) {
 		ModelAndView mv = new ModelAndView("jsonView");
 		try {
-			mv.addObject("result", service.list(ym, secret.view(loginId(session))::hides));
+			String id = loginId(session);
+			Map<String, Object> out = service.list(ym, secret.view(id)::hides);
+			// 급여명세서처럼: 시크릿 계정에게만 시크릿 직원 줄(S·B + 직원 번호)에 SECRET. 남에게는 서버가 이미 뺐다
+			boolean viewer = secret.isViewer(id);
+			if (viewer) {
+				java.util.Set<String> ss = secret.secretStaff();
+				for (Map<String, Object> r : (List<Map<String, Object>>) out.get("rows")) {
+					String k = String.valueOf(r.get("KEY"));
+					if (k.matches("[SB]\\d+") && ss.contains(k.substring(1))) r.put("SECRET", true);
+				}
+			}
+			out.put("secretViewer", viewer);
+			mv.addObject("result", out);
 		} catch (IllegalArgumentException | java.time.format.DateTimeParseException e) {
 			mv.addObject("error", e.getMessage());
 		} catch (Exception e) {

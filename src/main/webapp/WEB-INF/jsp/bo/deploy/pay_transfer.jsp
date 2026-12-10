@@ -6,6 +6,7 @@
 <style>
 	#tfHead th, #tfBody td { white-space: nowrap; vertical-align: middle; }
 	#tfBody td.n, #tfHead th.n { text-align: right; font-variant-numeric: tabular-nums; }
+	#tfBody tr.ps-secret td { background-color: #f4effc; }
 	#tfBody tr.tf-bad td { background: #fff5f5; color: #c92a2a; }
 	#tfBody tr.tf-off td { color: #9aa4ac; }
 	.pl-scroll { max-height: 68vh; overflow: auto; }
@@ -78,7 +79,8 @@
 	// 내근직·휴직중은 급여관리처럼 고용형태 칩 대신 그 칩에만 센다
 	function typeOf(r) { return r.STATE ? '_' + r.STATE : TYPE_NM[r.TYPE] ? r.TYPE : (r.TAB === 'BIZ' ? 'VENDOR' : 'ETC'); }
 	function inTab(t) { return (data ? data.rows : []).filter(function(r) { return r.TAB === t; }); }
-	function shown() { return inTab(tab).filter(function(r) { return checked[typeOf(r)]; }); }
+	// 시크릿은 급여명세서처럼 형태 칩과 따로: 「🔒 시크릿」 칩(처음엔 꺼짐)으로만 보이고 맨 위로
+	function shown() { return inTab(tab).filter(function(r) { return r.SECRET ? !!checked._SECRET : checked[typeOf(r)]; }).sort(function(a, b) { return (b.SECRET ? 1 : 0) - (a.SECRET ? 1 : 0); }); }
 	function picked() { return shown().filter(function(r) { return !r.PROBLEM && !off[r.KEY]; }); }
 	function vatOf(r) { return tab === 'BIZ' && !noVat[r.KEY] ? Math.floor(Number(r.AMT) / 10) : 0; }
 
@@ -88,7 +90,9 @@
 		$('#tfTabs').empty().append(hrTab('PAY', '급여', pay, tab === 'PAY')).append(hrTab('BIZ', '사업소득', biz, tab === 'BIZ'));
 		if (EMBED) try { parent.xferCnt = pay + biz; parent.$('#payTabs .cate-tab[data-tab=xfer] .cnt').text(pay + biz); } catch (e) {}
 		var mine = TYPES.filter(function(t) { return t[2] === tab; }), all = inTab(tab);
-		boChips('#chks', mine.map(function(t) { return { k: t[0], name: t[1], n: all.filter(function(r) { return typeOf(r) === t[0]; }).length }; }), checked, render);
+		var chips = data.secretViewer ? [{ k: '_SECRET', name: '🔒 시크릿', cls: 'secret', n: all.filter(function(r) { return r.SECRET; }).length }] : [];
+		mine.forEach(function(t) { chips.push({ k: t[0], name: t[1], n: all.filter(function(r) { return !r.SECRET && typeOf(r) === t[0]; }).length }); });
+		boChips('#chks', chips, checked, render);
 		var biz2 = tab === 'BIZ', list = shown(), sel = picked();
 		var $h = $('<tr>').append($('<th>').append($('<input type="checkbox" id="pickAll" aria-label="보이는 줄 전체 선택">').prop('checked', sel.length > 0 && sel.length === list.filter(function(r) { return !r.PROBLEM; }).length)))
 			.append($('<th>').text(biz2 ? '받는 곳' : '성명')).append($('<th>').text('형태')).append($('<th>').text('은행')).append($('<th>').text('계좌'));
@@ -99,9 +103,9 @@
 		if (!list.length) $b.append($('<tr>').append($('<td class="cal-empty">').attr('colspan', biz2 ? 11 : 7).text('이 달에 이체할 줄이 없습니다')));
 		list.forEach(function(r) {
 			var bad = !!r.PROBLEM, on = !bad && !off[r.KEY], v = vatOf(r);
-			var $tr = $('<tr>').toggleClass('tf-bad', bad).toggleClass('tf-off', !bad && !on)
+			var $tr = $('<tr>').toggleClass('ps-secret', !!r.SECRET).toggleClass('tf-bad', bad).toggleClass('tf-off', !bad && !on)
 				.append($('<td>').append($('<input type="checkbox" class="tf-pick pl-chk">').val(r.KEY).prop({ checked: on, disabled: bad }).attr('aria-label', r.NAME + ' 엑셀에 넣기')))
-				.append($('<td>').text(r.NAME)).append($('<td>').text((TYPE_NM[r.TYPE] || TYPE_NM[typeOf(r)]) + (r.STATE ? ' · ' + TYPE_NM['_' + r.STATE] : '')))
+				.append($('<td>').append(r.SECRET ? $('<span title="시크릿">').text('🔒 ') : '').append(document.createTextNode(r.NAME))).append($('<td>').text((TYPE_NM[r.TYPE] || TYPE_NM[typeOf(r)]) + (r.STATE ? ' · ' + TYPE_NM['_' + r.STATE] : '')))
 				.append(bad && staffOf(r) ? bankEdit(r) : $('<td>').text((r.BANK_CD ? r.BANK_CD + ' ' : '') + (r.BANK_NM || '—')))
 				.append(bad && staffOf(r) ? accEdit(r) : $('<td>').text(r.ACCOUNT || '—'));
 			if (biz2) $tr.append($('<td>').text(r.HOLDER || '')).append($('<td class="n">').text(dpWon(r.AMT)))
