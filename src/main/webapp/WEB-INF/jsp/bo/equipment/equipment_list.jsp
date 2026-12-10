@@ -311,8 +311,10 @@
 		};
 		return $td.on('click', open).on('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); open(); } });
 	}
-	// 검토 필요 탭은 폐기·분실 장비도 봐야 해서 상태 칩을 쓰지 않는다
-	function stOk(r) { return tab === 'REVIEW' || !!stChk[r.STATUS_CD]; }
+	// 검토 필요 탭은 폐기·분실 장비도 봐야 해서 상태 칩을 따로(전부 켬) 쓴다
+	var rvStChk = { RENT: true, STOCK: true, DISPOSED: true, LOST: true };
+	function curSt() { return tab === 'REVIEW' ? rvStChk : stChk; }
+	function stOk(r) { return !!curSt()[r.STATUS_CD]; }
 	function filtered() {
 		var kw = $.trim($('#keyword').val()).toLowerCase();
 		var list = rows.filter(function(r) {
@@ -332,6 +334,7 @@
 	function resetFilters() {
 		$('#keyword').val('');
 		$.extend(stChk, ST_DEF);
+		Object.keys(rvStChk).forEach(function(k) { rvStChk[k] = true; });
 		[typeChk, purposeChk, exclChk].forEach(function(o) { Object.keys(o).forEach(function(k) { o[k] = true; }); });
 		alertKey = holderKey = null;
 		render();
@@ -339,7 +342,8 @@
 
 	function renderChips() {
 		var count = function(f) { return rows.filter(f).length; }, inSt = rows.filter(stOk);
-		boChips('#stChks', Object.keys(STATUS).map(function(k) { return { k: k, name: STATUS[k], n: count(function(r) { return r.STATUS_CD === k; }) }; }), stChk, render);
+		var rv = tab === 'REVIEW';
+		boChips('#stChks', Object.keys(STATUS).map(function(k) { return { k: k, name: STATUS[k], n: count(function(r) { return r.STATUS_CD === k && (!rv || needsReview(r)); }) }; }), curSt(), render);
 		// 구분은 공통코드 순서, 장비가 있는 코드만. 건수는 켠 상태 안에서 센다
 		var types = Object.keys(TYPE).concat(rows.map(function(r) { return r.TYPE_CD; })).filter(function(k, i, a) { return k && a.indexOf(k) === i && rows.some(function(r) { return r.TYPE_CD === k; }); });
 		types.forEach(function(k) { if (!(k in typeChk)) typeChk[k] = true; });
@@ -369,7 +373,6 @@
 		if (sc.length) boChips('#purposeSubChks', sc, purposeChk, render); else $('#purposeSubChks').empty();
 		// 전수조사 대상·제외(장비의 「조사 제외」 값). 건수는 켠 상태 안에서
 		boChips('#exclChks', [{ k: 'N', name: '조사 대상', n: inSt.filter(function(r) { return r.AUDIT_EXCL_YN !== 'Y'; }).length }, { k: 'Y', name: '조사 제외', n: inSt.filter(function(r) { return r.AUDIT_EXCL_YN === 'Y'; }).length }], exclChk, render);
-		$('#stChks').prop('hidden', tab === 'REVIEW');
 	}
 
 	function render() {
