@@ -26,9 +26,10 @@
 					</div>
 				</div>
 				<div class="card-body">
-					<div class="cate-tabs tab-main" id="tfTabs" role="tablist" aria-label="급여·사업소득"></div>
+					<%-- 검색필터 한 상자(급여명세서와 같게): 1줄 형태 체크 칩, 2줄 급여·사업소득 탭 --%>
 					<div class="bo-flt">
 						<div class="flt-row"><div class="pl-chks flt-chk" id="chks" role="group" aria-label="형태"></div></div>
+						<div class="flt-row"><div class="cate-tabs flt-tabs" id="tfTabs" role="tablist" aria-label="급여·사업소득"></div></div>
 					</div>
 					<div class="ps-bar">
 						<span class="tf-sum" id="tfSum"></span>
