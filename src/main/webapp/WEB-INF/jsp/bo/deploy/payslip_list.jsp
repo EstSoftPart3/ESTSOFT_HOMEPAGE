@@ -75,7 +75,7 @@
 						<div class="cate-tabs tab-main mx-3" id="dmTabs" role="tablist" aria-label="목록·메일 설정·보낸 기록"></div>
 						<div class="px-3 pt-2 pb-3" data-dm="list">
 							<div class="cate-tabs tab-sub mb-2" id="dmChips" role="tablist" aria-label="구분" hidden></div>
-							<div class="flt-row mb-2" id="taxChksRow" hidden><div class="pl-chks flt-chk" id="taxChks" role="group" aria-label="세무서 자료 구역"></div></div>
+							<div class="bo-flt mb-2" id="taxChksRow" hidden><div class="flt-row"><div class="pl-chks flt-chk" id="taxChks" role="group" aria-label="세무서 자료 구역"></div></div></div>
 							<div class="table-responsive pl-scroll">
 								<table class="table table-sm table-bordered table-hover mb-0 dm-list">
 									<thead class="thead-light text-center" id="dmHead"></thead>
