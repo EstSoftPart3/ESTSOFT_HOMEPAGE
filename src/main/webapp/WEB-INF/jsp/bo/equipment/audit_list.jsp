@@ -33,8 +33,28 @@
 		.au-table tr.au-note-row td { display: inline; border: 0; padding: 0; }
 		.bo-flt .flt-tool { flex-wrap: wrap; gap: 4px; }
 		#auTabs { overflow-x: auto; white-space: nowrap; }
-		.au-tools .btn { flex: 1 1 auto; }
+		/* 12/10 휴대폰 다듬기: ① 위 버튼은 메일 보내기 + 더보기 */
+		.cal-panel-head { flex-wrap: wrap; gap: 6px; }
+		#roundTools { position: relative; width: 100%; flex-wrap: nowrap; }
+		#roundTools > .btn:not(#btnMail):not(#btnMore) { display: none !important; }
+		#btnMail { flex: 1 1 auto; min-height: 38px; }
+		#btnMore { display: inline-block !important; min-height: 38px; }
+		/* ③ 장비 목록 높이 제한(공통 80vh) 풀어 화면 전체로 스크롤 ④ 화면보다 넓어지지 않게 */
+		#tableWrap, #exclWrap { max-height: none !important; overflow: visible !important; padding-left: 4px !important; padding-right: 4px !important; }
+		#tableWrap .frz-bar, #tableWrap + .tbl-top, .tbl-top { display: none !important; }
+		.au-table td, .au-table tr.au-grp td, .au-cnt { white-space: normal !important; overflow-wrap: anywhere; position: static !important; transform: none !important; }
+		.au-cnt { display: block; margin: 2px 0 0 16px; }
+		.content-wrapper, .card, .card-body, .cal-panel { max-width: 100vw; overflow-x: hidden; }
+		.px-3 { padding-left: 8px !important; padding-right: 8px !important; }
+		.card-header .bo-actions { flex-wrap: wrap; gap: 4px; }
+		.card-header .ms-gear { display: none !important; } /* 더보기 메뉴에 있음 */
 	}
+	/* 더보기 메뉴(PC 에서는 버튼째 숨김) */
+	#btnMore { display: none; }
+	.au-menu { position: absolute; right: 0; top: 42px; z-index: 30; min-width: 190px; background: #fff; border: 1px solid #cfd6dc; border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.18); padding: 4px 0; }
+	.au-menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 10px 14px; font-size: 14px; }
+	.au-menu button:active { background: #eef4f7; }
+	.au-menu button.danger { color: #c62828; }
 	.au-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 	[data-view][aria-pressed="true"] { background: #0b6e8a; border-color: #0b6e8a; color: #fff; }
 	.au-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: #e3f6fb; border: 1px solid #9fd3e3; border-radius: 6px; padding: 6px 10px; margin: 6px 0; font-size: 13px; }
@@ -107,6 +127,9 @@
 									<button type="button" class="btn btn-sm btn-outline-primary au-open" id="btnRemind" onclick="sendMail(true);" hidden><i class="fas fa-envelope"></i> 미제출자 다시 보내기</button>
 									<button type="button" class="btn btn-sm btn-outline-secondary au-open" id="btnTest" onclick="sendTest();" hidden><i class="fas fa-envelope"></i> 나에게 시험 보내기</button>
 									<button type="button" class="btn btn-sm btn-primary" id="btnClose" onclick="closeRound();" hidden>회차 마감</button>
+									<%-- 12/10 휴대폰: 메일 보내기만 두고 나머지는 「⋯ 더보기」 메뉴로(PC 에서는 안 보임) --%>
+									<button type="button" class="btn btn-sm btn-outline-secondary au-more" id="btnMore" aria-haspopup="true" aria-expanded="false" onclick="toggleMore(event);">⋯ 더보기</button>
+									<span class="au-menu" id="moreMenu" role="menu" hidden></span>
 								</span>
 							</div>
 							<div class="text-center text-muted py-5" id="noRound" hidden>
@@ -195,6 +218,22 @@
 		$('#bulkClear').on('click', function() { picked = {}; render(); });
 		loadRounds();
 	});
+
+	/** 휴대폰 「⋯ 더보기」: 지금 보이는 위 버튼(메일 보내기 빼고)과 보내는 메일 설정을 메뉴로. 누르면 원래 버튼을 누른 것과 같다 */
+	function toggleMore(e) {
+		e.stopPropagation();
+		var $m = $('#moreMenu');
+		if (!$m.prop('hidden')) { closeMore(); return; }
+		$m.empty();
+		$('#roundTools > .btn').not('#btnMail, #btnMore').filter(function() { return !this.hidden; }).each(function() {
+			var b = this;
+			$m.append($('<button type="button" role="menuitem">').text($(b).text().trim()).toggleClass('danger', b.id === 'btnClose').on('click', function() { closeMore(); b.click(); }));
+		});
+		$m.append($('<button type="button" role="menuitem">').text('⚙ 보내는 메일 설정').on('click', function() { closeMore(); $('.ms-gear').first().click(); }));
+		$m.prop('hidden', false); $('#btnMore').attr('aria-expanded', true);
+		$(document).one('click', closeMore);
+	}
+	function closeMore() { $('#moreMenu').prop('hidden', true); $('#btnMore').attr('aria-expanded', false); }
 
 	/** 응답 방법(12/9 사용자): 대여 중이 아닌 것(장비실·교육실 등 회사에 있는 것)과 메일도 계정도 없는 대여 장비는 담당자가 입력하는 수기 확인(HAND), 나머지는 본인 응답(MAIL) */
 	function way(r) { return r.STOCK_YN === 'Y' || r.STATUS_CD !== 'RENT' || r.GUEST_YN === 'Y' && r.HAS_MAIL !== 'Y' ? 'HAND' : 'MAIL'; }
