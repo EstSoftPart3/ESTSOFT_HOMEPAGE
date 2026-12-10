@@ -62,7 +62,7 @@ textarea { width: 100%; min-height: 60px; margin-top: 8px; font: inherit; font-s
 <script>
 (function() {
 	var view = <%= json %>, token = '<%= token %>', app = document.getElementById('app');
-	var LABEL = { OK: '이상 없음', BAD: '문제 있음', LOST: '분실' };
+	var LABEL = { OK: '이상 없음', BAD: '고장', LOST: '분실' };
 	function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 	function message(title, sub) {
 		app.innerHTML = '';
@@ -103,7 +103,7 @@ textarea { width: 100%; min-height: 60px; margin-top: 8px; font: inherit; font-s
 		// 12/8 사용자: 어디에 쓰는지(용도 2단계, 예: 내부사용(서버))도 보이게. 틀리면 특이사항에 적는다
 		box.appendChild(el('div', 'sub', '용도 ' + (r.PURPOSE_NM || '적힌 용도 없음')));
 		var opts = el('div', 'opts'); opts.setAttribute('role', 'group'); opts.setAttribute('aria-label', r.EQP_NO + ' 상태');
-		var note = el('textarea'); note.placeholder = '특이사항 (문제 있음·분실은 꼭 적어 주세요)'; note.value = p.NOTE; note.setAttribute('aria-label', r.EQP_NO + ' 특이사항'); note.maxLength = 1000;
+		var note = el('textarea'); note.placeholder = '특이사항 (고장·분실은 꼭 적어 주세요)'; note.value = p.NOTE; note.setAttribute('aria-label', r.EQP_NO + ' 특이사항'); note.maxLength = 1000;
 		note.oninput = function() { p.NOTE = note.value; paint(); };
 		Object.keys(LABEL).forEach(function(k) {
 			var b = el('button', k, LABEL[k]); b.type = 'button';
@@ -128,7 +128,7 @@ textarea { width: 100%; min-height: 60px; margin-top: 8px; font: inherit; font-s
 	function problem() {
 		var none = 0, noNote = 0;
 		rows.forEach(function(r) { var p = pick[r.EQP_SQ]; if (!p.RESULT_CD) none++; else if (p.RESULT_CD !== 'OK' && !p.NOTE.trim()) noNote++; });
-		return none ? none + '대를 아직 고르지 않았습니다.' : noNote ? '문제 있음·분실을 고른 ' + noNote + '대의 특이사항을 적어 주세요.' : '';
+		return none ? none + '대를 아직 고르지 않았습니다.' : noNote ? '고장·분실을 고른 ' + noNote + '대의 특이사항을 적어 주세요.' : '';
 	}
 	function paint() {
 		Array.prototype.forEach.call(card.querySelectorAll('.eq'), function(b) { b.paint(); });
@@ -148,7 +148,7 @@ textarea { width: 100%; min-height: 60px; margin-top: 8px; font: inherit; font-s
 			.then(function(res) {
 				if (res.error) { alert(res.error); paint(); return; }
 				if (res.result === 'TEST') { message('시험 제출 완료', '입력은 모두 맞습니다. 시험 링크라 저장하지 않았습니다.'); return; }
-				message('제출했습니다', view.ym + ' 전수조사 · ' + rows.length + '대' + (bad ? ' (문제 있음·분실 ' + bad + '대)' : '') + '. 마감 전까지 이 링크로 다시 고칠 수 있습니다.');
+				message('제출했습니다', view.ym + ' 전수조사 · ' + rows.length + '대' + (bad ? ' (고장·분실 ' + bad + '대)' : '') + '. 마감 전까지 이 링크로 다시 고칠 수 있습니다.');
 			})
 			.catch(function() { alert('제출하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'); paint(); });
 	};

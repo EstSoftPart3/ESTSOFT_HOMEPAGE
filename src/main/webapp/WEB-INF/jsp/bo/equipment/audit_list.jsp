@@ -138,7 +138,7 @@
 									<b id="bulkCnt"></b>
 									<span>응답상태를</span>
 									<button type="button" class="btn btn-sm btn-outline-primary" data-result="OK">이상 없음</button>
-									<button type="button" class="btn btn-sm btn-outline-danger" data-result="BAD">이상</button>
+									<button type="button" class="btn btn-sm btn-outline-danger" data-result="BAD">고장</button>
 									<button type="button" class="btn btn-sm btn-outline-dark" data-result="LOST">분실</button>
 									<button type="button" class="btn btn-sm btn-outline-secondary" data-result="NONE">미응답</button>
 									<span>으로</span>
@@ -179,8 +179,8 @@
 
 	<script>
 	var TYPE = hrCodeMap('EQP_TYPE');
-	var RESULT = { NONE: '미응답', OK: '이상 없음', BAD: '이상', LOST: '분실' };
-	var rounds = [], current = null, rows = [], excl = [], fold = {}, view = 'person', picked = {}, shown = { OK: true, NONE: true, BAD: true, LOST: true }, ways = { MAIL: true, HAND: true };
+	var RESULT = { NONE: '미응답', OK: '이상 없음', BAD: '고장', LOST: '분실' };
+	var rounds = [], current = null, rows = [], excl = [], fold = {}, view = 'person', picked = {}, shown = { OK: true, NONE: true, BAD: true, LOST: true }, ways = { RENT: true, STOCK: true };
 	// 전수조사 권한만 있어도 열리는 주소(/admin/equipment/*udit*)로 장비대장과 같은 장비 메모를 쓴다
 	var MEMO_API = hrMemoApi('/admin/equipment/', 'audit');
 
@@ -199,6 +199,9 @@
 	/** 응답 방법(12/9 사용자): 대여 중이 아닌 것(장비실·교육실 등 회사에 있는 것)과 메일도 계정도 없는 대여 장비는 담당자가 입력하는 수기 확인(HAND), 나머지는 본인 응답(MAIL) */
 	function way(r) { return r.STOCK_YN === 'Y' || r.STATUS_CD !== 'RENT' || r.GUEST_YN === 'Y' && r.HAS_MAIL !== 'Y' ? 'HAND' : 'MAIL'; }
 
+	/** 장비 구분 칩(12/10 사용자): 대여 중인 것은 대여 장비, 아니면(장비실·교육실 등) 보관 장비 */
+	function kind(r) { return r.STOCK_YN === 'Y' || r.STATUS_CD !== 'RENT' ? 'STOCK' : 'RENT'; }
+
 	/** 응답 단계(상위 탭): 응답 완료(DONE) / 메일 응답인데 아직 안 보낸 것(PRE) / 나머지 미응답(WAIT, 메일 보냈거나 수기 확인) */
 	var auTab = null, sticky = {};
 	function stage(r) { return r.RESULT_CD !== 'NONE' ? 'DONE' : way(r) === 'MAIL' && !r.SEND_DT ? 'PRE' : 'WAIT'; }
@@ -207,7 +210,7 @@
 	function visible() {
 		var q = $.trim($('#q').val()).toLowerCase();
 		return rows.filter(function(r) {
-			return (stage(r) === auTab || sticky[r.EQP_SQ] === auTab) && (auTab !== 'DONE' || shown[r.RESULT_CD]) && ways[way(r)] && (!q || [r.HOLDER_NM, r.EQP_NO, r.DEPT_NM, r.MODEL_NM].join(' ').toLowerCase().indexOf(q) >= 0);
+			return (stage(r) === auTab || sticky[r.EQP_SQ] === auTab) && (auTab !== 'DONE' || shown[r.RESULT_CD]) && ways[kind(r)] && (!q || [r.HOLDER_NM, r.EQP_NO, r.DEPT_NM, r.MODEL_NM].join(' ').toLowerCase().indexOf(q) >= 0);
 		});
 	}
 
@@ -377,13 +380,13 @@
 		var st = { PRE: 0, WAIT: 0, DONE: 0 };
 		rows.forEach(function(r) { st[stage(r)]++; });
 		if (!auTab) auTab = st.PRE ? 'PRE' : 'WAIT';
-		$('#auTabs').empty().append(hrTab('PRE', '발송 전', st.PRE, auTab === 'PRE'), hrTab('WAIT', '미응답', st.WAIT, auTab === 'WAIT'), hrTab('DONE', '응답 완료', st.DONE, auTab === 'DONE')).toggle(view !== 'report' && view !== 'excl');
-		var w = { MAIL: 0, HAND: 0 };
-		rows.forEach(function(r) { if (stage(r) === auTab) w[way(r)]++; });
+		$('#auTabs').empty().append(hrTab('PRE', '발송 전', st.PRE, auTab === 'PRE'), hrTab('WAIT', '발송 후', st.WAIT, auTab === 'WAIT'), hrTab('DONE', '응답 완료', st.DONE, auTab === 'DONE')).toggle(view !== 'report' && view !== 'excl');
+		var w = { RENT: 0, STOCK: 0 };
+		rows.forEach(function(r) { if (stage(r) === auTab) w[kind(r)]++; });
 		// 12/9 사용자: 수기 확인은 응답상태와 따로 칩으로
-		boChips('#wayChks', [{ k: 'MAIL', name: '메일 응답', n: w.MAIL }, { k: 'HAND', name: '수기 확인', n: w.HAND }], ways, render);
+		boChips('#wayChks', [{ k: 'RENT', name: '대여 장비', n: w.RENT }, { k: 'STOCK', name: '보관 장비', n: w.STOCK }], ways, render);
 		// 응답 완료 탭에서만 이상 없음·이상·분실 칩
-		if (auTab === 'DONE') boChips('#auChks', [{ k: 'OK', name: '이상 없음', n: n.OK }, { k: 'BAD', name: '이상', n: n.BAD }, { k: 'LOST', name: '분실', n: n.LOST }], shown, render);
+		if (auTab === 'DONE') boChips('#auChks', [{ k: 'OK', name: '이상 없음', n: n.OK }, { k: 'BAD', name: '고장', n: n.BAD }, { k: 'LOST', name: '분실', n: n.LOST }], shown, render);
 		else $('#auChks').empty();
 		$('#auChks').toggle(auTab === 'DONE');
 		$('[data-view]').each(function() { $(this).attr('aria-pressed', $(this).data('view') === view); });
@@ -430,7 +433,7 @@
 				if (pill) $h.append(' ', pill);
 			} else $h.append($('<b>').text(g.k));
 			var notes = g.rows.filter(function(r) { return r.NOTE; }).length;
-			$h.append($('<span class="au-cnt">').text(g.rows.length + '대 · 이상 없음 ' + c.OK + (c.BAD ? ' · 이상 ' + c.BAD : '') + (c.LOST ? ' · 분실 ' + c.LOST : '') + (c.NONE ? ' · 미응답 ' + c.NONE : '') + (notes ? ' · 특이사항 ' + notes : '')).toggleClass('bad', !!(c.BAD + c.LOST)));
+			$h.append($('<span class="au-cnt">').text(g.rows.length + '대 · 이상 없음 ' + c.OK + (c.BAD ? ' · 고장 ' + c.BAD : '') + (c.LOST ? ' · 분실 ' + c.LOST : '') + (c.NONE ? ' · 미응답 ' + c.NONE : '') + (notes ? ' · 특이사항 ' + notes : '')).toggleClass('bad', !!(c.BAD + c.LOST)));
 			$b.append($('<tr class="au-grp">').attr({ tabindex: 0, 'aria-expanded': !folded, title: folded ? '눌러서 펼치기' : '눌러서 접기' }).append($h).on('click keydown', function(e) {
 				if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
 				e.preventDefault(); fold[fk] = !folded; render();
@@ -528,15 +531,15 @@
 			if (!list.length) issueRows.push([g[1], '-', '-', '-', { t: '한 달간 특이사항 없음', muted: true }]);
 			list.forEach(function(r) { issueRows.push([g[1], rp.short(r.EQP_NO) + ' ' + (TYPE[r.TYPE_CD] || ''), r.HOLDER_NM || '', r.RESULT_CD === 'OK' ? '이상 없음' : { t: RESULT[r.RESULT_CD], bad: true }, r.NOTE || '']); });
 		});
-		var foot = ['※ 수량은 이 회차 조사 대상 기준입니다(영구 대여 등 조사 제외 장비는 빠짐).', '※ 보관 고장: 보관 위치에 「고장」이 붙었거나 이번 결과가 이상인 장비.'];
+		var foot = ['※ 수량은 이 회차 조사 대상 기준입니다(영구 대여 등 조사 제외 장비는 빠짐).', '※ 보관 고장: 보관 위치에 「고장」이 붙었거나 이번 결과가 고장인 장비.'];
 		if (rp.none) foot.push('※ 미응답 ' + rp.none + '대' + (current.STATUS_CD === 'OPEN' ? '(진행 중)' : ''));
 		return {
 			title: rp.title,
 			meta: ['조사 대상 ' + rows.length + '대', checks.length ? '확인 ' + checks[0] + (checks[0] !== checks[checks.length - 1] ? ' ~ ' + checks[checks.length - 1] : '') : '확인 전', current.CLOSE_DT ? '마감 ' + current.CLOSE_DT : '진행 중'],
-			cards: [['전체 장비', String(rows.length)], ['대여', String(tot[1])], ['보관', String(rp.stockN)], ['이상 · 분실', String(tot[4]), tot[4] > 0]],
+			cards: [['전체 장비', String(rows.length)], ['대여', String(tot[1])], ['보관', String(rp.stockN)], ['고장 · 분실', String(tot[4]), tot[4] > 0]],
 			chart: chart,
 			sections: [
-				{ title: '1. 종류별 현황', head: ['구분', '전체', '대여', '보관 정상', '보관 고장', '이상·분실'], rows: kindRows, left: [0] },
+				{ title: '1. 종류별 현황', head: ['구분', '전체', '대여', '보관 정상', '보관 고장', '고장·분실'], rows: kindRows, left: [0] },
 				{ title: '2. 보관 위치별', head: ['위치'].concat(K.map(function(k) { return k[1]; }), '계'), rows: stockRows.length ? stockRows : [['보관 장비 없음'].concat(K.map(function() { return '-'; }), '0')], left: [0], widths: [1.4].concat(K.map(function() { return 1; }), 0.7) },
 				{ title: '3. 장비 특이사항', head: ['구분', '장비', '사용자·위치', '결과', '내용'], rows: issueRows, left: [4], widths: [0.9, 1.3, 1.8, 0.7, 3] }
 			],

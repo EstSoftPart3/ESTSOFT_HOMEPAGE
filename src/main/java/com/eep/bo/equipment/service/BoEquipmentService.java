@@ -455,7 +455,7 @@ public class BoEquipmentService {
 		return out;
 	}
 
-	/** 링크에서 제출. 그 사람 장비 전부의 결과가 와야 하고, 문제 있음·분실은 특이사항이 있어야 한다 */
+	/** 링크에서 제출. 그 사람 장비 전부의 결과가 와야 하고, 고장·분실은 특이사항이 있어야 한다 */
 	public String auditLinkSubmit(String token, List<Map<String, Object>> items) {
 		Map<String, Object> link = auditLink(token);
 		if (link == null || !"OPEN".equals(link.get("STATUS_CD"))) throw new IllegalArgumentException("제출할 수 없는 링크입니다. 회차가 마감되었거나 새 메일이 발송되었습니다.");
@@ -464,7 +464,7 @@ public class BoEquipmentService {
 		for (Map<String, Object> i : items) {
 			checkResult(str(i, "RESULT_CD"), false);
 			String note = str(i, "NOTE").trim();
-			if (!"OK".equals(i.get("RESULT_CD")) && note.isEmpty()) throw new IllegalArgumentException("문제 있음·분실을 고른 장비는 특이사항을 적어 주세요.");
+			if (!"OK".equals(i.get("RESULT_CD")) && note.isEmpty()) throw new IllegalArgumentException("고장·분실을 고른 장비는 특이사항을 적어 주세요.");
 			if (note.length() > 1000) throw new IllegalArgumentException("특이사항은 1000자까지 적을 수 있습니다.");
 			got.add(str(i, "EQP_SQ"));
 		}
