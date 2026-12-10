@@ -558,7 +558,7 @@
 				.append(dmCell(x.RRN, y('N'), 'text-center')).append(dmCell(pv.YYMM, y('N'), 'text-center')).append(dmCell(Number(x.AMT), y('2'), 'text-right')).append(dmCell(x.TERM, y('3'), 'text-center')).append(dmCell(x.ACCOUNT, y('4'), 'text-left')));
 		});
 		if (!pv.rows.length) $b.append('<tr><td colspan="8" class="text-center text-muted py-4">이 달에 P4H 계약으로 지급하는 사람이 없습니다.</td></tr>');
-		else $b.append('<tr class="font-weight-bold text-center"><td colspan="5">합계 (수수료 제외)</td><td class="text-right">' + dpWon(sum) + '</td><td colspan="2"></td></tr>');
+		else $b.append('<tr class="font-weight-bold text-center"><td colspan="5">합계 (수수료 포함 · 급여이체 P4H 금액과 같음)</td><td class="text-right">' + dpWon(sum + Number(pv.FEE || 0)) + '</td><td colspan="2"></td></tr>');
 		// 급여관리 탭 줄의 인원 수
 		if (EMBED) try { parent.p4hCnt = pv.rows.length; parent.$('#payTabs .cate-tab[data-tab=p4h] .cnt').text(pv.rows.length); } catch (e) {}
 	}

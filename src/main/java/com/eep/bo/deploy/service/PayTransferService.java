@@ -104,6 +104,8 @@ public class PayTransferService {
 		mapper.selectPartnerBanks().forEach(p -> partner.putIfAbsent(str(p.get("PARTNER_NM")).trim(), p));
 		List<Map<String, Object>> out = new ArrayList<>();
 		Map<String, Map<String, Object>> vendors = new LinkedHashMap<>();
+		payroll.loadParams(); // P4H_FEE: 마감된 달만 열면 기준값을 읽은 적이 없을 수 있다
+		String p4h = null; // P4H 계약 업체 이름(수수료를 더할 줄)
 		for (Map<String, Object> r : (List<Map<String, Object>>) month.get("rows")) {
 			if (hide.test(r.get("STAFF_SQ"))) continue;
 			String type = str(r.get("EMP_TYPE_CD"));
@@ -124,13 +126,22 @@ public class PayTransferService {
 				}
 				// 본인 계약과 같이 있는 업체 몫 줄(LINE)은 그 업체에
 				for (Map<String, Object> d : ds) {
-					if (Boolean.TRUE.equals(d.get("LINE"))) vendor(vendors, partner, str(d.get("BUY_PARTNER_NM")), str(r.get("STAFF_NM")), n(d.get("PAY_TOTAL")));
+					if (!Boolean.TRUE.equals(d.get("LINE"))) continue;
+					vendor(vendors, partner, str(d.get("BUY_PARTNER_NM")), str(r.get("STAFF_NM")), n(d.get("PAY_TOTAL")));
+					if (P4hExcel.TYPE.equals(d.get("DEPLOY_TYPE"))) p4h = str(d.get("BUY_PARTNER_NM")).trim();
 				}
 			} else {
 				// 업체 몫만 있는 사람(P4H·외부업체 등): 급여 줄 지급계가 곧 업체에 줄 돈(P4H 원천세 탭과 같은 값)
 				String p = ds.stream().map(d -> str(d.get("BUY_PARTNER_NM"))).filter(x -> !x.isEmpty()).findFirst().orElse("");
 				vendor(vendors, partner, p, str(r.get("STAFF_NM")), n(r.get("PAY_TOTAL")));
+				if (P4hExcel.TYPE.equals(type)) p4h = p.trim();
 			}
+		}
+		// P4H 는 그 달 수수료(원천세 자료 첫 줄)도 같이 이체한다(12/10 사용자)
+		Map<String, Object> pv = p4h == null ? null : vendors.get(p4h);
+		if (pv != null && n(pv.get("AMT")) > 0 && PayCalc.P4H_FEE > 0) {
+			pv.put("AMT", n(pv.get("AMT")) + PayCalc.P4H_FEE);
+			pv.put("NOTE", "수수료 " + String.format("%,d", PayCalc.P4H_FEE) + " 포함");
 		}
 		vendors.values().stream().filter(v -> n(v.get("AMT")) > 0).forEach(out::add);
 		// 이름 → 금액 순(엑셀도 같은 순서)
