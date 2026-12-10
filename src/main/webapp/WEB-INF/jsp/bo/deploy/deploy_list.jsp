@@ -934,14 +934,8 @@
 	}
 	// 화면 탭: 급여관리(이 표) / 급여명세서 / 세무서 자료. 뒤 둘은 같은 달로 틀 안에 띄우고, 표로 돌아오면 급여를 다시 읽는다(그사이 마감이 바뀌었을 수 있다)
 	var payTab = 'main', payFrameSrc = '';
-	// 12/8 사용자: 급여명세서 탭은 발송 마감 안 된 가장 이른 달로 연다(다 닫았으면 다음 달)
-	function payTabGo(key) {
-		if (key !== 'slip' || payTab === 'slip') return payTabShow(key);
-		hrPost('/admin/pay/slip/openYmData.do', {}, function(res) {
-			payTabShow(key);
-			if (res.result && res.result !== ym) $('#ym').val(res.result).trigger('change');
-		});
-	}
+	// 12/10 사용자: 모든 탭이 위에서 고른 달 그대로(급여명세서도 「발송 안 한 가장 이른 달」로 옮기지 않는다)
+	function payTabGo(key) { payTabShow(key); }
 	function payTabShow(key) {
 		var back = payTab !== 'main' && key === 'main', main = key === 'main';
 		payTab = key;

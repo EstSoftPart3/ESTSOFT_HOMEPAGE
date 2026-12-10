@@ -449,14 +449,11 @@ public class BoDeployController {
 	@RequestMapping(PAY_PAGE)
 	public ModelAndView openPayList() {
 		// 급여관리 = 투입현황 화면의 급여 모드(같은 표·같은 기능, 프로젝트 칸만 빼고 급여 칸을 늘 펼침)
-		// 처음 열 때의 달(12/2 사용자): 지난달 급여 지급일자 전이면 지난달, 지급일부터는 이번 달. 세무서 자료·급여명세서 탭도 이 달을 따른다
+		// 처음 열 때의 달(12/10 사용자, 12/7 「마감 안 한 달부터」 대신): 지난달 급여 지급일자까지는 지난달, 다음 날부터 이번 달. 모든 급여 탭이 이 달을 따른다
 		java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
 		java.time.YearMonth prev = java.time.YearMonth.from(today).minusMonths(1);
 		String payDt = String.valueOf(payrollService.payDates(prev.toString(), prev.toString()).get(0).get("PAY_DT"));
-		String ym = today.isBefore(java.time.LocalDate.parse(payDt.substring(0, 10))) ? prev.toString() : java.time.YearMonth.from(today).toString();
-		// 12/7 사용자: 마감 안 한 달부터 — 마지막 마감 달의 다음 달(이번 달 넘지 않게)
-		String last = payrollService.lastClosedYm();
-		if (last != null) ym = java.util.Collections.min(java.util.Arrays.asList(java.time.YearMonth.parse(last).plusMonths(1), java.time.YearMonth.from(today))).toString();
+		String ym = today.isAfter(java.time.LocalDate.parse(payDt.substring(0, 10))) ? java.time.YearMonth.from(today).toString() : prev.toString();
 		return new ModelAndView("bo/deploy/deploy_list").addObject("payMode", true).addObject("payYm", ym);
 	}
 
