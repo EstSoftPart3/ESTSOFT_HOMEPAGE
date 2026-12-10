@@ -197,6 +197,8 @@ var DP_SP_DED = ['EI_AMT', 'ACC_AMT', 'IT_AMT', 'LIT_AMT'], DP_LEDGER_DED = ['NP
 function dpDedSrcTag(r, f) {
 	if (String(r.MANUAL_FIELDS || '').split(',').indexOf(f) >= 0) return null;
 	if (r.DED_SRC === 'AUTO' && (r.DED_AUTO || DP_SP_DED).indexOf(f) >= 0) {
+		// 정규·수습 연금·건강은 계산이 아니라 지난 3달 고지 금액을 이어받음(보수월액이 시스템에 없음)
+		if (f === 'NP_AMT' || f === 'HI_AMT') return $('<span class="pl-src auto">').text('🔁').attr('title', '이어받음 — 지난 3달에 가장 많이 나온 공제 금액(공단 고지 기준, 자동 계산 아님)\n새 입사만 기본 × 요율 · 고지가 바뀌면 칸을 눌러 고치세요');
 		var $t = $('<span class="pl-src auto">').text('🧮').attr('title', '자동 계산\n' + (r.DED_HOW || ''));
 		// 정규 소득세: 🧮 를 누르면 공제대상가족·자녀 수(간이세액표)
 		if (f === 'IT_AMT' && r.TAX_FAM !== undefined) $t.css('cursor', 'pointer').on('click', function(e) { e.stopPropagation(); dpTaxFamily(r); });

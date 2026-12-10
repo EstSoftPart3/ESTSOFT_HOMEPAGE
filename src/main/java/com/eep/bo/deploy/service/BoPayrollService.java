@@ -367,7 +367,7 @@ public class BoPayrollService {
 			r.put("TAX_CHILD", t[1]);
 			r.put("DED_HOW", "과세 급여(기본+상여) " + won(tax) + "\n소득세 = 간이세액표(가족 " + t[0] + "명 · 8~20세 자녀 " + t[1] + "명) " + won(SalaryTax.incomeTax(tax, t[0], t[1]))
 					+ " · 지방소득세 10%\n고용 = 과세 급여 × " + BigDecimal.valueOf(PayCalc.REG_EI_R, 3).stripTrailingZeros().toPlainString() + "%"
-					+ "\n연금·건강·요양 = 지난 3달에 가장 많이 나온 값(신고 보수 기준, 새 입사는 기본 × 요율)\n(10원 미만 버림 · 소득세 칸의 🧮 를 누르면 가족·자녀 수 고침)");
+					+ "\n요양 = 건강보험 × 13.14%\n연금·건강(🔁) = 지난 3달에 가장 많이 나온 값을 이어받음(새 입사는 기본 × 요율)\n(10원 미만 버림 · 소득세 칸의 🧮 를 누르면 가족·자녀 수 고침)");
 		});
 		Map<Object, Map<String, Object>> prev = new HashMap<>();
 		derive(mapper.selectPayrollRows(one("YM", YearMonth.parse(ym).minusMonths(1).toString())), new ArrayList<>()).forEach(r -> prev.put(r.get("STAFF_SQ"), r));
