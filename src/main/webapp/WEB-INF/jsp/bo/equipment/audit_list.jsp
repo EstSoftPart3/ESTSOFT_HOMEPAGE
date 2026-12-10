@@ -24,6 +24,8 @@
 		.au-table td.c-no { font-size: 13px; font-weight: 700; }
 		.au-table td.c-type { font-size: 12px; color: #555; }
 		.au-table td.c-model { font-size: 12px; color: #777; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.au-table td.c-use { font-size: 12px; color: #777; }
+		.au-table td.c-use:empty { display: none; }
 		.au-table td.c-res { flex: 1 1 100%; margin-top: 6px; }
 		.au-res { display: flex; width: 100%; gap: 6px; }
 		.au-rb { flex: 1 1 0; min-height: 40px; font-size: 14px; border-radius: 8px; }
@@ -207,7 +209,7 @@
 							<%-- 사람별·장비별 목록(보고서·조사 제외 보기에서는 숨김) --%>
 							<div class="table-responsive px-3" id="tableWrap">
 								<table class="table table-sm cal-table mb-0 au-table" data-no-card>
-									<thead><tr><th class="au-chk-col" id="chkHead"><input type="checkbox" id="chkAll" aria-label="보이는 장비 모두 선택"></th><th>사용자·위치</th><th>장비번호</th><th>구분</th><th>모델</th><th>응답상태</th><th>확인자</th><th>메모</th></tr></thead>
+									<thead><tr><th class="au-chk-col" id="chkHead"><input type="checkbox" id="chkAll" aria-label="보이는 장비 모두 선택"></th><th>사용자·위치</th><th>장비번호</th><th>구분</th><th>모델</th><th>용도</th><th>응답상태</th><th>확인자</th><th>메모</th></tr></thead>
 									<tbody id="body"></tbody>
 								</table>
 							</div>
@@ -482,7 +484,7 @@
 			list.forEach(function(r, i) { var k = r.HOLDER_NM || '보관 장비'; best[k] = Math.min(best[k] === undefined ? 99 : best[k], rk(r)); if (at[k] === undefined) at[k] = i; });
 			list = list.map(function(r, i) { return { r: r, i: i }; }).sort(function(a, b) { var x = a.r.HOLDER_NM || '보관 장비', y = b.r.HOLDER_NM || '보관 장비'; return best[x] - best[y] || at[x] - at[y] || a.i - b.i; }).map(function(o) { return o.r; });
 		}
-		var $b = $('#body').empty(), cols = open ? 8 : 7;
+		var $b = $('#body').empty(), cols = open ? 9 : 8;
 		if (!list.length) boEmpty($b, '해당하는 장비가 없습니다.');
 		// 12/9 사용자: 사람별은 사람마다, 장비별은 구분마다 머리줄을 두고 눌러서 접고 편다. 특이사항은 장비 줄 아래 한 줄로
 		var groups = [], byKey = {};
@@ -516,10 +518,10 @@
 				if (!byPerson) $who.text(r.HOLDER_NM || '');
 				var $chk = open ? $('<td class="au-chk-col">').append($('<input type="checkbox" class="au-chk">').val(r.EQP_SQ).prop('checked', !!picked[r.EQP_SQ]).attr('aria-label', r.EQP_NO + ' 선택')) : null;
 				// 칸 class(c-*)는 휴대폰 카드 모양용
-				$b.append($('<tr class="au-row">').append($chk).append($who).append($('<td class="eq-no c-no">').append($('<a target="_blank" rel="noopener" class="au-link">').attr({ href: '/admin/equipment/openEquipmentList.do?EQP_SQ=' + r.EQP_SQ, title: '장비카드 열기' }).text(r.EQP_NO))).append($('<td class="c-type">').text(TYPE[r.TYPE_CD] || r.TYPE_CD)).append($('<td class="c-model">').text(r.MODEL_NM || ''))
+				$b.append($('<tr class="au-row">').append($chk).append($who).append($('<td class="eq-no c-no">').append($('<a target="_blank" rel="noopener" class="au-link">').attr({ href: '/admin/equipment/openEquipmentList.do?EQP_SQ=' + r.EQP_SQ, title: '장비카드 열기' }).text(r.EQP_NO))).append($('<td class="c-type">').text(TYPE[r.TYPE_CD] || r.TYPE_CD)).append($('<td class="c-model">').text(r.MODEL_NM || '')).append($('<td class="c-use">').text(r.PURPOSE_NM || ''))
 					.append($('<td class="c-res">').append(resultControl(r, open))).append($('<td class="au-who c-chk">').text(checker(r)).toggleClass('c-empty', !r.RESPONSE_CD))
 					.append($('<td class="c-memo">').append(memoCell(r))));
-				if (r.NOTE) $b.append($('<tr class="au-note-row">').append(open ? $('<td>') : null, $('<td>'), $('<td>').attr('colspan', 6).append($('<span class="au-note-tag">').text('특이사항'), $('<span>').text(r.NOTE)).toggleClass('bad', r.RESULT_CD === 'BAD' || r.RESULT_CD === 'LOST')));
+				if (r.NOTE) $b.append($('<tr class="au-note-row">').append(open ? $('<td>') : null, $('<td>'), $('<td>').attr('colspan', 7).append($('<span class="au-note-tag">').text('특이사항'), $('<span>').text(r.NOTE)).toggleClass('bad', r.RESULT_CD === 'BAD' || r.RESULT_CD === 'LOST')));
 			});
 		});
 		paintBulk();
