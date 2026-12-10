@@ -391,6 +391,16 @@ public class TelegramService {
 		for (Map<String, Object> u : users()) send(u, ev, "NOTICE", at, text);
 	}
 
+	/** 받는 사람마다 글이 다른 알림(시크릿 직원 거르기). textOf(관리자 ID) 가 null 이면 그 사람에겐 안 보낸다 */
+	public void notice(String kind, String key, java.util.function.Function<String, String> textOf, String url) {
+		if (token() == null) return;
+		LocalDateTime at = LocalDateTime.of(2000, 1, 1, 0, 0);
+		for (Map<String, Object> u : users()) {
+			String text = textOf.apply((String) u.get("EMPLY_ID"));
+			if (text != null) send(u, new Ev(kind, key, at, text, null, url, null), "NOTICE", at, text);
+		}
+	}
+
 	/** 90일 지난 발송 기록은 지운다(매일 서울 04:10 = UTC 19:10) */
 	@Scheduled(cron = "0 10 19 * * *")
 	public void cleanup() {

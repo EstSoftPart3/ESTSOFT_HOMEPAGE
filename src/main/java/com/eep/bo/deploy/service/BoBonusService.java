@@ -39,6 +39,9 @@ public class BoBonusService {
 	@Autowired
 	private com.eep.bo.my.TelegramService telegram;
 
+	@Autowired
+	private SecretFilter secret;
+
 	/** items = 상여 항목, applies = 켠 사람(계약 형태 기본으로 켜진 사람 DEF=Y 포함, 이 사람만 끈 줄은 뺌) */
 	public Map<String, Object> list() {
 		Map<String, Object> out = new HashMap<>();
@@ -498,15 +501,21 @@ public class BoBonusService {
 	@org.springframework.scheduling.annotation.Scheduled(cron = "0 5 0 * * MON-FRI")
 	public void dueNotice() {
 		try {
-			List<Map<String, Object>> d = due();
-			if (d.isEmpty()) return;
+			List<Map<String, Object>> all = due();
+			if (all.isEmpty()) return;
+			// 12/10 사용자: 시크릿 직원 건은 시크릿 계정에게만(화면 bonusDueData 와 같은 거르기). 거른 뒤 0건이면 그 사람에겐 안 간다
+			telegram.notice("BONUS_DUE", YearMonth.now().toString(), id -> {
+			SecretFilter.View v = secret.view(id);
+			List<Map<String, Object>> d = v.filter(v.filter(new ArrayList<>(all), "PERSON_SQ"), "RECIPIENT_SQ");
+			if (d.isEmpty()) return null;
 			StringBuilder t = new StringBuilder("💰 상여 · 인재추천 확인사항 " + d.size() + "건\n");
 			d.stream().limit(10).forEach(x -> t.append("· ").append(x.get("RECIPIENT_NM")).append(" ").append(x.get("BONUS_NM")).append(" ").append(x.get("STEP"))
 					.append(Boolean.TRUE.equals(x.get("REFERRAL")) ? "(" + x.get("PERSON_NM") + ")" : "").append(" ").append(String.format("%,d", BoPayrollService.n(x.get("AMT"))))
 					.append(Boolean.TRUE.equals(x.get("LATE")) ? " · 지난 달 미결정" : "").append("\n"));
 			if (d.size() > 10) t.append("외 ").append(d.size() - 10).append("건\n");
 			t.append("투입현황 › 「상여」 탭에서 지급 · 다음 달로 · 지급 안 함 중 골라 주세요. 「지급」을 눌러야 급여에 들어가요.");
-			telegram.notice("BONUS_DUE", YearMonth.now().toString(), t.toString(), "/admin/deploy/openDeployList.do?page=BONUS");
+			return t.toString();
+			}, "/admin/deploy/openDeployList.do?page=BONUS");
 		} catch (RuntimeException e) {
 			System.out.println("BONUS_DUE_NOTICE_ERROR " + e.getClass().getSimpleName());
 		}

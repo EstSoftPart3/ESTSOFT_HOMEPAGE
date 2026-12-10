@@ -755,7 +755,12 @@ public class BoDeployController {
 
 	@RequestMapping(value = "/admin/pay/importApplyData.do", method = RequestMethod.POST)
 	public ModelAndView importApplyData(@RequestParam Map<String, Object> param, HttpSession session) {
-		return run(() -> payrollService.importApply(String.valueOf(param.get("YM")), param, new SessionMap(session), loginId(session)));
+		return run(() -> {
+			// 짝 없는 줄에 직접 고른 직원(LINK_n)도 숨긴 시크릿 직원이면 막는다(자동 짝 줄은 미리보기에서 이미 걸러짐)
+			SecretFilter.View v = secret.view(loginId(session));
+			param.forEach((k, val) -> { if (k.startsWith("LINK_") && val != null && !String.valueOf(val).isEmpty()) v.guard(val); });
+			return payrollService.importApply(String.valueOf(param.get("YM")), param, new SessionMap(session), loginId(session));
+		});
 	}
 
 	// ── 상여관리 (조건) · 직원관리 상여 토글 ──
