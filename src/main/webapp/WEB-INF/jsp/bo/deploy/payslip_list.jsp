@@ -500,11 +500,17 @@
 		var secs = pv.sections;
 		if (!secs[taxSec] || !secs[taxSec].ROWS.length) taxSec = Math.max(0, secs.map(function(s) { return s.ROWS.length > 0; }).indexOf(true));
 		var $c = $('#dmChips').prop('hidden', false).empty().off('click').on('click', '.cate-tab', function() { taxSec = Number($(this).attr('data-tab')); taxList(pv); });
-		secs.forEach(function(s, i) { $c.append(hrTab(i, s.SEC, s.ROWS.length, i === taxSec)); });
+		// 시크릿은 급여명세서와 같은 「🔒 시크릿」 칩(같은 켜짐 상태)으로만 보이고 맨 위로
+		var vis = function(rs) { return rs.filter(function(r) { return !r.SECRET || checked._SECRET; }); };
+		secs.forEach(function(s, i) { $c.append(hrTab(i, s.SEC, vis(s.ROWS).length, i === taxSec)); });
+		var nSecret = secs.reduce(function(a, s) { return a + s.ROWS.filter(function(r) { return r.SECRET; }).length; }, 0);
+		if (secretViewer || nSecret) $c.append( // 시크릿 줄은 서버가 시크릿 계정에게만 준다
+$('<button type="button" class="btn btn-sm ml-2">').toggleClass('btn-dark', !!checked._SECRET).toggleClass('btn-outline-secondary', !checked._SECRET).attr('aria-pressed', !!checked._SECRET)
+			.text('🔒 시크릿 ' + nSecret).on('click', function(e) { e.stopPropagation(); checked._SECRET = !checked._SECRET; taxList(pv); }));
 		var s = secs[taxSec], $b = $('#dmBody').empty();
 		$('#dmHead').empty().append($('<tr>').append(s.HEAD.map(function(h) { return $('<th scope="col">').text(h); })));
-		s.ROWS.forEach(function(r) {
-			$b.append($('<tr>').append(r.V.map(function(v, i) { return dmCell(i === 0 ? String(v) : v, r.C[i], typeof v === 'number' && i > 0 ? 'text-right' : i === 16 ? 'text-left' : 'text-center'); })));
+		vis(s.ROWS).sort(function(a, b) { return (b.SECRET ? 1 : 0) - (a.SECRET ? 1 : 0); }).forEach(function(r, n) {
+			$b.append($('<tr>').toggleClass('ps-secret', !!r.SECRET).append(r.V.map(function(v, i) { return dmCell(i === 0 ? (r.SECRET ? '🔒 ' : '') + (n + 1) : v, r.C[i], typeof v === 'number' && i > 0 ? 'text-right' : i === 16 ? 'text-left' : 'text-center'); })));
 		});
 		if (!s.ROWS.length) $b.append($('<tr>').append($('<td class="text-center text-muted py-4">').attr('colspan', s.HEAD.length).text('이 달에 ' + s.SEC + ' 자료가 없습니다.')));
 	}

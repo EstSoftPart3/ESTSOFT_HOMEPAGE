@@ -50,7 +50,7 @@
 
 	<script>
 	// 형태 칩 [키, 이름, 탭]. 모르는 형태는 「기타」
-	var TYPES = [['REGULAR', '정규', 'PAY'], ['PROBATION', '수습', 'PAY'], ['SPECIAL', '특고프리', 'PAY'], ['EMP_INS', '고용보험알바', 'PAY'], ['ETC', '기타', 'PAY'], ['_OFFICE', '내근직', 'PAY'], ['_REST', '휴직중', 'PAY'],
+	var TYPES = [['REGULAR', '정규', 'PAY'], ['PROBATION', '수습', 'PAY'], ['SPECIAL', '특고프리', 'PAY'], ['EMP_INS', '고용보험알바', 'PAY'], ['FREE', '일반프리', 'PAY'], ['FEE_FREE', '일반프리(수수료)', 'PAY'], ['ETC', '기타', 'PAY'], ['_OFFICE', '내근직', 'PAY'], ['_REST', '휴직중', 'PAY'],
 		['BIZ', '사업자프리', 'BIZ'], ['VENDOR', '업체', 'BIZ']];
 	var TYPE_NM = {}; TYPES.forEach(function(t) { TYPE_NM[t[0]] = t[1]; });
 	var EMBED = /[?&]embed=1\b/.test(location.search), qYm = /[?&]ym=(\d{4}-\d{2})\b/.exec(location.search);
@@ -129,6 +129,18 @@
 	var BANK_NMS = [['기업은행', '003'], ['국민은행', '004'], ['농협은행', '011'], ['우리은행', '020'], ['신한은행', '088'], ['하나은행', '081'], ['카카오뱅크', '090'], ['토스뱅크', '092'], ['케이뱅크', '089'],
 		['SC제일은행', '023'], ['iM뱅크(대구)', '031'], ['부산은행', '032'], ['경남은행', '039'], ['광주은행', '034'], ['전북은행', '037'], ['제주은행', '035'], ['새마을금고', '045'], ['신협', '048'],
 		['우체국', '071'], ['수협은행', '007'], ['KDB산업은행', '002'], ['씨티은행', '027'], ['저축은행', '050']];
+	// 숫자만 적은 계좌번호에 은행별 - 자리 넣기 { 은행코드: { 자릿수: [끊는 길이들] } }. 모르는 은행·자릿수는 적은 그대로
+	var ACC_FMT = { '004': { 14: [6, 2, 6], 12: [3, 2, 4, 3] }, '088': { 12: [3, 3, 6], 11: [3, 2, 6] }, '020': { 13: [4, 3, 6] }, '081': { 14: [3, 6, 5] }, '003': { 14: [3, 6, 2, 3] },
+		'011': { 13: [3, 4, 4, 2], 14: [6, 2, 6] }, '090': { 13: [4, 2, 7] }, '092': { 12: [4, 4, 4] }, '089': { 12: [3, 3, 6] }, '023': { 11: [3, 2, 6] }, '071': { 14: [6, 2, 6] },
+		'045': { 13: [4, 2, 6, 1] }, '032': { 12: [3, 4, 4, 1] }, '031': { 12: [3, 2, 6, 1] }, '007': { 12: [3, 2, 6, 1] } };
+	function codeOf(bank) { var b = BANK_NMS.filter(function(x) { return x[0] === bank; })[0]; return b ? b[1] : ''; }
+	function accFmt(code, v) {
+		var d = String(v || '').replace(/\D/g, ''), cut = (ACC_FMT[code] || {})[d.length];
+		if (!cut || /-/.test(v)) return String(v || '').trim();
+		var out = [], i = 0;
+		cut.forEach(function(n) { out.push(d.substr(i, n)); i += n; });
+		return out.join('-');
+	}
 	function staffOf(r) { return /^S\d+$/.test(r.KEY) ? r.KEY.substring(1) : null; }
 	function bankEdit(r) {
 		var $s = $('<select class="form-control form-control-sm tf-bank" style="width:130px">').attr('aria-label', r.NAME + ' 은행').append($('<option value="">').text('은행 선택'));
@@ -140,12 +152,14 @@
 	function accEdit(r) {
 		var $i = $('<input type="text" class="form-control form-control-sm" inputmode="numeric" maxlength="30" placeholder="계좌번호 (- 포함 가능)" style="width:170px">').attr('aria-label', r.NAME + ' 계좌번호');
 		var $btn = $('<button type="button" class="btn btn-sm btn-primary">').text('저장').on('click', function() {
-			var bank = $(this).closest('tr').find('.tf-bank').val(), acc = $.trim($i.val());
+			var bank = $(this).closest('tr').find('.tf-bank').val(), acc = accFmt(codeOf(bank), $i.val());
 			if (!bank) { bootbox.alert('은행을 골라 주세요.'); return; }
+			$i.val(acc);
 			if (!acc) { bootbox.alert('계좌번호를 적어 주세요.'); return; }
 			hrPost('/admin/pay/transfer/saveAccountData.do', { STAFF_SQ: staffOf(r), BANK_NM: bank, ACCOUNT: acc }, function() { hrToast(r.NAME + ' 계좌를 인사카드에 저장했습니다.'); load(); });
 		});
-		$i.on('keydown', function(e) { if (e.key === 'Enter') $btn.trigger('click'); });
+		$i.on('keydown', function(e) { if (e.key === 'Enter') $btn.trigger('click'); })
+			.on('blur', function() { this.value = accFmt(codeOf($(this).closest('tr').find('.tf-bank').val()), this.value); }); // 칸을 벗어나면 바로 - 를 넣어 보여 줌
 		return $('<td>').append($('<div class="d-flex" style="gap:4px">').append($i).append($btn));
 	}
 

@@ -320,6 +320,7 @@ public final class TaxExcel {
 				Map<String, Object> r = new HashMap<>();
 				r.put("V", v);
 				r.put("C", c);
+				if (l.secret) r.put("SECRET", true); // 화면 「🔒 시크릿」 칩
 				rows.add(r);
 			}
 			Map<String, Object> sec = new HashMap<>();

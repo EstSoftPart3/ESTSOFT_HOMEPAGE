@@ -23,7 +23,7 @@ import common.util.RrnCipher;
 
 /**
  * 급여관리 「급여이체」 탭(12/10): 그 달 급여 줄에서 은행 대량이체 엑셀(급여이체명세등록)을 만든다. 저장하는 값은 없다.
- * 급여 = 본인에게 주는 실지급(NET, 사업자프리·3.3% 개인 빼고) / 사업소득 = 사업자프리(BIZ, 인사카드 계좌) + 업체 몫(거래처 계좌, 업체별 합). 3.3% 개인은 넣지 않는다.
+ * 급여 = 본인에게 주는 실지급(NET, 사업자프리·인재추천 개인 빼고, 일반프리 포함) / 사업소득 = 사업자프리(BIZ, 인사카드 계좌) + 업체 몫(거래처 계좌, 업체별 합). 인재추천 개인 3.3% 는 넣지 않는다.
  * 계좌 원문은 엑셀에만 넣고 화면에는 끝 4자리만.
  */
 @Service
@@ -188,8 +188,8 @@ public class PayTransferService {
 			boolean own = ds.isEmpty() ? PayCalc.isOwn(type) : ds.stream().anyMatch(d -> PayCalc.isOwn(str(d.get("DEPLOY_TYPE"))));
 			if (own) {
 				long net = n(r.get("NET"));
-				// 12/10 사용자: 사업소득은 사업자(사업자프리 BIZ·업체)만. 3.3% 개인(일반프리·외부수수료·인재추천)은 두 파일 어디에도 넣지 않는다
-				if (net > 0 && !PayCalc.isFree33(type)) {
+				// 12/10 사용자: 사업소득은 사업자(사업자프리 BIZ·업체)만. 일반프리(FREE·FEE_FREE)는 급여 파일에(같은 날 정정), 인재추천 개인 3.3% 는 넣지 않는다
+				if (net > 0 && !PayCalc.REF_FREE.equals(type)) {
 					Map<String, Object> s = staff.getOrDefault(str(r.get("STAFF_SQ")), new HashMap<>());
 					// 12/10 사용자: 사업자프리는 투입 건 매입 거래처(이에스티 기본값이 아니고 거래처 관리에 있는)의 계좌로 — 예) 김재영 → 청룡소프트
 					String biz = !"BIZ".equals(type) ? "" : ds.stream().filter(d -> "BIZ".equals(d.get("DEPLOY_TYPE")) && !Boolean.TRUE.equals(d.get("LINE")))
