@@ -69,7 +69,7 @@
 					<div class="cal-panel">
 						<div class="table-responsive px-3">
 							<table class="table table-sm table-hover cal-table mb-0" id="focusTable" hidden>
-								<thead><tr><th>장비번호</th><th>구분</th><th>모델</th><th>상태</th><th>사용자·위치</th><th id="focusLabel"></th><th><span class="sr-only">수정</span></th></tr></thead>
+								<thead><tr><th>장비번호</th><th>구분</th><th>모델</th><th>상태</th><th>사용자·위치</th><th>대여일</th><th>용도</th><th id="focusLabel"></th><th><span class="sr-only">수정</span></th></tr></thead>
 								<tbody id="focusBody"></tbody>
 							</table>
 							<table data-no-card class="table table-sm table-hover cal-table mb-0" id="mainTable">
@@ -399,15 +399,7 @@
 			$tr.append($('<td>').text(TYPE[r.TYPE_CD] || r.TYPE_CD));
 			$tr.append(field($('<td>'), r, 'BRAND_NM', '브랜드')).append(field($('<td>'), r, 'MODEL_NM', '모델')).append(field($('<td>'), r, 'SERIAL_NO', '시리얼'));
 			$tr.append($('<td>').append(statusPill(r.STATUS_CD)));
-			var $who = $('<td>');
-			if (r.HOLDER_NM) {
-				$who.append($('<button type="button" class="eq-link">').css('font-weight', 400).text(r.HOLDER_NM).on('click', function() { holderKey = r.HOLDER_NM; render(); }));
-				if (r.STAFF_STATUS === 'LEFT') $who.append(' <span class="eq-pill bad">퇴사</span>');
-				if (r.SIGN_WAIT === 'Y') $who.append(' <span class="eq-pill warn">서명 대기</span>');
-			} else {
-				$who.addClass('text-muted').text(r.LOCATION_NM || '');
-			}
-			$tr.append($who).append($('<td>').text(r.START_DT || '')).append(purposeCell(r));
+			$tr.append(whoCell(r, true)).append(startCell(r)).append(purposeCell(r));
 			// 조사 대상·제외는 목록에서 바로 바꾼다(바꾸면 칩 건수도 맞춤)
 		$tr.append(exclCell(r)).append($('<td>').text(r.AUDIT_EXCL_YN === 'Y' ? '' : (r.LAST_CHECK_DT || '')));
 			$tr.append($('<td>').append(hrMemoBtn(MEMO_API, r.EQP_SQ, r.MEMO_CNT, r.EQP_NO, function() { load(); })));
@@ -429,9 +421,7 @@
 			if (r.REVIEW_NOEND > 0) $why.append($('<span class="eq-pill warn">').text('반납일 없음 ' + r.REVIEW_NOEND));
 			$b.append($('<tr>').append($('<td>').append($('<button type="button" class="eq-link eq-no">').text(r.EQP_NO).on('click', function() { openCard(r.EQP_SQ); })))
 				.append($('<td>').text(TYPE[r.TYPE_CD] || r.TYPE_CD)).append($('<td>').text(r.MODEL_NM || '')).append($('<td>').append(statusPill(r.STATUS_CD)))
-				.append($('<td>').append(noStaff(r)
-					? $('<button type="button" class="btn btn-sm btn-outline-danger py-0">').attr('aria-label', r.EQP_NO + ' 대여자 지정').text((r.HOLDER_NM || '') + ' → 대여자 지정').on('click', function() { pickHolder(r, function() { load(); }); })
-					: document.createTextNode(r.HOLDER_NM || r.LOCATION_NM || ''))).append($why)
+				.append(whoCell(r, false)).append(startCell(r)).append(purposeCell(r)).append($why)
 				.append($('<td class="text-right">').append($('<button type="button" class="btn btn-sm btn-primary">').attr('aria-label', r.EQP_NO + ' 수정').text('수정').on('click', function() { openCard(r.EQP_SQ); }))));
 		});
 	}
@@ -441,6 +431,27 @@
 	function field($el, r, name, label, type) {
 		return hrEditable($el, { url: '/admin/equipment/saveEquipmentFieldData.do', key: { EQP_SQ: r.EQP_SQ }, field: name, type: type, label: r.EQP_NO + ' ' + label,
 			show: function() { return r[name]; }, value: function() { return r[name]; }, saved: function(v) { r[name] = v; } });
+	}
+
+	/** 사용자·위치 칸(12/10 사용자: 목록에서 다 고치기). 대여 중이면 이름 + ✎(직원 검색 창), 보관이면 보관 위치를 바로 고친다.
+	    filterable: 이름을 누르면 그 사람 장비만 거르기(장비 목록) */
+	function whoCell(r, filterable) {
+		var $who = $('<td>');
+		if (!r.RENT_SQ) return field($who.addClass('text-muted'), r, 'LOCATION_NM', '보관 위치');
+		if (noStaff(r)) $who.append($('<button type="button" class="btn btn-sm btn-outline-danger py-0">').attr('aria-label', r.EQP_NO + ' 대여자 지정').text((r.HOLDER_NM || '') + ' → 대여자 지정').on('click', function() { pickHolder(r, function() { load(); }); }));
+		else {
+			$who.append(filterable ? $('<button type="button" class="eq-link">').css('font-weight', 400).text(r.HOLDER_NM).on('click', function() { holderKey = r.HOLDER_NM; render(); }) : document.createTextNode(r.HOLDER_NM || ''));
+			$who.append(' ', $('<button type="button" class="btn btn-link btn-sm p-0 align-baseline">').attr({ 'aria-label': r.EQP_NO + ' 대여자 바꾸기', title: '대여자 바꾸기' }).text('✎').on('click', function() { pickHolder(r, function() { load(); }); }));
+		}
+		if (r.STAFF_STATUS === 'LEFT') $who.append(' <span class="eq-pill bad">퇴사</span>');
+		if (r.SIGN_WAIT === 'Y') $who.append(' <span class="eq-pill warn">서명 대기</span>');
+		return $who;
+	}
+	/** 대여일 칸: 진행 중 대여의 대여일을 바로 고친다(대여일 없음 검토가 풀린다) */
+	function startCell(r) {
+		if (!r.RENT_SQ) return $('<td>');
+		return hrEditable($('<td>').toggleClass('eq-need', !r.START_DT), { url: '/admin/equipment/saveRentFieldData.do', key: { RENT_SQ: r.RENT_SQ }, field: 'START_DT', type: 'date', label: r.EQP_NO + ' 대여일',
+			show: function() { return r.START_DT || '날짜 입력'; }, value: function() { return r.START_DT; }, saved: function() { load(); } });
 	}
 
 	/** 용도는 진행 중 대여의 값이라 대여 중인 줄만 고친다. 고치면 용도 칩 건수도 바로 맞춘다 */
