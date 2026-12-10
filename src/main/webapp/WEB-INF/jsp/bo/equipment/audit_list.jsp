@@ -5,7 +5,36 @@
 	.eq-no { font-family: Consolas, monospace; font-size: 12px; white-space: nowrap; }
 	.au-bar { height: 8px; background: #eef1f4; border-radius: 4px; overflow: hidden; }
 	.au-bar i { display: block; height: 100%; background: #0b6e8a; }
-	#body select { width: 96px; height: 26px; padding: 0 4px; font-size: 12px; }
+	/* 응답상태 버튼(이상 없음 초록, 이상·분실 빨강, 고른 것만 칠함) */
+	.au-res { display: inline-flex; gap: 4px; flex-wrap: nowrap; }
+	.au-rb { border: 1px solid #cfd6dc; background: #fff; color: #444; border-radius: 6px; padding: 2px 10px; font-size: 12px; line-height: 20px; white-space: nowrap; }
+	.au-rb:hover { border-color: #0b6e8a; }
+	.au-rb.rb-OK.on { background: #1f8a4c; border-color: #1f8a4c; color: #fff; }
+	.au-rb.rb-BAD.on, .au-rb.rb-LOST.on { background: #c62828; border-color: #c62828; color: #fff; }
+	/* 휴대폰: 표 대신 장비마다 카드(첫 줄 체크·장비번호·구분·모델, 둘째 줄 큰 버튼, 아래 확인자·메모) */
+	@media (max-width: 767px) {
+		.au-table thead { display: none; }
+		.au-table, .au-table tbody { display: block; width: 100%; }
+		.au-table tr.au-grp { display: block; }
+		.au-table tr.au-grp td { display: block; padding: 10px 8px; font-size: 14px; }
+		.au-table tr.au-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 10px 8px 6px; border-top: 1px solid #e3e8ec; }
+		.au-table tr.au-row td { display: block; border: 0; padding: 0; }
+		.au-table td.c-empty { display: none !important; }
+		.au-table td.c-who { flex: 1 1 100%; font-size: 12px; color: #555; }
+		.au-table td.c-no { font-size: 13px; font-weight: 700; }
+		.au-table td.c-type { font-size: 12px; color: #555; }
+		.au-table td.c-model { font-size: 12px; color: #777; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.au-table td.c-res { flex: 1 1 100%; margin-top: 6px; }
+		.au-res { display: flex; width: 100%; gap: 6px; }
+		.au-rb { flex: 1 1 0; min-height: 40px; font-size: 14px; border-radius: 8px; }
+		.au-table td.c-chk { flex: 1 1 auto; font-size: 11px; color: #888; white-space: normal; }
+		.au-table td.c-memo { margin-left: auto; }
+		.au-table tr.au-note-row { display: block; padding: 0 8px 8px; }
+		.au-table tr.au-note-row td { display: inline; border: 0; padding: 0; }
+		.bo-flt .flt-tool { flex-wrap: wrap; gap: 4px; }
+		#auTabs { overflow-x: auto; white-space: nowrap; }
+		.au-tools .btn { flex: 1 1 auto; }
+	}
 	.au-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 	[data-view][aria-pressed="true"] { background: #0b6e8a; border-color: #0b6e8a; color: #fff; }
 	.au-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: #e3f6fb; border: 1px solid #9fd3e3; border-radius: 6px; padding: 6px 10px; margin: 6px 0; font-size: 13px; }
@@ -133,7 +162,7 @@
 							</div>
 							<%-- 사람별·장비별 목록(보고서·조사 제외 보기에서는 숨김) --%>
 							<div class="table-responsive px-3" id="tableWrap">
-								<table class="table table-sm cal-table mb-0">
+								<table class="table table-sm cal-table mb-0 au-table" data-no-card>
 									<thead><tr><th class="au-chk-col" id="chkHead"><input type="checkbox" id="chkAll" aria-label="보이는 장비 모두 선택"></th><th>사용자·위치</th><th>장비번호</th><th>구분</th><th>모델</th><th>응답상태</th><th>확인자</th><th>메모</th></tr></thead>
 									<tbody id="body"></tbody>
 								</table>
@@ -159,7 +188,7 @@
 		$('#ym').val(moment().format('YYYY-MM')).on('change', pickYm);
 		$('[data-view]').on('click', function() { view = $(this).data('view'); render(); });
 		$('#q').on('input', render);
-		$('#auTabs').on('click', '.cate-tab', function() { auTab = $(this).data('tab'); picked = {}; render(); });
+		$('#auTabs').on('click', '.cate-tab', function() { auTab = $(this).data('tab'); picked = {}; sticky = {}; render(); });
 		$('#chkAll').on('change', function() { var on = this.checked; visible().forEach(function(r) { if (on) picked[r.EQP_SQ] = true; else delete picked[r.EQP_SQ]; }); render(); });
 		$('#body').on('change', '.au-chk', function() { if (this.checked) picked[this.value] = true; else delete picked[this.value]; paintBulk(); });
 		$('#bulk [data-result]').on('click', function() { saveMany($(this).data('result')); });
@@ -171,14 +200,14 @@
 	function way(r) { return r.STOCK_YN === 'Y' || r.STATUS_CD !== 'RENT' || r.GUEST_YN === 'Y' && r.HAS_MAIL !== 'Y' ? 'HAND' : 'MAIL'; }
 
 	/** 응답 단계(상위 탭): 응답 완료(DONE) / 메일 응답인데 아직 안 보낸 것(PRE) / 나머지 미응답(WAIT, 메일 보냈거나 수기 확인) */
-	var auTab = null;
+	var auTab = null, sticky = {};
 	function stage(r) { return r.RESULT_CD !== 'NONE' ? 'DONE' : way(r) === 'MAIL' && !r.SEND_DT ? 'PRE' : 'WAIT'; }
 
 	/** 응답 단계 탭·칩·검색을 거친 지금 보이는 행 */
 	function visible() {
 		var q = $.trim($('#q').val()).toLowerCase();
 		return rows.filter(function(r) {
-			return stage(r) === auTab && (auTab !== 'DONE' || shown[r.RESULT_CD]) && ways[way(r)] && (!q || [r.HOLDER_NM, r.EQP_NO, r.DEPT_NM, r.MODEL_NM].join(' ').toLowerCase().indexOf(q) >= 0);
+			return (stage(r) === auTab || sticky[r.EQP_SQ] === auTab) && (auTab !== 'DONE' || shown[r.RESULT_CD]) && ways[way(r)] && (!q || [r.HOLDER_NM, r.EQP_NO, r.DEPT_NM, r.MODEL_NM].join(' ').toLowerCase().indexOf(q) >= 0);
 		});
 	}
 
@@ -229,7 +258,7 @@
 	function pickYm() {
 		var ym = $('#ym').val();
 		current = rounds.filter(function(x) { return x.AUDIT_YM === ym; })[0] || null;
-		rows = []; picked = {}; auTab = null;
+		rows = []; picked = {}; auTab = null; sticky = {};
 		$('#noRound').prop('hidden', !!current);
 		$('#roundBody, #roundTools').prop('hidden', !current);
 		if (current) { loadDetail(); return; }
@@ -408,12 +437,13 @@
 			}));
 			if (folded) return;
 			g.rows.forEach(function(r) {
-				var $who = $('<td>');
+				var $who = $('<td class="c-who">').toggleClass('c-empty', byPerson);
 				if (!byPerson) $who.text(r.HOLDER_NM || '');
 				var $chk = open ? $('<td class="au-chk-col">').append($('<input type="checkbox" class="au-chk">').val(r.EQP_SQ).prop('checked', !!picked[r.EQP_SQ]).attr('aria-label', r.EQP_NO + ' 선택')) : null;
-				$b.append($('<tr>').append($chk).append($who).append($('<td class="eq-no">').append($('<a target="_blank" rel="noopener" class="au-link">').attr({ href: '/admin/equipment/openEquipmentList.do?EQP_SQ=' + r.EQP_SQ, title: '장비카드 열기' }).text(r.EQP_NO))).append($('<td>').text(TYPE[r.TYPE_CD] || r.TYPE_CD)).append($('<td>').text(r.MODEL_NM || ''))
-					.append($('<td>').append(resultControl(r, open))).append($('<td class="au-who">').text(checker(r)))
-					.append($('<td>').append(memoCell(r))));
+				// 칸 class(c-*)는 휴대폰 카드 모양용
+				$b.append($('<tr class="au-row">').append($chk).append($who).append($('<td class="eq-no c-no">').append($('<a target="_blank" rel="noopener" class="au-link">').attr({ href: '/admin/equipment/openEquipmentList.do?EQP_SQ=' + r.EQP_SQ, title: '장비카드 열기' }).text(r.EQP_NO))).append($('<td class="c-type">').text(TYPE[r.TYPE_CD] || r.TYPE_CD)).append($('<td class="c-model">').text(r.MODEL_NM || ''))
+					.append($('<td class="c-res">').append(resultControl(r, open))).append($('<td class="au-who c-chk">').text(checker(r)).toggleClass('c-empty', !r.RESPONSE_CD))
+					.append($('<td class="c-memo">').append(memoCell(r))));
 				if (r.NOTE) $b.append($('<tr class="au-note-row">').append(open ? $('<td>') : null, $('<td>'), $('<td>').attr('colspan', 6).append($('<span class="au-note-tag">').text('특이사항'), $('<span>').text(r.NOTE)).toggleClass('bad', r.RESULT_CD === 'BAD' || r.RESULT_CD === 'LOST')));
 			});
 		});
@@ -570,9 +600,18 @@
 
 	function resultControl(r, open) {
 		if (!open) return document.createTextNode(RESULT[r.RESULT_CD]);
-		var $s = $('<select class="form-control form-control-sm">').attr('aria-label', r.EQP_NO + ' 결과');
-		$.each(RESULT, function(k, v) { $s.append($('<option>').val(k).text(v)); });
-		return $s.val(r.RESULT_CD).on('change', function() { save(r, this.value, r.NOTE || ''); });
+		// 12/10 사용자: 셀렉트 대신 버튼(휴대폰에서도 바로 누르며 확인). 고른 버튼을 다시 누르면 미응답
+		var $g = $('<div class="au-res" role="group">').attr('aria-label', r.EQP_NO + ' 응답상태');
+		['OK', 'BAD', 'LOST'].forEach(function(k) {
+			var on = r.RESULT_CD === k;
+			$g.append($('<button type="button" class="au-rb">').addClass('rb-' + k).toggleClass('on', on).attr('aria-pressed', on).text(RESULT[k]).on('click', function() {
+				var to = on ? 'NONE' : k;
+				sticky[r.EQP_SQ] = sticky[r.EQP_SQ] || auTab; // 누른 줄은 이 탭에 남겨 연달아 누를 수 있게(탭을 바꾸면 정리)
+				r.RESULT_CD = to; render(); // 바로 칠하고 저장 뒤 다시 읽음
+				save(r, to, r.NOTE || '');
+			}));
+		});
+		return $g;
 	}
 
 	/** 확인자: 본인 응답이면 대여자명, 담당자 입력이면 담당자명. 뒤에 연월일시 */
