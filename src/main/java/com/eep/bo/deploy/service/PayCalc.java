@@ -78,7 +78,15 @@ public final class PayCalc {
 
 	/** 정규·수습 { 국민연금, 건강, 장기요양 } — 신고 보수(base) 기준, 10원 미만 버림 */
 	public static long[] regIns(long base) {
-		return new long[] { base * REG_NP_R / 100000 / 10 * 10, base * REG_HI_R / 100000 / 10 * 10, base * REG_LTC_R / 1000000 / 10 * 10 };
+		long hi = base * REG_HI_R / 100000 / 10 * 10;
+		return new long[] { base * REG_NP_R / 100000 / 10 * 10, hi, ltc(hi) };
+	}
+
+	/** 장기요양 본인 몫 = 건강보험료 × (요양률 ÷ 건강률, 공단 고시처럼 13.14% 로 반올림), 10원 미만 버림 */
+	public static long ltc(long hi) {
+		if (REG_HI_R <= 0) return 0;
+		long r = Math.round(REG_LTC_R * 10000.0 / REG_HI_R); // 4724 / 3595 → 13140 (= 13.140%)
+		return hi * r / 100000 / 10 * 10;
 	}
 
 	/** 정규·수습 고용보험 본인 몫: 과세 급여 × 요율, 10원 미만 버림 */

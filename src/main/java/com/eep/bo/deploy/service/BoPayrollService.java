@@ -53,7 +53,8 @@ public class BoPayrollService {
 		for (Map.Entry<String, Integer> e : cnt.entrySet()) if (best == null || e.getValue() > cnt.get(best)) best = e.getKey();
 		if (best == null) return null;
 		long[] v = val.get(best);
-		return new long[] { v[0], v[1], v[2], cnt.get(best) };
+		// 장기요양은 이어받지 않고 건강보험에서 다시 계산(엑셀 대장 33,180 → 공단 33,170, 임은수 12/10)
+		return new long[] { v[0], v[1], PayCalc.ltc(v[1]), cnt.get(best) };
 	}
 
 	/** 특고 공제 자동 계산을 시작한 달(12/1 사용자). 그 전 달 공제는 투입현황·대장에서 넣은 값 그대로(📄) */

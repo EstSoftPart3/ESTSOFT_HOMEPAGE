@@ -56,6 +56,7 @@ public class PayCalcCheck {
 		same(SalaryTax.incomeTax(10000000, 1, 0) > 0 && SalaryTax.incomeTax(12000000, 1, 0) > SalaryTax.incomeTax(10000000, 1, 0), true, "1천만 초과 식");
 		same(java.util.Arrays.toString(PayCalc.regIns(2160000)), "[102600, 77650, 10200]", "연금·건강·요양 216만");
 		same(java.util.Arrays.toString(PayCalc.regIns(3134000)), "[148860, 112660, 14800]", "연금·건강·요양 313.4만");
+		same(PayCalc.ltc(252510), 33170L, "요양 = 건강 252,510 × 13.14% (공단 11월 고지)");
 		same(PayCalc.regEi(2466000), 22190L, "고용 246.6만 × 0.9%");
 		Map<String, Object> m1 = new HashMap<>(), m2 = new HashMap<>(), m3 = new HashMap<>();
 		m1.put("NP_AMT", 205200L); m1.put("HI_AMT", 155300L); m1.put("LTC_AMT", 20400L);
