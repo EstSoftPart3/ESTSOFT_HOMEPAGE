@@ -215,13 +215,11 @@ public class BoEquipmentService {
 		if ("HOLDER_NM".equals(field) && val.isEmpty()) throw new IllegalArgumentException("사용자를 입력해 주세요.");
 		if ("REVIEW_DONE_YN".equals(field) && !"Y".equals(val)) throw new IllegalArgumentException("확정 값이 올바르지 않습니다.");
 		if (field.endsWith("_DT") && !val.isEmpty()) date(val, "날짜");
+		// 12/10 사용자 규칙: 대여자는 직원 중에서만(회사에 두는 장비는 반납 처리로 보관 위치)
+		boolean holder = "HOLDER_NM".equals(field);
+		if (holder && !str(param, "STAFF_SQ").trim().matches("\\d+")) throw new IllegalArgumentException("대여자는 직원 목록에서 골라 주세요. 회사에 두는 장비는 반납 처리로 보관 위치를 적어 주세요.");
 		mapper.updateRentField(param);
-		// 사용자 칸에서 직원을 고르면 그 직원과 연결, 직원이 아닌 이름이면 연결을 끊는다(STAFF_SQ 를 보낸 경우만)
-		if ("HOLDER_NM".equals(field) && param.containsKey("STAFF_SQ")) {
-			String sq = str(param, "STAFF_SQ").trim();
-			if (!sq.matches("\\d*")) throw new IllegalArgumentException("직원 값이 올바르지 않습니다.");
-			mapper.updateRentStaff(param);
-		}
+		if (holder) mapper.updateRentStaff(param);
 	}
 
 	/** 전수조사에서 장비 메모로 남긴다 */
@@ -297,7 +295,11 @@ public class BoEquipmentService {
 	}
 
 	public List<Map<String, Object>> auditDetail(Object auditSq) {
-		return mapper.selectAuditDetail(one("AUDIT_SQ", auditSq));
+		Map<String, Object> p = one("AUDIT_SQ", auditSq);
+		// 진행 중 회차면 회차를 만든 뒤 생긴 대여·반납·사용자 변경을 먼저 반영(마감 회차는 두 문장 모두 건드리지 않음)
+		mapper.insertAuditMissing(p);
+		mapper.updateAuditHolders(p);
+		return mapper.selectAuditDetail(p);
 	}
 
 	public List<Map<String, Object>> auditExcl() {

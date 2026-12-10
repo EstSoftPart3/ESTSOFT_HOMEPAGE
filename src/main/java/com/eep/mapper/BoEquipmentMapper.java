@@ -42,6 +42,8 @@ public interface BoEquipmentMapper {
 	public List<Map<String, Object>> selectAuditList();
 	public int insertAudit(Map<String, Object> param);
 	public int insertAuditDetail(Map<String, Object> param);
+	public int insertAuditMissing(Map<String, Object> param);			//진행 중 회차에 빠진 장비 추가
+	public int updateAuditHolders(Map<String, Object> param);			//진행 중 회차 미응답·미발송 줄을 지금 대여자로
 	public List<Map<String, Object>> selectAuditDetail(Map<String, Object> param);
 	public List<Map<String, Object>> selectEqpAudits(Map<String, Object> param);		//EQP_SQ. 장비카드 전수조사 이력
 	public List<Map<String, Object>> selectAuditExcl();								//조사 제외 장비(지금 기준)

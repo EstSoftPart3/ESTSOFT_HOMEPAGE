@@ -239,7 +239,9 @@
 	}
 	function staffPicked() { var v = $('#rStaff').val(); return staff.filter(function(s) { return staffLabel(s) === v; })[0]; }
 	function have(r) { return r.STATUS_CD === 'RENT' || r.STATUS_CD === 'STOCK'; }
-	function needsReview(r) { return r.REVIEW_OPEN > 0 || r.REVIEW_NODATE > 0 || r.REVIEW_NOEND > 0; }
+	// 대여자 지정 필요(12/10): 대여 중인데 대여자가 직원이 아닌 옛 기록(서버용·교육실 등). 직원을 고르거나 반납 처리로 보관 위치
+	function noStaff(r) { return r.STATUS_CD === 'RENT' && r.RENT_SQ && !r.STAFF_SQ; }
+	function needsReview(r) { return r.REVIEW_OPEN > 0 || r.REVIEW_NODATE > 0 || r.REVIEW_NOEND > 0 || noStaff(r); }
 	function find(sq) { return rows.filter(function(r) { return String(r.EQP_SQ) === String(sq); })[0]; }
 
 	var ALERTS = {
@@ -421,6 +423,7 @@
 		if (!list.length) { boEmpty($b, '해당하는 장비가 없습니다.'); return; }
 		list.forEach(function(r) {
 			var $why = $('<td>');
+			if (noStaff(r)) $why.append('<span class="eq-pill bad" title="대여자를 직원 중에서 고르거나, 회사에 두는 장비면 반납 처리로 보관 위치를 적어 주세요">대여자 지정 필요</span> ');
 			if (r.REVIEW_OPEN > 0) $why.append('<span class="eq-pill bad">대여일 없음</span> ');
 			if (r.REVIEW_NODATE > 0) $why.append($('<span class="eq-pill warn">').text('날짜 없는 이력 ' + r.REVIEW_NODATE)).append(' ');
 			if (r.REVIEW_NOEND > 0) $why.append($('<span class="eq-pill warn">').text('반납일 없음 ' + r.REVIEW_NOEND));
@@ -530,18 +533,39 @@
 			show: function() { return rent[name] || (need ? '날짜 입력' : ''); }, value: function() { return rent[name]; }, saved: function(v) { rent[name] = v; if (name === 'HOLDER_NM' || name === 'START_DT' || name === 'END_DT') reloadCard(); } });
 	}
 
-	/** 사용자 칸(12/10 사용자): 직원 중에서 검색해 고르면 그 직원과 연결해 저장. 목록에 없는 이름(서버용·교육실 등)은 직원 연결 없이 글로 저장 */
+	/** 사용자 칸(12/10 사용자): 대여자는 직원 중에서만. 브라우저 기본 목록은 이름을 다 치면 사라져서, 늘 보이는 목록을 직접 그린다(↑↓ Enter) */
 	function holderEditCell(rent) {
-		var $td = $('<td class="hr-cell" tabindex="0" title="눌러서 사용자 바꾸기">').text(rent.HOLDER_NM || '');
+		var $td = $('<td class="hr-cell" tabindex="0" title="눌러서 대여자 바꾸기">').text(rent.HOLDER_NM || '');
 		var open = function() {
-			var $in = $('<input class="form-control form-control-sm" list="staffList" autocomplete="off" placeholder="이름으로 직원 검색">').val(rent.HOLDER_NM || '');
-			var $w = $('<div>').append($('<label class="small text-muted mb-1">').text('직원 이름을 치면 목록이 뜹니다. 직원이 아니면(서버용·교육실 등) 그대로 적으세요.'), $in);
-			bootbox.confirm({ title: '사용자 바꾸기', message: $w, locale: 'ko', callback: function(ok) {
+			var picked = staff.filter(function(x) { return String(x.STAFF_SQ) === String(rent.STAFF_SQ); })[0] || null, at = 0, hits = [];
+			var $in = $('<input class="form-control form-control-sm" autocomplete="off" placeholder="이름·부서로 직원 검색" aria-label="대여자 검색" role="combobox" aria-expanded="true" aria-controls="holderList">').val(picked ? picked.STAFF_NM : '');
+			var $list = $('<div id="holderList" role="listbox" class="list-group mt-1" style="max-height:260px;overflow:auto">');
+			var $msg = $('<div class="small mt-1">');
+			var paint = function() {
+				var kw = $.trim($in.val()).toLowerCase();
+				hits = staff.filter(function(x) { return !kw || staffLabel(x).toLowerCase().indexOf(kw) >= 0; }).slice(0, 30);
+				at = Math.min(at, Math.max(hits.length - 1, 0));
+				$list.empty();
+				hits.forEach(function(x, i) {
+					$list.append($('<button type="button" role="option" class="list-group-item list-group-item-action py-1 small">').attr('aria-selected', i === at).toggleClass('active', i === at)
+						.text(staffLabel(x).replace(/ · #\d+$/, '')).on('click', function() { choose(x); }));
+				});
+				if (!hits.length) $list.append('<div class="list-group-item small text-muted">맞는 직원이 없습니다</div>');
+				$msg.text(picked ? '고른 대여자: ' + picked.STAFF_NM + ' · ' + (picked.DEPT_NM || picked.ORG_NM || '소속 없음') : '목록에서 직원을 고르세요. 회사에 두는 장비는 「반납 처리」로 보관 위치를 적어 주세요.').toggleClass('text-danger', !picked);
+			};
+			var choose = function(x) { picked = x; $in.val(x.STAFF_NM); paint(); };
+			$in.on('input', function() { picked = null; at = 0; paint(); }).on('keydown', function(e) {
+				if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = Math.max(0, Math.min(hits.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); paint(); }
+				else if (e.key === 'Enter') { e.preventDefault(); if (hits[at]) choose(hits[at]); }
+			});
+			var $w = $('<div>').append($('<label class="small text-muted mb-1">').text('대여자 (직원) *'), $in, $list, $msg);
+			paint();
+			bootbox.confirm({ title: '대여자 바꾸기', message: $w, locale: 'ko', callback: function(ok) {
 				if (!ok) return;
-				var v = $.trim($in.val()), s = staff.filter(function(x) { return staffLabel(x) === v; })[0];
-				if (!v) { hrToast('사용자를 입력해 주세요.'); return false; }
-				var nm = s ? s.STAFF_NM : v;
-				hrPost('/admin/equipment/saveRentFieldData.do', { RENT_SQ: rent.RENT_SQ, FIELD: 'HOLDER_NM', VALUE: nm, STAFF_SQ: s ? s.STAFF_SQ : '' }, function() { rent.HOLDER_NM = nm; reloadCard(); });
+				if (!picked) { hrToast('목록에서 직원을 골라 주세요.'); return false; }
+				if (String(picked.STAFF_SQ) === String(rent.STAFF_SQ) && picked.STAFF_NM === rent.HOLDER_NM) return;
+				var s = picked;
+				hrPost('/admin/equipment/saveRentFieldData.do', { RENT_SQ: rent.RENT_SQ, FIELD: 'HOLDER_NM', VALUE: s.STAFF_NM, STAFF_SQ: s.STAFF_SQ }, function() { rent.HOLDER_NM = s.STAFF_NM; rent.STAFF_SQ = s.STAFF_SQ; reloadCard(); });
 			} });
 			setTimeout(function() { $in.focus().select(); }, 300);
 		};
