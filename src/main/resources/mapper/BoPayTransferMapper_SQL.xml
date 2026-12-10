@@ -10,6 +10,15 @@
 		SELECT STAFF_SQ, BANK_NM, ACCOUNT_ENC FROM TB_EEP_HR_STAFF_M
 	</select>
 
+	<!-- 그 달에 휴직 중인 직원(급여관리 「휴직중」 칩과 같은 기준: 휴직 휴가 종류 또는 투입 건의 휴직 기간). ym = YYYY-MM -->
+	<select id="selectRestStaff" parameterType="string" resultType="string">
+		SELECT V.STAFF_SQ FROM TB_EEP_HR_VACATION_R V
+		WHERE V.VAC_CD IN ('MATERNITY', 'PARENTAL', 'LEAVE') AND V.START_DT &lt;= LAST_DAY(CONCAT(#{ym}, '-01')) AND (V.END_DT IS NULL OR V.END_DT = '' OR V.END_DT &gt;= CONCAT(#{ym}, '-01'))
+		UNION
+		SELECT D.STAFF_SQ FROM TB_EEP_DEPLOY_R D
+		WHERE IFNULL(D.REST_FROM_DT, '') &lt;&gt; '' AND D.REST_FROM_DT &lt;= LAST_DAY(CONCAT(#{ym}, '-01')) AND (IFNULL(D.REST_TO_DT, '') = '' OR D.REST_TO_DT &gt;= CONCAT(#{ym}, '-01'))
+	</select>
+
 	<!-- 같은 이름이 여럿이면 계좌가 있는 것을 먼저 -->
 	<select id="selectPartnerBanks" resultType="hashMap">
 		SELECT PARTNER_NM, BANK_NM, ACCOUNT_NO, ACCOUNT_HOLDER FROM TB_EEP_PARTNER_M

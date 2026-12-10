@@ -41,6 +41,13 @@ public class PayTransferService {
 	public Map<String, Object> list(String ym, Predicate<Object> hide) {
 		Map<String, Object> m = payroll.month(ym), out = new HashMap<>();
 		List<Map<String, Object>> rows = lines(m, hide);
+		// 급여관리처럼 내근직·휴직중을 따로 칩으로(휴직이 먼저). 화면 거르기용이라 엑셀에는 영향 없음
+		java.util.Set<String> rest = new java.util.HashSet<>(mapper.selectRestStaff(ym));
+		for (Map<String, Object> r : rows) {
+			String sq = str(r.get("KEY")).substring(1);
+			if (str(r.get("KEY")).startsWith("S")) r.put("STATE", rest.contains(sq) ? "REST" : Boolean.TRUE.equals(r.get("OFFICE")) ? "OFFICE" : null);
+			r.remove("OFFICE");
+		}
 		rows.forEach(r -> r.remove("ACC_PLAIN"));
 		out.put("rows", rows);
 		out.put("PAY_DT", m.get("PAY_DT"));
@@ -112,6 +119,7 @@ public class PayTransferService {
 					Map<String, Object> s = staff.getOrDefault(str(r.get("STAFF_SQ")), new HashMap<>());
 					Map<String, Object> l = line("S" + r.get("STAFF_SQ"), "BIZ".equals(type) ? BIZ : PAY, str(r.get("STAFF_NM")), type, str(s.get("BANK_NM")), str(s.get("ACCOUNT_ENC")), str(r.get("STAFF_NM")), net);
 					if (n(r.get("CLAIM_AMT")) > 0) l.put("NOTE", "👶 출산휴가 — 회사 실지급분");
+					l.put("OFFICE", ds.stream().anyMatch(d -> "Y".equals(d.get("OFFICE_YN")))); // 급여관리 isOffice 와 같게 건 하나라도 내근이면
 					out.add(l);
 				}
 				// 본인 계약과 같이 있는 업체 몫 줄(LINE)은 그 업체에

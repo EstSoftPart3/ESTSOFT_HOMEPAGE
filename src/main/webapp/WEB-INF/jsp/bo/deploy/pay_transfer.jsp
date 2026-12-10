@@ -49,7 +49,7 @@
 
 	<script>
 	// 형태 칩 [키, 이름, 탭]. 모르는 형태는 「기타」
-	var TYPES = [['REGULAR', '정규', 'PAY'], ['PROBATION', '수습', 'PAY'], ['SPECIAL', '특고프리', 'PAY'], ['EMP_INS', '고용보험알바', 'PAY'], ['ETC', '기타', 'PAY'],
+	var TYPES = [['REGULAR', '정규', 'PAY'], ['PROBATION', '수습', 'PAY'], ['SPECIAL', '특고프리', 'PAY'], ['EMP_INS', '고용보험알바', 'PAY'], ['ETC', '기타', 'PAY'], ['_OFFICE', '내근직', 'PAY'], ['_REST', '휴직중', 'PAY'],
 		['BIZ', '사업자프리', 'BIZ'], ['VENDOR', '업체', 'BIZ']];
 	var TYPE_NM = {}; TYPES.forEach(function(t) { TYPE_NM[t[0]] = t[1]; });
 	var EMBED = /[?&]embed=1\b/.test(location.search), qYm = /[?&]ym=(\d{4}-\d{2})\b/.exec(location.search);
@@ -75,7 +75,8 @@
 		off = {};
 		hrPost('/admin/pay/transfer/listData.do', { YM: ym }, function(res) { data = res.result; render(); });
 	}
-	function typeOf(r) { return TYPE_NM[r.TYPE] ? r.TYPE : (r.TAB === 'BIZ' ? 'VENDOR' : 'ETC'); }
+	// 내근직·휴직중은 급여관리처럼 고용형태 칩 대신 그 칩에만 센다
+	function typeOf(r) { return r.STATE ? '_' + r.STATE : TYPE_NM[r.TYPE] ? r.TYPE : (r.TAB === 'BIZ' ? 'VENDOR' : 'ETC'); }
 	function inTab(t) { return (data ? data.rows : []).filter(function(r) { return r.TAB === t; }); }
 	function shown() { return inTab(tab).filter(function(r) { return checked[typeOf(r)]; }); }
 	function picked() { return shown().filter(function(r) { return !r.PROBLEM && !off[r.KEY]; }); }
@@ -100,7 +101,7 @@
 			var bad = !!r.PROBLEM, on = !bad && !off[r.KEY], v = vatOf(r);
 			var $tr = $('<tr>').toggleClass('tf-bad', bad).toggleClass('tf-off', !bad && !on)
 				.append($('<td>').append($('<input type="checkbox" class="tf-pick pl-chk">').val(r.KEY).prop({ checked: on, disabled: bad }).attr('aria-label', r.NAME + ' 엑셀에 넣기')))
-				.append($('<td>').text(r.NAME)).append($('<td>').text(TYPE_NM[typeOf(r)]))
+				.append($('<td>').text(r.NAME)).append($('<td>').text((TYPE_NM[r.TYPE] || TYPE_NM[typeOf(r)]) + (r.STATE ? ' · ' + TYPE_NM['_' + r.STATE] : '')))
 				.append(bad && staffOf(r) ? bankEdit(r) : $('<td>').text((r.BANK_CD ? r.BANK_CD + ' ' : '') + (r.BANK_NM || '—')))
 				.append(bad && staffOf(r) ? accEdit(r) : $('<td>').text(r.ACCOUNT || '—'));
 			if (biz2) $tr.append($('<td>').text(r.HOLDER || '')).append($('<td class="n">').text(dpWon(r.AMT)))
