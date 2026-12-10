@@ -104,6 +104,17 @@ public final class PayslipPdf {
 				c.stroke();
 				text(c, bold, 12, "실지급액", LEFT + 10, y - 19);
 				right(c, bold, 13, won(slip.get("NET")), RIGHT - 10, y - 19);
+				long claim = BoPayrollService.n(slip.get("CLAIM"));
+				if (claim > 0) {
+					// 12/10 사용자: 출산휴가 지원금(나라 청구)이 있으면 실지급액 = 지원금 + 급여대장 차인지급액을 풀어 적는다
+					long net = BoPayrollService.n(slip.get("NET"));
+					y -= 48;
+					text(c, bold, 10, "실지급액 내역", LEFT + 10, y);
+					text(c, regular, 10, String.format("%,d원 (출산휴가 지원금 · 회사가 먼저 지급하고 나라에 대위신청으로 돌려받음)", claim), LEFT + 10, y - 16);
+					text(c, regular, 10, String.format("+ %,d원 (급여대장 차인지급액)", net - claim), LEFT + 10, y - 32);
+					text(c, bold, 10, String.format("= %,d원", net), LEFT + 10, y - 48);
+					y -= 30;
+				}
 				y -= 70;
 
 				center(c, regular, 11, str(slip.get("NAME")) + " 님 수고하셨습니다.", y);

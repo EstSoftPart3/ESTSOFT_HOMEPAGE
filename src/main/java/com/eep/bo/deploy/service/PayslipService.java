@@ -203,7 +203,8 @@ public class PayslipService {
 		slip.put("PAY_TOTAL", row.get("PAY_TOTAL"));
 		slip.put("DED_TOTAL", row.get("DED_TOTAL"));
 		slip.put("NET", row.get("NET"));
-		slip.put("EMAIL", str(s.get("EMAIL")).trim());
+		slip.put("CLAIM", row.get("CLAIM_AMT")); // 출산휴가 나라 청구(지원금), 없으면 null
+		slip.put("EMAIL",str(s.get("EMAIL")).trim());
 		slip.put("PASSWORD", b);
 		return slip;
 	}
@@ -286,7 +287,9 @@ public class PayslipService {
 		String to = str(slip.get("EMAIL")), error = null;
 		try {
 			require(EMAIL.matcher(to).matches(), "인사카드에 개인 메일이 없습니다.");
-			mail(MailConfService.PAYSLIP, conf, to, vars(slip, conf), fileName(slip), pdf(slip, true), baseUrl);
+			Map<String, Object> c2 = new HashMap<>(conf);
+			c2.put("BODY", claimBody(body(conf), slip));
+			mail(MailConfService.PAYSLIP, c2, to, vars(slip, conf), fileName(slip), pdf(slip, true), baseUrl);
 		} catch (IllegalArgumentException e) {
 			error = e.getMessage();
 		} catch (Exception e) {
@@ -364,6 +367,15 @@ public class PayslipService {
 
 	private static String subject(Map<String, Object> conf) {
 		return str(conf.get("SUBJECT")).isEmpty() ? DEFAULT_SUBJECT : str(conf.get("SUBJECT"));
+	}
+
+	/** 출산휴가 지원금이 있는 사람만: 「지급일자」 문단 뒤(없으면 맨 뒤)에 실지급액 내역 한 문단을 붙인다. 저장된 문구는 안 바뀐다 */
+	static String claimBody(String body, Map<String, Object> slip) {
+		long claim = BoPayrollService.n(slip.get("CLAIM")), net = BoPayrollService.n(slip.get("NET"));
+		if (claim <= 0) return body;
+		String p = String.format("<p>이번 달 실지급액은 아래와 같습니다.<br><b>%,d원</b>(출산휴가 지원금, 나중에 나라에 대위신청으로 돌려받을 금액) + <b>%,d원</b>(급여대장 차인지급액) = <b>%,d원</b></p>", claim, net - claim, net);
+		int at = body.indexOf("{지급일자}"), end = at < 0 ? -1 : body.indexOf("</p>", at);
+		return end < 0 ? body + p : body.substring(0, end + 4) + p + body.substring(end + 4);
 	}
 
 	private static String body(Map<String, Object> conf) {
