@@ -57,6 +57,15 @@ public class BoPayrollService {
 		return new long[] { v[0], v[1], PayCalc.ltc(v[1]), cnt.get(best) };
 	}
 
+	/** 이어받은 공제 칸: 연금·건강은 지난달과 같은 값, 고용은 지난달 0(연금·건강은 있음)이라 0 */
+	static List<String> carried(Map<String, Object> r, Map<String, Object> p) {
+		List<String> out = new ArrayList<>();
+		if (p == null) return out;
+		for (String f : new String[] { "NP_AMT", "HI_AMT" }) if (n(r.get(f)) > 0 && n(r.get(f)) == n(p.get(f))) out.add(f);
+		if (n(r.get("EI_AMT")) == 0 && n(p.get("EI_AMT")) == 0 && n(p.get("NP_AMT")) + n(p.get("HI_AMT")) > 0) out.add("EI_AMT");
+		return out;
+	}
+
 	/** 특고 공제 자동 계산을 시작한 달(12/1 사용자). 그 전 달 공제는 투입현황·대장에서 넣은 값 그대로(📄) */
 	static final String SP_AUTO_FROM = "2026-11";
 	/** 상조회비를 지난달 값으로 이어받기 시작하는 달(11월은 사람이 맞춰 둔 값이라 건드리지 않는다) */
@@ -371,6 +380,8 @@ public class BoPayrollService {
 		});
 		Map<Object, Map<String, Object>> prev = new HashMap<>();
 		derive(mapper.selectPayrollRows(one("YM", YearMonth.parse(ym).minusMonths(1).toString())), new ArrayList<>()).forEach(r -> prev.put(r.get("STAFF_SQ"), r));
+		// 정규 공제 중 지난달 값을 이어받은 칸(🔁): 연금·건강이 지난달과 같으면, 고용은 지난달 0 이라 0 인 임원
+		rows.stream().filter(r -> REG_DED.equals(r.get("DED_AUTO"))).forEach(r -> r.put("DED_CARRY", carried(r, prev.get(r.get("STAFF_SQ")))));
 		Map<String, List<Map<String, Object>>> plans = BonusCalc.byRecipient(bonusPlans());
 		retire(ym, rows, plans);
 		Map<String, List<Map<String, Object>>> lines = bonusItems.byMonth(ym);

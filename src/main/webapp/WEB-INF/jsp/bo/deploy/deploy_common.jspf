@@ -197,14 +197,14 @@ var DP_SP_DED = ['EI_AMT', 'ACC_AMT', 'IT_AMT', 'LIT_AMT'], DP_LEDGER_DED = ['NP
 function dpDedSrcTag(r, f) {
 	if (String(r.MANUAL_FIELDS || '').split(',').indexOf(f) >= 0) return null;
 	if (r.DED_SRC === 'AUTO' && (r.DED_AUTO || DP_SP_DED).indexOf(f) >= 0) {
-		// 정규·수습 연금·건강은 계산이 아니라 지난 3달 고지 금액을 이어받음(보수월액이 시스템에 없음)
-		if (f === 'NP_AMT' || f === 'HI_AMT') return $('<span class="pl-src auto">').text('🔁').attr('title', '이어받음 — 지난 3달에 가장 많이 나온 공제 금액(공단 고지 기준, 자동 계산 아님)\n새 입사만 기본 × 요율 · 고지가 바뀌면 칸을 눌러 고치세요');
+		// 정규·수습: 지난달 값을 이어받은 칸(서버 DED_CARRY)은 🔁, 나머지는 🧮
+		if ((r.DED_CARRY || []).indexOf(f) >= 0) return $('<span class="pl-src auto">').text('🔁').attr('title', f === 'EI_AMT' ? '이어받음 — 지난달 고용보험이 0 이라 이번 달도 0(임원)' : '이어받음 — 지난달 공제 금액 그대로(공단 고지 기준, 자동 계산 아님)\n고지가 바뀌면 칸을 눌러 고치세요');
 		var $t = $('<span class="pl-src auto">').text('🧮').attr('title', '자동 계산\n' + (r.DED_HOW || ''));
 		// 정규 소득세: 🧮 를 누르면 공제대상가족·자녀 수(간이세액표)
 		if (f === 'IT_AMT' && r.TAX_FAM !== undefined) $t.css('cursor', 'pointer').on('click', function(e) { e.stopPropagation(); dpTaxFamily(r); });
 		return $t;
 	}
-	if (r.DED_SRC === 'FILE' && DP_LEDGER_DED.indexOf(f) >= 0 && Number(r[f])) return $('<span class="pl-src file">').text('📄').attr('title', '대장·투입현황에서 넣은 값(자동 계산 아님)');
+	if (r.DED_SRC === 'FILE' && DP_LEDGER_DED.indexOf(f) >= 0 && Number(r[f])) return $('<span class="pl-src file">').text('📄').attr('title', '업로드 — 급여대장 파일(또는 투입현황)에서 넣은 값(자동 계산 아님)');
 	return null;
 }
 // 소득세 공제대상가족 수(본인 포함)·8~20세 자녀 수 고치기 → 다시 계산(화면의 load)
