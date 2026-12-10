@@ -115,7 +115,7 @@
 							</div>
 							<div id="roundBody">
 							<%-- 검색필터 한 영역(bo-flt, 공통): 응답상태 칩·검색·보기 한 줄 --%>
-							<%-- 12/9 사용자: 칩 위 상위 탭(발송 전 · 미응답 · 응답 완료). 응답 완료 안에서만 이상 없음·이상·분실 칩 --%>
+							<%-- 12/9 사용자: 칩 위 상위 탭(12/10 이름: 발송 전 · 검수 대기 · 검수 완료). 검수 완료 안에서만 이상 없음·고장·분실 칩 --%>
 							<div class="cate-tabs tab-main mx-3 mt-2" id="auTabs" role="tablist" aria-label="응답 단계"></div>
 							<div class="bo-flt mx-3 mt-2">
 								<div class="flt-row">
@@ -380,7 +380,7 @@
 		var st = { PRE: 0, WAIT: 0, DONE: 0 };
 		rows.forEach(function(r) { st[stage(r)]++; });
 		if (!auTab) auTab = st.PRE ? 'PRE' : 'WAIT';
-		$('#auTabs').empty().append(hrTab('PRE', '발송 전', st.PRE, auTab === 'PRE'), hrTab('WAIT', '발송 후', st.WAIT, auTab === 'WAIT'), hrTab('DONE', '응답 완료', st.DONE, auTab === 'DONE')).toggle(view !== 'report' && view !== 'excl');
+		$('#auTabs').empty().append(hrTab('PRE', '발송 전', st.PRE, auTab === 'PRE'), hrTab('WAIT', '검수 대기', st.WAIT, auTab === 'WAIT'), hrTab('DONE', '검수 완료', st.DONE, auTab === 'DONE')).toggle(view !== 'report' && view !== 'excl');
 		var w = { RENT: 0, STOCK: 0 };
 		rows.forEach(function(r) { if (stage(r) === auTab) w[kind(r)]++; });
 		// 12/9 사용자: 수기 확인은 응답상태와 따로 칩으로
