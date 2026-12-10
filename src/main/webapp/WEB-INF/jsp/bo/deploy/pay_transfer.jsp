@@ -49,16 +49,16 @@
 
 	<script>
 	// 형태 칩 [키, 이름, 탭]. 모르는 형태는 「기타」
-	var TYPES = [['REGULAR', '정규', 'PAY'], ['PROBATION', '수습', 'PAY'], ['SPECIAL', '특고프리', 'PAY'], ['EMP_INS', '고용보험알바', 'PAY'], ['BIZ', '사업자프리', 'PAY'], ['ETC', '기타', 'PAY'],
-		['FREE', '일반프리', 'BIZ'], ['FEE_FREE', '외부수수료', 'BIZ'], ['REF_FREE', '인재추천', 'BIZ'], ['VENDOR', '업체', 'BIZ']];
+	var TYPES = [['REGULAR', '정규', 'PAY'], ['PROBATION', '수습', 'PAY'], ['SPECIAL', '특고프리', 'PAY'], ['EMP_INS', '고용보험알바', 'PAY'], ['ETC', '기타', 'PAY'],
+		['BIZ', '사업자프리', 'BIZ'], ['VENDOR', '업체', 'BIZ']];
 	var TYPE_NM = {}; TYPES.forEach(function(t) { TYPE_NM[t[0]] = t[1]; });
 	var EMBED = /[?&]embed=1\b/.test(location.search), qYm = /[?&]ym=(\d{4}-\d{2})\b/.exec(location.search);
 	if (EMBED) document.documentElement.className += ' ps-embed';
-	var ym = qYm ? qYm[1] : moment().subtract(1, 'months').format('YYYY-MM'), tab = 'PAY', data = null, checked = {}, off = {}, vat = {};
+	var ym = qYm ? qYm[1] : moment().subtract(1, 'months').format('YYYY-MM'), tab = 'PAY', data = null, checked = {}, off = {}, noVat = {};
 	TYPES.forEach(function(t) { checked[t[0]] = true; });
-	// 부가세 체크는 줄(사람·업체)마다 이 브라우저에 기억해 다음 달에도 그대로
-	try { vat = JSON.parse(localStorage.getItem('payTransferVat')) || {}; } catch (e) {}
-	function saveVat() { try { localStorage.setItem('payTransferVat', JSON.stringify(vat)); } catch (e) {} }
+	// 사업소득은 부가세 10% 가 기본(12/10 사용자). 끈 줄(사람·업체)만 이 브라우저에 기억해 다음 달에도 그대로
+	try { noVat = JSON.parse(localStorage.getItem('payTransferNoVat')) || {}; } catch (e) {}
+	function saveVat() { try { localStorage.setItem('payTransferNoVat', JSON.stringify(noVat)); } catch (e) {} }
 
 	$(function() {
 		$('#ym').val(ym).on('change', function() { if (this.value) { ym = this.value; load(); } });
@@ -66,7 +66,7 @@
 		$('#tfTabs').on('click', '.cate-tab', function() { tab = $(this).attr('data-tab'); render(); });
 		$('#tfHead').on('change', '#pickAll', function() { var on = this.checked; shown().forEach(function(r) { if (on) delete off[r.KEY]; else off[r.KEY] = true; }); render(); });
 		$('#tfBody').on('change', 'input.tf-pick', function() { if (this.checked) delete off[this.value]; else off[this.value] = true; render(); })
-			.on('change', 'input.tf-vat', function() { if (this.checked) vat[this.value] = true; else delete vat[this.value]; saveVat(); render(); });
+			.on('change', 'input.tf-vat', function() { if (this.checked) delete noVat[this.value]; else noVat[this.value] = true; saveVat(); render(); });
 		$('#btnXl').on('click', download);
 		load();
 	});
@@ -79,7 +79,7 @@
 	function inTab(t) { return (data ? data.rows : []).filter(function(r) { return r.TAB === t; }); }
 	function shown() { return inTab(tab).filter(function(r) { return checked[typeOf(r)]; }); }
 	function picked() { return shown().filter(function(r) { return !r.PROBLEM && !off[r.KEY]; }); }
-	function vatOf(r) { return tab === 'BIZ' && vat[r.KEY] ? Math.floor(Number(r.AMT) / 10) : 0; }
+	function vatOf(r) { return tab === 'BIZ' && !noVat[r.KEY] ? Math.floor(Number(r.AMT) / 10) : 0; }
 
 	function render() {
 		if (!data) return;
@@ -104,7 +104,7 @@
 				.append($('<td>').text((r.BANK_CD ? r.BANK_CD + ' ' : '') + (r.BANK_NM || '—')))
 				.append($('<td>').text(r.ACCOUNT || '—'));
 			if (biz2) $tr.append($('<td>').text(r.HOLDER || '')).append($('<td class="n">').text(dpWon(r.AMT)))
-				.append($('<td class="text-center">').append($('<input type="checkbox" class="tf-vat">').val(r.KEY).prop('checked', !!vat[r.KEY]).attr('aria-label', r.NAME + ' 부가세 10% 더하기')))
+				.append($('<td class="text-center">').append($('<input type="checkbox" class="tf-vat">').val(r.KEY).prop('checked', !noVat[r.KEY]).attr('aria-label', r.NAME + ' 부가세 10% 더하기')))
 				.append($('<td class="n">').text(v ? dpWon(v) : '')).append($('<td class="n font-weight-bold">').text(dpWon(Number(r.AMT) + v)));
 			else $tr.append($('<td class="n font-weight-bold">').text(dpWon(r.AMT)));
 			var note = [r.PROBLEM ? '⚠ ' + r.PROBLEM : '', r.NOTE || '', r.WHO ? r.WHO.length + '명(' + r.WHO.join(', ') + ')' : ''].filter(Boolean).join(' · ');

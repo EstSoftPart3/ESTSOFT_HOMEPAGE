@@ -23,7 +23,7 @@ import common.util.RrnCipher;
 
 /**
  * 급여관리 「급여이체」 탭(12/10): 그 달 급여 줄에서 은행 대량이체 엑셀(급여이체명세등록)을 만든다. 저장하는 값은 없다.
- * 급여 = 본인에게 주는 실지급(NET, 3.3% 형태 빼고) / 사업소득 = 3.3% 형태(일반프리·외부수수료·인재추천 개인) 실지급 + 업체 몫(거래처 계좌, 업체별 합).
+ * 급여 = 본인에게 주는 실지급(NET, 사업자프리·3.3% 개인 빼고) / 사업소득 = 사업자프리(BIZ, 인사카드 계좌) + 업체 몫(거래처 계좌, 업체별 합). 3.3% 개인은 넣지 않는다.
  * 계좌 원문은 엑셀에만 넣고 화면에는 끝 4자리만.
  */
 @Service
@@ -86,9 +86,10 @@ public class PayTransferService {
 			boolean own = ds.isEmpty() ? PayCalc.isOwn(type) : ds.stream().anyMatch(d -> PayCalc.isOwn(str(d.get("DEPLOY_TYPE"))));
 			if (own) {
 				long net = n(r.get("NET"));
-				if (net > 0) {
+				// 12/10 사용자: 사업소득은 사업자(사업자프리 BIZ·업체)만. 3.3% 개인(일반프리·외부수수료·인재추천)은 두 파일 어디에도 넣지 않는다
+				if (net > 0 && !PayCalc.isFree33(type)) {
 					Map<String, Object> s = staff.getOrDefault(str(r.get("STAFF_SQ")), new HashMap<>());
-					Map<String, Object> l = line("S" + r.get("STAFF_SQ"), PayCalc.isFree33(type) ? BIZ : PAY, str(r.get("STAFF_NM")), type, str(s.get("BANK_NM")), str(s.get("ACCOUNT_ENC")), str(r.get("STAFF_NM")), net);
+					Map<String, Object> l = line("S" + r.get("STAFF_SQ"), "BIZ".equals(type) ? BIZ : PAY, str(r.get("STAFF_NM")), type, str(s.get("BANK_NM")), str(s.get("ACCOUNT_ENC")), str(r.get("STAFF_NM")), net);
 					if (n(r.get("CLAIM_AMT")) > 0) l.put("NOTE", "👶 출산휴가 — 회사 실지급분");
 					out.add(l);
 				}
