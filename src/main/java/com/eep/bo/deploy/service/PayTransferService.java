@@ -123,6 +123,8 @@ public class PayTransferService {
 					// 12/10 사용자: 사업자프리는 투입 건 매입 거래처(이에스티 기본값이 아니고 거래처 관리에 있는)의 계좌로 — 예) 김재영 → 청룡소프트
 					String biz = !"BIZ".equals(type) ? "" : ds.stream().filter(d -> "BIZ".equals(d.get("DEPLOY_TYPE")) && !Boolean.TRUE.equals(d.get("LINE")))
 							.map(d -> str(d.get("BUY_PARTNER_NM")).trim()).filter(x -> !x.isEmpty() && !OWN_PARTNER.equals(x) && partner.containsKey(x)).findFirst().orElse("");
+					// 투입 건에 업체가 없으면 인사카드에서 고른 사업자프리 업체
+					if ("BIZ".equals(type) && biz.isEmpty() && partner.containsKey(str(s.get("BIZ_PARTNER_NM")).trim())) biz = str(s.get("BIZ_PARTNER_NM")).trim();
 					Map<String, Object> pb = partner.get(biz);
 					Map<String, Object> l = pb != null
 							? line("B" + r.get("STAFF_SQ"), BIZ, biz + " (" + str(r.get("STAFF_NM")) + ")", type, str(pb.get("BANK_NM")), str(pb.get("ACCOUNT_NO")), str(pb.get("ACCOUNT_HOLDER")).trim().isEmpty() ? biz : str(pb.get("ACCOUNT_HOLDER")).trim(), net)

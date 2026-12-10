@@ -13,6 +13,7 @@ public interface BoStaffMapper {
 	 *
 	 * **/
 
+	public List<Map<String, Object>> selectPartnerOptions();						//업체관리에서 쓰는 업체(사업자프리 업체 고르기)
 	public List<Map<String, Object>> selectStaffList();							//재직·퇴사 전체 (주민번호·계좌번호는 암호문 그대로)
 	public String selectStaffSecret(Map<String, Object> param);					//STAFF_SQ, COL(RRN_ENC|ACCOUNT_ENC) 의 암호문
 	public int insertStaff(Map<String, Object> param);							//등록 (STATUS_CD, STAFF_NM)

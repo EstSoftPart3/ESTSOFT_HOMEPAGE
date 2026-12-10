@@ -51,6 +51,7 @@ public class StaffContractService {
 					+ " FILE_NM VARCHAR(300) NOT NULL, FILE_TYPE VARCHAR(100) NULL, FILE_SIZE INT NOT NULL, FILE_DATA MEDIUMBLOB NOT NULL, UPDT_EMPLY_ID VARCHAR(50) NULL, UPDT_DT DATETIME NULL,"
 					+ " KEY IX_FILE_CONTRACT (CONTRACT_SQ)) COMMENT='계약서·연봉계약서 첨부'");
 			jdbc.execute("ALTER TABLE TB_EEP_HR_CONTRACT_M ADD COLUMN IF NOT EXISTS SETTLE_YN CHAR(1) NOT NULL DEFAULT 'N' COMMENT 'Y = 이 계약 전 재직의 퇴직금을 정산함(재입사). 퇴직금 계산이 앞 계약과 잇지 않음' AFTER PROB_END_DT");
+			jdbc.execute("ALTER TABLE TB_EEP_HR_STAFF_M ADD COLUMN IF NOT EXISTS BIZ_PARTNER_SQ INT NULL COMMENT '사업자프리의 업체(TB_EEP_PARTNER_M). 급여이체 계좌 등'");
 		} catch (RuntimeException e) {
 			System.out.println("STAFF_CONTRACT_SCHEMA_ERROR " + e.getClass().getSimpleName());
 		}

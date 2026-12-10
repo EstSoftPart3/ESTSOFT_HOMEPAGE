@@ -45,7 +45,7 @@ public class BoStaffService {
 			"DOC_EDU", "DOC_NEP", "DOC_PRIV", "DOC_CRIME", "DOC_MIL",
 			"EMG_REL1", "EMG_TEL1", "EMG_REL2", "EMG_TEL2", "PREV_CAREER", "HOBBY", "LANG_SKILL", "SPECIALTY",
 			"SCORE", "GAPIL_YN", "AUTO_APLY_YN", "GRADE_NM", "REAL_CAREER", "WISH_PRICE", "SK_FE", "SK_BE", "WORK_DOMAIN", "WISH_LOC",
-			"ETC1", "SK_LANG", "REPORT", "SK_FW", "SK_DB", "SK_IDE", "SK_VCS", "ETC2", "EXPERTISE", "SK_OS", "SK_EXTRA", "EMPLY_ID"));
+			"ETC1", "SK_LANG", "REPORT", "SK_FW", "SK_DB", "SK_IDE", "SK_VCS", "ETC2", "EXPERTISE", "SK_OS", "SK_EXTRA", "EMPLY_ID", "BIZ_PARTNER_SQ"));
 
 	@Autowired
 	private BoStaffMapper BoStaffMapper;
@@ -57,6 +57,11 @@ public class BoStaffService {
 			r.put("ACCOUNT", RrnCipher.maskTailStored((String) r.remove("ACCOUNT_ENC")));
 		}
 		return rows;
+	}
+
+	/** 사업자프리 업체 고르기용: 업체관리에서 쓰는 업체 {PARTNER_SQ, PARTNER_NM, BIZ_NO} */
+	public List<Map<String, Object>> partners() {
+		return BoStaffMapper.selectPartnerOptions();
 	}
 
 	/** 관리자가 눈 표시를 눌렀을 때만 원문을 돌려준다 */
@@ -100,6 +105,10 @@ public class BoStaffService {
 				throw new IllegalArgumentException("회사 메일은 @gmail.com 주소만 쓸 수 있습니다.");
 			}
 			param.put("VALUE", mail);
+		} else if ("BIZ_PARTNER_SQ".equals(field) && !value.isEmpty()) {
+			if (!value.matches("\\d+") || partners().stream().noneMatch(p -> value.equals(String.valueOf(p.get("PARTNER_SQ"))))) {
+				throw new IllegalArgumentException("업체관리에 없는 업체입니다.");
+			}
 		} else if ("EMPLY_ID".equals(field) && !value.isEmpty()) {
 			Map<String, Object> check = BoStaffMapper.selectEmplyLinkCheck(param);
 			if (((Number) check.get("ACCOUNT_CNT")).intValue() == 0) {

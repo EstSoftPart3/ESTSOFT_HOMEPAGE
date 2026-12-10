@@ -458,6 +458,12 @@ public class BoStaffController {
 
 	// ── 휴가(인사카드 휴가 탭·홈 캘린더) ──
 
+	/** 사업자프리 업체 고르기: 업체관리 업체 목록 */
+	@RequestMapping(value = "/admin/staff/partnerOptionData.do", method = RequestMethod.POST)
+	public ModelAndView partnerOptionData() {
+		return json("list", BoStaffService.partners());
+	}
+
 	@RequestMapping(value = "/admin/staff/vacationData.do", method = RequestMethod.POST)
 	public ModelAndView vacationData(@RequestParam("STAFF_SQ") int staffSq) {
 		return json("list", vacations.list(staffSq));

@@ -759,6 +759,23 @@
 		return copyable($el, r, field);
 	}
 
+	// 업체(사업자프리) 칸: 업체관리 업체 목록에서 고름. 목록은 한 번만 불러 둔다
+	var partnerOpts = null;
+	function bizPartnerCell(r) {
+		var $d = $('<div>').text(r.BIZ_PARTNER_NM || '');
+		(partnerOpts = partnerOpts || $.post('/admin/staff/partnerOptionData.do')).done(function(res) {
+			var list = res.list || [], nm = {};
+			list.forEach(function(p) { nm[String(p.PARTNER_SQ)] = p.PARTNER_NM; });
+			hrEditable($d, {
+				url: '/admin/staff/saveStaffFieldData.do', key: { STAFF_SQ: r.STAFF_SQ }, field: 'BIZ_PARTNER_SQ', label: r.STAFF_NM + ' 업체(사업자프리)',
+				type: { list: [['', '(없음)']].concat(list.map(function(p) { return [String(p.PARTNER_SQ), p.PARTNER_NM + (p.BIZ_NO ? ' (' + p.BIZ_NO + ')' : '')]; })) },
+				show: function() { return r.BIZ_PARTNER_NM || ''; }, value: function() { return r.BIZ_PARTNER_SQ == null ? '' : String(r.BIZ_PARTNER_SQ); },
+				saved: function(v) { r.BIZ_PARTNER_SQ = v || null; r.BIZ_PARTNER_NM = nm[v] || ''; }
+			});
+		});
+		return $d;
+	}
+
 	function copyable($el, r, field) {
 		return $el.attr({ 'data-copy': field, 'data-sq': r.STAFF_SQ, tabindex: 0 });
 	}
@@ -817,6 +834,8 @@
 				if (f[2] === 'secret') $row.append(secretCell(r, f[0]));
 				else $row.append(editable($('<div>'), r, f[0], f[2]));
 			});
+			// 사업자프리면 업체관리의 업체를 골라 잇는다(급여이체 계좌 등)
+			if (s[0] === '기초정보' && (r.IS_BIZ === 'Y' || r.BIZ_PARTNER_SQ)) $g.append($('<div class="hr-card-row">').append($('<div class="hr-card-label">').text('업체(사업자프리)')).append(bizPartnerCell(r)));
 		});
 		if ((cardTab === TAB.SALES || cardTab === TAB.CAREER) && (!career || career.sq !== r.STAFF_SQ)) loadCareer(r.STAFF_SQ);
 		if (cardTab === TAB.SALES) salesTab(card, r);

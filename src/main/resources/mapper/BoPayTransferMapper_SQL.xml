@@ -7,7 +7,7 @@
 <mapper namespace="com.eep.mapper.BoPayTransferMapper">
 
 	<select id="selectStaffBanks" resultType="hashMap">
-		SELECT STAFF_SQ, BANK_NM, ACCOUNT_ENC FROM TB_EEP_HR_STAFF_M
+		SELECT STAFF_SQ, BANK_NM, ACCOUNT_ENC, (SELECT P.PARTNER_NM FROM TB_EEP_PARTNER_M P WHERE P.PARTNER_SQ = TB_EEP_HR_STAFF_M.BIZ_PARTNER_SQ) AS BIZ_PARTNER_NM FROM TB_EEP_HR_STAFF_M
 	</select>
 
 	<!-- 그 달에 휴직 중인 직원(급여관리 「휴직중」 칩과 같은 기준: 휴직 휴가 종류 또는 투입 건의 휴직 기간). ym = YYYY-MM -->
