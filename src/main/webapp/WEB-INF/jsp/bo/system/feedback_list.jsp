@@ -195,7 +195,7 @@
 
 	// 코멘트 입력(요청·기획서 탭 기획서 아래, 코멘트 탭 맨 아래). 남기면 접수로 돌아가고, 다음 처리 때 코멘트까지 반영해 기획서를 다시 만든다
 	function commentBox($d, f) {
-		var $c = $('<textarea class="form-control form-control-sm enter-send" rows="2" maxlength="4000" aria-label="기획서 코멘트" placeholder="기획서에 더하거나 바꿀 점 · Enter 남기기, Shift+Enter 줄바꿈">');
+		var $c = $('<textarea class="form-control form-control-sm enter-send ctrl-send" rows="2" maxlength="4000" aria-label="기획서 코멘트" placeholder="기획서에 더하거나 바꿀 점 · Enter 줄바꿈 · 보내기 버튼(Ctrl+Enter)으로 등록">');
 		var $send = $('<button type="button" class="btn btn-sm btn-outline-primary">코멘트 남기기</button>').on('click', function() {
 			if (!$.trim($c.val())) { $c.focus(); return; }
 			BO_FB.confirmIng(f, function() {

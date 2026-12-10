@@ -1002,7 +1002,7 @@
 	function payPos() { var i = order.indexOf(payAt === null ? 'COST_PRICE' : payAt); return payAt === '' ? 0 : i < 0 ? order.length : i + 1; }
 	function setPayAt(k) { payAt = k; lsSet(PAYAT_KEY, k === null ? null : '=' + k); lsSet('dpPayAt', k); }
 	function payUrl(sq, tab) { return '/admin/pay/openPayList.do?ym=' + ym + '&open=' + sq + (tab ? '&tab=' + tab : ''); }
-	function togText() { return '급여 · ' + Number(ym.substring(5)) + '월 ' + (pay.closed ? '마감' : '작성중') + (payOpen ? ' ▾ 접기' : ' ▸ 펼치기'); }
+	function togText() { return '급여 · ' + Number(ym.substring(5)) + '월 ' + (pay.closed ? '마감' : '작성중') + (payOpen ? ' ▾ 숨기기' : ' ▸ 보이기'); }
 	function payTogBtn() {
 		return $('<button type="button" class="dp-pay-tog">').attr('aria-expanded', payOpen).text(togText())
 			.on('click', function() { payOpen = !payOpen; try { localStorage.setItem('dpPay', payOpen ? 'on' : 'off'); } catch (e) {} dpHide(); render(); });

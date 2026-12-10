@@ -74,7 +74,7 @@
 		var $kind = $('<select class="form-control form-control-sm" aria-label="종류">');
 		$.each(kind, function (k, v) { $kind.append($('<option>').val(k).text(v)); });
 		var $screen = $('<input class="form-control form-control-sm" maxlength="100" aria-label="화면">').val(activeScreen());
-		var $ta = $('<textarea class="form-control form-control-sm enter-send" rows="3" maxlength="4000" aria-label="피드백 내용" placeholder="무엇이 불편한지, 어떻게 되면 좋을지 적어 주세요 · Enter 보내기, Shift+Enter 줄바꿈">');
+		var $ta = $('<textarea class="form-control form-control-sm enter-send ctrl-send" rows="3" maxlength="4000" aria-label="피드백 내용" placeholder="무엇이 불편한지, 어떻게 되면 좋을지 적어 주세요 · Enter 줄바꿈 · 보내기 버튼(Ctrl+Enter)으로 등록">');
 		var $send = $('<button type="button" class="btn btn-sm btn-primary">보내기</button>');
 		var $seg = $('<div class="fb-seg" role="tablist">'), $list = $('<div class="fb-list">');
 		var $box = $('<div>').append($('<div class="form-row">')
@@ -111,7 +111,7 @@
 			$s.append($('<div class="fb-k">').text((f.EST_TXT ? '예상 ' + f.EST_TXT + ' · ' : '') + '바꿀 것'));
 			if (plan.length) $s.append(lines(plan.slice(0, 3).join('\n')).append(plan.length > 3 ? $('<li class="fb-mute">').text('외 ' + (plan.length - 3) + '개 — 기획서에서 보기') : ''));
 			$s.append($('<button type="button" class="btn btn-sm btn-outline-primary py-0">').text('📄 기획서 보기').on('click', function () { BO_SPEC(f.FB_SQ); }));
-			var $c = $('<textarea class="form-control form-control-sm enter-send mt-2" rows="2" maxlength="4000" aria-label="기획서 의견" placeholder="이 기획서에 의견 남기기 · 맞아요 / 이렇게 바꿔 주세요 · Enter 보내기">');
+			var $c = $('<textarea class="form-control form-control-sm enter-send ctrl-send mt-2" rows="2" maxlength="4000" aria-label="기획서 의견" placeholder="이 기획서에 의견 남기기 · 맞아요 / 이렇게 바꿔 주세요 · Enter 줄바꿈 · 보내기 버튼(Ctrl+Enter)으로 등록">');
 			var $go = $('<button type="button" class="btn btn-sm btn-primary py-0">의견 보내기</button>').on('click', function () {
 				if (!$.trim($c.val())) { $c.focus(); return; }
 				BO_FB.confirmIng(f, function () {
