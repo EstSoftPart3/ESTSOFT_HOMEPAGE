@@ -75,6 +75,7 @@
 						<div class="cate-tabs tab-main mx-3" id="dmTabs" role="tablist" aria-label="목록·메일 설정·보낸 기록"></div>
 						<div class="px-3 pt-2 pb-3" data-dm="list">
 							<div class="cate-tabs tab-sub mb-2" id="dmChips" role="tablist" aria-label="구분" hidden></div>
+							<div class="flt-row mb-2" id="taxChksRow" hidden><div class="pl-chks flt-chk" id="taxChks" role="group" aria-label="세무서 자료 구역"></div></div>
 							<div class="table-responsive pl-scroll">
 								<table class="table table-sm table-bordered table-hover mb-0 dm-list">
 									<thead class="thead-light text-center" id="dmHead"></thead>
@@ -379,6 +380,7 @@
 		$('#dmHint').text(k.hint);
 		$('#dmHead, #dmBody, #dmLogs').empty();
 		$('#dmChips').prop('hidden', true).empty();
+		$('#taxChksRow').prop('hidden', true);
 		mailSender.render('#dmSender', [k.use], null, function() { loadDoc(); });
 		paintDocTabs();
 		loadDoc();
@@ -494,24 +496,34 @@
 
 	// ── 세무서 자료만의 것 ──
 
-	// 목록: 엑셀 그 달 시트와 같은 줄. 구역(정규직·프리랜서·일반 프리랜서·고용보험 아르바이트)은 칩 탭으로 하나씩 본다
-	var taxSec = 0;
+	// 목록: 엑셀 그 달 시트와 같은 줄. 구역(정규직·프리랜서·일반 프리랜서·고용보험 아르바이트)은 체크 칩(다른 화면과 같은 boChips: 여러 개·전체선택·끌어서 순서)으로 켜고,
+	// 켠 구역을 칩 순서대로 이어서 보여 준다. 구역마다 칸이 달라 머리줄을 구역마다 둔다. 시크릿은 급여명세서와 같은 켜짐 상태(checked._SECRET)로 따로, 켜면 구역 맨 위
+	var taxChk = {};
 	function taxList(pv) {
 		var secs = pv.sections;
-		if (!secs[taxSec] || !secs[taxSec].ROWS.length) taxSec = Math.max(0, secs.map(function(s) { return s.ROWS.length > 0; }).indexOf(true));
-		var $c = $('#dmChips').prop('hidden', false).empty().off('click').on('click', '.cate-tab', function() { taxSec = Number($(this).attr('data-tab')); taxList(pv); });
-		// 시크릿은 급여명세서와 같은 「🔒 시크릿」 칩(같은 켜짐 상태)으로만 보이고 맨 위로
-		var vis = function(rs) { return rs.filter(function(r) { return !r.SECRET || checked._SECRET; }); };
-		secs.forEach(function(s, i) { $c.append(hrTab(i, s.SEC, vis(s.ROWS).length, i === taxSec)); });
+		secs.forEach(function(s) { if (!(s.SEC in taxChk)) taxChk[s.SEC] = true; });
+		taxChk._SECRET = !!checked._SECRET;
+		var vis = function(rs) { return rs.filter(function(r) { return !r.SECRET || taxChk._SECRET; }); };
 		var nSecret = secs.reduce(function(a, s) { return a + s.ROWS.filter(function(r) { return r.SECRET; }).length; }, 0);
-		// 시크릿 줄은 서버가 시크릿 계정에게만 준다. 모양은 구역 칩과 같게, 누르면 켜고 끔
-		if (secretViewer || nSecret) $c.append($(hrTab('_secret', '🔒 시크릿', nSecret, !!checked._SECRET)).attr('aria-pressed', !!checked._SECRET).off('click').on('click', function(e) { e.stopPropagation(); checked._SECRET = !checked._SECRET; taxList(pv); }));
-		var s = secs[taxSec], $b = $('#dmBody').empty();
-		$('#dmHead').empty().append($('<tr>').append(s.HEAD.map(function(h) { return $('<th scope="col">').text(h); })));
-		vis(s.ROWS).sort(function(a, b) { return (b.SECRET ? 1 : 0) - (a.SECRET ? 1 : 0); }).forEach(function(r, n) {
-			$b.append($('<tr>').toggleClass('ps-secret', !!r.SECRET).append(r.V.map(function(v, i) { return dmCell(i === 0 ? (r.SECRET ? '🔒 ' : '') + (n + 1) : v, r.C[i], typeof v === 'number' && i > 0 ? 'text-right' : i === 16 ? 'text-left' : 'text-center'); })));
+		// 시크릿 줄은 서버가 시크릿 계정에게만 준다
+		var chips = secretViewer || nSecret ? [{ k: '_SECRET', name: '🔒 시크릿', cls: 'secret', n: nSecret }] : [];
+		secs.forEach(function(s) { chips.push({ k: s.SEC, name: s.SEC, n: s.ROWS.filter(function(r) { return !r.SECRET; }).length }); });
+		$('#dmChips').prop('hidden', true).empty();
+		$('#taxChksRow').prop('hidden', false);
+		boChips('#taxChks', chips, taxChk, function() { checked._SECRET = taxChk._SECRET; taxList(pv); });
+		var on = secs.filter(function(s) { return taxChk[s.SEC]; }).sort(function(a, b) { return boChipRank('#taxChks', a.SEC) - boChipRank('#taxChks', b.SEC); });
+		var $h = $('#dmHead').empty(), $b = $('#dmBody').empty(), cell = function(h) { return $('<th scope="col">').text(h); };
+		if (!on.length) { $b.append($('<tr>').append($('<td class="text-center text-muted py-4">').text('보여 줄 구역을 칩에서 골라 주세요.'))); return; }
+		on.forEach(function(s, k) {
+			var rs = vis(s.ROWS).sort(function(a, b) { return (b.SECRET ? 1 : 0) - (a.SECRET ? 1 : 0); });
+			// 첫 구역 머리줄은 표 머리에, 다음 구역부터는 구역 이름 줄 + 그 구역 머리줄
+			if (k) $b.append($('<tr class="table-active">').append($('<th class="text-left">').attr('colspan', s.HEAD.length).text(s.SEC + ' ' + rs.length)), $('<tr class="thead-light text-center">').append(s.HEAD.map(cell)));
+			else $h.append($('<tr>').append(s.HEAD.map(cell)));
+			rs.forEach(function(r, n) {
+				$b.append($('<tr>').toggleClass('ps-secret', !!r.SECRET).append(r.V.map(function(v, i) { return dmCell(i === 0 ? (r.SECRET ? '🔒 ' : '') + (n + 1) : v, r.C[i], typeof v === 'number' && i > 0 ? 'text-right' : i === 16 ? 'text-left' : 'text-center'); })));
+			});
+			if (!rs.length) $b.append($('<tr>').append($('<td class="text-center text-muted py-3">').attr('colspan', s.HEAD.length).text('이 달에 ' + s.SEC + ' 자료가 없습니다.')));
 		});
-		if (!s.ROWS.length) $b.append($('<tr>').append($('<td class="text-center text-muted py-4">').attr('colspan', s.HEAD.length).text('이 달에 ' + s.SEC + ' 자료가 없습니다.')));
 	}
 	// 메일 설정의 추가 칸: 참조(이 메일만의 참조 + 보내는 사람 본인), 달별 특이사항
 	function taxForm() {
