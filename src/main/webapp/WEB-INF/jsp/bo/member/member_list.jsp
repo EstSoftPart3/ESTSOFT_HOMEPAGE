@@ -409,7 +409,7 @@
 			$('<label class="ac-role">').attr('for', id).toggleClass('on', on).toggleClass('lock', locked)
 				.append($('<input type="checkbox" class="role-box">').attr('id', id).val(r.ROLE_SQ).prop({ checked: on, disabled: locked }))
 				.append($('<span>').append(locked ? '<i class="fas fa-lock" aria-hidden="true"></i> ' : '').append(document.createTextNode(r.ROLE_NM))
-					.append($('<small>').text(self ? '내 계정의 권한은 바꿀 수 없습니다' : locked ? r.LOCK_REASON : (r.ROLE_DESC || ''))))
+					.append($('<small>').text(self ? '내 계정의 권한은 바꿀 수 없습니다' : locked ? r.LOCK_REASON : (r.ROLE_CD === 'SUPER' ? '모든 화면' : r.SCREENS || r.ROLE_DESC || ''))))
 				.appendTo($t);
 		});
 		updateKind();
