@@ -61,6 +61,14 @@ public class BoPayslipController {
 		});
 	}
 
+	@RequestMapping(value = "/admin/pay/slip/mailPreviewData.do", method = RequestMethod.POST)
+	public ModelAndView mailPreviewData(@RequestParam("YM") String ym, @RequestParam("STAFF_SQ") int staffSq, HttpSession session) {
+		return run(() -> {
+			secret.view(loginId(session)).guard(staffSq);
+			return service.mailPreview(ym, staffSq);
+		});
+	}
+
 	@RequestMapping(value = "/admin/pay/slip/openYmData.do", method = RequestMethod.POST)
 	public ModelAndView openYmData() {
 		return run(() -> service.firstOpenYm());

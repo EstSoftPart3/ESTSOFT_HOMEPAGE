@@ -628,7 +628,8 @@
 				.append($('<td>').append(r.HAS_BIRTH ? $('<span class="dp-pill ok">').text('●●●●●●●● 있음') : $('<span class="dp-pill bad" title="인사카드에 주민번호를 넣어야 암호를 걸 수 있습니다">').text('주민번호 없음')))
 				.append($('<td>').append(r.EMAIL ? document.createTextNode(r.EMAIL) : $('<span class="dp-pill bad" title="인사카드의 개인 메일">').text('없음')))
 				.append($('<td>').append(lastPill(r)))
-				.append($('<td>').append($('<a class="btn btn-sm btn-outline-secondary py-0" target="_blank" rel="noopener">').attr({ href: '/admin/pay/slip/preview.do?YM=' + ym + '&STAFF_SQ=' + r.STAFF_SQ, 'aria-label': r.STAFF_NM + ' 명세서 미리보기' }).text('👁 미리보기'))));
+				.append($('<td>').append($('<a class="btn btn-sm btn-outline-secondary py-0" target="_blank" rel="noopener">').attr({ href: '/admin/pay/slip/preview.do?YM=' + ym + '&STAFF_SQ=' + r.STAFF_SQ, 'aria-label': r.STAFF_NM + ' 명세서 미리보기' }).text('👁 미리보기'))
+					.append(' ').append($('<button type="button" class="btn btn-sm btn-outline-secondary py-0">').attr('aria-label', r.STAFF_NM + ' 메일 미리보기').text('✉ 메일').on('click', function() { mailPreview(r); }))));
 		});
 		paintBar();
 	}
@@ -645,6 +646,18 @@
 		$('#pickCount').text(n + '명 선택');
 		$('#btnMail').prop('disabled', !n || !monthClosed || !ready || slipClosed).attr('title', !monthClosed ? '마감된 달만 보낼 수 있습니다' : slipClosed ? '발송 마감한 달입니다(해제하면 보낼 수 있습니다)' : !ready ? '보내는 계정 연결 확인이 필요합니다(메일 설정)' : '');
 		$('#btnZip').prop('disabled', !n || !monthClosed).attr('title', monthClosed ? '' : '마감된 달만 내려받을 수 있습니다');
+	}
+
+	// 12/10 사용자: 그 사람에게 실제로 나갈 메일(받는 곳·제목·본문·첨부 이름)을 보내지 않고 본다. 본문은 sandbox 틀 안에(화면 스타일과 안 섞이게)
+	function mailPreview(r) {
+		hrPost('/admin/pay/slip/mailPreviewData.do', { YM: ym, STAFF_SQ: r.STAFF_SQ }, function(res) {
+			var m = res.result, $d = $('<div class="small">');
+			[['보내는 사람', m.FROM], ['받는 메일', m.TO || '없음 (인사카드 개인 메일이 없어 보낼 수 없습니다)'], ['제목', m.SUBJECT], ['첨부', '📎 ' + m.FILE + ' (생년월일 8자리 암호)']].forEach(function(x) {
+				$d.append($('<div class="mb-1">').append($('<b class="d-inline-block" style="width:80px">').text(x[0])).append(document.createTextNode(x[1] || '')));
+			});
+			var $f = $('<iframe sandbox title="메일 본문 미리보기" style="width:100%;height:360px;border:1px solid #dde1e5;border-radius:4px;background:#fff">').attr('srcdoc', '<meta charset="utf-8"><body style="font-family:Malgun Gothic,sans-serif;font-size:13px">' + (m.BODY || ''));
+			bootbox.dialog({ title: r.STAFF_NM + ' · ' + dpYmLabel(ym) + ' 메일 미리보기', size: 'large', message: $d.append($f), buttons: { ok: { label: '닫기', className: 'btn-secondary' } } });
+		});
 	}
 
 	// 발송 칸: 마지막 발송 결과. 누르면 그 사람의 발송 이력

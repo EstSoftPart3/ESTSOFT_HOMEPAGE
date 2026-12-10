@@ -309,6 +309,18 @@ public class PayslipService {
 		return out;
 	}
 
+	/** 메일 미리보기(12/10): 그 사람에게 실제로 나갈 받는 주소·제목·본문(출산휴가 문단 포함)·첨부 이름. 보내지 않는다 */
+	public Map<String, Object> mailPreview(String ym, Object staffSq) {
+		Map<String, Object> conf = conf(MailConfService.PAYSLIP), slip = slip(ym, staffSq), out = new HashMap<>();
+		Map<String, String> v = vars(slip, conf);
+		out.put("TO", slip.get("EMAIL"));
+		out.put("FROM", (str(conf.get("FROM_NM")) + " <" + str(conf.get("FROM_ADDR")) + ">").trim());
+		out.put("SUBJECT", fill(subject(conf), v, false));
+		out.put("BODY", fill(claimBody(body(conf), slip), v, true));
+		out.put("FILE", fileName(slip));
+		return out;
+	}
+
 	public List<Map<String, Object>> logs(String ym, Object staffSq) {
 		Map<String, Object> q = new HashMap<>();
 		q.put("YM", ym);
