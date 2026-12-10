@@ -504,9 +504,8 @@
 		var vis = function(rs) { return rs.filter(function(r) { return !r.SECRET || checked._SECRET; }); };
 		secs.forEach(function(s, i) { $c.append(hrTab(i, s.SEC, vis(s.ROWS).length, i === taxSec)); });
 		var nSecret = secs.reduce(function(a, s) { return a + s.ROWS.filter(function(r) { return r.SECRET; }).length; }, 0);
-		if (secretViewer || nSecret) $c.append( // 시크릿 줄은 서버가 시크릿 계정에게만 준다
-$('<button type="button" class="btn btn-sm ml-2">').toggleClass('btn-dark', !!checked._SECRET).toggleClass('btn-outline-secondary', !checked._SECRET).attr('aria-pressed', !!checked._SECRET)
-			.text('🔒 시크릿 ' + nSecret).on('click', function(e) { e.stopPropagation(); checked._SECRET = !checked._SECRET; taxList(pv); }));
+		// 시크릿 줄은 서버가 시크릿 계정에게만 준다. 모양은 구역 칩과 같게, 누르면 켜고 끔
+		if (secretViewer || nSecret) $c.append($(hrTab('_secret', '🔒 시크릿', nSecret, !!checked._SECRET)).attr('aria-pressed', !!checked._SECRET).off('click').on('click', function(e) { e.stopPropagation(); checked._SECRET = !checked._SECRET; taxList(pv); }));
 		var s = secs[taxSec], $b = $('#dmBody').empty();
 		$('#dmHead').empty().append($('<tr>').append(s.HEAD.map(function(h) { return $('<th scope="col">').text(h); })));
 		vis(s.ROWS).sort(function(a, b) { return (b.SECRET ? 1 : 0) - (a.SECRET ? 1 : 0); }).forEach(function(r, n) {
