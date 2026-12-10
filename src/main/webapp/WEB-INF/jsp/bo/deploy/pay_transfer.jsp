@@ -108,8 +108,10 @@
 				.append($('<td class="text-center">').append($('<input type="checkbox" class="tf-vat">').val(r.KEY).prop('checked', !noVat[r.KEY]).attr('aria-label', r.NAME + ' 부가세 10% 더하기')))
 				.append($('<td class="n">').text(v ? dpWon(v) : '')).append($('<td class="n font-weight-bold">').text(dpWon(Number(r.AMT) + v)));
 			else $tr.append($('<td class="n font-weight-bold">').text(dpWon(r.AMT)));
+			var noteD = r.NOTE_D || '';
 			var note = [r.PROBLEM ? '⚠ ' + r.PROBLEM : '', r.NOTE || '', r.WHO ? r.WHO.length + '명(' + r.WHO.join(', ') + ')' : ''].filter(Boolean).join(' · ');
-			$b.append($tr.append($('<td>').text(note)));
+			// 비고는 한 줄로, 마우스를 올리면 급여관리 꼬리표 설명 전체
+			$b.append($tr.append($('<td class="text-truncate" style="max-width:520px">').text(note).attr('title', [note, noteD].filter(Boolean).join('\n\n') || null)));
 		});
 		var amt = sel.reduce(function(s, r) { return s + Number(r.AMT); }, 0), vs = sel.reduce(function(s, r) { return s + vatOf(r); }, 0), bad = list.filter(function(r) { return r.PROBLEM; }).length;
 		$('#tfSum').empty().append($('<b>').text(sel.length + (biz2 ? '건' : '명') + ' 선택'))

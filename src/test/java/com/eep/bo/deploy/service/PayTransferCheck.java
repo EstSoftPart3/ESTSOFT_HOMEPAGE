@@ -34,6 +34,22 @@ public class PayTransferCheck {
 		try (HSSFWorkbook wb = new HSSFWorkbook(new ByteArrayInputStream(PayTransferService.build("PAY", "x", Arrays.asList(r))))) {
 			same(wb.getSheetAt(0).getRow(0).getLastCellNum(), (short) 4, "급여는 4칸");
 		}
+		// 비고: 출산휴가 내역 + 변동 꼬리표는 실지급 차이로, 다른 꼬리표는 L 또는 K
+		java.util.Map<String, Object> nr = new java.util.HashMap<>(), nl = new java.util.HashMap<>();
+		java.util.List<java.util.Map<String, Object>> fl = new java.util.ArrayList<>();
+		java.util.Map<String, Object> f1 = new java.util.HashMap<>(), f2 = new java.util.HashMap<>();
+		f1.put("K", "변동");
+		f1.put("L", "≠ 지난달 1");
+		f1.put("D", "기본 1 → 2 (+1)\n─\n실지급 3,000,000 → 2,500,000 (-500,000)");
+		f2.put("K", "일할");
+		f2.put("D", "x");
+		fl.add(f1);
+		fl.add(f2);
+		nr.put("FLAGS", fl);
+		nr.put("CLAIM_AMT", 2100000L);
+		PayTransferService.note(nl, nr, 1635323);
+		String nt = String.valueOf(nl.get("NOTE"));
+		if (!nt.equals("👶 출산휴가 — 나라 지원금 2,100,000 + 회사 1,635,323 = 3,735,323 · 지난달 대비 -500,000 · 일할")) throw new AssertionError(nt);
 		System.out.println("OK PayTransferCheck");
 	}
 

@@ -49,6 +49,7 @@ public class PayTransferService {
 			if (str(r.get("KEY")).startsWith("S")) r.put("STATE", rest.contains(sq) ? "REST" : Boolean.TRUE.equals(r.get("OFFICE")) ? "OFFICE" : null);
 			r.remove("OFFICE");
 		}
+		markChanged(ym, rows);
 		rows.forEach(r -> r.remove("ACC_PLAIN"));
 		out.put("rows", rows);
 		out.put("PAY_DT", m.get("PAY_DT"));
@@ -71,6 +72,7 @@ public class PayTransferService {
 		}
 		if (pick.isEmpty()) throw new IllegalArgumentException("내려받을 줄이 없습니다. 체크한 줄 중 은행코드·계좌가 맞는 줄만 엑셀에 들어갑니다.");
 		for (Map<String, Object> r : pick) r.put("TOTAL", total(n(r.get("AMT")), BIZ.equals(kind) && vat.contains(str(r.get("KEY")))));
+		remember(ym, pick);
 		String name = fileName(kind, str(m.get("PAY_DT")));
 		return new Object[] { name, build(kind, name.substring(0, name.length() - 4), pick) };
 	}
@@ -90,6 +92,75 @@ public class PayTransferService {
 			p.put("VALUE", f[1]);
 			p.put("UPDT_EMPLY_ID", loginId);
 			staffService.fieldSave(p);
+		}
+	}
+
+	/**
+	 * 비고(12/10 사용자): 출산휴가 금액 내역 + 급여관리 꼬리표(일할·상여·변동 등, 확인 ✕ 한 것은 빠짐). NOTE_D 는 마우스를 올리면 보이는 설명
+	 */
+	@SuppressWarnings("unchecked")
+	static void note(Map<String, Object> l, Map<String, Object> r, long net) {
+		List<String> t = new ArrayList<>(), d = new ArrayList<>();
+		long claim = n(r.get("CLAIM_AMT"));
+		if (claim > 0) {
+			t.add("👶 출산휴가 — 나라 지원금 " + won(claim) + " + 회사 " + won(net) + " = " + won(claim + net));
+			d.add("이 줄은 회사가 주는 " + won(net) + "만 이체합니다(지원금은 나라에서 따로 받음).");
+		}
+		for (Map<String, Object> f : (List<Map<String, Object>>) r.getOrDefault("FLAGS", new ArrayList<>())) {
+			String k = str(f.get("K")), desc = str(f.get("D"));
+			// 「변동」은 실지급 차이(설명 마지막 줄 끝 괄호)로
+			java.util.regex.Matcher m = java.util.regex.Pattern.compile("실지급 .*\\(([+-][0-9,]+)\\)\\s*$").matcher(desc);
+			t.add(m.find() ? "지난달 대비 " + m.group(1) : f.get("L") != null ? str(f.get("L")) : k);
+			d.add("[" + k + "] " + desc);
+		}
+		if (!t.isEmpty()) {
+			l.put("NOTE", String.join(" · ", t));
+			l.put("NOTE_D", String.join("\n\n", d));
+		}
+	}
+
+	static String won(long v) {
+		return String.format("%,d", v);
+	}
+
+	// ── 계좌 바뀜: 엑셀을 받을 때 그 달 줄의 은행·계좌를 암호화해 남기고, 다음 달 목록에서 지난달과 다르면 표시 ──
+	private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+	@Autowired
+	public void setDataSource(@org.springframework.beans.factory.annotation.Qualifier("dataSource") javax.sql.DataSource ds) {
+		jdbc = new org.springframework.jdbc.core.JdbcTemplate(ds);
+	}
+
+	@javax.annotation.PostConstruct
+	public void ensureSchema() {
+		try {
+			jdbc.execute("CREATE TABLE IF NOT EXISTS TB_EEP_PAY_XFER_ACC_R (YM CHAR(7) NOT NULL, K VARCHAR(100) NOT NULL, ACC_ENC VARCHAR(500) NOT NULL, UPDT_DT DATETIME NULL,"
+					+ " PRIMARY KEY (YM, K)) COMMENT='급여이체 엑셀로 나간 은행·계좌(암호화) — 다음 달 계좌 바뀜 표시용'");
+		} catch (RuntimeException e) {
+			System.out.println("PAY_XFER_ACC_SCHEMA " + e.getClass().getSimpleName());
+		}
+	}
+
+	static String accKey(Map<String, Object> r) {
+		return str(r.get("BANK_CD")) + ":" + str(r.get("ACC_PLAIN")).replaceAll("[^0-9]", "");
+	}
+
+	private void remember(String ym, List<Map<String, Object>> rows) {
+		for (Map<String, Object> r : rows) {
+			jdbc.update("REPLACE INTO TB_EEP_PAY_XFER_ACC_R (YM, K, ACC_ENC, UPDT_DT) VALUES (?, ?, ?, NOW())", ym, str(r.get("KEY")), RrnCipher.encrypt(accKey(r)));
+		}
+	}
+
+	/** 지난달 엑셀로 나간 계좌와 다르면 비고 앞에 「🔁 계좌 변경」 */
+	private void markChanged(String ym, List<Map<String, Object>> rows) {
+		Map<String, String> prev = new HashMap<>();
+		jdbc.queryForList("SELECT K, ACC_ENC FROM TB_EEP_PAY_XFER_ACC_R WHERE YM = ?", java.time.YearMonth.parse(ym).minusMonths(1).toString())
+				.forEach(p -> prev.put(str(p.get("K")), RrnCipher.decrypt(str(p.get("ACC_ENC")))));
+		for (Map<String, Object> r : rows) {
+			String p = prev.get(str(r.get("KEY")));
+			if (p == null || r.get("PROBLEM") != null || p.equals(accKey(r))) continue;
+			r.put("NOTE", "🔁 계좌 변경" + (r.get("NOTE") == null ? "" : " · " + r.get("NOTE")));
+			r.put("NOTE_D", "지난달 이체 계좌와 은행·계좌번호가 다릅니다. 맞는지 확인하세요." + (r.get("NOTE_D") == null ? "" : "\n\n" + r.get("NOTE_D")));
 		}
 	}
 
@@ -129,7 +200,7 @@ public class PayTransferService {
 					Map<String, Object> l = pb != null
 							? line("B" + r.get("STAFF_SQ"), BIZ, biz + " (" + str(r.get("STAFF_NM")) + ")", type, str(pb.get("BANK_NM")), str(pb.get("ACCOUNT_NO")), str(pb.get("ACCOUNT_HOLDER")).trim().isEmpty() ? biz : str(pb.get("ACCOUNT_HOLDER")).trim(), net)
 							: line("S" + r.get("STAFF_SQ"), "BIZ".equals(type) ? BIZ : PAY, str(r.get("STAFF_NM")), type, str(s.get("BANK_NM")), str(s.get("ACCOUNT_ENC")), str(r.get("STAFF_NM")), net);
-					if (n(r.get("CLAIM_AMT")) > 0) l.put("NOTE", "👶 출산휴가 — 회사 실지급분");
+					note(l, r, net);
 					l.put("OFFICE", ds.stream().anyMatch(d -> "Y".equals(d.get("OFFICE_YN")))); // 급여관리 isOffice 와 같게 건 하나라도 내근이면
 					out.add(l);
 				}
