@@ -101,6 +101,9 @@ public class PayTransferService {
 			if (hide.test(r.get("STAFF_SQ"))) continue;
 			String type = str(r.get("EMP_TYPE_CD"));
 			List<Map<String, Object>> ds = (List<Map<String, Object>>) r.getOrDefault("DETAILS", new ArrayList<>());
+			// 급여 줄에는 수습으로 남아 있어도 수습해제일이 지난 달이면 급여관리 화면처럼 정규로 보인다
+			java.time.YearMonth ym = java.time.YearMonth.parse(str(r.get("PAY_YM")));
+			if (PayCalc.PROBATION.equals(type) && ds.stream().anyMatch(d -> PayCalc.released(PayCalc.date(d.get("PROB_END_DT")), ym))) type = PayCalc.REGULAR;
 			boolean own = ds.isEmpty() ? PayCalc.isOwn(type) : ds.stream().anyMatch(d -> PayCalc.isOwn(str(d.get("DEPLOY_TYPE"))));
 			if (own) {
 				long net = n(r.get("NET"));
