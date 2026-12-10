@@ -30,6 +30,7 @@ import common.util.RrnCipher;
 public class PayTransferService {
 
 	public static final String PAY = "PAY", BIZ = "BIZ";
+	static final String OWN_PARTNER = "이에스티"; // 사내 계약의 기본 매입 거래처(실제 받는 곳 아님)
 
 	@Autowired
 	private BoPayrollService payroll;
@@ -119,7 +120,13 @@ public class PayTransferService {
 				// 12/10 사용자: 사업소득은 사업자(사업자프리 BIZ·업체)만. 3.3% 개인(일반프리·외부수수료·인재추천)은 두 파일 어디에도 넣지 않는다
 				if (net > 0 && !PayCalc.isFree33(type)) {
 					Map<String, Object> s = staff.getOrDefault(str(r.get("STAFF_SQ")), new HashMap<>());
-					Map<String, Object> l = line("S" + r.get("STAFF_SQ"), "BIZ".equals(type) ? BIZ : PAY, str(r.get("STAFF_NM")), type, str(s.get("BANK_NM")), str(s.get("ACCOUNT_ENC")), str(r.get("STAFF_NM")), net);
+					// 12/10 사용자: 사업자프리는 투입 건 매입 거래처(이에스티 기본값이 아니고 거래처 관리에 있는)의 계좌로 — 예) 김재영 → 청룡소프트
+					String biz = !"BIZ".equals(type) ? "" : ds.stream().filter(d -> "BIZ".equals(d.get("DEPLOY_TYPE")) && !Boolean.TRUE.equals(d.get("LINE")))
+							.map(d -> str(d.get("BUY_PARTNER_NM")).trim()).filter(x -> !x.isEmpty() && !OWN_PARTNER.equals(x) && partner.containsKey(x)).findFirst().orElse("");
+					Map<String, Object> pb = partner.get(biz);
+					Map<String, Object> l = pb != null
+							? line("B" + r.get("STAFF_SQ"), BIZ, biz + " (" + str(r.get("STAFF_NM")) + ")", type, str(pb.get("BANK_NM")), str(pb.get("ACCOUNT_NO")), str(pb.get("ACCOUNT_HOLDER")).trim().isEmpty() ? biz : str(pb.get("ACCOUNT_HOLDER")).trim(), net)
+							: line("S" + r.get("STAFF_SQ"), "BIZ".equals(type) ? BIZ : PAY, str(r.get("STAFF_NM")), type, str(s.get("BANK_NM")), str(s.get("ACCOUNT_ENC")), str(r.get("STAFF_NM")), net);
 					if (n(r.get("CLAIM_AMT")) > 0) l.put("NOTE", "👶 출산휴가 — 회사 실지급분");
 					l.put("OFFICE", ds.stream().anyMatch(d -> "Y".equals(d.get("OFFICE_YN")))); // 급여관리 isOffice 와 같게 건 하나라도 내근이면
 					out.add(l);
