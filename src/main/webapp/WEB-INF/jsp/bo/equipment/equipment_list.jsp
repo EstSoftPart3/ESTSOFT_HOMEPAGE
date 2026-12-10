@@ -429,7 +429,9 @@
 			if (r.REVIEW_NOEND > 0) $why.append($('<span class="eq-pill warn">').text('반납일 없음 ' + r.REVIEW_NOEND));
 			$b.append($('<tr>').append($('<td>').append($('<button type="button" class="eq-link eq-no">').text(r.EQP_NO).on('click', function() { openCard(r.EQP_SQ); })))
 				.append($('<td>').text(TYPE[r.TYPE_CD] || r.TYPE_CD)).append($('<td>').text(r.MODEL_NM || '')).append($('<td>').append(statusPill(r.STATUS_CD)))
-				.append($('<td>').text(r.HOLDER_NM || r.LOCATION_NM || '')).append($why)
+				.append($('<td>').append(noStaff(r)
+					? $('<button type="button" class="btn btn-sm btn-outline-danger py-0">').attr('aria-label', r.EQP_NO + ' 대여자 지정').text((r.HOLDER_NM || '') + ' → 대여자 지정').on('click', function() { pickHolder(r, function() { load(); }); })
+					: document.createTextNode(r.HOLDER_NM || r.LOCATION_NM || ''))).append($why)
 				.append($('<td class="text-right">').append($('<button type="button" class="btn btn-sm btn-primary">').attr('aria-label', r.EQP_NO + ' 수정').text('수정').on('click', function() { openCard(r.EQP_SQ); }))));
 		});
 	}
@@ -536,7 +538,12 @@
 	/** 사용자 칸(12/10 사용자): 대여자는 직원 중에서만. 브라우저 기본 목록은 이름을 다 치면 사라져서, 늘 보이는 목록을 직접 그린다(↑↓ Enter) */
 	function holderEditCell(rent) {
 		var $td = $('<td class="hr-cell" tabindex="0" title="눌러서 대여자 바꾸기">').text(rent.HOLDER_NM || '');
-		var open = function() {
+		var open = function() { pickHolder(rent, reloadCard); };
+		return $td.on('click', open).on('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); open(); } });
+	}
+	/** 대여자 고르기 창(장비카드 대여이력·검토 필요 목록 공통). rent 는 RENT_SQ·STAFF_SQ·HOLDER_NM 이 있는 줄, 저장되면 after() */
+	function pickHolder(rent, after) {
+		{
 			var picked = staff.filter(function(x) { return String(x.STAFF_SQ) === String(rent.STAFF_SQ); })[0] || null, at = 0, hits = [];
 			var $in = $('<input class="form-control form-control-sm" autocomplete="off" placeholder="이름·부서로 직원 검색" aria-label="대여자 검색" role="combobox" aria-expanded="true" aria-controls="holderList">').val(picked ? picked.STAFF_NM : '');
 			var $list = $('<div id="holderList" role="listbox" class="list-group mt-1" style="max-height:260px;overflow:auto">');
@@ -565,11 +572,10 @@
 				if (!picked) { hrToast('목록에서 직원을 골라 주세요.'); return false; }
 				if (String(picked.STAFF_SQ) === String(rent.STAFF_SQ) && picked.STAFF_NM === rent.HOLDER_NM) return;
 				var s = picked;
-				hrPost('/admin/equipment/saveRentFieldData.do', { RENT_SQ: rent.RENT_SQ, FIELD: 'HOLDER_NM', VALUE: s.STAFF_NM, STAFF_SQ: s.STAFF_SQ }, function() { rent.HOLDER_NM = s.STAFF_NM; rent.STAFF_SQ = s.STAFF_SQ; reloadCard(); });
+				hrPost('/admin/equipment/saveRentFieldData.do', { RENT_SQ: rent.RENT_SQ, FIELD: 'HOLDER_NM', VALUE: s.STAFF_NM, STAFF_SQ: s.STAFF_SQ }, function() { rent.HOLDER_NM = s.STAFF_NM; rent.STAFF_SQ = s.STAFF_SQ; if (after) after(); });
 			} });
 			setTimeout(function() { $in.focus().select(); }, 300);
-		};
-		return $td.on('click', open).on('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); open(); } });
+		}
 	}
 
 	function paintRents($b) {
