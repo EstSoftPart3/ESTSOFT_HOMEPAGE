@@ -46,9 +46,29 @@
 		.au-cnt { display: block; margin: 2px 0 0 16px; }
 		.content-wrapper, .card, .card-body, .cal-panel { max-width: 100vw; overflow-x: hidden; }
 		.px-3 { padding-left: 8px !important; padding-right: 8px !important; }
-		.card-header .bo-actions { flex-wrap: wrap; gap: 4px; }
-		.card-header .ms-gear { display: none !important; } /* 더보기 메뉴에 있음 */
+		/* 12/10 2차: 위를 한 줄로 — 「12월 전수조사 진행 중 ◀ ▶ ✉ ⋯」(제목·버튼은 스크립트가 머리줄로 옮김) */
+		.card-header { flex-wrap: nowrap; padding: 6px 8px; gap: 4px; }
+		.card-header .bTitle, .card-header .bo-edit-hist, .card-header .ms-gear, .card-header label[for=ym], #ym, .cal-panel-head { display: none !important; }
+		.au-mtitle { flex: 1 1 auto; min-width: 0; font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.card-header .bo-actions { flex-wrap: nowrap; gap: 4px; margin-left: auto; flex: 0 0 auto; }
+		.card-header #roundTools { width: auto; }
+		#btnMail, #btnMore { flex: 0 0 auto; min-height: 34px; min-width: 38px; }
+		#btnMail { font-size: 0; } #btnMail i { font-size: 15px; }
+		.card-body { padding: 0 !important; }
+		#auTabs { margin: 4px 8px 0 !important; }
+		#auTabs > * { padding-top: 4px !important; padding-bottom: 4px !important; }
+		/* 거르기 상자는 「🔍 검색·거르기」 한 줄로 접고 누르면 펼침, 진행률 글은 그 옆에 짧게 */
+		.au-mflt { display: flex !important; align-items: center; gap: 6px; margin: 4px 8px; }
+		.au-mflt .btn { flex: 1 1 auto; text-align: left; min-height: 32px; }
+		.au-msum { flex: 0 0 auto; font-size: 11px; color: #666; }
+		.bo-flt:not(.m-open) { display: none !important; }
+		.bo-flt { margin: 0 8px 4px !important; }
+		#summary { display: none; }
+		.au-bar { height: 3px !important; margin: 0 !important; }
+		/* 좌우 고정: 페이지가 화면보다 넓어지지 않게(넘치는 것은 잘라 옆으로 밀리지 않음) */
+		html, body, .wrapper { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
 	}
+	.au-mflt { display: none; }
 	/* 더보기 메뉴(PC 에서는 버튼째 숨김) */
 	#btnMore { display: none; }
 	.au-menu { position: absolute; right: 0; top: 42px; z-index: 30; min-width: 190px; background: #fff; border: 1px solid #cfd6dc; border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.18); padding: 4px 0; }
@@ -128,7 +148,7 @@
 									<button type="button" class="btn btn-sm btn-outline-secondary au-open" id="btnTest" onclick="sendTest();" hidden><i class="fas fa-envelope"></i> 나에게 시험 보내기</button>
 									<button type="button" class="btn btn-sm btn-primary" id="btnClose" onclick="closeRound();" hidden>회차 마감</button>
 									<%-- 12/10 휴대폰: 메일 보내기만 두고 나머지는 「⋯ 더보기」 메뉴로(PC 에서는 안 보임) --%>
-									<button type="button" class="btn btn-sm btn-outline-secondary au-more" id="btnMore" aria-haspopup="true" aria-expanded="false" onclick="toggleMore(event);">⋯ 더보기</button>
+									<button type="button" class="btn btn-sm btn-outline-secondary au-more" id="btnMore" aria-haspopup="true" aria-expanded="false" onclick="toggleMore(event);" aria-label="더보기">⋯</button>
 									<span class="au-menu" id="moreMenu" role="menu" hidden></span>
 								</span>
 							</div>
@@ -140,6 +160,7 @@
 							<%-- 검색필터 한 영역(bo-flt, 공통): 응답상태 칩·검색·보기 한 줄 --%>
 							<%-- 12/9 사용자: 칩 위 상위 탭(12/10 이름: 발송 전 · 검수 대기 · 검수 완료). 검수 완료 안에서만 이상 없음·고장·분실 칩 --%>
 							<div class="cate-tabs tab-main mx-3 mt-2" id="auTabs" role="tablist" aria-label="응답 단계"></div>
+							<div class="au-mflt"><button type="button" class="btn btn-sm btn-outline-secondary" id="fltMob" aria-expanded="false" onclick="toggleMobFlt();">🔍 검색·거르기 ▾</button><span class="au-msum" id="mSum"></span></div>
 							<div class="bo-flt mx-3 mt-2">
 								<div class="flt-row">
 									<div class="flt-chk" id="auChks" role="group" aria-label="응답상태로 거르기"></div>
@@ -230,10 +251,21 @@
 			$m.append($('<button type="button" role="menuitem">').text($(b).text().trim()).toggleClass('danger', b.id === 'btnClose').on('click', function() { closeMore(); b.click(); }));
 		});
 		$m.append($('<button type="button" role="menuitem">').text('⚙ 보내는 메일 설정').on('click', function() { closeMore(); $('.ms-gear').first().click(); }));
+		if ($('.bo-edit-hist').length) $m.append($('<button type="button" role="menuitem">').text('🕘 수정 이력').on('click', function() { closeMore(); $('.bo-edit-hist').first().click(); }));
 		$m.prop('hidden', false); $('#btnMore').attr('aria-expanded', true);
 		$(document).one('click', closeMore);
 	}
 	function closeMore() { $('#moreMenu').prop('hidden', true); $('#btnMore').attr('aria-expanded', false); }
+	function toggleMobFlt() {
+		var on = $('.bo-flt').toggleClass('m-open').hasClass('m-open');
+		$('#fltMob').attr('aria-expanded', on).text(on ? '🔍 검색·거르기 ▴' : '🔍 검색·거르기 ▾' + ($('#q').val() ? ' · ' + $('#q').val() : ''));
+	}
+	// 휴대폰: 회차 제목과 버튼을 머리줄(조사 월 ◀ ▶ 옆)로 옮겨 위를 한 줄로
+	$(function() {
+		if (!window.matchMedia('(max-width: 767px)').matches) return;
+		$('.card-header').prepend($('#title').addClass('au-mtitle'));
+		$('.card-header .bo-actions').append($('#roundTools'));
+	});
 
 	/** 응답 방법(12/9 사용자): 대여 중이 아닌 것(장비실·교육실 등 회사에 있는 것)과 메일도 계정도 없는 대여 장비는 담당자가 입력하는 수기 확인(HAND), 나머지는 본인 응답(MAIL) */
 	function way(r) { return r.STOCK_YN === 'Y' || r.STATUS_CD !== 'RENT' || r.GUEST_YN === 'Y' && r.HAS_MAIL !== 'Y' ? 'HAND' : 'MAIL'; }
@@ -411,6 +443,7 @@
 		$('#title').text(ymText(current.AUDIT_YM) + ' 전수조사 ').append($('<span class="eq-pill">').toggleClass('warn', open).text(open ? '진행 중' : '마감 ' + (current.CLOSE_DT || '')));
 		// 확인·이상·분실·미응답 건수는 위 응답상태 칩에 있으므로 여기선 칩에 없는 것만
 		$('#summary').text('대상 ' + rows.length + '대 · 진행률 ' + done + '% · 제출 ' + sub + ' / ' + ps.length + '명' + (noMail ? ' · 메일 주소 없음 ' + noMail + '명' : ''));
+		$('#mSum').text(done + '% · 제출 ' + sub + '/' + ps.length + '명' + (noMail ? ' · 메일 없음 ' + noMail : ''));
 		$('#bar').css('width', done + '%');
 		$('#barWrap').attr('aria-label', '진행률 ' + done + '퍼센트');
 		$('#btnClose, .au-open').prop('hidden', !open);
