@@ -79,6 +79,10 @@
 		UPDATE TB_EEP_EQP_RENT_H SET ${FIELD} = NULLIF(#{VALUE}, '') WHERE RENT_SQ = #{RENT_SQ}
 	</update>
 
+	<update id="updateRentStaff" parameterType="hashMap">
+		UPDATE TB_EEP_EQP_RENT_H SET STAFF_SQ = NULLIF(#{STAFF_SQ}, '') WHERE RENT_SQ = #{RENT_SQ}
+	</update>
+
 	<update id="closeRent" parameterType="hashMap">
 		UPDATE TB_EEP_EQP_RENT_H SET OPEN_YN = 'N', END_DT = #{END_DT}, RETURN_FORMAT_YN = #{RETURN_FORMAT_YN}, RETURN_LABEL_YN = #{RETURN_LABEL_YN}
 		WHERE RENT_SQ = #{RENT_SQ} AND OPEN_YN = 'Y' AND (START_DT IS NULL OR START_DT &lt;= #{END_DT})

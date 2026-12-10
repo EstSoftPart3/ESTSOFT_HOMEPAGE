@@ -530,6 +530,24 @@
 			show: function() { return rent[name] || (need ? '날짜 입력' : ''); }, value: function() { return rent[name]; }, saved: function(v) { rent[name] = v; if (name === 'HOLDER_NM' || name === 'START_DT' || name === 'END_DT') reloadCard(); } });
 	}
 
+	/** 사용자 칸(12/10 사용자): 직원 중에서 검색해 고르면 그 직원과 연결해 저장. 목록에 없는 이름(서버용·교육실 등)은 직원 연결 없이 글로 저장 */
+	function holderEditCell(rent) {
+		var $td = $('<td class="hr-cell" tabindex="0" title="눌러서 사용자 바꾸기">').text(rent.HOLDER_NM || '');
+		var open = function() {
+			var $in = $('<input class="form-control form-control-sm" list="staffList" autocomplete="off" placeholder="이름으로 직원 검색">').val(rent.HOLDER_NM || '');
+			var $w = $('<div>').append($('<label class="small text-muted mb-1">').text('직원 이름을 치면 목록이 뜹니다. 직원이 아니면(서버용·교육실 등) 그대로 적으세요.'), $in);
+			bootbox.confirm({ title: '사용자 바꾸기', message: $w, locale: 'ko', callback: function(ok) {
+				if (!ok) return;
+				var v = $.trim($in.val()), s = staff.filter(function(x) { return staffLabel(x) === v; })[0];
+				if (!v) { hrToast('사용자를 입력해 주세요.'); return false; }
+				var nm = s ? s.STAFF_NM : v;
+				hrPost('/admin/equipment/saveRentFieldData.do', { RENT_SQ: rent.RENT_SQ, FIELD: 'HOLDER_NM', VALUE: nm, STAFF_SQ: s ? s.STAFF_SQ : '' }, function() { rent.HOLDER_NM = nm; reloadCard(); });
+			} });
+			setTimeout(function() { $in.focus().select(); }, 300);
+		};
+		return $td.on('click', open).on('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); open(); } });
+	}
+
 	function paintRents($b) {
 		$b.append('<div class="hr-section">대여이력</div>');
 		var $t = $('<table class="table table-sm mb-0"><thead><tr><th>사용자</th><th>대여일</th><th>반납일</th><th>용도</th><th>프로젝트·현장</th><th>인계자</th><th>증서</th><th>검토</th></tr></thead></table>');
@@ -537,7 +555,7 @@
 		if (!card.rents.length) boEmpty($body, '대여이력이 없습니다.');
 		card.rents.forEach(function(x) {
 			var need = rentNeeds(x) || [];
-			var $tr = $('<tr>').toggleClass('eq-fix', need.length > 0).append(rentCell(x, 'HOLDER_NM', '사용자')).append(rentCell(x, 'START_DT', '대여일', 'date', need.indexOf('START_DT') >= 0));
+			var $tr = $('<tr>').toggleClass('eq-fix', need.length > 0).append(holderEditCell(x)).append(rentCell(x, 'START_DT', '대여일', 'date', need.indexOf('START_DT') >= 0));
 			if (x.OPEN_YN === 'Y') $tr.append($('<td>').append('<span class="eq-pill rent">사용 중</span>')); else $tr.append(rentCell(x, 'END_DT', '반납일', 'date', need.indexOf('END_DT') >= 0));
 			$tr.append(purposeEditCell(x, (x.HOLDER_NM || '') + ' 대여', reloadCard)).append(rentCell(x, 'PROJECT_NM', '프로젝트')).append(rentCell(x, 'HANDOVER_NM', '인계자'));
 			var $doc = $('<td>');

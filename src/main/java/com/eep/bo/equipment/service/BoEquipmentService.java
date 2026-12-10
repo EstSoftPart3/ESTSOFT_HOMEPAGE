@@ -216,6 +216,12 @@ public class BoEquipmentService {
 		if ("REVIEW_DONE_YN".equals(field) && !"Y".equals(val)) throw new IllegalArgumentException("확정 값이 올바르지 않습니다.");
 		if (field.endsWith("_DT") && !val.isEmpty()) date(val, "날짜");
 		mapper.updateRentField(param);
+		// 사용자 칸에서 직원을 고르면 그 직원과 연결, 직원이 아닌 이름이면 연결을 끊는다(STAFF_SQ 를 보낸 경우만)
+		if ("HOLDER_NM".equals(field) && param.containsKey("STAFF_SQ")) {
+			String sq = str(param, "STAFF_SQ").trim();
+			if (!sq.matches("\\d*")) throw new IllegalArgumentException("직원 값이 올바르지 않습니다.");
+			mapper.updateRentStaff(param);
+		}
 	}
 
 	/** 전수조사에서 장비 메모로 남긴다 */

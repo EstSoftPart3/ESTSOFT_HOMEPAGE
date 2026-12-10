@@ -21,6 +21,7 @@ public interface BoEquipmentMapper {
 	public List<Map<String, Object>> selectRentList(Map<String, Object> param);
 	public int insertRent(Map<String, Object> param);
 	public int updateRentField(Map<String, Object> param);
+	public int updateRentStaff(Map<String, Object> param);				//RENT_SQ 의 직원 연결(STAFF_SQ, 빈 값이면 끊음)
 	public int closeRent(Map<String, Object> param);					//RENT_SQ 반납
 	public int updateEquipmentReturned(Map<String, Object> param);		//RENT_SQ 의 장비를 보관중으로
 	public int insertIssueByRent(Map<String, Object> param);
