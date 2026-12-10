@@ -67,6 +67,24 @@ public class PayTransferService {
 		return new Object[] { name, build(kind, name.substring(0, name.length() - 4), pick) };
 	}
 
+	@Autowired
+	private com.eep.bo.staff.service.BoStaffService staffService;
+
+	/** 빨간 줄에서 바로 넣은 은행·계좌를 인사카드에 저장(인사카드 칸 저장과 같은 길: 계좌는 암호화) */
+	public void saveAccount(Object staffSq, String bankNm, String account, String loginId) {
+		String b = str(bankNm).trim(), a = str(account).trim();
+		if (bankCode(b) == null) throw new IllegalArgumentException("은행을 골라 주세요.");
+		if (!a.matches("[0-9][0-9-]{4,28}[0-9]")) throw new IllegalArgumentException("계좌번호는 숫자와 - 만 6~30자로 적어 주세요.");
+		for (String[] f : new String[][] { { "BANK_NM", b }, { "ACCOUNT", a } }) {
+			Map<String, Object> p = new HashMap<>();
+			p.put("STAFF_SQ", staffSq);
+			p.put("FIELD", f[0]);
+			p.put("VALUE", f[1]);
+			p.put("UPDT_EMPLY_ID", loginId);
+			staffService.fieldSave(p);
+		}
+	}
+
 	/** 부가세 10%(원 미만 버림)를 더한 총액 */
 	static long total(long amt, boolean vat) {
 		return amt + (vat ? amt / 10 : 0);

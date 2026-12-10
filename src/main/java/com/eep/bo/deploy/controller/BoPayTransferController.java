@@ -48,6 +48,23 @@ public class BoPayTransferController {
 		return mv;
 	}
 
+	/** 계좌 없는 줄에서 바로 입력 → 인사카드 은행·계좌에 저장 */
+	@RequestMapping(value = "/admin/pay/transfer/saveAccountData.do", method = RequestMethod.POST)
+	public ModelAndView saveAccountData(@RequestParam("STAFF_SQ") int staffSq, @RequestParam("BANK_NM") String bankNm, @RequestParam("ACCOUNT") String account, HttpSession session) {
+		ModelAndView mv = new ModelAndView("jsonView");
+		try {
+			secret.view(loginId(session)).guard(staffSq);
+			service.saveAccount(staffSq, bankNm, account, loginId(session));
+			mv.addObject("result", "OK");
+		} catch (IllegalArgumentException e) {
+			mv.addObject("error", e.getMessage());
+		} catch (Exception e) {
+			System.out.println("PAY_TRANSFER_ERROR " + e.getClass().getSimpleName());
+			mv.addObject("error", "저장하지 못했습니다. (" + e.getClass().getSimpleName() + ")");
+		}
+		return mv;
+	}
+
 	/** KIND = PAY(급여)|BIZ(사업소득), KEY = 넣을 줄(여러 개), VAT = 부가세 10% 더할 줄 */
 	@RequestMapping(value = "/admin/pay/transfer/excel.do", method = RequestMethod.POST)
 	public void excel(@RequestParam("YM") String ym, @RequestParam("KIND") String kind, @RequestParam(value = "KEY", required = false) List<String> keys,
