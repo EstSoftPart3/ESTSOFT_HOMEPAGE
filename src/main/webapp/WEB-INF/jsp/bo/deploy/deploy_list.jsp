@@ -925,7 +925,7 @@
 		$('#payTabs').on('click', '.cate-tab', function() { payTabGo($(this).attr('data-tab')); });
 		// 달을 바꾸면 틀 안 화면도 그 달로(ym 이 바뀐 뒤에 돌게 한 박자 늦춘다)
 		$('#ym, #prevYm, #nextYm').on('change click', function() { setTimeout(function() { payTabShow(payTab); }, 0); });
-		payTabGo(/[?&]sub=(slip|tax|p4h|bonus|ref)\b/.test(payQuery) ? RegExp.$1 : 'main');
+		payTabGo(/[?&]sub=(slip|tax|p4h|xfer|bonus|ref)\b/.test(payQuery) ? RegExp.$1 : 'main');
 		// 메모·이력 버튼(예전에는 급여관리를 새 탭으로 열던 링크)은 이 화면 위 급여 상세 팝업으로
 		$(document).on('click', '#dpBody a.pl-btn[href*="openPayList.do"]', function(e) {
 			var o = /[?&]open=(\d+)/.exec(this.getAttribute('href')), t = /[?&]tab=(\d)/.exec(this.getAttribute('href'));
@@ -946,13 +946,14 @@
 		var back = payTab !== 'main' && key === 'main', main = key === 'main';
 		payTab = key;
 		$('#payTabs').empty().append(hrTab('main', '급여관리', '', main)).append(hrTab('tax', '세무서 자료', '', key === 'tax')).append(hrTab('slip', '급여명세서', '', key === 'slip'))
-			.append(hrTab('p4h', 'P4H 원천세', window.p4hCnt, key === 'p4h'))
+			.append(hrTab('p4h', 'P4H 원천세', window.p4hCnt, key === 'p4h')).append(hrTab('xfer', '급여이체', window.xferCnt, key === 'xfer'))
 			.append(hrTab('bonus', '상여 결정', '', key === 'bonus')).append(hrTab('ref', '인재추천', '', key === 'ref'));
 		$('#payMain').toggle(main);
 		$('#btnImport, #btnClose').toggle(main);
 		$('#xlBtns').css('display', main ? 'inline-flex' : 'none');
 		// 12/8 사용자: 상여 결정·인재추천은 투입현황의 같은 화면을 틀 안에 띄운다(결정하면 급여에 바로 반영, 표로 돌아오면 다시 읽음)
 		var src = main ? '' : key === 'bonus' || key === 'ref' ? '/admin/deploy/openDeployList.do?embed=1&page=' + (key === 'bonus' ? 'BONUS' : 'REF') + '&ym=' + ym
+			: key === 'xfer' ? '/admin/pay/transfer/openTransfer.do?embed=1&ym=' + ym
 			: '/admin/pay/slip/openPayslipList.do?embed=1&page=' + key + '&ym=' + ym;
 		if (src !== payFrameSrc) $('#payFrame').attr('src', (payFrameSrc = src) || 'about:blank');
 		$('#payFrame').toggle(!main);

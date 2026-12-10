@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 급여관리 「급여이체」 탭: 계좌 읽기만, 새 표 없음 -->
+<mapper namespace="com.eep.mapper.BoPayTransferMapper">
+
+	<select id="selectStaffBanks" resultType="hashMap">
+		SELECT STAFF_SQ, BANK_NM, ACCOUNT_ENC FROM TB_EEP_HR_STAFF_M
+	</select>
+
+	<!-- 같은 이름이 여럿이면 계좌가 있는 것을 먼저 -->
+	<select id="selectPartnerBanks" resultType="hashMap">
+		SELECT PARTNER_NM, BANK_NM, ACCOUNT_NO, ACCOUNT_HOLDER FROM TB_EEP_PARTNER_M
+		ORDER BY CASE WHEN IFNULL(ACCOUNT_NO, '') = '' THEN 1 ELSE 0 END, PARTNER_SQ
+	</select>
+
+</mapper>

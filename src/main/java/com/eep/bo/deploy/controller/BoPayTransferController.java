@@ -1,0 +1,78 @@
+package com.eep.bo.deploy.controller;
+
+import java.io.IOException;
+import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.ModelAndView;
+
+import com.eep.bo.deploy.service.PayTransferService;
+import com.eep.bo.deploy.service.SecretFilter;
+
+/** 급여관리 「급여이체」 탭(/admin/pay/** 권한을 같이 쓴다). 시크릿 직원은 시크릿 계정에게만 */
+@Controller
+public class BoPayTransferController {
+
+	@Autowired
+	private PayTransferService service;
+
+	@Autowired
+	private SecretFilter secret;
+
+	@RequestMapping("/admin/pay/transfer/openTransfer.do")
+	public ModelAndView openTransfer() {
+		return new ModelAndView("bo/deploy/pay_transfer");
+	}
+
+	@RequestMapping(value = "/admin/pay/transfer/listData.do", method = RequestMethod.POST)
+	public ModelAndView listData(@RequestParam("YM") String ym, HttpSession session) {
+		ModelAndView mv = new ModelAndView("jsonView");
+		try {
+			mv.addObject("result", service.list(ym, secret.view(loginId(session))::hides));
+		} catch (IllegalArgumentException | java.time.format.DateTimeParseException e) {
+			mv.addObject("error", e.getMessage());
+		} catch (Exception e) {
+			System.out.println("PAY_TRANSFER_ERROR " + e.getClass().getSimpleName());
+			mv.addObject("error", "처리하지 못했습니다. (" + e.getClass().getSimpleName() + ")");
+		}
+		return mv;
+	}
+
+	/** KIND = PAY(급여)|BIZ(사업소득), KEY = 넣을 줄(여러 개), VAT = 부가세 10% 더할 줄 */
+	@RequestMapping(value = "/admin/pay/transfer/excel.do", method = RequestMethod.POST)
+	public void excel(@RequestParam("YM") String ym, @RequestParam("KIND") String kind, @RequestParam(value = "KEY", required = false) List<String> keys,
+			@RequestParam(value = "VAT", required = false) List<String> vat, HttpSession session, HttpServletResponse response) throws IOException {
+		try {
+			Object[] x = service.excel(ym, PayTransferService.BIZ.equals(kind) ? kind : PayTransferService.PAY, keys == null ? new ArrayList<>() : keys,
+					vat == null ? new ArrayList<>() : vat, secret.view(loginId(session))::hides);
+			byte[] data = (byte[]) x[1];
+			response.setContentType("application/vnd.ms-excel");
+			response.setHeader("X-Content-Type-Options", "nosniff");
+			response.setHeader("Cache-Control", "no-store");
+			response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''" + URLEncoder.encode((String) x[0], "UTF-8").replace("+", "%20"));
+			response.setContentLength(data.length);
+			response.getOutputStream().write(data);
+		} catch (IllegalArgumentException | java.time.format.DateTimeParseException e) {
+			response.setContentType("text/plain; charset=UTF-8");
+			response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+			response.getWriter().write(e.getMessage());
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private static String loginId(HttpSession session) {
+		Map<String, Object> info = (Map<String, Object>) session.getAttribute("loginInfo");
+		List<Map<String, Object>> list = (List<Map<String, Object>>) info.get("loginInfo");
+		return (String) list.get(0).get("emplyId");
+	}
+}

@@ -1,0 +1,42 @@
+package com.eep.bo.deploy.service;
+
+import java.io.ByteArrayInputStream;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.ss.usermodel.Sheet;
+
+/**
+ * 급여이체 은행코드·부가세·엑셀 모양 확인(가짜 값). 실행: java -cp "target/classes;target/test-classes;(poi jar)" com.eep.bo.deploy.service.PayTransferCheck
+ */
+public class PayTransferCheck {
+
+	public static void main(String[] args) throws Exception {
+		String[][] banks = { { "기업은행", "003" }, { "IBK기업", "003" }, { "KB국민은행", "004" }, { "국민", "004" }, { "카카오뱅크", "090" }, { "농협", "011" }, { "NH농협은행", "011" },
+				{ "우리은행", "020" }, { "하나은행", "081" }, { "신한은행", "088" }, { "SHINHAN", "088" }, { "케이뱅크", "089" }, { "토스뱅크", "092" }, { "새마을금고", "045" },
+				{ "KDB산업은행", "002" }, { "SC제일은행", "023" }, { "iM뱅크", "031" }, { "003", "003" }, { "어느은행", null }, { "", null } };
+		for (String[] b : banks) same(PayTransferService.bankCode(b[0]), b[1], b[0]);
+		same(PayTransferService.total(1000005, true), 1100005L, "부가세 원 미만 버림");
+		same(PayTransferService.total(1000005, false), 1000005L, "부가세 없음");
+
+		Map<String, Object> r = new HashMap<>();
+		r.put("BANK_CD", "004"); r.put("ACC_PLAIN", "111-22-333"); r.put("TOTAL", 1100005L); r.put("NAME", "가나상사"); r.put("HOLDER", "가나상사 대표");
+		try (HSSFWorkbook wb = new HSSFWorkbook(new ByteArrayInputStream(PayTransferService.build("BIZ", "급여이체명세등록_사업소득_20261215", Arrays.asList(r))))) {
+			Sheet s = wb.getSheetAt(0);
+			same(s.getSheetName(), "급여이체명세등록_사업소득_20261215", "시트 이름");
+			same(s.getRow(0).getCell(0).getStringCellValue(), "004", "은행코드는 글자");
+			same(s.getRow(0).getCell(2).getNumericCellValue(), 1100005.0, "금액 숫자");
+			same(s.getRow(0).getCell(4).getStringCellValue(), "가나상사 대표", "E 예금주");
+		}
+		try (HSSFWorkbook wb = new HSSFWorkbook(new ByteArrayInputStream(PayTransferService.build("PAY", "x", Arrays.asList(r))))) {
+			same(wb.getSheetAt(0).getRow(0).getLastCellNum(), (short) 4, "급여는 4칸");
+		}
+		System.out.println("OK PayTransferCheck");
+	}
+
+	static void same(Object a, Object b, String what) {
+		if (a == null ? b != null : !a.equals(b)) throw new AssertionError(what + ": " + a + " != " + b);
+	}
+}

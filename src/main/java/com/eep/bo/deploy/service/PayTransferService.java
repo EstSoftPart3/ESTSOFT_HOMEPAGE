@@ -1,0 +1,205 @@
+package com.eep.bo.deploy.service;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
+
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import com.eep.mapper.BoPayTransferMapper;
+
+import common.util.RrnCipher;
+
+/**
+ * 급여관리 「급여이체」 탭(12/10): 그 달 급여 줄에서 은행 대량이체 엑셀(급여이체명세등록)을 만든다. 저장하는 값은 없다.
+ * 급여 = 본인에게 주는 실지급(NET, 3.3% 형태 빼고) / 사업소득 = 3.3% 형태(일반프리·외부수수료·인재추천 개인) 실지급 + 업체 몫(거래처 계좌, 업체별 합).
+ * 계좌 원문은 엑셀에만 넣고 화면에는 끝 4자리만.
+ */
+@Service
+public class PayTransferService {
+
+	public static final String PAY = "PAY", BIZ = "BIZ";
+
+	@Autowired
+	private BoPayrollService payroll;
+
+	@Autowired
+	private BoPayTransferMapper mapper;
+
+	/** 화면 목록(계좌 가림) + 지급일·파일 이름 */
+	public Map<String, Object> list(String ym, Predicate<Object> hide) {
+		Map<String, Object> m = payroll.month(ym), out = new HashMap<>();
+		List<Map<String, Object>> rows = lines(m, hide);
+		rows.forEach(r -> r.remove("ACC_PLAIN"));
+		out.put("rows", rows);
+		out.put("PAY_DT", m.get("PAY_DT"));
+		out.put("closed", m.get("closed"));
+		out.put("FILE_PAY", fileName(PAY, str(m.get("PAY_DT"))));
+		out.put("FILE_BIZ", fileName(BIZ, str(m.get("PAY_DT"))));
+		return out;
+	}
+
+	public static String fileName(String kind, String payDt) {
+		return "급여이체명세등록_" + (BIZ.equals(kind) ? "사업소득_" : "") + payDt.replace("-", "") + ".xls";
+	}
+
+	/** 고른 줄(keys)만, vat 에 든 줄은 부가세 10% 를 더해 엑셀로. 은행코드·계좌가 없는 줄은 뺀다. [0] 파일 이름, [1] 내용 */
+	public Object[] excel(String ym, String kind, Collection<String> keys, Collection<String> vat, Predicate<Object> hide) throws IOException {
+		Map<String, Object> m = payroll.month(ym);
+		List<Map<String, Object>> pick = new ArrayList<>();
+		for (Map<String, Object> r : lines(m, hide)) {
+			if (kind.equals(r.get("TAB")) && keys.contains(str(r.get("KEY"))) && r.get("PROBLEM") == null) pick.add(r);
+		}
+		if (pick.isEmpty()) throw new IllegalArgumentException("내려받을 줄이 없습니다. 체크한 줄 중 은행코드·계좌가 맞는 줄만 엑셀에 들어갑니다.");
+		for (Map<String, Object> r : pick) r.put("TOTAL", total(n(r.get("AMT")), BIZ.equals(kind) && vat.contains(str(r.get("KEY")))));
+		String name = fileName(kind, str(m.get("PAY_DT")));
+		return new Object[] { name, build(kind, name.substring(0, name.length() - 4), pick) };
+	}
+
+	/** 부가세 10%(원 미만 버림)를 더한 총액 */
+	static long total(long amt, boolean vat) {
+		return amt + (vat ? amt / 10 : 0);
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<Map<String, Object>> lines(Map<String, Object> month, Predicate<Object> hide) {
+		Map<String, Map<String, Object>> staff = new HashMap<>(), partner = new HashMap<>();
+		mapper.selectStaffBanks().forEach(s -> staff.put(str(s.get("STAFF_SQ")), s));
+		mapper.selectPartnerBanks().forEach(p -> partner.putIfAbsent(str(p.get("PARTNER_NM")).trim(), p));
+		List<Map<String, Object>> out = new ArrayList<>();
+		Map<String, Map<String, Object>> vendors = new LinkedHashMap<>();
+		for (Map<String, Object> r : (List<Map<String, Object>>) month.get("rows")) {
+			if (hide.test(r.get("STAFF_SQ"))) continue;
+			String type = str(r.get("EMP_TYPE_CD"));
+			List<Map<String, Object>> ds = (List<Map<String, Object>>) r.getOrDefault("DETAILS", new ArrayList<>());
+			boolean own = ds.isEmpty() ? PayCalc.isOwn(type) : ds.stream().anyMatch(d -> PayCalc.isOwn(str(d.get("DEPLOY_TYPE"))));
+			if (own) {
+				long net = n(r.get("NET"));
+				if (net > 0) {
+					Map<String, Object> s = staff.getOrDefault(str(r.get("STAFF_SQ")), new HashMap<>());
+					Map<String, Object> l = line("S" + r.get("STAFF_SQ"), PayCalc.isFree33(type) ? BIZ : PAY, str(r.get("STAFF_NM")), type, str(s.get("BANK_NM")), str(s.get("ACCOUNT_ENC")), str(r.get("STAFF_NM")), net);
+					if (n(r.get("CLAIM_AMT")) > 0) l.put("NOTE", "👶 출산휴가 — 회사 실지급분");
+					out.add(l);
+				}
+				// 본인 계약과 같이 있는 업체 몫 줄(LINE)은 그 업체에
+				for (Map<String, Object> d : ds) {
+					if (Boolean.TRUE.equals(d.get("LINE"))) vendor(vendors, partner, str(d.get("BUY_PARTNER_NM")), str(r.get("STAFF_NM")), n(d.get("PAY_TOTAL")));
+				}
+			} else {
+				// 업체 몫만 있는 사람(P4H·외부업체 등): 급여 줄 지급계가 곧 업체에 줄 돈(P4H 원천세 탭과 같은 값)
+				String p = ds.stream().map(d -> str(d.get("BUY_PARTNER_NM"))).filter(x -> !x.isEmpty()).findFirst().orElse("");
+				vendor(vendors, partner, p, str(r.get("STAFF_NM")), n(r.get("PAY_TOTAL")));
+			}
+		}
+		vendors.values().stream().filter(v -> n(v.get("AMT")) > 0).forEach(out::add);
+		// 이름 → 금액 순(엑셀도 같은 순서)
+		out.sort((a, b) -> {
+			int c = str(a.get("NAME")).compareTo(str(b.get("NAME")));
+			return c != 0 ? c : Long.compare(n(a.get("AMT")), n(b.get("AMT")));
+		});
+		return out;
+	}
+
+	private static void vendor(Map<String, Map<String, Object>> vendors, Map<String, Map<String, Object>> partner, String name, String who, long amt) {
+		if (amt == 0) return;
+		String nm = name.trim();
+		Map<String, Object> v = vendors.get(nm);
+		if (v == null) {
+			Map<String, Object> p = partner.getOrDefault(nm, new HashMap<>());
+			String holder = str(p.get("ACCOUNT_HOLDER")).trim();
+			v = line("P" + nm, BIZ, nm.isEmpty() ? "(거래처 미지정)" : nm, "VENDOR", str(p.get("BANK_NM")), str(p.get("ACCOUNT_NO")), holder.isEmpty() ? nm : holder, 0);
+			if (nm.isEmpty()) v.put("PROBLEM", "투입 건에 매입 거래처가 없습니다");
+			else if (p.isEmpty()) v.put("PROBLEM", "거래처 관리에 없는 이름입니다");
+			v.put("WHO", new ArrayList<String>());
+			vendors.put(nm, v);
+		}
+		v.put("AMT", n(v.get("AMT")) + amt);
+		@SuppressWarnings("unchecked")
+		List<String> w = (List<String>) v.get("WHO");
+		if (!w.contains(who)) w.add(who);
+	}
+
+	private static Map<String, Object> line(String key, String tab, String name, String type, String bankNm, String accStored, String holder, long amt) {
+		Map<String, Object> l = new HashMap<>();
+		String acc = plain(accStored).trim(), code = bankCode(bankNm);
+		l.put("KEY", key);
+		l.put("TAB", tab);
+		l.put("NAME", name);
+		l.put("TYPE", type);
+		l.put("BANK_NM", bankNm.trim());
+		l.put("BANK_CD", code);
+		l.put("ACCOUNT", acc.isEmpty() ? "" : RrnCipher.maskTailStored(acc));
+		l.put("ACC_PLAIN", acc);
+		l.put("HOLDER", holder);
+		l.put("AMT", amt);
+		if (acc.isEmpty()) l.put("PROBLEM", "계좌가 없습니다");
+		else if (code == null) l.put("PROBLEM", bankNm.trim().isEmpty() ? "은행명이 없습니다" : "은행코드를 모릅니다(은행명 확인)");
+		return l;
+	}
+
+	// 금융결제원 은행코드. 앞에서부터 처음 맞는 것(카카오뱅크·케이뱅크·저축은행을 먼저 본다)
+	private static final String[][] BANKS = { { "카카오", "090" }, { "케이뱅크", "089" }, { "K뱅크", "089" }, { "토스", "092" }, { "저축", "050" }, { "SHINHAN", "088" }, { "KDB", "002" }, { "산업", "002" },
+			{ "IBK", "003" }, { "기업", "003" }, { "KB", "004" }, { "국민", "004" }, { "수협", "007" }, { "NH", "011" }, { "농협", "011" }, { "우리", "020" }, { "SC", "023" }, { "제일", "023" },
+			{ "씨티", "027" }, { "IM", "031" }, { "아이엠", "031" }, { "대구", "031" }, { "부산", "032" }, { "광주", "034" }, { "제주", "035" }, { "전북", "037" }, { "경남", "039" },
+			{ "MG", "045" }, { "새마을", "045" }, { "신협", "048" }, { "우체국", "071" }, { "KEB", "081" }, { "하나", "081" }, { "신한", "088" } };
+
+	/** 은행명(인사카드·거래처 글자) → 3자리 코드. 숫자 3자리면 그대로, 모르면 null */
+	static String bankCode(String bankNm) {
+		String b = str(bankNm).replaceAll("\\s", "").toUpperCase();
+		if (b.isEmpty()) return null;
+		if (b.matches("\\d{3}")) return b;
+		for (String[] x : BANKS) if (b.contains(x[0])) return x[1];
+		return null;
+	}
+
+	/** 지금 쓰는 양식 그대로: 머리줄 없음, A 은행코드(글자) · B 계좌 · C 금액 · D 이름 (사업소득은 E 예금주, 금액 쉼표 서식) */
+	static byte[] build(String kind, String sheet, List<Map<String, Object>> rows) throws IOException {
+		boolean biz = BIZ.equals(kind);
+		try (HSSFWorkbook wb = new HSSFWorkbook(); ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+			Sheet sh = wb.createSheet(sheet);
+			CellStyle money = wb.createCellStyle();
+			money.setDataFormat(wb.createDataFormat().getFormat("#,##0"));
+			int i = 0;
+			for (Map<String, Object> r : rows) {
+				Row row = sh.createRow(i++);
+				row.createCell(0).setCellValue(str(r.get("BANK_CD")));
+				row.createCell(1).setCellValue(str(r.get("ACC_PLAIN")));
+				row.createCell(2).setCellValue(n(r.get("TOTAL")));
+				if (biz) row.getCell(2).setCellStyle(money);
+				row.createCell(3).setCellValue(str(r.get("NAME")));
+				if (biz) row.createCell(4).setCellValue(str(r.get("HOLDER")));
+			}
+			int[] w = biz ? new int[] { 4, 18, 10, 19, 21 } : new int[] { 4, 18, 9, 7 };
+			for (int c = 0; c < w.length; c++) sh.setColumnWidth(c, w[c] * 256 + 200);
+			wb.write(bos);
+			return bos.toByteArray();
+		}
+	}
+
+	private static String plain(String stored) {
+		try {
+			return RrnCipher.isEncrypted(stored) ? RrnCipher.decrypt(stored) : stored;
+		} catch (RuntimeException e) {
+			return "";
+		}
+	}
+
+	static long n(Object v) {
+		return BoPayrollService.n(v);
+	}
+
+	static String str(Object v) {
+		return v == null ? "" : String.valueOf(v);
+	}
+}
