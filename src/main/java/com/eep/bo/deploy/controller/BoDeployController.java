@@ -364,10 +364,10 @@ public class BoDeployController {
 	}
 
 	@RequestMapping(value = "/admin/partner/deletePartnerData.do", method = RequestMethod.POST)
-	public ModelAndView deletePartnerData(@RequestParam Map<String, Object> param) {
+	public ModelAndView deletePartnerData(@RequestParam Map<String, Object> param, HttpSession session) {
 		return run(() -> {
-			deployService.deletePartner(param);
-			return "OK";
+			param.put("UPDT_EMPLY_ID", loginId(session));
+			return deployService.deletePartner(param);
 		});
 	}
 

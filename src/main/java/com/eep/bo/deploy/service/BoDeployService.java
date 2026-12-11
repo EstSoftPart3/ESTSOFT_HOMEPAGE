@@ -504,10 +504,15 @@ public class BoDeployService {
 		}
 	}
 
-	public void deletePartner(Map<String, Object> p) {
-		require(mapper.countPartnerUse(p) == 0, "투입 기록이 있어 삭제할 수 없습니다. 사용 중지로 바꿔 주세요.");
+	/** 투입 기록이 있으면 숨기기만 하고(지난 기록에 이름 유지) "HIDE", 없으면 지우고 "DELETE" */
+	public String deletePartner(Map<String, Object> p) {
+		if (mapper.countPartnerUse(p) > 0) {
+			mapper.hidePartner(p);
+			return "HIDE";
+		}
 		mapper.deletePartnerFile(p);
 		mapper.deletePartner(p);
+		return "DELETE";
 	}
 
 	/** KIND 가 없거나 LICENSE 면 사업자등록증, 아니면 첨부 서류 */

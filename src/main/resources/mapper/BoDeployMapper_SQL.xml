@@ -63,7 +63,7 @@
 	</select>
 
 	<select id="countBizNo" parameterType="hashMap" resultType="int">
-		SELECT COUNT(*) FROM TB_EEP_PARTNER_M WHERE BIZ_NO = #{BIZ_NO} AND PARTNER_SQ &lt;&gt; #{PARTNER_SQ}
+		SELECT COUNT(*) FROM TB_EEP_PARTNER_M WHERE BIZ_NO = #{BIZ_NO} AND PARTNER_SQ &lt;&gt; #{PARTNER_SQ} AND USE_YN &lt;&gt; 'D'
 	</select>
 
 	<select id="countPartnerUse" parameterType="hashMap" resultType="int">
@@ -93,6 +93,11 @@
 	<delete id="deletePartner" parameterType="hashMap">
 		DELETE FROM TB_EEP_PARTNER_M WHERE PARTNER_SQ = #{PARTNER_SQ}
 	</delete>
+
+	<!-- 투입 기록이 있는 거래처 삭제 = 숨김(USE_YN 'D'). 지난 투입·매출에는 이름이 남고, 'Y' 가 아니라 새 입력 목록에서도 빠진다 -->
+	<update id="hidePartner" parameterType="hashMap">
+		UPDATE TB_EEP_PARTNER_M SET USE_YN = 'D', UPDT_EMPLY_ID = #{UPDT_EMPLY_ID}, UPDT_DT = NOW() WHERE PARTNER_SQ = #{PARTNER_SQ}
+	</update>
 
 	<select id="selectPartnerAttach" parameterType="hashMap" resultType="hashMap">
 		SELECT FILE_NM, FILE_TYPE, FILE_DATA FROM TB_EEP_PARTNER_FILE_R WHERE PARTNER_SQ = #{PARTNER_SQ} AND FILE_CD = #{FILE_CD}

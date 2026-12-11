@@ -62,7 +62,7 @@
 								<tbody id="body"></tbody>
 							</table>
 						</div>
-						<div class="small text-muted px-3 py-2">삭제는 투입 기록이 없는 거래처만 됩니다. 기록이 있으면 사용 중지로 바꾸면 새 입력 목록에서만 빠집니다.</div>
+						<div class="small text-muted px-3 py-2">투입 기록이 있는 거래처를 삭제하면 이 목록과 새 입력 목록에서 빠지고, 지난 투입·매출·세금계산서에는 이름이 그대로 남습니다.</div>
 					</div>
 				</div>
 			<%@ include file="/WEB-INF/jsp/bo/boinclude/page_close.jspf"%>
@@ -246,7 +246,7 @@
 		$('#chipFold').attr('aria-expanded', !folded).empty().append(folded ? '▸ ' : '▾ ').append('첨부 서류 ').append($('<small>').text(n + '/4'));
 	}
 
-	function load() { hrPost('/admin/partner/partnerListData.do', {}, function(res) { rows = res.list; render(); }); }
+	function load() { hrPost('/admin/partner/partnerListData.do', {}, function(res) { rows = res.list.filter(function(r) { return r.USE_YN !== 'D'; }); render(); }); } // D = 삭제(숨김)
 
 	function inTab(r, t) { return t === 'SALE' ? r.SALE_YN === 'Y' && r.USE_YN === 'Y' : t === 'BUY' ? r.BUY_YN === 'Y' && r.USE_YN === 'Y' : t === 'STOP' ? r.USE_YN !== 'Y' : true; }
 
@@ -259,7 +259,6 @@
 		var $b = $('#body').empty();
 		if (!list.length) boEmpty($b, '해당하는 거래처가 없습니다.');
 		list.forEach(function(r) {
-			var used = Number(r.USE_CNT) > 0;
 			$b.append($('<tr>').toggleClass('text-muted', r.USE_YN !== 'Y')
 				.append($('<td>').append($('<button type="button" class="dp-name">').text(r.PARTNER_NM).on('click', function() { openForm(r); })))
 				.append($('<td>').text(r.BIZ_NO || '')).append($('<td>').text(r.CEO_NM || ''))
@@ -267,8 +266,7 @@
 				.append($('<td>').text([r.MGR_NM, r.MGR_POS].filter(Boolean).join(' '))).append($('<td>').text(r.MGR_TEL || r.MGR_HP || '')).append($('<td>').text(r.MGR_EMAIL || ''))
 				.append($('<td class="dp-num">').text(r.USE_CNT)).append($('<td>').append($('<span class="dp-pill">').addClass(r.USE_YN === 'Y' ? 'ok' : '').text(r.USE_YN === 'Y' ? '사용' : '중지')))
 				.append($('<td class="text-nowrap">').append($('<button type="button" class="btn btn-sm btn-outline-secondary">수정</button>').on('click', function() { openForm(r); }))
-					.append(' ').append($('<button type="button" class="btn btn-sm btn-outline-danger">삭제</button>').prop('disabled', used)
-						.attr('title', used ? '투입 기록이 있어 삭제할 수 없습니다' : '').on('click', function() { editing = r; deletePartner(); }))));
+					.append(' ').append($('<button type="button" class="btn btn-sm btn-outline-danger">삭제</button>').on('click', function() { editing = r; deletePartner(); }))));
 		});
 	}
 
@@ -283,7 +281,7 @@
 		$('#f_SALE_YN').prop('checked', !!r && r.SALE_YN === 'Y');
 		$('#f_BUY_YN').prop('checked', !!r && r.BUY_YN === 'Y');
 		$('#formTitle').text(r ? '거래처 수정' : '거래처 등록');
-		$('#btnDelete').toggle(!!r).prop('disabled', !!r && Number(r.USE_CNT) > 0);
+		$('#btnDelete').toggle(!!r);
 		showPane('biz');
 		renderQueue();
 		renderChips();
@@ -305,7 +303,8 @@
 
 	function deletePartner() {
 		if (!editing) return;
-		bootbox.confirm(editing.PARTNER_NM + ' 을(를) 삭제할까요? 되돌릴 수 없습니다.', function(ok) {
+		var used = Number(editing.USE_CNT) > 0;
+		bootbox.confirm($('<div>').text(editing.PARTNER_NM + ' 을(를) 삭제할까요? ' + (used ? '투입 기록 ' + editing.USE_CNT + '건에는 이름이 그대로 남고, 목록과 새 입력에서만 빠집니다.' : '되돌릴 수 없습니다.')).html(), function(ok) {
 			if (!ok) return;
 			hrPost('/admin/partner/deletePartnerData.do', { PARTNER_SQ: editing.PARTNER_SQ }, function() { $('#formModal').modal('hide'); load(); });
 		});
