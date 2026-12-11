@@ -581,7 +581,7 @@ function viewCal($m, list) {
 		.append($('<b>').text(y + '년 ' + mo + '월'))
 		.append($('<button type="button" class="btn btn-sm btn-outline-secondary" aria-label="다음 달">›</button>').on('click', function() { var d = new Date(y, mo, 1); calMonth = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); render(); }))
 		.append($('<button type="button" class="btn btn-sm btn-link">이번 달</button>').on('click', function() { calMonth = null; render(); }))
-		.append('<span class="rc-cal-legend ml-auto"><span class="ev intv"><b>14:00</b> 🎤 인터뷰</span><span class="ev reg">고객사(모집 등록일)</span><span class="ev-ap">👤 지원자</span></span>');
+		.append('<span class="rc-cal-legend ml-auto"><span class="ev intv"><b>14:00</b> 🎤 인터뷰</span><span class="ev reg">고객사 · 사업명 · 등급(모집 등록일)</span><span class="ev-ap">👤 지원자</span></span>');
 	var $t = $('<table class="rc-cal">').append('<thead><tr><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th>토</th><th>일</th></tr></thead>'), $b = $('<tbody>').appendTo($t), t = today();
 	for (var w = 0; w < 6; w++) {
 		var $tr = $('<tr>');
@@ -600,8 +600,9 @@ function viewCal($m, list) {
 						.on('click', function() { noteDialog(v.a); })); // 달력 인터뷰는 바로 기록 창(본인 제출이면 보기)
 				});
 				x.order.forEach(function(sq) {
-					var r = recruitOf(sq), txt = r.CLIENT_NM || '모집';
-					$td.append($('<span class="ev reg">').text(txt).attr('title', '모집 등록 · ' + txt + ' ' + (r.PRJ_NM || '')).on('click', function() { detail(sq); }));
+					// 회사 이름만으로는 헷갈려 사업명(앞 18자)·등급을 붙인다. 마우스를 올리면 전체·기간·근무지
+					var r = recruitOf(sq), pj = String(r.PRJ_NM || ''), txt = [r.CLIENT_NM || '모집', pj.length > 18 ? pj.substring(0, 18) + '…' : pj, gradeLine(r)].filter(Boolean).join(' · ');
+					$td.append($('<span class="ev reg">').text(txt).attr('title', ['모집 등록 · ' + (r.CLIENT_NM || '') + ' ' + pj, gradeLine(r), period(r) && '투입 ' + period(r), r.WORK_AREA && '근무지 ' + r.WORK_AREA].filter(Boolean).join('\n')).on('click', function() { detail(sq); }));
 					$td.append(apLine(sq));
 				});
 			}
