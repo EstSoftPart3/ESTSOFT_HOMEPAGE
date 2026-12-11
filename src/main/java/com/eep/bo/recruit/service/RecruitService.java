@@ -381,6 +381,17 @@ public class RecruitService {
 		jdbc.update("INSERT INTO TB_EEP_CAL_CONF_M (CONF_KEY, CONF_VAL, UPDT_DT) VALUES (?, ?, NOW()) ON DUPLICATE KEY UPDATE CONF_VAL = VALUES(CONF_VAL), UPDT_DT = NOW()", CONF_CAL, v);
 	}
 
+	/** 모집 캘린더 가져오기 배치: 매시 정각(24시간, 2026-12-11 사용자 요청. 면접 배치와 따로). 최근 30일, 같은 일정은 한 번만 */
+	@org.springframework.scheduling.annotation.Scheduled(cron = "0 0 * * * *")
+	public void importCalendarScheduled() {
+		try {
+			Map<String, Object> r = importCalendar(LocalDate.now(SEOUL).minusDays(30), "AUTO");
+			log.warn("모집 캘린더 가져오기 {} {}", r.get("OK"), r.get("CNT"));
+		} catch (RuntimeException e) {
+			log.error("모집 캘린더 가져오기 실패: {}", e.getClass().getSimpleName());
+		}
+	}
+
 	/** 마지막 가져오기 결과(변경 이력 ACT=CAL 의 JSON) */
 	public Map<String, Object> calLast() {
 		List<String> r = jdbc.queryForList("SELECT SUMMARY FROM TB_EEP_RECRUIT_LOG_H WHERE ACT = 'CAL' ORDER BY LOG_SQ DESC LIMIT 1", String.class);
@@ -394,7 +405,7 @@ public class RecruitService {
 	public synchronized Map<String, Object> importCalendar(LocalDate from, String trigger) {
 		Map<String, Object> out = new LinkedHashMap<>();
 		Map<String, Integer> cnt = new LinkedHashMap<>();
-		for (String k : new String[] { "NEW", "SAME", "INTV", "ADD", "WAIT", "DRY", "MISS", "OTHER" }) cnt.put(k, 0);
+		for (String k : new String[] { "NEW", "SAME", "INTV", "ADD", "WAIT", "DRY", "MISS", "DEL", "OTHER" }) cnt.put(k, 0);
 		List<Map<String, String>> miss = new ArrayList<>(), dry = new ArrayList<>();
 		boolean on = waitOn();
 		out.put("AT", LocalDateTime.now(SEOUL).format(DT));
@@ -430,6 +441,9 @@ public class RecruitService {
 					if (miss.size() < 30) miss.add(missRow(r, title, "읽지 못함(" + e.getClass().getSimpleName() + ")"));
 				}
 			}
+			java.util.Set<String> seen = new java.util.HashSet<>();
+			for (Map<String, Object> r : rows) seen.add(s(r.get("ICAL_UID")).isEmpty() ? s(r.get("GCAL_EVT_ID")) : s(r.get("ICAL_UID")));
+			cnt.put("DEL", calCleanup(seen, today));
 			out.put("OK", true);
 		} catch (RuntimeException e) {
 			out.put("OK", false);
@@ -443,6 +457,40 @@ public class RecruitService {
 		while (js.length() > 2000 && miss.size() + dry.size() > 0) { List<Map<String, String>> l = miss.size() >= dry.size() ? miss : dry; l.remove(l.size() - 1); js = json(out); }
 		log(null, null, "CAL", js, CAL_WHO);
 		return out;
+	}
+
+	/**
+	 * 오늘 이후 일정 중 캘린더에서 없어진 것 정리(2026-12-11 사용자 요청). seen = 이번에 읽은 일정 ID(오늘~120일 안).
+	 * 인터뷰: 캘린더로 추가돼 아직 인터뷰확정·기록·본인 제출이 없는 지원은 지우고, 나머지는 인터뷰 일시만 비운다.
+	 * 모집: 캘린더로 들어온 오늘 이후 모집 중 지원자가 없는 것만 삭제(목록에서 빠짐, DEL_YN). @return 정리한 건수
+	 */
+	private int calCleanup(java.util.Set<String> seen, LocalDate today) {
+		String from = today.toString(), to = today.plusDays(120).toString();
+		int n = 0;
+		for (Map<String, Object> a : jdbc.queryForList("SELECT A.APPLY_SQ, A.RECRUIT_SQ, A.STEP_CD, A.CAL_UID, A.REG_EMPLY_ID, A.INTV_NOTE, A.LINK_SUBMIT_DT, S.STAFF_NM"
+				+ " FROM TB_EEP_RECRUIT_APPLY_R A JOIN TB_EEP_HR_STAFF_M S ON S.STAFF_SQ = A.STAFF_SQ WHERE A.CAL_UID IS NOT NULL AND A.INTV_DT >= ? AND A.INTV_DT < ?", from, to)) {
+			boolean still = false;
+			for (String u : s(a.get("CAL_UID")).split(",")) still |= seen.contains(u.split("\\|")[0]); // 여러 명 일정은 「일정ID|이름」
+			if (still) continue;
+			if (CAL_WHO.equals(a.get("REG_EMPLY_ID")) && "INTV".equals(a.get("STEP_CD")) && a.get("INTV_NOTE") == null && a.get("LINK_SUBMIT_DT") == null) {
+				jdbc.update("DELETE FROM TB_EEP_RECRUIT_APPLY_R WHERE APPLY_SQ = ?", a.get("APPLY_SQ"));
+				log(a.get("RECRUIT_SQ"), null, "CAL", a.get("STAFF_NM") + " 캘린더에서 인터뷰가 없어져 지원 기록 삭제", CAL_WHO);
+			} else {
+				jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET INTV_DT = NULL, INTV_END_DT = NULL, CAL_UID = NULL WHERE APPLY_SQ = ?", a.get("APPLY_SQ"));
+				log(a.get("RECRUIT_SQ"), a.get("APPLY_SQ"), "CAL", a.get("STAFF_NM") + " 캘린더에서 인터뷰가 없어져 인터뷰 일시 비움", CAL_WHO);
+			}
+			n++;
+		}
+		for (Map<String, Object> r : jdbc.queryForList("SELECT R.RECRUIT_SQ, R.CAL_UID FROM TB_EEP_RECRUIT_M R WHERE R.DEL_YN = 'N' AND R.CAL_UID IS NOT NULL AND R.REG_EMPLY_ID = ? AND R.REG_DT >= ? AND R.REG_DT < ?"
+				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_RECRUIT_APPLY_R A WHERE A.RECRUIT_SQ = R.RECRUIT_SQ)", CAL_WHO, from, to)) {
+			boolean still = false;
+			for (String u : s(r.get("CAL_UID")).split(",")) still |= seen.contains(u);
+			if (still) continue;
+			jdbc.update("UPDATE TB_EEP_RECRUIT_M SET DEL_YN = 'Y', UPDT_EMPLY_ID = ?, UPDT_DT = NOW() WHERE RECRUIT_SQ = ?", CAL_WHO, r.get("RECRUIT_SQ"));
+			log(r.get("RECRUIT_SQ"), null, "CAL", "캘린더에서 모집 일정이 없어져 삭제", CAL_WHO);
+			n++;
+		}
+		return n;
 	}
 
 	private static Map<String, String> missRow(Map<String, Object> r, String title, String why) {

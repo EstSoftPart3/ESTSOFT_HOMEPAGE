@@ -24,6 +24,9 @@
 	.rc-x.drop { border-color: #ffa8a8; color: #c92a2a; } .rc-x:hover, .rc-x:focus { background: #f1f3f5; }
 	.rc-dropzone { display: flex; flex-direction: column; align-items: center; gap: 2px; border: 2px dashed #0b6e8a; background: #eef9fc; color: #0b6e8a; border-radius: 10px; padding: 14px 10px; margin-top: 8px; text-align: center; font-size: 13px; }
 	.rc-dropzone span { font-size: 11.5px; color: #5f7f8a; }
+	.rc-dropzone.one { padding: 3px 10px; font-size: 12px; margin-top: 4px; border-radius: 8px; } body.rc-dragging .rc-dropzone.one { padding: 14px 10px; }
+	.rc-fold { margin: 0 0 8px; border: 1px solid #e9ecef; border-radius: 8px; padding: 4px 10px; } .rc-fold > summary { cursor: pointer; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.rc-fold[open] > summary { margin-bottom: 6px; } .rc-fold-sum { color: #5f6b75; font-weight: 400; }
 	body.rc-dragging .rc-dropzone { background: #d0f0fa; border-color: #087f9c; box-shadow: 0 0 0 4px rgba(11,110,138,.15); }
 	.rc-dropzone.over { background: #b8e8f5 !important; outline: none !important; }
 	.rc-tk { display: inline-block; background: #e7f5ff; color: #1864ab; border-radius: 4px; padding: 0 5px; margin: 1px 2px 1px 0; font-size: 11px; font-weight: 600; }
@@ -155,7 +158,7 @@
 <div class="card-header d-flex align-items-center flex-wrap" style="gap:6px">
 	<h3 class="card-title bTitle"><b>모집 관리</b></h3>
 	<div class="bo-actions">
-		<button type="button" class="btn btn-sm btn-outline-primary" id="calBtn" title="구글 캘린더(est.part2)의 모집·인터뷰 가져오기 — 매일 09~18시 매시 배치 때도 자동">📅 캘린더</button>
+		<button type="button" class="btn btn-sm btn-outline-primary" id="calBtn" title="구글 캘린더(est.part2)의 모집·인터뷰 가져오기 — 1시간마다 자동">⚙ 배치 설정</button>
 		<button type="button" class="btn btn-sm btn-outline-secondary ms-gear" onclick="mailSender.open('모집 관리', ['RECRUIT_INTV']);">⚙ 보내는 메일 설정</button>
 		<button type="button" class="btn btn-sm btn-primary" id="addBtn">+ 모집 등록</button>
 	</div>
@@ -733,17 +736,25 @@ function detail(sq) {
 		var $ap = $('<div>');
 		apps.forEach(function(a) { $ap.append(applyRow(a)); });
 		if (!apps.length) $ap.append('<div class="rc-note">아직 지원자가 없어요. 오른쪽 대기자 줄을 누르거나 여기로 끌어 놓으면 지원 창이 떠요.</div>');
-		var $apDrop = $('<div class="rc-dropzone">').append('<b>⬇ 여기에 대기자를 끌어 놓으면 지원</b>').append('<span>오른쪽 대기자 줄을 잡아 이 상자에 놓거나, 줄을 한 번 누르세요</span>');
+		var $apDrop = $('<div class="rc-dropzone one">').append('<b>⬇ 대기자를 여기에 끌어 놓거나 오른쪽 줄을 누르면 지원</b>'); // 평소엔 한 줄, 끄는 동안만 크게(CSS)
 		dropTarget($apDrop, sq);
 		$f.append($('<div class="rc-sec" style="border-top:0;margin-top:0;padding-top:0">').append($('<h4>').text('지원자 ' + apps.filter(function(a) { return a.STEP_CD !== 'DROP'; }).length)).append($ap).append($apDrop));
 		var $form = fieldForm(r, miss);
-		$f.append($form);
+		// 모집 정보 칸은 접어 두고 한 줄 요약(펼친 상태는 이 브라우저에 기억). 접혀 있어도 칸은 있어 저장·원문 고르기 그대로
+		var infoOpen = false;
+		try { infoOpen = localStorage.getItem('rc:infoOpen') === 'Y'; } catch (e) {}
+		var sumTxt = [r.CLIENT_NM || '?', r.PRJ_NM, gradeLine(r), '투입 ' + (period(r) || '?'), '근무지 ' + (r.WORK_AREA || '?'), r.PRICE_TXT === '🔒' ? '단가 🔒' : '단가 ' + (r.PRICE_TXT || '?')].filter(Boolean).join(' · ');
+		$f.append($('<details class="rc-fold">').prop('open', infoOpen).append($('<summary>').append('<b>모집 정보</b> ').append(miss.length ? $('<span class="rc-pill warn">').text('⚠ ' + miss.length) : '').append($('<span class="rc-fold-sum">').text(' ' + sumTxt)))
+			.append($form).on('toggle', function() { try { localStorage.setItem('rc:infoOpen', this.open ? 'Y' : 'N'); } catch (e) {} }));
 		rawPicker($raw, $form);
 		// 드라이브 폴더
 		var $fold = $('<div class="d-flex align-items-center" style="gap:6px">');
 		if (r.FOLDER_ID) $fold.append('📁 ').append($('<a target="_blank" rel="noopener">').attr('href', 'https://drive.google.com/drive/folders/' + r.FOLDER_ID).text('드라이브에서 열기 ↗'));
 		else $fold.append('<span class="text-warning">폴더 없음</span>').append($('<button type="button" class="btn btn-sm btn-outline-primary">폴더 만들기</button>').on('click', function() { hrPost('/admin/recruit/folderData.do', { RECRUIT_SQ: sq }, reload); }));
-		$f.append($('<div class="rc-sec">').append('<h4>드라이브 폴더</h4>').append($fold));
+		// 폴더·첨부·이력은 한 줄로 접는다
+		var $more = $('<details class="rc-fold">').append($('<summary>').append($('<b>').text((r.FOLDER_ID ? '📁 폴더' : '📁 폴더 없음') + ' · 첨부 ' + res.result.files.length + ' · 변경 이력 ' + res.result.logs.length)));
+		$f.append($more);
+		$more.append($('<div class="rc-sec">').append('<h4>드라이브 폴더</h4>').append($fold));
 		// 첨부
 		var $files = $('<table class="table table-sm mb-1">'), $fb = $('<tbody>').appendTo($files);
 		res.result.files.forEach(function(x) {
@@ -756,11 +767,11 @@ function detail(sq) {
 		var $up = $('<input type="file" multiple class="d-none">').on('change', function() { uploadFiles(sq, this.files, reload); });
 		var $drop = $('<div class="rc-drop-hint" tabindex="0" role="button">📎 여기에 파일을 끌어 놓거나 눌러서 고르기</div>').on('click keydown', function(e) { if (e.type === 'click' || e.key === 'Enter') $up.click(); })
 			.on('dragover', function(e) { e.preventDefault(); }).on('drop', function(e) { e.preventDefault(); uploadFiles(sq, e.originalEvent.dataTransfer.files, reload); });
-		$f.append($('<div class="rc-sec">').append($('<h4>').text('첨부 ' + res.result.files.length)).append($files).append($drop).append($up));
+		$more.append($('<div class="rc-sec">').append($('<h4>').text('첨부 ' + res.result.files.length)).append($files).append($drop).append($up));
 		// 이력
 		var $log = $('<details class="rc-sec">').append($('<summary class="small font-weight-bold">').text('변경 이력 ' + res.result.logs.length));
 		res.result.logs.forEach(function(l) { $log.append($('<div class="small">').text(l.REG_DT + ' · ' + (l.EMPLY_ID || '') + ' · ' + l.SUMMARY)); });
-		$f.append($log);
+		$more.append($log);
 		dropTarget($f, sq); // 왼쪽 모집 정보 어디에 놓아도 지원
 		CUR_SQ = sq;
 		people(); // 이 모집 기준 관련도순으로 다시 그림
@@ -870,7 +881,7 @@ function uploadFiles(sq, files, done) {
 
 // ── 📅 캘린더 가져오기(plans/recruit-cal-import-spec.html): 설정·마지막 결과·못 맞춘 일정, 지금 가져오기 ──
 function calDialog() {
-	var CNT = [['NEW', '모집 새로'], ['SAME', '이미 있음'], ['INTV', '인터뷰 맞춤'], ['ADD', '지원자 추가'], ['WAIT', '대기자 등록'], ['DRY', '미리보기'], ['MISS', '못 맞춤'], ['OTHER', '그 밖 일정']];
+	var CNT = [['NEW', '모집 새로'], ['SAME', '이미 있음'], ['INTV', '인터뷰 맞춤'], ['ADD', '지원자 추가'], ['WAIT', '대기자 등록'], ['DRY', '미리보기'], ['MISS', '못 맞춤'], ['DEL', '없어져 정리'], ['OTHER', '그 밖 일정']];
 	var $f = $('<div>'), dlg;
 	function paint(d) {
 		var $id = $('<input class="form-control form-control-sm" style="max-width:280px">').val(d.CAL_ID);
