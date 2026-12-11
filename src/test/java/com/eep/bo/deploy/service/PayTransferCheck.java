@@ -21,6 +21,10 @@ public class PayTransferCheck {
 		for (String[] b : banks) same(PayTransferService.bankCode(b[0]), b[1], b[0]);
 		same(PayTransferService.total(1000005, true), 1100005L, "부가세 원 미만 버림");
 		same(PayTransferService.total(1000005, false), 1000005L, "부가세 없음");
+		same(PayTransferService.accFmt("004", "12345678901234"), "123456-78-901234", "국민 14자리");
+		same(PayTransferService.accFmt("090", "3333123456789"), "3333-12-3456789", "카카오 13자리");
+		same(PayTransferService.accFmt("004", "123-45-678"), "123-45-678", "- 있으면 그대로");
+		same(PayTransferService.accFmt("999", "123456"), "123456", "모르는 은행 그대로");
 
 		Map<String, Object> r = new HashMap<>();
 		r.put("BANK_CD", "004"); r.put("ACC_PLAIN", "111-22-333"); r.put("TOTAL", 1100005L); r.put("NAME", "가나상사"); r.put("HOLDER", "가나상사 대표");

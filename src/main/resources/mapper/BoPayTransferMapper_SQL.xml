@@ -25,4 +25,8 @@
 		ORDER BY CASE WHEN IFNULL(ACCOUNT_NO, '') = '' THEN 1 ELSE 0 END, PARTNER_SQ
 	</select>
 
+	<update id="updatePartnerBank" parameterType="hashMap">
+		UPDATE TB_EEP_PARTNER_M SET BANK_NM = #{BANK_NM}, ACCOUNT_NO = #{ACCOUNT_NO} WHERE TRIM(PARTNER_NM) = #{PARTNER_NM}
+	</update>
+
 </mapper>

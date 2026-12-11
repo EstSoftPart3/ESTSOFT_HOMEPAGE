@@ -60,13 +60,16 @@ public class BoPayTransferController {
 		return mv;
 	}
 
-	/** 계좌 없는 줄에서 바로 입력 → 인사카드 은행·계좌에 저장 */
+	/** ✎ 수정·빨간 줄 입력 → 직원 줄은 인사카드, 업체 줄(PARTNER_NM)은 거래처 관리의 은행·계좌에 저장 */
 	@RequestMapping(value = "/admin/pay/transfer/saveAccountData.do", method = RequestMethod.POST)
-	public ModelAndView saveAccountData(@RequestParam("STAFF_SQ") int staffSq, @RequestParam("BANK_NM") String bankNm, @RequestParam("ACCOUNT") String account, HttpSession session) {
+	public ModelAndView saveAccountData(@RequestParam(value = "STAFF_SQ", required = false) Integer staffSq, @RequestParam(value = "PARTNER_NM", required = false) String partnerNm,
+			@RequestParam("BANK_NM") String bankNm, @RequestParam("ACCOUNT") String account, HttpSession session) {
 		ModelAndView mv = new ModelAndView("jsonView");
 		try {
-			secret.view(loginId(session)).guard(staffSq);
-			service.saveAccount(staffSq, bankNm, account, loginId(session));
+			if (staffSq != null) secret.view(loginId(session)).guard(staffSq);
+			if (partnerNm != null && !partnerNm.trim().isEmpty()) service.savePartnerAccount(partnerNm, bankNm, account);
+			else if (staffSq != null) service.saveAccount(staffSq, bankNm, account, loginId(session));
+			else throw new IllegalArgumentException("고칠 줄을 찾지 못했습니다.");
 			mv.addObject("result", "OK");
 		} catch (IllegalArgumentException e) {
 			mv.addObject("error", e.getMessage());

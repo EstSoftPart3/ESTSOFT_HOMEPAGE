@@ -56,6 +56,7 @@ public class PayTransferService {
 		out.put("closed", m.get("closed"));
 		out.put("FILE_PAY", fileName(PAY, str(m.get("PAY_DT"))));
 		out.put("FILE_BIZ", fileName(BIZ, str(m.get("PAY_DT"))));
+		out.put("ACC_FMT", ACC_FMT);
 		return out;
 	}
 
@@ -80,11 +81,9 @@ public class PayTransferService {
 	@Autowired
 	private com.eep.bo.staff.service.BoStaffService staffService;
 
-	/** 빨간 줄에서 바로 넣은 은행·계좌를 인사카드에 저장(인사카드 칸 저장과 같은 길: 계좌는 암호화) */
+	/** ✎ 수정·빨간 줄에서 넣은 은행·계좌를 인사카드에 저장(인사카드 칸 저장과 같은 길: 계좌는 암호화). 계좌는 은행별 - 를 넣어 저장 */
 	public void saveAccount(Object staffSq, String bankNm, String account, String loginId) {
-		String b = str(bankNm).trim(), a = str(account).trim();
-		if (bankCode(b) == null) throw new IllegalArgumentException("은행을 골라 주세요.");
-		if (!a.matches("[0-9][0-9-]{4,28}[0-9]")) throw new IllegalArgumentException("계좌번호는 숫자와 - 만 6~30자로 적어 주세요.");
+		String b = str(bankNm).trim(), a = checkedAccount(b, account);
 		for (String[] f : new String[][] { { "BANK_NM", b }, { "ACCOUNT", a } }) {
 			Map<String, Object> p = new HashMap<>();
 			p.put("STAFF_SQ", staffSq);
@@ -93,6 +92,46 @@ public class PayTransferService {
 			p.put("UPDT_EMPLY_ID", loginId);
 			staffService.fieldSave(p);
 		}
+	}
+
+	/** 업체 줄(사업자프리 거래처·업체 몫)의 은행·계좌 → 거래처 관리에 저장 */
+	public void savePartnerAccount(String partnerNm, String bankNm, String account) {
+		String nm = str(partnerNm).trim(), b = str(bankNm).trim(), a = checkedAccount(b, account);
+		Map<String, Object> p = new HashMap<>();
+		p.put("PARTNER_NM", nm);
+		p.put("BANK_NM", b);
+		p.put("ACCOUNT_NO", a);
+		if (nm.isEmpty() || mapper.updatePartnerBank(p) == 0) throw new IllegalArgumentException("거래처 관리에 없는 업체입니다.");
+	}
+
+	private static String checkedAccount(String bankNm, String account) {
+		String a = str(account).trim();
+		if (bankCode(bankNm) == null) throw new IllegalArgumentException("은행을 골라 주세요.");
+		if (!a.matches("[0-9][0-9-]{4,28}[0-9]")) throw new IllegalArgumentException("계좌번호는 숫자와 - 만 6~30자로 적어 주세요.");
+		return accFmt(bankCode(bankNm), a);
+	}
+
+	// 은행별 계좌 - 자리 { 은행코드, 자릿수, 끊는 길이 }. 화면(ACC_FMT)도 이 표를 받아 쓴다. 모르는 은행·자릿수는 적은 그대로
+	static final String[][] ACC_FMT = { { "004", "14", "6,2,6" }, { "004", "12", "3,2,4,3" }, { "088", "12", "3,3,6" }, { "088", "11", "3,2,6" }, { "020", "13", "4,3,6" },
+			{ "081", "14", "3,6,5" }, { "003", "14", "3,6,2,3" }, { "011", "13", "3,4,4,2" }, { "011", "14", "6,2,6" }, { "090", "13", "4,2,7" }, { "092", "12", "4,4,4" },
+			{ "089", "12", "3,3,6" }, { "023", "11", "3,2,6" }, { "071", "14", "6,2,6" }, { "045", "13", "4,2,6,1" }, { "032", "12", "3,4,4,1" }, { "031", "12", "3,2,6,1" }, { "007", "12", "3,2,6,1" } };
+
+	/** 숫자만 적힌 계좌에 은행별 - 넣기. 이미 - 가 있거나 표에 없으면 그대로 */
+	static String accFmt(String code, String acc) {
+		String a = str(acc).trim(), d = a.replaceAll("\\D", "");
+		if (a.contains("-")) return a;
+		for (String[] f : ACC_FMT) {
+			if (!f[0].equals(code) || d.length() != Integer.parseInt(f[1])) continue;
+			StringBuilder sb = new StringBuilder();
+			int i = 0;
+			for (String n : f[2].split(",")) {
+				if (i > 0) sb.append('-');
+				sb.append(d, i, i + Integer.parseInt(n));
+				i += Integer.parseInt(n);
+			}
+			return sb.toString();
+		}
+		return a;
 	}
 
 	/**
@@ -200,6 +239,7 @@ public class PayTransferService {
 					Map<String, Object> l = pb != null
 							? line("B" + r.get("STAFF_SQ"), BIZ, biz + " (" + str(r.get("STAFF_NM")) + ")", type, str(pb.get("BANK_NM")), str(pb.get("ACCOUNT_NO")), str(pb.get("ACCOUNT_HOLDER")).trim().isEmpty() ? biz : str(pb.get("ACCOUNT_HOLDER")).trim(), net)
 							: line("S" + r.get("STAFF_SQ"), "BIZ".equals(type) ? BIZ : PAY, str(r.get("STAFF_NM")), type, str(s.get("BANK_NM")), str(s.get("ACCOUNT_ENC")), str(r.get("STAFF_NM")), net);
+					if (pb != null) l.put("PARTNER", biz); // ✎ 수정은 거래처 관리에
 					note(l, r, net);
 					l.put("OFFICE", ds.stream().anyMatch(d -> "Y".equals(d.get("OFFICE_YN")))); // 급여관리 isOffice 와 같게 건 하나라도 내근이면
 					out.add(l);
@@ -242,6 +282,7 @@ public class PayTransferService {
 			v = line("P" + nm, BIZ, nm.isEmpty() ? "(거래처 미지정)" : nm, "VENDOR", str(p.get("BANK_NM")), str(p.get("ACCOUNT_NO")), holder.isEmpty() ? nm : holder, 0);
 			if (nm.isEmpty()) v.put("PROBLEM", "투입 건에 매입 거래처가 없습니다");
 			else if (p.isEmpty()) v.put("PROBLEM", "거래처 관리에 없는 이름입니다");
+			else v.put("PARTNER", nm);
 			v.put("WHO", new ArrayList<String>());
 			vendors.put(nm, v);
 		}

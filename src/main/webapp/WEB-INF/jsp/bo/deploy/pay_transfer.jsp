@@ -107,8 +107,9 @@
 			var $tr = $('<tr>').toggleClass('ps-secret', !!r.SECRET).toggleClass('tf-bad', bad).toggleClass('tf-off', !bad && !on)
 				.append($('<td>').append($('<input type="checkbox" class="tf-pick pl-chk">').val(r.KEY).prop({ checked: on, disabled: bad }).attr('aria-label', r.NAME + ' 엑셀에 넣기')))
 				.append($('<td>').append(r.SECRET ? $('<span title="시크릿">').text('🔒 ') : '').append(document.createTextNode(r.NAME))).append($('<td>').text((TYPE_NM[r.TYPE] || TYPE_NM[typeOf(r)]) + (r.STATE ? ' · ' + TYPE_NM['_' + r.STATE] : '')))
-				.append(bad && staffOf(r) ? bankEdit(r) : $('<td>').text((r.BANK_CD ? r.BANK_CD + ' ' : '') + (r.BANK_NM || '—')))
-				.append(bad && staffOf(r) ? accEdit(r) : $('<td>').text(r.ACCOUNT || '—'));
+				.append($('<td>').text((r.BANK_CD ? r.BANK_CD + ' ' : '') + (r.BANK_NM || '—')))
+				// ✎ 수정: 직원 줄·거래처가 있는 업체 줄만(거래처 관리에 없는 업체는 거래처 관리에서 먼저 등록)
+				.append($('<td class="text-nowrap">').text(r.ACCOUNT || '—').append(/^S\d+$/.test(r.KEY) || r.PARTNER ? $('<button type="button" class="btn btn-xs btn-outline-secondary ml-2 py-0">').text('✎ 수정').attr('aria-label', r.NAME + ' 은행·계좌 수정').on('click', function() { accPopup(r); }) : ''));
 			if (biz2) $tr.append($('<td>').text(r.HOLDER || '')).append($('<td class="n">').text(dpWon(r.AMT)))
 				.append($('<td class="text-center">').append($('<input type="checkbox" class="tf-vat">').val(r.KEY).prop('checked', !noVat[r.KEY]).attr('aria-label', r.NAME + ' 부가세 10% 더하기')))
 				.append($('<td class="n">').text(v ? dpWon(v) : '')).append($('<td class="n font-weight-bold">').text(dpWon(Number(r.AMT) + v)));
@@ -125,43 +126,45 @@
 		$('#btnXl').text('⬇ 엑셀 (' + (biz2 ? data.FILE_BIZ : data.FILE_PAY) + ')').prop('disabled', !sel.length);
 	}
 
-	// 빨간 줄(직원)에서 은행·계좌를 바로 넣으면 인사카드에 저장하고 목록을 다시 읽는다. 업체는 거래처 관리에서
 	// [이름, 코드] — 이름은 서버 PayTransferService.bankCode 가 같은 코드로 읽는 것만
 	var BANK_NMS = [['기업은행', '003'], ['국민은행', '004'], ['농협은행', '011'], ['우리은행', '020'], ['신한은행', '088'], ['하나은행', '081'], ['카카오뱅크', '090'], ['토스뱅크', '092'], ['케이뱅크', '089'],
 		['SC제일은행', '023'], ['iM뱅크(대구)', '031'], ['부산은행', '032'], ['경남은행', '039'], ['광주은행', '034'], ['전북은행', '037'], ['제주은행', '035'], ['새마을금고', '045'], ['신협', '048'],
 		['우체국', '071'], ['수협은행', '007'], ['KDB산업은행', '002'], ['씨티은행', '027'], ['저축은행', '050']];
-	// 숫자만 적은 계좌번호에 은행별 - 자리 넣기 { 은행코드: { 자릿수: [끊는 길이들] } }. 모르는 은행·자릿수는 적은 그대로
-	var ACC_FMT = { '004': { 14: [6, 2, 6], 12: [3, 2, 4, 3] }, '088': { 12: [3, 3, 6], 11: [3, 2, 6] }, '020': { 13: [4, 3, 6] }, '081': { 14: [3, 6, 5] }, '003': { 14: [3, 6, 2, 3] },
-		'011': { 13: [3, 4, 4, 2], 14: [6, 2, 6] }, '090': { 13: [4, 2, 7] }, '092': { 12: [4, 4, 4] }, '089': { 12: [3, 3, 6] }, '023': { 11: [3, 2, 6] }, '071': { 14: [6, 2, 6] },
-		'045': { 13: [4, 2, 6, 1] }, '032': { 12: [3, 4, 4, 1] }, '031': { 12: [3, 2, 6, 1] }, '007': { 12: [3, 2, 6, 1] } };
 	function codeOf(bank) { var b = BANK_NMS.filter(function(x) { return x[0] === bank; })[0]; return b ? b[1] : ''; }
+	// 숫자만 적은 계좌번호에 은행별 - 넣기. 표는 서버(PayTransferService.ACC_FMT)가 준다: [은행코드, 자릿수, '끊는 길이,...']. 모르는 은행·자릿수는 적은 그대로
 	function accFmt(code, v) {
-		var d = String(v || '').replace(/\D/g, ''), cut = (ACC_FMT[code] || {})[d.length];
-		if (!cut || /-/.test(v)) return String(v || '').trim();
+		var a = String(v || '').trim(), d = a.replace(/\D/g, ''), f = ((data && data.ACC_FMT) || []).filter(function(x) { return x[0] === code && Number(x[1]) === d.length; })[0];
+		if (!f || /-/.test(a)) return a;
 		var out = [], i = 0;
-		cut.forEach(function(n) { out.push(d.substr(i, n)); i += n; });
+		f[2].split(',').forEach(function(n) { out.push(d.substr(i, Number(n))); i += Number(n); });
 		return out.join('-');
 	}
-	function staffOf(r) { return /^S\d+$/.test(r.KEY) ? r.KEY.substring(1) : null; }
-	function bankEdit(r) {
-		var $s = $('<select class="form-control form-control-sm tf-bank" style="width:130px">').attr('aria-label', r.NAME + ' 은행').append($('<option value="">').text('은행 선택'));
+	function staffOf(r) { return /^[SB]\d+$/.test(r.KEY) ? r.KEY.substring(1) : null; }
+	// ✎ 수정: 은행·계좌 팝업. 직원 줄은 인사카드에, 업체 줄(거래처)은 거래처 관리에 저장하고 목록을 다시 읽는다
+	function accPopup(r) {
+		var $s = $('<select class="form-control form-control-sm">').append($('<option value="">').text('은행 선택'));
 		BANK_NMS.forEach(function(b) { $s.append($('<option>').val(b[0]).text(b[1] + ' ' + b[0])); });
-		var cur = BANK_NMS.filter(function(b) { return b[1] === r.BANK_CD; })[0]; // 은행은 맞고 계좌만 없으면 미리 골라 둔다
+		var cur = BANK_NMS.filter(function(b) { return b[1] === r.BANK_CD; })[0];
 		if (cur) $s.val(cur[0]);
-		return $('<td>').append($s);
-	}
-	function accEdit(r) {
-		var $i = $('<input type="text" class="form-control form-control-sm" inputmode="numeric" maxlength="30" placeholder="계좌번호 (- 포함 가능)" style="width:170px">').attr('aria-label', r.NAME + ' 계좌번호');
-		var $btn = $('<button type="button" class="btn btn-sm btn-primary">').text('저장').on('click', function() {
-			var bank = $(this).closest('tr').find('.tf-bank').val(), acc = accFmt(codeOf(bank), $i.val());
-			if (!bank) { bootbox.alert('은행을 골라 주세요.'); return; }
-			$i.val(acc);
-			if (!acc) { bootbox.alert('계좌번호를 적어 주세요.'); return; }
-			hrPost('/admin/pay/transfer/saveAccountData.do', { STAFF_SQ: staffOf(r), BANK_NM: bank, ACCOUNT: acc }, function() { hrToast(r.NAME + ' 계좌를 인사카드에 저장했습니다.'); load(); });
-		});
-		$i.on('keydown', function(e) { if (e.key === 'Enter') $btn.trigger('click'); })
-			.on('blur', function() { this.value = accFmt(codeOf($(this).closest('tr').find('.tf-bank').val()), this.value); }); // 칸을 벗어나면 바로 - 를 넣어 보여 줌
-		return $('<td>').append($('<div class="d-flex" style="gap:4px">').append($i).append($btn));
+		var $i = $('<input type="text" class="form-control form-control-sm" inputmode="numeric" maxlength="30" placeholder="숫자만 적어도 은행에 맞게 - 가 들어갑니다">');
+		var $hint = $('<div class="small text-muted mt-1">');
+		var fmt = function() { $hint.text($i.val() ? '저장될 계좌: ' + accFmt(codeOf($s.val()), $i.val()) : ''); };
+		$i.on('input', fmt).on('blur', function() { this.value = accFmt(codeOf($s.val()), this.value); fmt(); });
+		$s.on('change', function() { $i.val(accFmt(codeOf($s.val()), $i.val().replace(/-/g, ''))); fmt(); }); // 은행을 바꾸면 - 자리도 다시
+		var where = r.PARTNER ? '거래처 관리(' + r.PARTNER + ')' : '인사카드';
+		bootbox.dialog({ title: r.NAME + ' 은행·계좌 수정', message: $('<div>')
+				.append($('<div class="small text-muted mb-2">').text('지금: ' + (r.BANK_NM || '은행 없음') + ' ' + (r.ACCOUNT || '계좌 없음') + ' · 저장하면 ' + where + '도 같이 바뀝니다.'))
+				.append($('<label class="small mb-1">').text('은행'), $s, $('<label class="small mb-1 mt-2">').text('새 계좌번호'), $i, $hint),
+			buttons: { cancel: { label: '취소', className: 'btn-outline-secondary' }, ok: { label: '저장', className: 'btn-primary', callback: function() {
+				var bank = $s.val(), acc = accFmt(codeOf(bank), $i.val());
+				if (!bank) { bootbox.alert('은행을 골라 주세요.'); return false; }
+				if (!acc) { bootbox.alert('계좌번호를 적어 주세요.'); return false; }
+				var p = { BANK_NM: bank, ACCOUNT: acc };
+				if (staffOf(r)) p.STAFF_SQ = staffOf(r);
+				if (r.PARTNER) p.PARTNER_NM = r.PARTNER;
+				hrPost('/admin/pay/transfer/saveAccountData.do', p, function() { hrToast(r.NAME + ' 계좌를 ' + where + '에 저장했습니다.'); load(); });
+			} } } });
+		setTimeout(function() { $i.trigger('focus'); }, 300);
 	}
 
 	// 고른 줄·부가세를 보내 엑셀을 받는다(오류는 글로 돌아온다)
