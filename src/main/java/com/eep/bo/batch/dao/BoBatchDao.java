@@ -73,6 +73,10 @@ public class BoBatchDao {
 		return BoBatchMapper.updateIntvResumeLink(param);
 	}
 
+	public int IntvDocLink(Map<String, Object> param) {
+		return BoBatchMapper.updateIntvDocLink(param);
+	}
+
 	public int IntvFromResume(Map<String, Object> param) {
 		return BoBatchMapper.updateIntvFromResume(param);
 	}

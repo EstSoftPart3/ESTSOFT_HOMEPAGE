@@ -61,8 +61,13 @@
 	</update>
 
 	<select id="selectIntvResumeCheck" parameterType="hashMap" resultType="hashMap">
-		SELECT ADDR, EDU, AGE, GENDER, CAREER, LANG, RESUME_FILE_ID FROM TB_EEP_HR_INTV_M WHERE INTV_SQ = #{INTV_SQ}
+		SELECT ADDR, EDU, AGE, GENDER, CAREER, LANG, RESUME_FILE_ID, PROFILE_FILE_ID, PORTFOLIO_FILE_ID FROM TB_EEP_HR_INTV_M WHERE INTV_SQ = #{INTV_SQ}
 	</select>
+
+	<!-- 일정 첨부 프로필·포트폴리오 연결. 이미 있으면 그대로 -->
+	<update id="updateIntvDocLink" parameterType="hashMap">
+		UPDATE TB_EEP_HR_INTV_M SET PROFILE_FILE_ID = COALESCE(PROFILE_FILE_ID, #{PROFILE_FILE_ID}), PORTFOLIO_FILE_ID = COALESCE(PORTFOLIO_FILE_ID, #{PORTFOLIO_FILE_ID}) WHERE INTV_SQ = #{INTV_SQ}
+	</update>
 
 	<update id="updateIntvResumeLink" parameterType="hashMap">
 		UPDATE TB_EEP_HR_INTV_M SET RESUME_FILE_ID = COALESCE(RESUME_FILE_ID, #{RESUME_FILE_ID}) WHERE INTV_SQ = #{INTV_SQ}

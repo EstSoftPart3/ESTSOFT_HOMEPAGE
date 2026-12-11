@@ -120,6 +120,8 @@ public class GoogleCalendarApi {
 		row.put("START_DT", toDbDt(start, false));
 		row.put("END_DT", end == null ? null : toDbDt(end, true));
 		row.put("ATTACH_FILE_ID", resumeAttachment((List<Map<String, Object>>) item.get("attachments")));
+		row.put("PROFILE_ATTACH", docAttachment((List<Map<String, Object>>) item.get("attachments"), false));
+		row.put("PORTFOLIO_ATTACH", docAttachment((List<Map<String, Object>>) item.get("attachments"), true));
 		return row;
 	}
 
@@ -132,6 +134,16 @@ public class GoogleCalendarApi {
 			if (first == null) first = (String) a.get("fileId");
 		}
 		return first;
+	}
+
+	/** 면접 일정 첨부: portfolio=false 면 첫 워드(.docx, 「이름_고급.docx」 프로필), true 면 이름에 '포트폴리오' 가 든 PDF. 드라이브 파일 ID, 없으면 null */
+	public static String docAttachment(List<Map<String, Object>> attachments, boolean portfolio) {
+		for (Map<String, Object> a : attachments == null ? Collections.<Map<String, Object>> emptyList() : attachments) {
+			String title = String.valueOf(a.get("title")).toLowerCase();
+			if (a.get("fileId") == null) continue;
+			if (portfolio ? "application/pdf".equals(a.get("mimeType")) && title.contains("포트폴리오") : title.endsWith(".docx")) return (String) a.get("fileId");
+		}
+		return null;
 	}
 
 	/** 종일 일정의 구글 종료일은 다음날(미포함)이라 하루 빼서 그날 23:59:59 로 둔다 */

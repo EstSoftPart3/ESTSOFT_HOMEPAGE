@@ -214,6 +214,8 @@ public class BoBatchServiceImpl implements BoBatchService {
 			detail.put("INTV_TM", event.get("TIME"));
 			detail.put("EVT_TITLE", cut(InterviewCalendarParser.maskPhone(title), 500));
 			detail.put("ATTACH_FILE_ID", event.get("ATTACH"));
+			detail.put("PROFILE_ATTACH", event.get("PROFILE_ATTACH"));
+			detail.put("PORTFOLIO_ATTACH", event.get("PORTFOLIO_ATTACH"));
 			details.add(detail);
 
 			String excluded = InterviewCalendarParser.excludeReason(event);
@@ -291,6 +293,8 @@ public class BoBatchServiceImpl implements BoBatchService {
 			e.put("DATE", start.substring(0, 10));
 			if (!"Y".equals(r.get("ALL_DAY_YN"))) e.put("TIME", start.substring(11, 16));
 			e.put("ATTACH", (String) r.get("ATTACH_FILE_ID")); // 일정에 붙은 이력서. iCal 주소로 읽을 때는 없다
+			e.put("PROFILE_ATTACH", (String) r.get("PROFILE_ATTACH"));
+			e.put("PORTFOLIO_ATTACH", (String) r.get("PORTFOLIO_ATTACH"));
 			events.add(e);
 		}
 		return events;
@@ -345,6 +349,7 @@ public class BoBatchServiceImpl implements BoBatchService {
 		if (current == null) {
 			return "면접 행 없음";
 		}
+		String docs = copyDocs(d, current); // 프로필·포트폴리오 첨부(이력서와 별개)
 		String linked = null;
 		Map<String, Object> file = null;
 		if (hasText(current.get("RESUME_FILE_ID"))) {
@@ -354,7 +359,7 @@ public class BoBatchServiceImpl implements BoBatchService {
 			String[] how = new String[1];
 			file = findResume(d, root, token, dayFolders, how);
 			if (file == null) {
-				return how[0];
+				return docs + how[0];
 			}
 			BoBatchDao.IntvResumeLink(d.get("INTV_SQ"), (String) file.get("id"));
 			linked = how[0];
@@ -367,7 +372,35 @@ public class BoBatchServiceImpl implements BoBatchService {
 			}
 		}
 		String note = fillFromResume(d, file, token, blanks);
-		return linked == null ? note : linked + " · " + note;
+		return docs + (linked == null ? note : linked + " · " + note);
+	}
+
+	/**
+	 * 일정에 붙은 프로필(워드)·포트폴리오(PDF)를 면접자 이름 폴더에 복사하고 면접 행에 연결한다(이미 연결돼 있으면 그대로).
+	 * 올린 사람이 지우거나 공유를 끊으면 사라지므로 복사해 둔다. 이름은 화면에서 올릴 때(BoHrServiceImpl.IntvResumeSave)와 같은 규칙. @return 「… · 」 또는 ""
+	 */
+	private String copyDocs(Map<String, Object> d, Map<String, Object> current) {
+		StringBuilder note = new StringBuilder();
+		Map<String, Object> link = new HashMap<>();
+		link.put("INTV_SQ", d.get("INTV_SQ"));
+		for (String[] k : new String[][] { { "PROFILE", "프로필" }, { "PORTFOLIO", GoogleDriveApi.PORTFOLIO_PREFIX } }) {
+			String src = (String) d.get(k[0] + "_ATTACH");
+			if (!hasText(src) || hasText(current.get(k[0] + "_FILE_ID"))) continue;
+			try {
+				Map<String, Object> meta = new HashMap<>();
+				meta.put("id", src);
+				String[] drive = resumeDrive();
+				String name = (String) GoogleDriveApi.file(src, drive[1]).get("name");
+				name = name.startsWith(k[1]) ? name : k[1] + "_" + name;
+				link.put(k[0] + "_FILE_ID", saveResume((String) d.get("INTV_DT"), (String) d.get("APLY_NM"), name, GoogleDriveApi.download(meta, drive[1])));
+				note.append(k[0].equals("PROFILE") ? "일정 첨부 프로필 저장 · " : "일정 첨부 포트폴리오 저장 · ");
+			} catch (Exception e) {
+				log.warn("일정 첨부 {} 를 받지 못함: {}", k[0], e.getClass().getSimpleName());
+				note.append(k[0].equals("PROFILE") ? "첨부 프로필을 열 수 없음 · " : "첨부 포트폴리오를 열 수 없음 · ");
+			}
+		}
+		if (link.size() > 1) BoBatchDao.IntvDocLink(link);
+		return note.toString();
 	}
 
 	/** @param how [0] 에 찾은 경로(성공) 또는 못 찾은 사유(null 반환)를 넣는다 */

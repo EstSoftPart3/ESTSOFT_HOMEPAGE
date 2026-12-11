@@ -27,6 +27,7 @@ public interface BoBatchMapper {
 
 	public List<String> selectIntvTimesOn(Map<String, Object> param);			//해당 날짜의 취소되지 않은 면접 시각
 	public int countIntvAt(Map<String, Object> param);							//해당 일시의 취소되지 않은 면접 수
+	public int updateIntvDocLink(Map<String, Object> param);					//일정 첨부 프로필·포트폴리오 연결(이미 있으면 그대로)
 	public Map<String, Object> selectIntvByGcalId(Map<String, Object> param);	//일정 ID 로 면접자 찾기
 	public Map<String, Object> selectIntvToLink(Map<String, Object> param);		//아직 일정과 연결 안 된 같은 이름·날짜의 면접자 찾기
 	public int insertBatchIntv(Map<String, Object> param);						//면접자 등록
