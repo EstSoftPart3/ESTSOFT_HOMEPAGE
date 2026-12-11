@@ -61,7 +61,7 @@
 					<%-- 검색필터 한 영역(bo-flt, 공통): 구분 탭·검색 한 줄 --%>
 					<div class="bo-flt">
 						<div class="flt-row">
-							<div class="cate-tabs flt-tabs" id="tabs" role="tablist" aria-label="구분"></div>
+							<div class="flt-chk" id="chks" role="group" aria-label="구분으로 거르기"></div>
 							<input type="search" id="keyword" class="form-control form-control-sm flt-q" placeholder="거래처명·사업자번호·담당자" aria-label="검색">
 						</div>
 					</div>
@@ -156,7 +156,8 @@
 	var BANK = [['BANK_NM', '은행', 3], ['ACCOUNT_NO', '계좌번호', 3], ['ACCOUNT_HOLDER', '예금주', 6]];
 	var KINDS = [['LICENSE', '사업자등록증', 'FILE_NM'], ['LOGO', '로고', 'LOGO_NM'], ['SEAL', '직인', 'SEAL_NM'], ['BANK', '통장사본', 'BANK_FILE_NM']];
 	var FOLD_KEY = 'partnerChipsFolded';
-	var rows = [], tab = '', editing = null, picked = {};
+	var rows = [], editing = null, picked = {};
+	var KIND = { SALE: '매출처', BUY: '매입처', STOP: '사용 중지', DEL: '삭제' }, shown = { SALE: true, BUY: true }; // 처음엔 매출처·매입처만
 	var docs = {}, removes = {}, queue = [], busy = false, qOpen = true, qTimer = null, qSeq = 0;
 
 	$(function() {
@@ -284,16 +285,19 @@
 		$('#chipFold').attr('aria-expanded', !folded).empty().append(folded ? '▸ ' : '▾ ').append('첨부 서류 ').append($('<small>').text(n + '/4'));
 	}
 
-	function load() { hrPost('/admin/partner/partnerListData.do', {}, function(res) { rows = res.list.filter(function(r) { return r.USE_YN !== 'D'; }); render(); }); } // D = 삭제(숨김)
+	function load() { hrPost('/admin/partner/partnerListData.do', {}, function(res) { rows = res.list; render(); }); }
 
-	function inTab(r, t) { return t === 'SALE' ? r.SALE_YN === 'Y' && r.USE_YN === 'Y' : t === 'BUY' ? r.BUY_YN === 'Y' && r.USE_YN === 'Y' : t === 'STOP' ? r.USE_YN !== 'Y' : true; }
+	// 줄의 구분: USE_YN D = 삭제(숨김), N = 사용 중지, 사용 중이면 매출처·매입처(둘 다일 수 있음)
+	function kinds(r) { return r.USE_YN === 'D' ? ['DEL'] : r.USE_YN !== 'Y' ? ['STOP'] : (r.SALE_YN === 'Y' ? ['SALE'] : []).concat(r.BUY_YN === 'Y' ? ['BUY'] : []); }
 
 	function render() {
-		var tabs = [['', '전체'], ['SALE', '매출처'], ['BUY', '매입처'], ['STOP', '사용 중지']];
-		$('#tabs').empty().append(tabs.map(function(t) { return hrTab(t[0], t[1], rows.filter(function(r) { return inTab(r, t[0]); }).length, tab === t[0]); }));
-		$('#tabs .cate-tab').on('click', function() { tab = $(this).attr('data-tab'); render(); });
+		var n = {};
+		rows.forEach(function(r) { kinds(r).forEach(function(k) { n[k] = (n[k] || 0) + 1; }); });
+		boChips('#chks', Object.keys(KIND).map(function(k) { return { k: k, name: KIND[k], n: n[k] || 0 }; }), shown, render);
+		var rank = function(r) { return Math.min.apply(null, kinds(r).map(function(k) { return boChipRank('#chks', k); }).concat([99])); };
 		var kw = $.trim($('#keyword').val()).toLowerCase();
-		var list = rows.filter(function(r) { return inTab(r, tab) && (!kw || [r.PARTNER_NM, r.BIZ_NO, r.MGR_NM].some(function(v) { return v && v.toLowerCase().indexOf(kw) >= 0; })); });
+		var list = rows.filter(function(r) { return kinds(r).some(function(k) { return shown[k]; }) && (!kw || [r.PARTNER_NM, r.BIZ_NO, r.MGR_NM].some(function(v) { return v && v.toLowerCase().indexOf(kw) >= 0; })); })
+			.sort(function(a, b) { return rank(a) - rank(b) || String(a.PARTNER_NM).localeCompare(b.PARTNER_NM); });
 		var $b = $('#body').empty();
 		if (!list.length) boEmpty($b, '해당하는 거래처가 없습니다.');
 		list.forEach(function(r) {
@@ -309,7 +313,7 @@
 						.on('change', function() { saveRow(r, { USE_YN: this.checked ? 'Y' : 'N' }); }))
 					.append($('<label class="custom-control-label">').attr('for', swId).append($('<span class="sr-only">').text(r.PARTNER_NM + ' 사용')))))
 				.append($('<td class="text-nowrap">').append($('<button type="button" class="btn btn-sm btn-outline-secondary">수정</button>').on('click', function() { openForm(r); }))
-					.append(' ').append($('<button type="button" class="btn btn-sm btn-outline-danger">삭제</button>').on('click', function() { editing = r; deletePartner(); }))));
+					.append(' ').append(r.USE_YN === 'D' ? $('<span class="small text-muted">').text('삭제됨 · 사용을 켜면 되살림') : $('<button type="button" class="btn btn-sm btn-outline-danger">삭제</button>').on('click', function() { editing = r; deletePartner(); }))));
 		});
 		$('#chkAll').prop('checked', list.length > 0 && list.every(function(r) { return picked[r.PARTNER_SQ]; }));
 		renderBulk();
