@@ -14,6 +14,19 @@
 	#mBody .qk-total td { font-weight: 700; border-top: 2px solid #dfe5ea; }
 	.qk-quick { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 	.qk-quick button { border: 1px dashed #9aa6af; background: #fff; border-radius: 999px; padding: 0 9px; font-size: 12px; color: #4a545c; }
+	/* 수정 창: 요약 줄 + 묶음(발송 청록 · 물품 회색 · 결제 노랑) */
+	.qk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; background: #f4f6f9; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 13px; }
+	.qk-head .qk-cost { font-size: 17px; font-weight: 800; color: #1b2428; }
+	.qk-head .qk-cost.none { font-size: 13px; font-weight: 600; color: #7a5600; }
+	.qk-head .qk-route { color: #4a545c; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.qk-head .qk-route b { color: #1b2428; }
+	.qk-sec { border: 1px solid #e3e8ec; border-left: 4px solid #0b6e8a; border-radius: 8px; padding: 2px 12px 8px; margin-bottom: 10px; }
+	.qk-sec legend { width: auto; font-size: 13px; font-weight: 800; color: #0b6e8a; padding: 0 6px; margin: 0 0 2px -6px; }
+	.qk-sec.qk-item { border-left-color: #6c7a86; } .qk-sec.qk-item legend { color: #4a545c; }
+	.qk-sec.qk-pay { border-left-color: #e0a800; background: #fffdf5; } .qk-sec.qk-pay legend { color: #7a5600; }
+	.qk-sec label { font-size: 12px; color: #5f6b75; margin-bottom: 2px; }
+	.qk-arrow { display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; color: #9aa6af; font-weight: 700; }
+	@media (max-width: 767px) { .qk-arrow { display: none; } }
 </style>
 
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_open.jspf"%>
@@ -77,19 +90,33 @@
 				<div class="modal-header"><h5 class="modal-title" id="qkTitle">퀵 발송 등록</h5><button type="button" class="close" data-dismiss="modal" aria-label="닫기"><span aria-hidden="true">&times;</span></button></div>
 				<form id="qkForm" onsubmit="save(); return false;">
 					<div class="modal-body">
-						<div class="form-row">
-							<div class="form-group col-md-6"><label for="fSend">일시</label><input type="date" id="fSend" class="form-control form-control-sm" required></div>
-							<div class="form-group col-md-6"><label for="fFrom">출발지</label><input id="fFrom" class="form-control form-control-sm" maxlength="100" list="fromList"><datalist id="fromList"></datalist></div>
-							<div class="form-group col-md-12"><label for="fRecv">수령인 <span class="small text-muted">직원 이름을 고르거나 그대로 입력, 여러 명은 쉼표로</span></label>
-								<input id="fRecv" class="form-control form-control-sm" maxlength="100" list="staffList" required autocomplete="off"><datalist id="staffList"></datalist></div>
-							<div class="form-group col-md-12"><label for="fTo">도착지</label><input id="fTo" class="form-control form-control-sm" maxlength="200"></div>
-							<div class="form-group col-md-12"><label for="fItem">배송 물품</label><input id="fItem" class="form-control form-control-sm" maxlength="300" placeholder="예: 모니터1, 노트북1">
-								<div class="qk-quick" id="quickItems" role="group" aria-label="물품 빠르게 넣기"></div></div>
-							<div class="form-group col-md-4"><label for="fCost">비용(원)</label><input id="fCost" class="form-control form-control-sm text-right" inputmode="numeric" placeholder="모르면 비워 둠"></div>
-							<div class="form-group col-md-4"><label for="fPay">결제상태</label><select id="fPay" class="form-control form-control-sm"></select></div>
-							<div class="form-group col-md-4"><label for="fPayDt">결제일</label><input type="date" id="fPayDt" class="form-control form-control-sm"></div>
-							<div class="form-group col-md-12 mb-0"><label for="fMemo">비고</label><input id="fMemo" class="form-control form-control-sm" maxlength="500" placeholder="예: 대리수령자, 장비 회수 사유"></div>
-						</div>
+						<%-- 맨 위 요약(입력하는 대로 바뀜) → 발송 · 물품 · 결제 묶음 → 비고 --%>
+						<div class="qk-head" id="qkSum" aria-live="polite"></div>
+						<fieldset class="qk-sec qk-send">
+							<legend>🚚 발송</legend>
+							<div class="form-row">
+								<div class="form-group col-md-6"><label for="fSend">일시</label><input type="date" id="fSend" class="form-control form-control-sm" required></div>
+								<div class="form-group col-md-6"><label for="fRecv">수령인 <span class="small text-muted">직원 이름 고르기·직접 입력, 여러 명은 쉼표</span></label>
+									<input id="fRecv" class="form-control form-control-sm" maxlength="100" list="staffList" required autocomplete="off"><datalist id="staffList"></datalist></div>
+								<div class="form-group col-md-5 mb-1"><label for="fFrom">출발지</label><input id="fFrom" class="form-control form-control-sm" maxlength="100" list="fromList"><datalist id="fromList"></datalist></div>
+								<div class="form-group col-md-1 mb-1 qk-arrow" aria-hidden="true">→</div>
+								<div class="form-group col-md-6 mb-1"><label for="fTo">도착지</label><input id="fTo" class="form-control form-control-sm" maxlength="200"></div>
+							</div>
+						</fieldset>
+						<fieldset class="qk-sec qk-item">
+							<legend>📦 배송 물품</legend>
+							<label for="fItem" class="sr-only">배송 물품</label><input id="fItem" class="form-control form-control-sm" maxlength="300" placeholder="예: 모니터1, 노트북1">
+							<div class="qk-quick" id="quickItems" role="group" aria-label="물품 빠르게 넣기"></div>
+						</fieldset>
+						<fieldset class="qk-sec qk-pay">
+							<legend>💳 결제</legend>
+							<div class="form-row">
+								<div class="form-group col-md-4 mb-1"><label for="fCost">비용(원)</label><input id="fCost" class="form-control form-control-sm text-right" inputmode="numeric" placeholder="모르면 비워 둠"></div>
+								<div class="form-group col-md-4 mb-1"><label for="fPay">결제상태</label><select id="fPay" class="form-control form-control-sm"></select></div>
+								<div class="form-group col-md-4 mb-1"><label for="fPayDt">결제일</label><input type="date" id="fPayDt" class="form-control form-control-sm"></div>
+							</div>
+						</fieldset>
+						<div class="form-group mb-0"><label for="fMemo">📝 비고</label><input id="fMemo" class="form-control form-control-sm" maxlength="500" placeholder="예: 대리수령자, 장비 회수 사유"></div>
 					</div>
 					<div class="modal-footer">
 						<button type="button" class="btn btn-sm btn-outline-danger mr-auto" id="btnDel">삭제</button>
@@ -125,6 +152,7 @@
 		$.each(PAY, function(k, v) { $('#fPay').append($('<option>').val(k).text(v)); });
 		ITEMS.forEach(function(n) { $('#quickItems').append($('<button type="button">').text('＋' + n).on('click', function() { addItem(n); })); });
 		$('#fPay').on('change', payDtState);
+		$('#qkForm').on('input change', 'input, select', qkSummary);
 		$('#q').on('input', render);
 		$('#years').on('click', '.cate-tab', function() { year = $(this).attr('data-tab'); render(); }); // .data() 는 「2026」을 숫자로 바꾼다
 		$('[data-view]').on('click', function() { view = $(this).data('view'); render(); });
@@ -257,7 +285,17 @@
 		$('#fMemo').val(r ? r.MEMO : '');
 		$('#btnDel').toggle(!!r);
 		payDtState();
+		qkSummary();
 		$('#qkModal').modal('show');
+	}
+
+	// 창 맨 위 요약: 결제상태 · 비용 · 수령인(출발지 → 도착지). 입력하는 대로 바뀐다
+	function qkSummary() {
+		var pay = $('#fPay').val(), cost = $.trim($('#fCost').val()), from = $.trim($('#fFrom').val()), to = $.trim($('#fTo').val()), recv = $.trim($('#fRecv').val());
+		$('#qkSum').empty()
+			.append($('<span class="eq-pill">').addClass(pay === 'DONE' ? 'ok' : 'warn').text(PAY[pay] || pay))
+			.append($('<span class="qk-cost">').toggleClass('none', !cost).text(cost ? cost + '원' : '비용 미입력'))
+			.append($('<span class="qk-route">').append($('<b>').text(recv || '수령인 없음')).append(document.createTextNode(' · ' + (from || '출발지') + ' → ' + (to || '도착지'))));
 	}
 
 	function lastFrom() { return rows.length ? rows[0].FROM_NM || '' : ''; }
