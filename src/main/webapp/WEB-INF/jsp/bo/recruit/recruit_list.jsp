@@ -102,10 +102,10 @@
 	.ist { font-style: normal; font-size: 10px; font-weight: 800; border-radius: 4px; padding: 0 4px; background: #fff4e6; color: #d9480f; }
 	.ist.ok { background: #d3f9d8; color: #2b8a3e; } .ist.sub { background: #f3f0ff; color: #6741d9; } .ist.wait { background: #fff3bf; color: #e67700; } .ist.x { background: #e9ecef; color: #868e96; }
 	.rc-cal .ev.intv.x { border-left-color: #adb5bd; border-color: #dee2e6; color: #868e96; text-decoration: line-through; } .rc-cal .ev.intv.x .ist { text-decoration: none; }
-	.rc-cal-legend { display: flex; gap: 6px; align-items: center; font-size: 11px; flex-wrap: wrap; }
-	.rc-cal-legend .ev { display: inline-block; border-radius: 4px; padding: 0 5px; }
-	.rc-cal-legend .ev.reg { background: #e7f5ff; color: #1864ab; } .rc-cal-legend .ev.due { background: #ffe3e3; color: #c92a2a; } .rc-cal-legend .ev.start { background: #d3f9d8; color: #2b8a3e; } .rc-cal-legend .ev-ap { color: #495057; }
 	.rc-cal .ev.due { background: #ffe3e3; color: #c92a2a; } .rc-cal .ev.start { background: #d3f9d8; color: #2b8a3e; } .rc-cal .ev.reg { background: #e7f5ff; color: #1864ab; }
+	.rc-cal .ev.reg { border-left: 4px solid currentColor; font-weight: 600; }
+	.rc-cal .ev.reg.c0 { background: #e7f5ff; color: #1864ab; } .rc-cal .ev.reg.c1 { background: #f3f0ff; color: #5f3dc4; } .rc-cal .ev.reg.c2 { background: #e6fcf5; color: #087f5b; }
+	.rc-cal .ev.reg.c3 { background: #fff0f6; color: #a61e4d; } .rc-cal .ev.reg.c4 { background: #fff9db; color: #8f5a00; } .rc-cal .ev.reg.c5 { background: #e3fafc; color: #0b7285; }
 	.rc-tl { display: grid; grid-template-columns: 160px 1fr; gap: 5px 8px; align-items: center; font-size: 12px; min-width: 640px; }
 	.rc-tl .mon { display: grid; font-weight: 700; color: #868e96; } .rc-tl .trk { position: relative; height: 16px; background: #f1f3f5; border-radius: 4px; }
 	.rc-tl .bar { position: absolute; top: 0; bottom: 0; background: #ffd8a8; border-radius: 4px; cursor: pointer; } .rc-tl .bar.open { border-right: 2px dashed #d9480f; }
@@ -580,8 +580,7 @@ function viewCal($m, list) {
 		.append($('<button type="button" class="btn btn-sm btn-outline-secondary" aria-label="이전 달">‹</button>').on('click', function() { var d = new Date(y, mo - 2, 1); calMonth = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); render(); }))
 		.append($('<b>').text(y + '년 ' + mo + '월'))
 		.append($('<button type="button" class="btn btn-sm btn-outline-secondary" aria-label="다음 달">›</button>').on('click', function() { var d = new Date(y, mo, 1); calMonth = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); render(); }))
-		.append($('<button type="button" class="btn btn-sm btn-link">이번 달</button>').on('click', function() { calMonth = null; render(); }))
-		.append('<span class="rc-cal-legend ml-auto"><span class="ev intv"><b>14:00</b> 🎤 인터뷰</span><span class="ev reg">고객사 · 사업명 · 등급(모집 등록일)</span><span class="ev-ap">👤 지원자</span></span>');
+		.append($('<button type="button" class="btn btn-sm btn-link">이번 달</button>').on('click', function() { calMonth = null; render(); }));
 	var $t = $('<table class="rc-cal">').append('<thead><tr><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th>토</th><th>일</th></tr></thead>'), $b = $('<tbody>').appendTo($t), t = today();
 	for (var w = 0; w < 6; w++) {
 		var $tr = $('<tr>');
@@ -602,7 +601,8 @@ function viewCal($m, list) {
 				x.order.forEach(function(sq) {
 					// 회사 이름만으로는 헷갈려 사업명(앞 18자)·등급을 붙인다. 마우스를 올리면 전체·기간·근무지
 					var r = recruitOf(sq), pj = String(r.PRJ_NM || ''), txt = [r.CLIENT_NM || '모집', pj.length > 18 ? pj.substring(0, 18) + '…' : pj, gradeLine(r)].filter(Boolean).join(' · ');
-					$td.append($('<span class="ev reg">').text(txt).attr('title', ['모집 등록 · ' + (r.CLIENT_NM || '') + ' ' + pj, gradeLine(r), period(r) && '투입 ' + period(r), r.WORK_AREA && '근무지 ' + r.WORK_AREA].filter(Boolean).join('\n')).on('click', function() { detail(sq); }));
+					// 모집마다 같은 색(6가지)이라 줄이 구분되고 날짜가 달라도 따라가기 쉽다
+					$td.append($('<span class="ev reg">').addClass('c' + (Number(sq) % 6)).text(txt).attr('title', ['모집 등록 · ' + (r.CLIENT_NM || '') + ' ' + pj, gradeLine(r), period(r) && '투입 ' + period(r), r.WORK_AREA && '근무지 ' + r.WORK_AREA].filter(Boolean).join('\n')).on('click', function() { detail(sq); }));
 					$td.append(apLine(sq));
 				});
 			}
