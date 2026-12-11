@@ -66,6 +66,16 @@
 		SELECT COUNT(*) FROM TB_EEP_PARTNER_M WHERE BIZ_NO = #{BIZ_NO} AND PARTNER_SQ &lt;&gt; #{PARTNER_SQ} AND USE_YN &lt;&gt; 'D'
 	</select>
 
+	<!-- 거래처 목록의 「투입 기록」 팝업: 그 거래처가 매출처·매입처인 투입 건, 최근 것부터 -->
+	<select id="selectPartnerDeploys" parameterType="hashMap" resultType="hashMap">
+		SELECT D.STAFF_SQ, S.STAFF_NM, D.EMP_TYPE_CD, D.CLIENT_NM, D.PRJ_NM, D.START_DT, D.END_DT
+			, D.SALE_PARTNER_SQ = #{PARTNER_SQ} AS SALE, D.BUY_PARTNER_SQ = #{PARTNER_SQ} AS BUY
+		FROM TB_EEP_DEPLOY_R D
+		JOIN TB_EEP_HR_STAFF_M S ON S.STAFF_SQ = D.STAFF_SQ
+		WHERE D.SALE_PARTNER_SQ = #{PARTNER_SQ} OR D.BUY_PARTNER_SQ = #{PARTNER_SQ}
+		ORDER BY D.START_DT DESC, S.STAFF_NM
+	</select>
+
 	<select id="countPartnerUse" parameterType="hashMap" resultType="int">
 		SELECT COUNT(*) FROM TB_EEP_DEPLOY_R WHERE SALE_PARTNER_SQ = #{PARTNER_SQ} OR BUY_PARTNER_SQ = #{PARTNER_SQ}
 	</select>

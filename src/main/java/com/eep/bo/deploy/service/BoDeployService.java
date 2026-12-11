@@ -504,6 +504,10 @@ public class BoDeployService {
 		}
 	}
 
+	public List<Map<String, Object>> partnerDeploys(Map<String, Object> p) {
+		return mapper.selectPartnerDeploys(p);
+	}
+
 	/** 투입 기록이 있으면 숨기기만 하고(지난 기록에 이름 유지) "HIDE", 없으면 지우고 "DELETE" */
 	public String deletePartner(Map<String, Object> p) {
 		if (mapper.countPartnerUse(p) > 0) {

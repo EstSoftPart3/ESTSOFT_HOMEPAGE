@@ -363,6 +363,11 @@ public class BoDeployController {
 		}), ups.toArray(new Upload[0]));
 	}
 
+	@RequestMapping(value = "/admin/partner/partnerDeployData.do", method = RequestMethod.POST)
+	public ModelAndView partnerDeployData(@RequestParam Map<String, Object> param) {
+		return json("list", deployService.partnerDeploys(param));
+	}
+
 	@RequestMapping(value = "/admin/partner/deletePartnerData.do", method = RequestMethod.POST)
 	public ModelAndView deletePartnerData(@RequestParam Map<String, Object> param, HttpSession session) {
 		return run(() -> {

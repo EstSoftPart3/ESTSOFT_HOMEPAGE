@@ -23,6 +23,7 @@ public interface BoDeployMapper {
 	public List<Map<String, Object>> selectPartnerList();						//파일 내용 제외
 	public Map<String, Object> selectPartnerFile(Map<String, Object> param);	//PARTNER_SQ 의 FILE_NM, FILE_TYPE, FILE_DATA
 	public int countBizNo(Map<String, Object> param);							//BIZ_NO, 자기 PARTNER_SQ 제외
+	public List<Map<String, Object>> selectPartnerDeploys(Map<String, Object> param);	//PARTNER_SQ 를 쓰는 투입 건(팝업)
 	public int countPartnerUse(Map<String, Object> param);						//PARTNER_SQ 를 쓰는 투입 건 수
 	public int insertPartner(Map<String, Object> param);
 	public int updatePartner(Map<String, Object> param);
