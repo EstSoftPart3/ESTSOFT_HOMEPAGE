@@ -376,6 +376,19 @@ public class BoFeedbackController {
 			Map<String, Object> out = new HashMap<>();
 			out.put("list", mapper.selectUpdates(new HashMap<>()));
 			out.put("canAct", canAct(loginId(session)));
+			// 화면별 트리용 메뉴(쓰는 것만, 권한과 상관없이 전체). 이름·상위·순서만 내려보낸다
+			List<Map<String, Object>> menus = new java.util.ArrayList<>();
+			for (Map<String, Object> m : systemService.menus()) {
+				if (!"Y".equals(m.get("USE_YN"))) {
+					continue;
+				}
+				Map<String, Object> o = new HashMap<>();
+				o.put("CD", m.get("MENU_CODE"));
+				o.put("NM", m.get("MENU_NM"));
+				o.put("UP", m.get("REL_CODE"));
+				menus.add(o);
+			}
+			out.put("menus", menus);
 			return out;
 		});
 	}
