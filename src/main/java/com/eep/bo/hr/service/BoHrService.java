@@ -18,6 +18,7 @@ public interface BoHrService {
 	Map<String, Object> ReadResume(byte[] pdf, String fileName);				//이력서 PDF 에서 면접자 칸 값 읽기(저장 안 함)
 	void IntvResumeSave(Object intvSq, String kind, String fileName, byte[] data);	//면접자 서류(RESUME·PORTFOLIO PDF, PROFILE DOCX)를 드라이브에 올리고 위치를 기억
 	byte[] IntvResumeFile(Object intvSq, String kind);							//면접자 서류 파일. 없으면 null
+	Map<String, Object> IntvDocText(Object intvSq, String kind);				//면접자 서류 글(text, 프로필은 미리보기 html, 이력서는 읽은 칸 cv). 없으면 빈 맵
 	void IntvNoteSave(Object intvSq, String note, String loginId);				//면접결과 기록(칩으로 고른 값 JSON)
 	List<Map<String, Object>> IntvCodeSave(String kind, String act, String name);	//면접결과 칩 예시 추가(ADD)·빼기(DEL). 바뀐 화면용 코드 전체를 돌려준다
 	boolean TraineeFromIntv(Map<String, Object> param);							//면접자를 교육생으로 등록. 이미 등록돼 있으면 false

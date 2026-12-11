@@ -41,6 +41,25 @@
 	.in-chip[aria-pressed=true] { background: #0b6e8a; border-color: #0b6e8a; color: #fff; font-weight: 700; }
 	.in-kv.editing .in-chip:not(.in-add) { border-color: #fa5252; color: #c92a2a; } .in-kv.editing .in-chip:not(.in-add)::after { content: ' ✕'; }
 	@media (max-width: 575px) { .in-kv { grid-template-columns: 1fr; } .in-kv > label { padding-top: 6px; } }
+	/* 면접자 창 탭 */
+	.ed-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 2px solid #dee2e6; margin-bottom: 12px; }
+	.ed-tab { border: 0; background: none; padding: 6px 14px; font-size: 13.5px; color: #495057; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+	.ed-tab.active { color: #0b6e8a; font-weight: 700; border-bottom-color: #0b6e8a; }
+	.ed-tab .dot { display: inline-block; font-size: 11px; margin-left: 4px; color: #198754; } .ed-tab .dot.none { color: #adb5bd; }
+	.ed-doc iframe { width: 100%; height: 70vh; border: 1px solid #dee2e6; border-radius: 4px; }
+	.ed-doc .doc-html { max-height: 70vh; overflow: auto; border: 1px solid #dee2e6; border-radius: 4px; padding: 12px 16px; font-size: 13px; }
+	.ed-doc .doc-html table { border-collapse: collapse; margin: 6px 0; width: 100%; } .ed-doc .doc-html td { border: 1px solid #ced4da; padding: 3px 6px; vertical-align: top; }
+	.ed-drop { border: 2px dashed #adb5bd; border-radius: 8px; padding: 48px 16px; text-align: center; color: #6c757d; }
+	.ed-drop.over { border-color: #28a745; background: rgba(40,167,69,.08); color: #1e7e34; }
+	.in-sec { grid-column: 1 / -1; font-size: 13px; font-weight: 700; color: #0b6e8a; border-top: 1px solid #e3edf2; padding-top: 10px; margin-top: 4px; }
+	.in-sec:first-of-type { border-top: 0; margin-top: 0; }
+	.in-auto, .in-auto .in-chip[aria-pressed=true] { box-shadow: 0 0 0 2px #8fd19e; } input.in-auto, textarea.in-auto { background: #e8f5e9; }
+	.in-same { font-size: 11px; color: #868e96; font-weight: 400; display: block; }
+	/* 기본 정보 탭 위 면접결과 요약 카드 */
+	.nc { border: 1px solid #cfe3ea; background: #f5fafc; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 12.5px; }
+	.nc-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; } .nc-head b { font-size: 13px; }
+	.nc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 2px 14px; }
+	.nc-grid span { color: #6c757d; margin-right: 4px; }
 	/* 대시보드: 전체 칸(기존) 아래에 신입·경력 단계 막대와 지원방법별 표 */
 	.dash-sec { font-size: 12px; font-weight: 700; color: #333; margin: 12px 0 6px; padding-top: 10px; border-top: 1px solid #eef2f5; }
 	.dash-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
@@ -118,22 +137,29 @@
 			<%@ include file="/WEB-INF/jsp/bo/boinclude/page_close.jspf"%>
 
 	<div class="modal fade" id="editModal" tabindex="-1" role="dialog" aria-labelledby="editTitle" aria-hidden="true">
-		<div class="modal-dialog modal-lg" role="document">
+		<div class="modal-dialog modal-xl" role="document">
 			<div class="modal-content">
 				<div class="modal-header">
 					<h5 class="modal-title" id="editTitle">면접자</h5>
-					<%-- 파일이 있으면 보기(채운 버튼), 없으면 등록(테두리 버튼). 닫기 바로 왼쪽에 붙인다 --%>
-					<div class="ml-auto d-flex align-items-center" style="gap:6px;">
-						<button type="button" class="btn btn-sm ic-doc" id="btnDocRESUME" data-kind="RESUME"></button>
-						<button type="button" class="btn btn-sm ic-doc" id="btnDocPORTFOLIO" data-kind="PORTFOLIO"></button>
-						<button type="button" class="btn btn-sm ic-doc" id="btnDocPROFILE" data-kind="PROFILE"></button>
-						<button type="button" class="btn btn-sm btn-outline-success bg-white" id="btnNote" onclick="noteDialog(editing);">📝 면접결과</button>
-						<input type="file" id="docFile" class="d-none" accept="application/pdf,.pdf" aria-label="파일 선택">
-					</div>
-					<button type="button" class="close" style="margin-left:.5rem;" data-dismiss="modal" aria-label="닫기"><span aria-hidden="true">&times;</span></button>
+					<input type="file" id="docFile" class="d-none" accept="application/pdf,.pdf" aria-label="파일 선택">
+					<button type="button" class="close" data-dismiss="modal" aria-label="닫기"><span aria-hidden="true">&times;</span></button>
 				</div>
 				<form id="editForm" onsubmit="saveEdit(); return false;">
-					<div class="modal-body"><div class="form-row" id="editFields"></div></div>
+					<%-- 탭: 기본 정보 · 면접결과 · 이력서 · 프로필 · 포트폴리오. 서류 탭은 있으면 미리보기, 없으면 끌어 놓기·올리기 칸 --%>
+					<div class="modal-body">
+						<div class="ed-tabs" id="editTabs" role="tablist" aria-label="면접자 창">
+							<button type="button" class="ed-tab active" role="tab" aria-selected="true" data-pane="info">기본 정보</button>
+							<button type="button" class="ed-tab" role="tab" aria-selected="false" data-pane="note">📝 면접결과</button>
+							<button type="button" class="ed-tab" role="tab" aria-selected="false" data-pane="RESUME">이력서</button>
+							<button type="button" class="ed-tab" role="tab" aria-selected="false" data-pane="PROFILE">프로필</button>
+							<button type="button" class="ed-tab" role="tab" aria-selected="false" data-pane="PORTFOLIO">포트폴리오</button>
+						</div>
+						<div class="ed-pane" data-pane="info"><div id="noteCard"></div><div class="form-row" id="editFields"></div></div>
+						<div class="ed-pane" data-pane="note" hidden><div id="notePane"></div></div>
+						<div class="ed-pane ed-doc" data-pane="RESUME" hidden></div>
+						<div class="ed-pane ed-doc" data-pane="PROFILE" hidden></div>
+						<div class="ed-pane ed-doc" data-pane="PORTFOLIO" hidden></div>
+					</div>
 					<div class="modal-footer">
 						<button type="button" class="btn btn-sm btn-outline-danger mr-auto" id="btnDelete" onclick="deleteEdit();">삭제</button>
 						<button type="button" class="btn btn-sm btn-outline-primary" id="btnTrainee" onclick="toTrainee();">교육생으로 등록</button>
@@ -589,7 +615,8 @@
 		$('#btnTrainee').toggle(!row.TRN_SQ && row.HIRE_CD !== 'EXP');
 		$('#btnWait').toggle(row.HIRE_CD === 'EXP' && !row.WAIT_STAFF_SQ);
 		$('#waitDone').toggle(!!row.WAIT_STAFF_SQ);
-		paintNoteBtn();
+		buildNote(row);
+		showPane('info');
 		if (!$('#editMemo').length) $('<div class="mt-2" id="editMemoBox"><div class="hr-section">메모</div><div id="editMemo"></div></div>').insertAfter('#editFields');
 		$('#editMemoBox').show();
 		hrMemoFeed($('#editMemo'), MEMO_API, row.INTV_SQ, load);
@@ -602,29 +629,61 @@
 	// [이름, 목록 YN 칸, 확장자]. 프로필은 대기자로 등록할 때 수행이력을 읽는 워드(SKILL INVENTORY 표)
 	var DOCS = { RESUME: ['이력서', 'RESUME_YN', 'pdf'], PORTFOLIO: ['포트폴리오', 'PORTFOLIO_YN', 'pdf'], PROFILE: ['프로필', 'PROFILE_YN', 'docx'] };
 
+	// 서류 탭 이름 옆 표시(✓ 있음 / 선택됨 / + 없음)와, 이미 그린 서류 칸을 지워 다음에 열 때 다시 그리게 한다
 	function paintDocs() {
 		$.each(DOCS, function(kind, d) {
 			var has = editing[d[1]] === 'Y', picked = pending[kind];
-			$('#btnDoc' + kind).toggleClass('btn-primary', has).toggleClass('btn-outline-primary bg-white', !has).attr('title', picked ? picked.name : '')
-				.html(has ? '<i class="far ' + (d[2] === 'docx' ? 'fa-file-word' : 'fa-file-pdf') + '"></i> ' + d[0] + ' 보기' : '<i class="fas fa-upload"></i> ' + d[0] + (picked ? ' 선택됨' : ' 등록'));
+			$('#editTabs [data-pane=' + kind + ']').attr('title', picked ? picked.name : '').html(esc(d[0]) + '<span class="dot' + (has || picked ? '' : ' none') + '">' + (has ? '✓' : picked ? '선택됨' : '+') + '</span>');
+			$('.ed-doc[data-pane=' + kind + ']').empty();
 		});
+		if ($('.ed-doc:visible').length) paintDocPane($('.ed-doc:visible').data('pane'));
 	}
 
-	$(document).on('click', '.ic-doc', function() {
-		var kind = $(this).data('kind');
-		if (editing[DOCS[kind][1]] === 'Y') {
-			window.open('/admin/hr/interviewResumeFile.do?INTV_SQ=' + editing.INTV_SQ + '&KIND=' + kind, '_blank', 'noopener');
+	function showPane(p) {
+		$('#editTabs .ed-tab').each(function() { var on = $(this).data('pane') === p; $(this).toggleClass('active', on).attr('aria-selected', on); });
+		$('.ed-pane').each(function() { this.hidden = $(this).data('pane') !== p; });
+		if (DOCS[p]) paintDocPane(p);
+		if (p === 'note') autoDraft();
+	}
+	$(document).on('click', '#editTabs .ed-tab', function() { showPane($(this).data('pane')); });
+
+	// 있으면 창 안 미리보기(PDF 는 그대로, 워드는 서버가 문단·표로 바꾼 것), 없으면 끌어 놓기·올리기 칸
+	function paintDocPane(kind) {
+		var $p = $('.ed-doc[data-pane=' + kind + ']'), d = DOCS[kind], url = '/admin/hr/interviewResumeFile.do?INTV_SQ=' + editing.INTV_SQ + '&KIND=' + kind;
+		if ($p.children().length) return;
+		if (editing[d[1]] !== 'Y') {
+			var picked = pending[kind];
+			$p.append($('<div class="ed-drop">').append($('<div class="mb-2">').text(picked ? '「' + picked.name + '」 선택됨 — 저장하면 드라이브에 올라가요.' : d[0] + ' ' + d[2].toUpperCase() + ' 파일을 여기에 끌어 놓거나'))
+				.append($('<button type="button" class="btn btn-sm btn-outline-primary">').html('<i class="fas fa-upload"></i> 파일 고르기').on('click', function() { pickDoc(kind); })));
 			return;
 		}
-		$('#docFile').data('kind', kind).attr('accept', DOCS[kind][2] === 'docx' ? '.docx' : 'application/pdf,.pdf').val('').click();
-	});
-	$(document).on('change', '#docFile', function() {
-		var file = this.files[0], kind = $(this).data('kind'), ext = DOCS[kind][2];
+		var $bar = $('<div class="d-flex justify-content-end mb-1" style="gap:6px;">').append($('<a class="btn btn-sm btn-link" target="_blank" rel="noopener">').attr('href', url).text(d[2] === 'docx' ? '워드 내려받기' : '새 창으로 보기'))
+			.append($('<button type="button" class="btn btn-sm btn-link">').text('다른 파일로 바꾸기').on('click', function() { pickDoc(kind); }));
+		$p.append($bar);
+		if (d[2] !== 'docx') { $p.append($('<iframe>').attr({ src: url, title: d[0] + ' 미리보기' })); return; }
+		var $h = $('<div class="doc-html">').text('불러오는 중…').appendTo($p);
+		hrPost('/admin/hr/interviewDocTextData.do', { INTV_SQ: editing.INTV_SQ, KIND: kind }, function(res) {
+			$h.html(res.result.html || '<span class="text-muted">내용이 없어요.</span>'); // 서버에서 글자를 모두 이스케이프한 html
+		}, function() { $h.text('미리보기를 불러오지 못했어요. 위 「워드 내려받기」로 열어 주세요.'); });
+	}
+
+	function pickDoc(kind) { $('#docFile').data('kind', kind).attr('accept', DOCS[kind][2] === 'docx' ? '.docx' : 'application/pdf,.pdf').val('').click(); }
+	function takeDoc(kind, file) {
+		var ext = DOCS[kind][2];
 		if (!file) return;
 		if (!new RegExp('\\.' + ext + '$', 'i').test(file.name)) { bootbox.alert('<b>' + DOCS[kind][0] + '은(는) ' + ext.toUpperCase() + ' 파일만 올릴 수 있습니다</b>'); return; }
 		// 이미 저장된 면접자는 바로 올리고, 새 면접자는 저장할 때 올린다
 		if (editing.INTV_SQ) uploadDocs(editing.INTV_SQ, [[kind, file]], editing);
 		else { pending[kind] = file; paintDocs(); }
+	}
+	$(document).on('change', '#docFile', function() { takeDoc($(this).data('kind'), this.files[0]); });
+	$(document).on('dragover', '.ed-doc', function(e) { if (hasFiles(e)) { e.preventDefault(); $(this).find('.ed-drop').addClass('over'); } });
+	$(document).on('dragleave', '.ed-doc', function() { $(this).find('.ed-drop').removeClass('over'); });
+	$(document).on('drop', '.ed-doc', function(e) {
+		if (!hasFiles(e)) return;
+		e.preventDefault();
+		$(this).find('.ed-drop').removeClass('over');
+		takeDoc($(this).data('pane'), e.originalEvent.dataTransfer.files[0]);
 	});
 
 	// file: 끌어 놓은 이력서
@@ -639,7 +698,9 @@
 		auto.forEach(function(k) { $('#editForm [name=' + k + '], #editForm [data-multi=' + k + ']').addClass('ic-auto'); });
 		toggleReferrer();
 		$('#editTitle').text('새 면접자' + (auto.length ? ' · 이력서에서 ' + auto.length + '칸 채움(초록 칸)' : ''));
-		$('#btnDelete, #btnTrainee, #btnWait, #waitDone, #editMemoBox, #btnNote').hide();
+		$('#btnDelete, #btnTrainee, #btnWait, #waitDone, #editMemoBox').hide();
+		buildNote(editing);
+		showPane('info');
 		$('#editModal').modal('show');
 	}
 
@@ -826,9 +887,15 @@
 		if (editing.INTV_SQ) data.push({ name: 'INTV_SQ', value: editing.INTV_SQ });
 		var files = $.map(pending, function(f, kind) { return [[kind, f]]; });
 		hrPost('/admin/hr/saveInterviewData.do', data, function(res) {
-			$('#editModal').modal('hide');
-			if (files.length && res.INTV_SQ) uploadDocs(res.INTV_SQ, files);
-			load();
+			var sq = res.INTV_SQ || editing.INTV_SQ;
+			function done() {
+				$('#editModal').modal('hide');
+				if (files.length && sq) uploadDocs(sq, files);
+				load();
+			}
+			// 면접결과 탭을 고쳤으면 같은 저장 버튼으로 함께 저장한다
+			if (noteDirty && sq) hrPost('/admin/hr/saveInterviewNoteData.do', { INTV_SQ: sq, INTV_NOTE: noteJson() }, done);
+			else done();
 		});
 	}
 
@@ -879,113 +946,247 @@
 		});
 	}
 
-	// ── 면접결과 기록(칩) ── 모집관리 인터뷰 기록과 같은 방식: 칩을 눌러 고르고(여러 개 항목은 여러 번), 없는 예시는 ＋ 로 추가
-	// [키, 공통코드(HR_INTV_…, 없으면 글 칸), 이름, 여러 개]. 글 칸은 면접 칸 값으로 먼저 채운다(prefill)
-	var NOTE_EXP = [['sched', 'SCHED', '일정'], ['addr', null, '거주지'], ['station', null, '가까운 역'], ['area', 'AREA', '출근 가능 지역', true], ['areaNote', null, '출근지 메모'],
-		['domain', 'DOMAIN', '업무단', true], ['work', 'WORK', '업무 형태', true], ['pos', 'POS', '포지션', true], ['hs', null, '고등학교 · 졸업'], ['univ', null, '대학교 · 졸업'],
-		['score', 'SCORE', '점수'], ['fe', 'FE', '프론트', true], ['be', 'BE', '백엔드', true], ['db', 'DB', 'DB', true], ['fw', 'FW', '프레임워크', true], ['sp', 'SP', '특수', true],
-		['grade', 'GRADE', '지원등급'], ['years', null, '연차'], ['price', null, '희망 단가'], ['pers', 'PERS', '성격', true], ['comm', 'COMM', '소통'], ['pay', null, '급여'],
-		['auto', 'AUTO', '자동지원'], ['cert', 'CERT', '정보처리기사'], ['certDt', null, '취득년월'], ['verdict', 'VERDICT', '종합']];
-	var NOTE_NEW = [['sched', 'SCHED', '입사 가능'], ['school', null, '학교 · 전공'], ['major', 'MAJOR', '전공'], ['train', 'TRAIN', '교육 이수', true], ['tech', 'TECH', '기술 이해도'],
-		['fe', 'FE', '프론트', true], ['be', 'BE', '백엔드', true], ['atti', 'ATTI', '태도', true], ['comm', 'COMM', '소통'], ['will', 'WILL', '입사 의지'], ['area', 'AREA', '근무 가능 지역', true], ['verdict', 'VERDICT', '종합']];
-	function noteCats(row) { return row.HIRE_CD === 'EXP' ? NOTE_EXP : NOTE_NEW; }
+	// ── 면접결과 탭(칩) ── 모집관리 인터뷰 기록과 같은 방식: 칩을 눌러 고르고(여러 개 항목은 여러 번), 없는 예시는 ＋ 로 추가
+	// 항목: [키, 종류, 이름, 여러 개]. 종류: 공통코드(HR_INTV_…), 배열(고정 칩, ＋ 없음), null(글 칸), 'F:칸'(기본 정보 칸 그 자체 — 중복 없이 같은 값을 보여 주고 고침)
+	var MILITARY = ['군필', '미필', '면제', '해당 없음'], MARRIED = ['미혼', '기혼'], COMMUTE = ['30분', '1시간', '1시간 30분', '2시간 이상'];
+	var NOTE_EXP = [
+		['① 기본정보', [['sched', 'SCHED', '일정'], ['ADDR', 'F:ADDR', '주소'], ['STATION', 'F:STATION', '인근역'], ['area', 'AREA', '희망 투입지역', true], ['areaNo', 'AREA', '불가 지역', true],
+			['commute', COMMUTE, '출퇴근 최대'], ['LOCAL_YN', 'F:LOCAL_YN', '지방 가능'], ['military', MILITARY, '병역'], ['married', MARRIED, '결혼'],
+			['hs', null, '고등학교 · 졸업'], ['univ', null, '대학교 · 졸업'], ['cert', 'CERT', '정보처리기사'], ['certDt', null, '취득년월'], ['auto', 'AUTO', '자동지원'], ['etc', null, '기타']]],
+		['② 인상 · 말투 · 성격', [['score', 'SCORE', '점수'], ['pers', 'PERS', '성격 · 말투', true], ['comm', 'COMM', '소통'], ['verdict', 'VERDICT', '종합']]],
+		['③ 도메인 · 스킬셋 · 프로젝트', [['domain', 'DOMAIN', '업무단', true], ['work', 'WORK', '업무 형태', true], ['pos', 'POS', '포지션', true], ['fe', 'FE', '프론트', true], ['be', 'BE', '백엔드', true],
+			['db', 'DB', 'DB', true], ['fw', 'FW', '프레임워크', true], ['sp', 'SP', '특수', true], ['grade', 'GRADE', '지원등급'], ['years', null, '연차'], ['project', null, '주요 프로젝트']]],
+		['④ 단가', [['priceMin', null, '희망 단가 최소'], ['priceMax', null, '희망 단가 최대'], ['pricePrev', null, '직전 단가'], ['pay', null, '급여']]]];
+	var NOTE_NEW = [
+		['① 기본정보', [['sched', 'SCHED', '입사 가능'], ['ADDR', 'F:ADDR', '주소'], ['STATION', 'F:STATION', '인근역'], ['area', 'AREA', '희망 근무지역', true], ['areaNo', 'AREA', '불가 지역', true],
+			['commute', COMMUTE, '출퇴근 최대'], ['LOCAL_YN', 'F:LOCAL_YN', '지방 가능'], ['military', MILITARY, '병역'], ['married', MARRIED, '결혼'],
+			['school', null, '학교 · 전공'], ['major', 'MAJOR', '전공'], ['train', 'TRAIN', '교육 이수', true], ['etc', null, '기타']]],
+		['② 인상 · 말투 · 성격', [['atti', 'ATTI', '태도', true], ['comm', 'COMM', '소통'], ['will', 'WILL', '입사 의지'], ['verdict', 'VERDICT', '종합']]],
+		['③ 도메인 · 스킬셋 · 프로젝트', [['tech', 'TECH', '기술 이해도'], ['fe', 'FE', '프론트', true], ['be', 'BE', '백엔드', true], ['project', null, '교육 · 개인 프로젝트']]],
+		['④ 단가', [['SALARY', 'F:SALARY', '계약 예정 연봉'], ['pay', null, '희망 연봉']]]];
+	// 첨부 서류 글에서 1차로 채우는 칩 항목(사실 확인용). 성격·점수·종합처럼 판단하는 항목은 채우지 않는다
+	var AUTO_KEYS = ['fe', 'be', 'db', 'fw', 'sp', 'domain', 'pos', 'grade', 'cert', 'military', 'married'];
+	var note = {}, noteAuto = {}, noteDirty = false, noteDrafted = false, noteEditCodes = false;
+
+	function noteSecs(row) { return row.HIRE_CD === 'EXP' ? NOTE_EXP : NOTE_NEW; }
+	function noteCats(row) { return [].concat.apply([], noteSecs(row).map(function(s) { return s[1]; })); }
 	function noteOf(row) { try { return JSON.parse(row.INTV_NOTE || '{}') || {}; } catch (e) { return {}; } }
-	function noteSummary(row, n) {
-		return [n.verdict && '종합 ' + n.verdict, n.score && '점수 ' + n.score, n.tech && '기술 ' + n.tech, n.grade, n.price, n.comm && '소통 ' + n.comm].filter(Boolean).join(' · ');
-	}
-	function paintNoteBtn() {
-		var n = noteOf(editing), s = noteSummary(editing, n);
-		$('#btnNote').show().toggleClass('btn-success', !$.isEmptyObject(n)).toggleClass('btn-outline-success bg-white', $.isEmptyObject(n)).attr('title', s || '면접결과를 칩으로 기록해요');
-	}
 	function nv(x) { return $.isArray(x) ? x.join(', ') : (x || ''); }
-	// 보고 문구. 경력직은 기존 메신저 양식([이름 면접결과] -일정 : …) 그대로, 신입은 같은 모양의 요약
+	function chipList(c) { return $.isArray(c[1]) ? c[1].slice() : (HR_CODES['HR_INTV_' + c[1]] || []).map(function(x) { return x.NM; }); }
+	function isField(c) { return typeof c[1] === 'string' && c[1].indexOf('F:') === 0; }
+	function formEl(name) { return $('#editForm [name=' + name + ']'); }
+	// 기본 정보 칸 값(코드면 이름)
+	function fieldText(row, c) { var name = c[1].substr(2), v = row[name] || ''; return name === 'LOCAL_YN' ? hrCodeName('HR_LOCAL', v) : v; }
+	function curRow() { var r = $.extend({}, editing); hrFormData('#editForm').forEach(function(x) { r[x.name] = x.value; }); return r; }
+	function priceText(n) { return n.price || [n.priceMin, n.priceMax].filter(Boolean).join(' ~ '); }
+
+	// 보고 문구: 탭과 같은 ①~④ 묶음 순서로 「-이름 : 값」
 	function noteReport(row, n) {
-		var L = ['[' + row.APLY_NM + ' 면접결과]', ''];
-		if (row.HIRE_CD === 'EXP') {
-			L.push('-일정 : ' + nv(n.sched), '-거주지 : ' + nv(n.addr), '-출근지 : ' + [nv(n.station), nv(n.area)].filter(Boolean).join(' > ') + (n.areaNote ? ' (' + n.areaNote + ')' : ''),
-				'-업무단 : ' + [nv(n.domain), nv(n.work), nv(n.pos)].filter(Boolean).join(' / '), '-나온고등학교, 졸업년도 : ' + nv(n.hs), '-나온대학교 ,졸업년도 : ' + nv(n.univ), '',
-				'-점수 : ' + nv(n.score), '-주요 스킬셋 : ', '    - 프론트 : ' + nv(n.fe), '    - 백엔드 : ' + nv(n.be), '    - DB : ' + nv(n.db), '    - 프레임워크 : ' + nv(n.fw), '    - 특수 : ' + nv(n.sp),
-				'    - 지원등급/연차 : ' + [nv(n.grade), nv(n.years)].filter(Boolean).join(' / ') + (n.price ? ' , ' + n.price : ''), '',
-				'- 성격 : ' + nv(n.pers), '- 소통 : ' + nv(n.comm), '- 급여 : ' + nv(n.pay), '- 자동지원여부 : ' + nv(n.auto), '- 종합 : ' + nv(n.verdict), '',
-				'- 기타 :', '1. 정보처리기사 여부 / 취득년월 : ' + [nv(n.cert), nv(n.certDt)].filter(Boolean).join(' '));
-		} else {
-			NOTE_NEW.forEach(function(c) { L.push('-' + c[2] + ' : ' + nv(n[c[0]])); });
-		}
+		var L = ['[' + row.APLY_NM + ' 면접결과]'];
+		noteSecs(row).forEach(function(s) {
+			L.push('', s[0]);
+			s[1].forEach(function(c) { L.push('-' + c[2] + ' : ' + (isField(c) ? fieldText(row, c) : nv(n[c[0]]))); });
+		});
 		if (n.memo) L.push('', '- 메모 :', n.memo);
 		return L.join('\n');
 	}
-	function noteDialog(row) {
-		var cats = noteCats(row), n = $.extend({}, noteOf(row)), editingCodes = false;
-		var pre = { addr: row.ADDR, station: row.STATION, univ: row.EDU, school: row.EDU };
-		cats.forEach(function(c) { if (c[3]) n[c[0]] = $.isArray(n[c[0]]) ? n[c[0]] : []; else if (n[c[0]] == null) n[c[0]] = c[1] ? '' : (pre[c[0]] || ''); });
-		var $k = $('<div class="in-kv">');
-		var $edit = $('<button type="button" class="btn btn-sm btn-link p-0">✎ 예시 빼기</button>').on('click', function() { editingCodes = !editingCodes; $k.toggleClass('editing', editingCodes); $(this).text(editingCodes ? '✓ 다 뺐어요' : '✎ 예시 빼기'); });
-		$k.append($('<div class="in-help">').text((row.HIRE_CD === 'EXP' ? '경력직' : '신입') + ' 면접 결과를 칩으로 골라요(다시 누르면 풀림). 없는 예시는 「＋」로 추가하면 다음부터 고를 수 있어요. ').append($edit));
-		cats.forEach(function(c) {
-			var key = c[0], $g;
-			if (!c[1]) {
-				$g = $('<input type="text" class="form-control form-control-sm" maxlength="300">').val(n[key]).on('input', function() { n[key] = $.trim(this.value); });
-			} else {
-				$g = $('<span class="d-flex flex-wrap" style="gap:4px" role="group">').attr('aria-label', c[2]);
-				var paint = function() {
-					var list = (HR_CODES['HR_INTV_' + c[1]] || []).map(function(x) { return x.NM; });
-					(c[3] ? n[key] : n[key] ? [n[key]] : []).forEach(function(x) { if (list.indexOf(x) < 0) list.push(x); }); // 목록에서 빠진 지난 값도 고른 채로
-					$g.empty();
-					list.forEach(function(x) {
-						var on = c[3] ? n[key].indexOf(x) >= 0 : n[key] === x;
-						$g.append($('<button type="button" class="in-chip">').attr('aria-pressed', on).text(x).on('click', function() {
-							if (editingCodes) return bootbox.confirm('「' + x + '」 예시를 ' + c[2] + ' 목록에서 뺄까요? 이미 남긴 기록은 그대로예요.', function(ok) {
-								if (ok) hrPost('/admin/hr/interviewCodeData.do', { KIND: c[1], ACT: 'DEL', NM: x }, function(res) { hrSetCodes(res.result); paint(); });
-							});
-							if (c[3]) { var i = n[key].indexOf(x); if (i >= 0) n[key].splice(i, 1); else n[key].push(x); } else n[key] = on ? '' : x;
-							paint();
-						}));
-					});
-					$g.append($('<button type="button" class="in-chip in-add" title="예시 추가">＋</button>').on('click', function() {
-						bootbox.prompt({ title: c[2] + ' 예시 추가', callback: function(x) {
-							x = $.trim(x || '');
-							if (x) hrPost('/admin/hr/interviewCodeData.do', { KIND: c[1], ACT: 'ADD', NM: x }, function(res) {
-								hrSetCodes(res.result);
-								if (c[3]) { if (n[key].indexOf(x) < 0) n[key].push(x); } else n[key] = x;
-								paint();
-							});
-						} });
-					}));
-				};
-				paint();
-			}
-			$k.append($('<label>').text(c[2]).append(c[3] ? $('<small class="d-block text-muted font-weight-normal">').text('여러 개') : '')).append($g);
+
+	// 예전 기록(거주지·가까운 역·출근지 메모·희망 단가 한 칸)을 지금 항목으로 옮긴다. 주소·역은 기본 정보 칸이 비었을 때만
+	function upgradeNote(n) {
+		if (n.addr && !$.trim(formEl('ADDR').val())) { formEl('ADDR').val(n.addr); noteDirty = true; }
+		if (n.station && !$.trim(formEl('STATION').val())) { formEl('STATION').val(n.station); noteDirty = true; }
+		if (n.areaNote) n.etc = [n.etc, '출근지: ' + n.areaNote].filter(Boolean).join(' / ');
+		if (n.price && !n.priceMin && !n.priceMax) n.priceMin = n.price;
+		['addr', 'station', 'areaNote', 'price'].forEach(function(k) { if (n[k] != null) { delete n[k]; noteDirty = true; } });
+		return n;
+	}
+
+	function buildNote(row) {
+		note = $.extend({}, noteOf(row));
+		noteAuto = {};
+		(note._auto || []).forEach(function(k) { noteAuto[k] = true; });
+		delete note._auto;
+		noteDirty = false; noteDrafted = false; noteEditCodes = false;
+		upgradeNote(note);
+		var cats = noteCats(row), $k = $('<div class="in-kv">');
+		var $edit = $('<button type="button" class="btn btn-sm btn-link p-0">✎ 예시 빼기</button>').on('click', function() { noteEditCodes = !noteEditCodes; $k.toggleClass('editing', noteEditCodes); $(this).text(noteEditCodes ? '✓ 다 뺐어요' : '✎ 예시 빼기'); });
+		var $draft = $('<button type="button" class="btn btn-sm btn-link p-0 ml-2">📎 첨부에서 채우기</button>').on('click', function() { draftNote(true); });
+		var $copy = $('<button type="button" class="btn btn-sm btn-outline-primary ml-auto">보고 내용 복사</button>').on('click', copyNote);
+		$k.append($('<div class="in-help d-flex align-items-center flex-wrap">').append($('<span>').text((row.HIRE_CD === 'EXP' ? '경력직' : '신입') + ' 면접 결과를 칩으로 골라요(다시 누르면 풀림). 초록 테두리는 첨부 서류에서 읽은 값이라 확인 후 고치면 확정돼요. ')).append($edit).append($draft).append($copy));
+		noteSecs(row).forEach(function(s) {
+			$k.append($('<div class="in-sec">').text(s[0]));
+			s[1].forEach(function(c) { $k.append(noteLabel(c)).append(noteInput(c)); });
 		});
-		var $memo = $('<textarea rows="3" class="form-control form-control-sm" maxlength="3000" placeholder="그 밖에 (예: 약간 말투가 딱딱함, 단가 높음)">').val(n.memo || '');
+		var $memo = $('<textarea rows="3" class="form-control form-control-sm" maxlength="3000" placeholder="그 밖에 (예: 약간 말투가 딱딱함, 단가 높음)">').val(note.memo || '')
+			.on('input', function() { note.memo = $.trim(this.value); touched('memo'); });
 		$k.append('<label>메모</label>').append($memo);
-		function collect() {
-			n.memo = $.trim($memo.val());
-			var out = {};
-			$.each(n, function(k, x) { if ($.isArray(x) ? x.length : x) out[k] = x; }); // 빈 칸은 저장하지 않는다
-			return out;
+		$('#notePane').empty().append($k);
+		paintNoteCard();
+	}
+
+	function noteLabel(c) {
+		return $('<label>').text(c[2]).append(c[3] ? $('<small class="d-block text-muted font-weight-normal">').text('여러 개') : '').append(isField(c) ? $('<span class="in-same">').text('기본 정보와 같은 칸') : '');
+	}
+
+	function touched(key) { noteDirty = true; if (noteAuto[key]) { delete noteAuto[key]; $('#notePane [data-key=' + key + ']').removeClass('in-auto'); } paintNoteCard(); }
+
+	function noteInput(c) {
+		var key = c[0];
+		if (isField(c)) {
+			var name = c[1].substr(2), $f = formEl(name);
+			if (name === 'LOCAL_YN') {
+				var $lg = chipGroup(c, function() { return (HR_CODES.HR_LOCAL || []).map(function(x) { return x.NM; }); },
+					function() { return hrCodeName('HR_LOCAL', $f.val()); },
+					function(x, on) { var cd = ((HR_CODES.HR_LOCAL || []).filter(function(o) { return o.NM === x; })[0] || {}).CD || ''; $f.val(on ? '' : cd); paintNoteCard(); });
+				$f.off('change.note').on('change.note', function() { $lg.data('paint')(); paintNoteCard(); });
+				return $lg;
+			}
+			// 같은 칸을 양쪽에서 고칠 수 있게 기본 정보 칸과 값을 주고받는다
+			var $i = $('<input type="text" class="form-control form-control-sm">').val($f.val()).on('input', function() { $f.val(this.value).trigger('change'); paintNoteCard(); });
+			$f.off('input.note change.note').on('input.note change.note', function() { if ($i.val() !== this.value) $i.val(this.value); });
+			return $i;
 		}
-		var dlg = bootbox.dialog({ title: '📝 ' + $('<div>').text(row.APLY_NM).html() + ' 면접결과 (' + (row.HIRE_CD === 'EXP' ? '경력' : '신입') + ')', message: $k, size: 'large', onEscape: true, buttons: {
-			copy: { label: '보고 내용 복사', className: 'btn-sm btn-outline-primary mr-auto', callback: function() {
-				var $t = $('<textarea aria-hidden="true" style="position:fixed;top:0;left:-9999px;">').val(noteReport(row, collect())).appendTo(dlg.find('.modal-body'));
-				$t[0].select();
-				var ok = false;
-				try { ok = document.execCommand('copy'); } catch (e) {}
-				$t.remove();
-				hrToast(ok ? '보고 내용을 복사했어요.' : '복사하지 못했어요.');
-				return false;
-			} },
-			cancel: { label: '닫기', className: 'btn-sm btn-outline-secondary' },
-			ok: { label: '기록 저장', className: 'btn-sm btn-primary', callback: function() {
-				var out = collect(), json = $.isEmptyObject(out) ? '' : JSON.stringify(out);
-				hrPost('/admin/hr/saveInterviewNoteData.do', { INTV_SQ: row.INTV_SQ, INTV_NOTE: json }, function() {
-					row.INTV_NOTE = json;
-					if (editing === row) paintNoteBtn();
-					dlg.modal('hide');
-					hrToast('면접결과를 저장했어요.');
-					load();
-				});
-				return false;
-			} } } });
+		if (!c[1]) {
+			return $('<input type="text" class="form-control form-control-sm" maxlength="300">').attr('data-key', key).toggleClass('in-auto', !!noteAuto[key]).val(note[key] || '')
+				.on('input', function() { note[key] = $.trim(this.value); touched(key); });
+		}
+		if (c[3] && !$.isArray(note[key])) note[key] = note[key] ? [note[key]] : [];
+		return chipGroup(c, function() { return chipList(c); }, function() { return note[key]; }, function(x, on) {
+			if (c[3]) { var i = note[key].indexOf(x); if (i >= 0) note[key].splice(i, 1); else note[key].push(x); } else note[key] = on ? '' : x;
+			touched(key);
+		});
+	}
+
+	// 칩 묶음. list(): 예시, cur(): 지금 값(문자 또는 배열), pick(x, 눌려 있었나)
+	function chipGroup(c, list, cur, pick) {
+		var key = c[0], code = typeof c[1] === 'string' && !isField(c) ? c[1] : null;
+		var $g = $('<span class="d-flex flex-wrap" style="gap:4px" role="group">').attr({ 'aria-label': c[2], 'data-key': key }).toggleClass('in-auto', !!noteAuto[key]);
+		function paint() {
+			var v = cur(), vs = $.isArray(v) ? v : v ? [v] : [], all = list();
+			vs.forEach(function(x) { if (all.indexOf(x) < 0) all.push(x); }); // 목록에서 빠진 지난 값도 고른 채로
+			$g.empty();
+			all.forEach(function(x) {
+				var on = vs.indexOf(x) >= 0;
+				$g.append($('<button type="button" class="in-chip">').attr('aria-pressed', on).text(x).on('click', function() {
+					if (noteEditCodes && code) return bootbox.confirm('「' + x + '」 예시를 ' + c[2] + ' 목록에서 뺄까요? 이미 남긴 기록은 그대로예요.', function(ok) {
+						if (ok) hrPost('/admin/hr/interviewCodeData.do', { KIND: code, ACT: 'DEL', NM: x }, function(res) { hrSetCodes(res.result); paint(); });
+					});
+					pick(x, on);
+					paint();
+				}));
+			});
+			if (code) $g.append($('<button type="button" class="in-chip in-add" title="예시 추가">＋</button>').on('click', function() {
+				bootbox.prompt({ title: c[2] + ' 예시 추가', callback: function(x) {
+					x = $.trim(x || '');
+					if (x) hrPost('/admin/hr/interviewCodeData.do', { KIND: code, ACT: 'ADD', NM: x }, function(res) {
+						hrSetCodes(res.result);
+						var v2 = cur();
+						if (!($.isArray(v2) ? v2.indexOf(x) >= 0 : v2 === x)) pick(x, false);
+						paint();
+					});
+				} });
+			}));
+		}
+		$g.data('paint', paint);
+		paint();
+		return $g;
+	}
+
+	function noteOut() {
+		var out = {};
+		$.each(note, function(k, x) { if ($.isArray(x) ? x.length : x) out[k] = x; }); // 빈 칸은 저장하지 않는다
+		return out;
+	}
+	function noteJson() {
+		var out = noteOut(), auto = Object.keys(noteAuto).filter(function(k) { return out[k] != null; });
+		if ($.isEmptyObject(out)) return '';
+		if (auto.length) out._auto = auto; // 아직 확인 안 한(초록) 자동 값
+		return JSON.stringify(out);
+	}
+
+	function copyNote() {
+		var $t = $('<textarea aria-hidden="true" style="position:fixed;top:0;left:-9999px;">').val(noteReport(curRow(), noteOut())).appendTo('#editModal .modal-body');
+		$t[0].select();
+		var ok = false;
+		try { ok = document.execCommand('copy'); } catch (e) {}
+		$t.remove();
+		hrToast(ok ? '보고 내용을 복사했어요.' : '복사하지 못했어요.');
+	}
+
+	// 기본 정보 탭 위 요약 카드(면접결과가 있을 때만)
+	function paintNoteCard() {
+		var n = noteOut(), r = curRow(), $c = $('#noteCard').empty();
+		if ($.isEmptyObject(n)) return;
+		var skills = [n.fe, n.be, n.db, n.fw, n.sp].map(nv).filter(Boolean).join(' / ');
+		var items = [['종합', [n.verdict, n.score && '점수 ' + n.score].filter(Boolean).join(' · ')], ['등급 · 연차', [n.grade, n.years].filter(Boolean).join(' · ')],
+			['희망 단가', priceText(n) + (n.pricePrev ? ' (직전 ' + n.pricePrev + ')' : '')], ['희망 지역', nv(n.area) + (n.areaNo && n.areaNo.length ? ' / 불가 ' + nv(n.areaNo) : '')],
+			['출퇴근 · 지방', [n.commute, hrCodeName('HR_LOCAL', r.LOCAL_YN)].filter(Boolean).join(' · ')], ['병역 · 결혼', [n.military, n.married].filter(Boolean).join(' · ')],
+			['스킬', skills || nv(n.tech && '기술 ' + n.tech)], ['업무단', [nv(n.domain), nv(n.pos)].filter(Boolean).join(' / ')],
+			['성격 · 소통', [nv(n.pers || n.atti), n.comm && '소통 ' + n.comm].filter(Boolean).join(' · ')], ['일정', n.sched]].filter(function(x) { return x[1]; });
+		var $g = $('<div class="nc-grid">');
+		items.forEach(function(x) { $g.append($('<div>').append($('<span>').text(x[0])).append(document.createTextNode(x[1]))); });
+		$c.append($('<div class="nc">').append($('<div class="nc-head">').append('<b>📝 면접결과 요약</b>')
+			.append($('<button type="button" class="btn btn-sm btn-link p-0 ml-auto">').text('면접결과 탭에서 고치기').on('click', function() { showPane('note'); }))).append($g));
+	}
+
+	// 면접결과 탭을 처음 열 때, 기록이 비어 있고 서류가 있으면 한 번 자동으로 채운다
+	function autoDraft() {
+		if (noteDrafted || !editing.INTV_SQ) return;
+		var empty = AUTO_KEYS.every(function(k) { return !nv(note[k]); });
+		if (empty) draftNote(false);
+	}
+
+	// 첨부(이력서·프로필·포트폴리오) 글에서 비어 있는 사실 항목만 채운다(초록). 고치면 확정
+	function draftNote(manual) {
+		noteDrafted = true;
+		var kinds = Object.keys(DOCS).filter(function(k) { return editing[DOCS[k][1]] === 'Y'; });
+		if (!kinds.length) { if (manual) bootbox.alert('첨부된 이력서·프로필·포트폴리오가 없어요. 서류 탭에서 먼저 올려 주세요.'); return; }
+		var texts = [], cv = {}, row = editing;
+		$.when.apply($, kinds.map(function(k) {
+			return $.post('/admin/hr/interviewDocTextData.do', { INTV_SQ: row.INTV_SQ, KIND: k }).then(function(res) {
+				if (res && res.result) { texts.push(res.result.text || ''); if (res.result.cv) cv = res.result.cv; }
+			}, function() { return $.Deferred().resolve(); });
+		})).always(function() {
+			if (editing !== row) return; // 그사이 다른 면접자를 열었으면 버린다
+			var n = fillFromText(texts.join('\n'), cv);
+			if (manual) hrToast(n ? '첨부 서류에서 ' + n + '칸을 채웠어요(초록 테두리).' : '첨부 서류에서 채울 수 있는 빈 칸이 없어요.');
+		});
+	}
+
+	function fillFromText(text, cv) {
+		var low = text.toLowerCase(), filled = 0, cats = noteCats(editing);
+		function has(word) {
+			var w = word.toLowerCase().replace(/[·\s]+/g, ' ').trim();
+			if (!w || w.length < 2 && !/[가-힣]/.test(w)) return false;
+			return w.split(' ').every(function(p) { return /^[a-z0-9.#+\/ -]+$/.test(p) ? new RegExp('(^|[^a-z0-9])' + p.replace(/[.*+?^$(){}|[\]\\\/]/g, '\\$&') + '($|[^a-z0-9])').test(low) : low.indexOf(p) >= 0; });
+		}
+		function set(key, v) { note[key] = v; noteAuto[key] = true; filled++; }
+		cats.forEach(function(c) {
+			var key = c[0];
+			if (AUTO_KEYS.indexOf(key) < 0 || nv(note[key])) return;
+			// 「교육」 업무단은 학력·교육 칸 때문에 늘 걸려서 뺀다
+			var hit = chipList(c).filter(function(x) { return x !== '없음' && x !== '해당 없음' && !(key === 'domain' && x === '교육') && has(x); });
+			if (key === 'cert' && hit.indexOf('정보처리산업기사') >= 0) hit = ['정보처리산업기사'];
+			if (key === 'military') hit = /군필|병역필|만기\s*전역|병장\s*제대/.test(text) ? ['군필'] : /미필/.test(text) ? ['미필'] : /면제/.test(text) ? ['면제'] : [];
+			if (!hit.length) return;
+			set(key, c[3] ? hit : hit[0]);
+		});
+		var years = (text.match(/(?:총\s*)?경력\s*[:：]?\s*(\d{1,2})\s*년(?:\s*(\d{1,2})\s*개월)?/) || []);
+		if (years[1] && cats.some(function(c) { return c[0] === 'years'; }) && !note.years) set('years', years[1] + '년' + (years[2] ? ' ' + years[2] + '개월' : ''));
+		var edu = cv && cv.EDU;
+		if (edu) cats.forEach(function(c) { if ((c[0] === 'univ' || c[0] === 'school') && !note[c[0]]) set(c[0], edu); });
+		if (filled) { noteDirty = true; buildNoteKeep(); }
+		return filled;
+	}
+
+	// 채운 값으로 탭을 다시 그린다(고른 값·초록 표시는 그대로)
+	function buildNoteKeep() {
+		var keep = $.extend(true, {}, note), auto = $.extend({}, noteAuto), dirty = noteDirty;
+		var saved = editing.INTV_NOTE;
+		editing.INTV_NOTE = JSON.stringify($.extend({}, keep, { _auto: Object.keys(auto) }));
+		buildNote(editing);
+		editing.INTV_NOTE = saved;
+		noteDirty = dirty; noteDrafted = true;
 	}
 
 	</script>

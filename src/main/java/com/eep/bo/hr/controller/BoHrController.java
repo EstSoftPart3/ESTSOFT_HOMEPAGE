@@ -129,6 +129,18 @@ public class BoHrController {
 		response.getOutputStream().write(pdf);
 	}
 
+	// 면접자 창 서류 탭(프로필 미리보기)·면접결과 1차 자동 작성에 쓰는 서류 글. 주소는 면접관리 권한 패턴(/admin/hr/*nterview*)에 맞춘다
+	@RequestMapping(value = "/admin/hr/interviewDocTextData.do", method = RequestMethod.POST)
+	public ModelAndView interviewDocTextData(@RequestParam("INTV_SQ") int intvSq, @RequestParam("KIND") String kind) {
+		try {
+			return json("result", BoHrService.IntvDocText(intvSq, docKind(kind)));
+		} catch (IllegalArgumentException e) {
+			return json("error", e.getMessage());
+		} catch (Exception e) {
+			return json("error", "드라이브에서 파일을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
+		}
+	}
+
 	private static String docKind(String kind) {
 		if (kind == null || kind.isEmpty()) return "RESUME";
 		if (!Arrays.asList("RESUME", "PORTFOLIO", "PROFILE").contains(kind)) throw new IllegalArgumentException("알 수 없는 서류입니다.");

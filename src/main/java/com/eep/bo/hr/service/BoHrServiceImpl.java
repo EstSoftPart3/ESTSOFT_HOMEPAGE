@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.util.HtmlUtils;
 
 import com.eep.bo.batch.service.GoogleDriveApi;
 import com.eep.bo.batch.service.ResumeParser;
@@ -146,6 +147,50 @@ public class BoHrServiceImpl implements BoHrService {
 			return hasText(id) ? batchService.resumeFile(id, null, null) : null;
 		}
 		return batchService.resumeFile((String) row.get("RESUME_FILE_ID"), (String) row.get("INTV_DT"), (String) row.get("APLY_NM"));
+	}
+
+	@Override
+	public Map<String, Object> IntvDocText(Object intvSq, String kind) {
+		byte[] b = IntvResumeFile(intvSq, kind);
+		Map<String, Object> out = new HashMap<>();
+		if (b == null) return out;
+		StringBuilder t = new StringBuilder(), h = new StringBuilder();
+		try {
+			if ("PROFILE".equals(kind)) { // 워드는 브라우저가 못 보여 주므로 문단·표만 간단한 html 로
+				try (org.apache.poi.xwpf.usermodel.XWPFDocument doc = new org.apache.poi.xwpf.usermodel.XWPFDocument(new java.io.ByteArrayInputStream(b))) {
+					for (org.apache.poi.xwpf.usermodel.IBodyElement e : doc.getBodyElements()) {
+						if (e instanceof org.apache.poi.xwpf.usermodel.XWPFParagraph) {
+							String s = ((org.apache.poi.xwpf.usermodel.XWPFParagraph) e).getText();
+							if (hasText(s)) { t.append(s).append('\n'); h.append("<p>").append(HtmlUtils.htmlEscape(s)).append("</p>"); }
+						} else if (e instanceof org.apache.poi.xwpf.usermodel.XWPFTable) {
+							h.append("<table>");
+							for (org.apache.poi.xwpf.usermodel.XWPFTableRow r : ((org.apache.poi.xwpf.usermodel.XWPFTable) e).getRows()) {
+								h.append("<tr>");
+								for (org.apache.poi.xwpf.usermodel.XWPFTableCell c : r.getTableCells()) {
+									t.append(c.getText()).append('\t');
+									h.append("<td>").append(HtmlUtils.htmlEscape(c.getText())).append("</td>");
+								}
+								t.append('\n');
+								h.append("</tr>");
+							}
+							h.append("</table>");
+						}
+					}
+				}
+				out.put("html", h.toString());
+			} else {
+				try (PDDocument doc = PDDocument.load(b)) {
+					PDFTextStripper st = new PDFTextStripper();
+					st.setSortByPosition(true);
+					t.append(st.getText(doc));
+				}
+				if ("RESUME".equals(kind)) out.put("cv", ResumeParser.parse(t.toString()));
+			}
+		} catch (Exception e) {
+			throw new IllegalArgumentException("파일 내용을 읽지 못했습니다.");
+		}
+		out.put("text", t.length() > 200000 ? t.substring(0, 200000) : t.toString());
+		return out;
 	}
 
 	private Map<String, Object> intvResume(Object intvSq) {
@@ -312,8 +357,8 @@ public class BoHrServiceImpl implements BoHrService {
 			notes.add("이력서는 읽지 못했습니다.");
 		}
 		String[][] cols = { // 직원 칸, 값, 칸 길이
-				{ "ADDR", first(n.get("addr"), i.get("ADDR"), cv.get("ADDR")), "500" },
-				{ "STATION", first(n.get("station"), i.get("STATION")), "200" },
+				{ "ADDR", first(i.get("ADDR"), n.get("addr"), cv.get("ADDR")), "500" }, // 12/11 부터 주소·역은 면접 칸 하나만 쓴다(예전 기록은 addr·station)
+				{ "STATION", first(i.get("STATION"), n.get("station")), "200" },
 				{ "WISH_LOC", join(n.get("area")), "500" },
 				{ "WORK_DOMAIN", join(n.get("domain"), n.get("work"), n.get("pos")), "500" },
 				{ "HS_NM", first(n.get("hs")), "200" },
@@ -322,7 +367,7 @@ public class BoHrServiceImpl implements BoHrService {
 				{ "SCORE", first(n.get("score")), "50" },
 				{ "GRADE_NM", first(n.get("grade")), "50" },
 				{ "REAL_CAREER", first(n.get("years")), "100" },
-				{ "WISH_PRICE", first(n.get("price")), "200" },
+				{ "WISH_PRICE", first(n.get("price"), String.join(" ~ ", Arrays.asList(first(n.get("priceMin")), first(n.get("priceMax")))).replaceAll("^ ~ | ~ $", "").trim()), "200" },
 				{ "SK_FE", join(n.get("fe")), "500" },
 				{ "SK_BE", join(n.get("be")), "500" },
 				{ "SK_DB", join(n.get("db")), "500" },
