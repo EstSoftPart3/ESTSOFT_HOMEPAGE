@@ -99,6 +99,13 @@ public class BoBatchServiceImpl implements BoBatchService {
 		for (Map<String, Object> target : targets) {
 			run("AUTO", target);
 		}
+		if (!targets.isEmpty() && !"Y".equals(BoCalendarDao.ConfMap().get(DOC_BACKFILL))) {
+			try {
+				backfillDocs(targets.get(0));
+			} catch (Exception e) {
+				log.error("지난 면접 첨부 채우기 실패: {}", InterviewCalendarParser.cleanError(e));
+			}
+		}
 	}
 
 	// 면접 10분 전에 한 번 더 돌린다. 1분마다 면접관리에서 10분 뒤 면접을 찾는다. 시간대는 코드에서 서울로 계산한다
@@ -373,6 +380,52 @@ public class BoBatchServiceImpl implements BoBatchService {
 		}
 		String note = fillFromResume(d, file, token, blanks);
 		return docs + (linked == null ? note : linked + " · " + note);
+	}
+
+	static final String DOC_BACKFILL = "INTV.DOC_BACKFILL";
+
+	/**
+	 * 한 번만(2026-12-11 사용자 요청 「이전 자료도 프로필 등 첨부」): 2021-01 부터 지난주까지 면접 캘린더 일정을 읽어 이미 들어온 면접자에
+	 * 일정 첨부 이력서·프로필·포트폴리오를 채운다(빈 것만). 끝나면 설정 INTV.DOC_BACKFILL=Y. 결과는 배치 이력에 BACKFILL 로 남긴다
+	 */
+	private void backfillDocs(Map<String, Object> target) {
+		String token = googleLink.accessToken(GoogleLinkService.COMPANY, GoogleLinkService.CALENDAR);
+		LocalDate to = InterviewCalendarParser.weekOf(LocalDate.now(InterviewCalendarParser.SEOUL))[0].minusDays(1);
+		List<Map<String, Object>> details = new ArrayList<>();
+		java.util.Set<Object> seen = new java.util.HashSet<>();
+		for (String calId : ((String) target.get("ICAL_URL")).split(",")) {
+			if (calId.trim().startsWith("http")) continue;
+			for (Map<String, Object> r : calendarApi.events(token, calId.trim(), LocalDate.of(2021, 1, 1), to)) {
+				if (r.get("ICAL_UID") == null || (r.get("ATTACH_FILE_ID") == null && r.get("PROFILE_ATTACH") == null && r.get("PORTFOLIO_ATTACH") == null)) continue;
+				Map<String, Object> q = new HashMap<>();
+				q.put("GCAL_EVT_ID", r.get("ICAL_UID"));
+				Map<String, Object> intv = BoBatchDao.IntvByGcalId(q);
+				if (intv == null || !seen.add(intv.get("INTV_SQ"))) continue;
+				Map<String, Object> d = new HashMap<>();
+				d.put("RESULT_CD", "SAME");
+				d.put("INTV_SQ", intv.get("INTV_SQ"));
+				d.put("INTV_DT", intv.get("INTV_DT"));
+				d.put("APLY_NM", intv.get("APLY_NM"));
+				d.put("EVT_TITLE", cut(InterviewCalendarParser.maskPhone((String) r.get("EVT_TITLE")), 500));
+				for (String k : new String[] { "ATTACH_FILE_ID", "PROFILE_ATTACH", "PORTFOLIO_ATTACH" }) d.put(k, r.get(k));
+				details.add(d);
+			}
+		}
+		Map<String, Object> run = new HashMap<>();
+		run.put("BATCH_CD", BATCH_CD);
+		run.put("TRIGGER_CD", "BACKFILL");
+		run.put("ICAL_NM", target.get("ICAL_NM"));
+		run.put("START_DT", LocalDateTime.now(InterviewCalendarParser.SEOUL).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+		run.put("FROM_DT", "2021-01-01");
+		run.put("TO_DT", to.toString());
+		for (String key : new String[] { "INSERT_CNT", "UPDATE_CNT", "EXCL_CNT", "SKIP_CNT" }) run.put(key, 0);
+		run.put("READ_CNT", details.size());
+		run.put("SAME_CNT", details.size());
+		fillResumes(details, target);
+		run.put("STATUS_CD", "OK");
+		BoBatchDao.LogInsert(run, details);
+		BoCalendarDao.ConfSave(DOC_BACKFILL, "Y");
+		log.warn("지난 면접 첨부 채우기 {}건", details.size());
 	}
 
 	/**
