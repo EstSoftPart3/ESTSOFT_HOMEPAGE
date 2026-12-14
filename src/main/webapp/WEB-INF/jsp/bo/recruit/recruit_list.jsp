@@ -77,6 +77,21 @@
 	.rc-cal { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11.5px; }
 	.rc-cal th { text-align: center; background: #f6f8fa; padding: 4px; } .rc-cal td { vertical-align: top; height: 82px; border: 1px solid #eef1f4; padding: 3px; }
 	.rc-cal td.out { background: #fafbfc; color: #adb5bd; } .rc-cal td.today { background: #eef9fc; }
+	/* 달력 70% + 오른쪽 모집·인터뷰 목록 30% */
+	.rc-calwrap { display: flex; gap: 12px; align-items: flex-start; } .rc-calmain { flex: 0 0 70%; min-width: 0; }
+	.rc-calside { flex: 1; min-width: 0; position: sticky; top: 8px; border: 1px solid #dfe4e8; border-radius: 10px; background: #fff; padding: 8px; }
+	.rc-sidehd { font-size: 12px; font-weight: 700; color: #495057; margin-bottom: 4px; }
+	.rc-sidelist { max-height: calc(100vh - 230px); overflow: auto; margin-top: 6px; }
+	.rc-sideitem { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid #eef1f4; border-left: 4px solid #e8590c; border-radius: 6px; padding: 5px 8px; margin-bottom: 5px; font-size: 12.5px; }
+	.rc-sideitem:hover { background: #f8fbfc; } .rc-sideitem .sub { font-size: 11.5px; color: #6b7680; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.rc-sideitem.reg { border-left-color: currentColor; } .rc-sideitem.reg > div:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.rc-sideitem.reg.c0 { color: #1864ab; } .rc-sideitem.reg.c1 { color: #5f3dc4; } .rc-sideitem.reg.c2 { color: #087f5b; } .rc-sideitem.reg.c3 { color: #a61e4d; } .rc-sideitem.reg.c4 { color: #8f5a00; } .rc-sideitem.reg.c5 { color: #0b7285; }
+	.rc-day-no { border: 0; background: none; padding: 0 5px; border-radius: 10px; font: inherit; color: inherit; min-width: 22px; } .rc-day-no:hover { background: #dbe4ea; }
+	.rc-cal td.pick { box-shadow: inset 0 0 0 2px #0b6e8a; } .rc-cal td.pick .rc-day-no { background: #0b6e8a; color: #fff; }
+	.rc-cal.m-week td { height: 420px; } .rc-cal.m-day td { height: 420px; font-size: 13px; } .rc-cal.m-day .ev { padding: 2px 8px; margin-top: 4px; }
+	.rc-cal.m-week .ev, .rc-cal.m-day .ev, .rc-cal.m-week .ev-ap, .rc-cal.m-day .ev-ap { white-space: normal; }
+	.rc-cal.m-week .rc-day-no:empty, .rc-cal.m-day .rc-day-no:empty { display: none; }
+	@media (max-width: 991px) { .rc-calwrap { flex-direction: column; } .rc-calmain { flex-basis: auto; width: 100%; } .rc-calside { position: static; width: 100%; } }
 	.rc-cal .ev { display: block; border-radius: 4px; padding: 0 4px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 	.rc-cal .ev.intv, .rc-cal-legend .ev.intv { background: #fff; color: #c2410c; border: 1px solid #ffc9a8; border-left: 4px solid #e8590c; border-radius: 3px; }
 	.rc-cal .ev.intv b, .rc-cal-legend .ev.intv b { font-weight: 800; } .rc-cal .ev.intv small { color: #868e96; }
@@ -225,7 +240,8 @@ var FIELDS = [['CLIENT_NM', '고객사'], ['PRJ_NM', '사업명'], ['GRADE_TXT',
 	['PERIOD_TXT', '기간 원문'], ['WORK_AREA', '근무지'], ['PRICE_TXT', '단가 🔒'], ['SKILLS', '요구 기술', '쉼표로'], ['PREFER', '우대'], ['SALE_PARTNER_SQ', '매출처', '', 'partner'], ['MGR_NM', '담당'], ['CLOSE_DT', '지원 마감', '', 'date'], ['MEMO', '메모', '', 'textarea']];
 // 상세 칸 묶음: 이 칸 앞에 섹션 제목을 넣는다
 var SECTION_AT = { CLIENT_NM: '사업 정보', START_DT: '기간·근무지', PRICE_TXT: '조건', SALE_PARTNER_SQ: '거래처·마감' };
-var calMonth = null;
+// 달력 기준 날짜(없으면 오늘), 보기(월·주·일, 기억), 오른쪽 목록에서 고른 날짜, 오른쪽 탭
+var calDay = null, calMode = localStorage.getItem('rc:calMode') || 'month', calPick = null, calSide = 'intv';
 var CUR_SQ = null, PP_SORT = 'rel'; // 대기자 패널이 붙은 모집(관련도 기준), 정렬
 
 function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
@@ -564,9 +580,17 @@ function viewBoard($m, list) {
 	$m.append($('<div class="rc-note mb-2">').text('모집 카드를 옆 칸으로 끌면 상태가 바뀌어요. 지원자는 카드를 눌러 상세 팝업 오른쪽 대기자에서 추가해요.')).append($('<div class="rc-board-wrap" style="overflow:auto">').append($g));
 }
 // 달력: 인터뷰·모집 등록일
+function ymdOf(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 function viewCal($m, list) {
-	var base = calMonth || today().substring(0, 7), y = +base.substring(0, 4), mo = +base.substring(5, 7);
-	var first = new Date(y, mo - 1, 1), start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
+	var base = calDay || today(), y = +base.substring(0, 4), mo = +base.substring(5, 7), bd = new Date(y, mo - 1, +base.substring(8, 10));
+	var WD = ['일', '월', '화', '수', '목', '금', '토'];
+	// 보이는 기간 [from, to] 과 달력 첫 칸(월요일)
+	var first = calMode === 'month' ? new Date(y, mo - 1, 1) : bd, start = new Date(first);
+	if (calMode !== 'day') start.setDate(start.getDate() - ((first.getDay() + 6) % 7));
+	var from, to;
+	if (calMode === 'month') { from = ymdOf(new Date(y, mo - 1, 1)); to = ymdOf(new Date(y, mo, 0)); }
+	else { from = ymdOf(start); var e = new Date(start); e.setDate(e.getDate() + (calMode === 'week' ? 6 : 0)); to = ymdOf(e); }
+	if (calPick && (calPick < from || calPick > to)) calPick = null;
 	// 날짜마다 인터뷰(시간순, 위)와 모집(등록일에만 고객사 이름. 마감·투입 시작은 「즉시」가 1일로 들어가 몰려 보여 뺌)
 	var ev = {};
 	function day(d) { d = d.substring(0, 10); return ev[d] = ev[d] || { intv: [], order: [] }; }
@@ -581,21 +605,41 @@ function viewCal($m, list) {
 		if (r.REG_D) day(r.REG_D).order.push(r.RECRUIT_SQ);
 		appsOf(r.RECRUIT_SQ).forEach(function(a) { if (a.INTV_DT) day(a.INTV_DT).intv.push({ a: a, r: r }); }); // 탈락한 인터뷰도 「탈락」으로 남긴다
 	});
+	// ‹ › 는 보기 단위만큼 이동
+	function move(n) { var d = new Date(bd); if (calMode === 'month') { d = new Date(y, mo - 1 + n, 1); } else d.setDate(d.getDate() + n * (calMode === 'week' ? 7 : 1)); calDay = ymdOf(d); calPick = null; render(); }
+	var title = calMode === 'month' ? y + '년 ' + mo + '월' : calMode === 'week' ? from.substring(5).replace('-', '/') + ' ~ ' + to.substring(5).replace('-', '/') : y + '년 ' + mo + '월 ' + bd.getDate() + '일 (' + WD[bd.getDay()] + ')';
+	var $modes = $('<div class="btn-group btn-group-sm ml-auto" role="group" aria-label="달력 보기">');
+	[['month', '월'], ['week', '주'], ['day', '일']].forEach(function(x) {
+		$modes.append($('<button type="button" class="btn">').addClass(calMode === x[0] ? 'btn-primary' : 'btn-outline-secondary').attr('aria-pressed', calMode === x[0]).text(x[1]).on('click', function() {
+			calMode = x[0]; localStorage.setItem('rc:calMode', calMode);
+			if (calPick) calDay = calPick; // 고른 날짜가 있으면 그 날짜 기준으로
+			render();
+		}));
+	});
+	var unit = { month: '달', week: '주', day: '날' }[calMode];
 	var $nav = $('<div class="d-flex align-items-center mb-2" style="gap:6px">')
-		.append($('<button type="button" class="btn btn-sm btn-outline-secondary" aria-label="이전 달">‹</button>').on('click', function() { var d = new Date(y, mo - 2, 1); calMonth = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); render(); }))
-		.append($('<b>').text(y + '년 ' + mo + '월'))
-		.append($('<button type="button" class="btn btn-sm btn-outline-secondary" aria-label="다음 달">›</button>').on('click', function() { var d = new Date(y, mo, 1); calMonth = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); render(); }))
-		.append($('<button type="button" class="btn btn-sm btn-link">이번 달</button>').on('click', function() { calMonth = null; render(); }));
-	var $t = $('<table class="rc-cal">').append('<thead><tr><th>월</th><th>화</th><th>수</th><th>목</th><th>금</th><th>토</th><th>일</th></tr></thead>'), $b = $('<tbody>').appendTo($t), t = today();
-	for (var w = 0; w < 6; w++) {
+		.append($('<button type="button" class="btn btn-sm btn-outline-secondary">‹</button>').attr('aria-label', '이전 ' + unit).on('click', function() { move(-1); }))
+		.append($('<b>').text(title))
+		.append($('<button type="button" class="btn btn-sm btn-outline-secondary">›</button>').attr('aria-label', '다음 ' + unit).on('click', function() { move(1); }))
+		.append($('<button type="button" class="btn btn-sm btn-link">').text(calMode === 'month' ? '이번 달' : calMode === 'week' ? '이번 주' : '오늘').on('click', function() { calDay = null; calPick = null; render(); }))
+		.append($modes);
+	var cols = calMode === 'day' ? 1 : 7, rows = calMode === 'month' ? 6 : 1;
+	var $hr = $('<tr>');
+	for (var h = 0; h < cols; h++) { var hd = new Date(start); hd.setDate(start.getDate() + h); $hr.append($('<th>').text(calMode === 'month' ? WD[hd.getDay()] : (hd.getMonth() + 1) + '/' + hd.getDate() + ' (' + WD[hd.getDay()] + ')')); }
+	var $t = $('<table class="rc-cal">').addClass('m-' + calMode).append($('<thead>').append($hr)), $b = $('<tbody>').appendTo($t), t = today();
+	for (var w = 0; w < rows; w++) {
 		var $tr = $('<tr>');
-		for (var i = 0; i < 7; i++) {
+		for (var i = 0; i < cols; i++) {
 			var d = new Date(start); d.setDate(start.getDate() + w * 7 + i);
-			var key = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+			var key = ymdOf(d);
 			var label = (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
-			var $td = $('<td>').toggleClass('out', d.getMonth() !== mo - 1).toggleClass('today', key === t).attr('title', label + ' · 빈 곳을 누르면 이 날짜로 모집 등록')
-				.append($('<div>').text(d.getDate()).append($('<button type="button" class="rc-day-add">+</button>').attr('aria-label', label + ' 모집 등록')));
-			(function(key) { $td.on('click', function(e) { if (!$(e.target).closest('.ev, .ev-ap').length) pasteDialog(key); }); })(key);
+			// 날짜 숫자를 누르면 오른쪽 목록이 그날로 좁혀지고(다시 누르면 풀림), 빈 곳은 지금처럼 그 날짜로 모집 등록
+			var $td = $('<td>').toggleClass('out', calMode === 'month' && d.getMonth() !== mo - 1).toggleClass('today', key === t).toggleClass('pick', key === calPick).attr('title', label + ' · 날짜를 누르면 오른쪽 목록을 그날로 · 빈 곳을 누르면 이 날짜로 모집 등록')
+				.append($('<div>').append($('<button type="button" class="rc-day-no">').text(calMode === 'month' ? d.getDate() : '').attr('aria-label', label + ' 목록 보기').attr('aria-pressed', key === calPick)).append($('<button type="button" class="rc-day-add">+</button>').attr('aria-label', label + ' 모집 등록')));
+			(function(key) { $td.on('click', function(e) {
+				if ($(e.target).closest('.rc-day-no').length) { calPick = calPick === key ? null : key; return render(); }
+				if (!$(e.target).closest('.ev, .ev-ap').length) pasteDialog(key);
+			}); })(key);
 			var x = ev[key];
 			if (x) {
 				x.intv.sort(function(p, q) { return p.a.INTV_DT.localeCompare(q.a.INTV_DT); }).forEach(function(v) {
@@ -614,9 +658,43 @@ function viewCal($m, list) {
 			$tr.append($td);
 		}
 		$b.append($tr);
-		if (d.getMonth() !== mo - 1 && w >= 4) break;
+		if (calMode === 'month' && d.getMonth() !== mo - 1 && w >= 4) break;
 	}
-	$m.append($nav).append($t);
+	$m.append($('<div class="rc-calwrap">').append($('<div class="rc-calmain">').append($nav).append($t)).append(calSideList(ev, calPick ? [calPick, calPick] : [from, to])));
+}
+// 달력 오른쪽: 보이는 기간(또는 고른 날짜)의 모집·인터뷰를 탭으로 따로
+function calSideList(ev, rg) {
+	var days = Object.keys(ev).filter(function(k) { return k >= rg[0] && k <= rg[1]; }).sort(), ints = [], regs = [];
+	days.forEach(function(k) {
+		ev[k].intv.slice().sort(function(p, q) { return p.a.INTV_DT.localeCompare(q.a.INTV_DT); }).forEach(function(v) { ints.push(v); });
+		ev[k].order.forEach(function(sq) { regs.push({ d: k, sq: sq }); });
+	});
+	var $p = $('<aside class="rc-calside">'), $tabs = $('<div class="rc-ntabs" role="tablist">'), $list = $('<div class="rc-sidelist">');
+	$p.append($('<div class="rc-sidehd">').text(rg[0] === rg[1] ? md(rg[0]) + ' 하루' : md(rg[0]) + ' ~ ' + md(rg[1])).append(calPick ? $('<button type="button" class="btn btn-sm btn-link p-0 ml-2">날짜 풀기</button>').on('click', function() { calPick = null; render(); }) : ''));
+	[['intv', '인터뷰', ints.length], ['reg', '모집', regs.length]].forEach(function(x) {
+		$tabs.append($('<button type="button" role="tab">').attr('aria-selected', calSide === x[0]).append($('<span>').text(x[1])).append($('<b class="rc-ncnt">').text(x[2] || '')).on('click', function() { calSide = x[0]; render(); }));
+	});
+	$p.append($tabs).append($list);
+	if (calSide === 'intv') {
+		if (!ints.length) $list.append('<div class="rc-note p-2">이 기간에 인터뷰가 없어요.</div>');
+		ints.forEach(function(v) {
+			var is = intvState(v.a), sum = noteSummary(noteOf(v.a));
+			$list.append($('<button type="button" class="rc-sideitem intv">').on('click', function() { noteDialog(v.a); })
+				.append($('<div>').append($('<b>').text(md(v.a.INTV_DT) + ' ' + v.a.INTV_DT.substring(11, 16))).append(' 🎤 ' ).append($('<b>').text(v.a.STAFF_NM)).append(' ').append($('<i class="ist">').addClass(is[0]).text(is[1])).append(v.a.LINK_SUBMIT_DT ? $('<b class="rc-selfev">').text(' 📝 제출' + (selfNew(v.a) ? ' ●' : '')) : ''))
+				.append($('<div class="sub">').text([v.r.CLIENT_NM, v.r.PRJ_NM, v.a.INTV_PLACE].filter(Boolean).join(' · ')))
+				.append(sum ? $('<div class="sub">').text('📝 ' + sum) : ''));
+		});
+	} else {
+		if (!regs.length) $list.append('<div class="rc-note p-2">이 기간에 등록된 모집이 없어요.</div>');
+		regs.forEach(function(x) {
+			var r = recruitOf(x.sq) || {}, ap = appsOf(x.sq).filter(function(a) { return a.STEP_CD !== 'DROP'; });
+			$list.append($('<button type="button" class="rc-sideitem reg">').addClass('c' + (Number(x.sq) % 6)).on('click', function() { detail(x.sq); })
+				.append($('<div>').append($('<b>').text(r.CLIENT_NM || '모집')).append(' · ' + (r.PRJ_NM || '')))
+				.append($('<div class="sub">').text(['등록 ' + md(x.d), gradeLine(r), period(r) && '투입 ' + period(r), r.WORK_AREA].filter(Boolean).join(' · ')))
+				.append(ap.length ? $('<div class="sub">').text('👤 ' + ap.map(function(a) { return a.STAFF_NM + ' ' + STEP_NM[a.STEP_CD]; }).join(' · ')) : ''));
+		});
+	}
+	return $p;
 }
 // 인터뷰 상태 [클래스, 이름]: 탈락 / 통과(투입대기·확정) / 예정(앞으로) / 결과 대기(지났는데 인터뷰확정 그대로)
 function intvState(a) {
