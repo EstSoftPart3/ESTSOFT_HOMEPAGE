@@ -49,7 +49,7 @@ public final class RecruitCalParser {
 	 * 묶음은 이름이 든 「인터뷰정보·인터뷰 안내·면접안내」 줄부터 다음 「----」·「[… 보고]」 앞까지. 묶음이 없으면 설명 전체에서 「장소 :」와 전화번호 줄만 본다(안내는 비움).
 	 */
 	public static Map<String, String> intvInfo(String desc, String name) {
-		String[] lines = RecruitParser.stripHtml(s(desc)).split("\\r?\\n");
+		String[] lines = RecruitParser.stripHtml(s(desc)).replace((char) 0xA0, ' ').split("\\r?\\n"); // 붙여 넣은 글의 nbsp
 		int head = -1;
 		for (int i = 0; i < lines.length; i++) if (INFO_HEAD.matcher(lines[i]).find() && !lines[i].contains("보고") && (head < 0 || lines[i].contains(s(name)) || !lines[head].contains(s(name)))) head = i;
 		if (head >= 0 && !lines[head].contains(s(name))) for (int i = 0; i < lines.length; i++) if (INFO_HEAD.matcher(lines[i]).find() && lines[i].contains(s(name))) { head = i; break; }

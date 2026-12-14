@@ -59,6 +59,8 @@ public class RecruitCalParserCheck {
 		eq(in.get("MGR_NM"), "박예시 이사");
 		eq(in.get("MGR_TEL"), "010-4444-5555");
 		eq(in.get("GUIDE"), "");
+		in = RecruitCalParser.intvInfo("홍길동 인터뷰정보\n국회대로70길 19 예시빌딩 801호\n박예시 과장 010-6666-7777", "홍길동"); // 붙여 넣은 nbsp
+		eq(in.get("MGR_NM"), "박예시 과장");
 
 		System.out.println(fail == 0 ? "RecruitCalParserCheck OK" : "RecruitCalParserCheck FAIL " + fail);
 		if (fail > 0) System.exit(1);

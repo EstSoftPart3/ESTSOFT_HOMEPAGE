@@ -642,9 +642,12 @@ public class RecruitService {
 
 	/** 캘린더 설명에서 읽은 장소·인터뷰 담당자·안내로 빈 칸만 채운다(사람이 넣은 값은 그대로) */
 	private void fillIntvInfo(Object applySq, String place, Map<String, String> info) {
-		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET INTV_PLACE = IF(IFNULL(INTV_PLACE, '') = '', ?, INTV_PLACE), INTV_MGR_NM = IF(IFNULL(INTV_MGR_NM, '') = '' AND IFNULL(INTV_MGR_TEL, '') = '', ?, INTV_MGR_NM),"
-				+ " INTV_MGR_TEL = IF(IFNULL(INTV_MGR_NM, '') = '' AND IFNULL(INTV_MGR_TEL, '') = '', ?, INTV_MGR_TEL), INTV_GUIDE = IF(IFNULL(INTV_GUIDE, '') = '', ?, INTV_GUIDE) WHERE APPLY_SQ = ?",
-				nz(place), nz(info.get("MGR_NM")), nz(info.get("MGR_TEL")), nz(info.get("GUIDE")), applySq);
+		// MariaDB 는 SET 을 왼쪽부터 바꾸므로 연락처를 이름보다 먼저(이름이 비었거나 읽은 이름과 같을 때만)
+		String nm = nz(info.get("MGR_NM"));
+		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET INTV_PLACE = IF(IFNULL(INTV_PLACE, '') = '', ?, INTV_PLACE),"
+				+ " INTV_MGR_TEL = IF(IFNULL(INTV_MGR_TEL, '') = '' AND (IFNULL(INTV_MGR_NM, '') = '' OR INTV_MGR_NM = ?), ?, INTV_MGR_TEL),"
+				+ " INTV_MGR_NM = IF(IFNULL(INTV_MGR_NM, '') = '', ?, INTV_MGR_NM), INTV_GUIDE = IF(IFNULL(INTV_GUIDE, '') = '', ?, INTV_GUIDE) WHERE APPLY_SQ = ?",
+				nz(place), nm, nz(info.get("MGR_TEL")), nm, nz(info.get("GUIDE")), applySq);
 	}
 
 	private static String nz(String v) { return v == null || v.trim().isEmpty() ? null : v.trim(); }
