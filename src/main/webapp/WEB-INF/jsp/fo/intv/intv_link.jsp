@@ -102,6 +102,7 @@
 		kv('장소', d.INTV_PLACE ? $('<span>').text(d.INTV_PLACE + ' ').append($('<a target="_blank" rel="noopener">').attr('href', 'https://map.naver.com/p/search/' + encodeURIComponent(d.INTV_PLACE)).text('지도')) : '-');
 		kv('인터뷰 담당자', (d.INTV_MGR_NM || mgrTel) ? $('<span>').text([d.INTV_MGR_NM, mgrTel].filter(Boolean).join(' ') + ' ').append(mgrTel ? $('<a>').attr('href', 'tel:' + mgrTel.replace(/[^0-9+]/g, '')).text('📞 전화') : '') : '');
 		kv('준비', '제출한 수행이력 프로필을 미리 확인해 주세요.');
+		kv('안내', d.INTV_GUIDE ? $('<span style="white-space:pre-line">').text(d.INTV_GUIDE) : '');
 		$info.append($kv);
 		// 진행 체크(누르는 순간 저장 → 담당자 화면에 바로 보임)
 		var STEPS = [['read', '인터뷰 내용 확인했어요'], ['attend', '참석해요 (1시간 전)'], ['arrive', '장소에 도착했어요'], ['start', '곧 시작해요'], ['end', '인터뷰 끝났어요 → 기록 쓰기']];

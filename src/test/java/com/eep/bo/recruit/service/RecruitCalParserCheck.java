@@ -45,6 +45,21 @@ public class RecruitCalParserCheck {
 		// 보고가 없는 안내만 있는 일정
 		eq(RecruitCalParser.report("정서영님 인터뷰정보\n11/24 화요일 오후 2시20분\n가산", Arrays.asList("편안함")), null);
 
+		// 인터뷰정보 묶음 → 장소·인터뷰 담당자·안내(보고 앞에서 끝, 이름이 든 묶음을 고름)
+		Map<String, String> in = RecruitCalParser.intvInfo("예시은행\n근무지 : 여의도\n\n홍길동님 예시은행 인터뷰정보\n\n12/11 금요일 오후 1시30분\n서울 영등포구 예시대로 1 예시빌딩 1층\n김예시이사 010-0000-1111 \n예시회사로 하시면 됩니다.\n----\n[홍길동 인터뷰 보고]\n1. 인터뷰 분위기 : 편안", "홍길동");
+		eq(in.get("PLACE"), "서울 영등포구 예시대로 1 예시빌딩 1층");
+		eq(in.get("MGR_NM"), "김예시이사");
+		eq(in.get("MGR_TEL"), "010-0000-1111");
+		eq(in.get("GUIDE"), "예시회사로 하시면 됩니다.");
+		in = RecruitCalParser.intvInfo("x\n김철수님 인터뷰정보\n일시 : 12월 14일 오후 3시\n장소 : 서울 서대문구 예시로 60 1층\n담당 : 박예시부장님께(010-2222-3333) 연락부탁드립니다.\n\n홍길동님 인터뷰정보\n일시 : 12월 14일 오후 4시\n장소 : 서울 서대문구 예시로 60 2층에서 전화\n담당 : 박예시부장님께(010-2222-3333) 연락부탁드립니다.", "홍길동");
+		eq(in.get("PLACE"), "서울 서대문구 예시로 60 2층");
+		eq(in.get("MGR_NM"), "박예시부장");
+		eq(in.get("GUIDE"), "도착하면 전화해 주세요.");
+		in = RecruitCalParser.intvInfo("오후 1시 인터뷰 예정입니다.\n\n박예시 이사님\n010 4444 5555\n\n다이렉트임", "홍길동"); // 묶음이 없으면 담당자만, 안내는 비움
+		eq(in.get("MGR_NM"), "박예시 이사");
+		eq(in.get("MGR_TEL"), "010-4444-5555");
+		eq(in.get("GUIDE"), "");
+
 		System.out.println(fail == 0 ? "RecruitCalParserCheck OK" : "RecruitCalParserCheck FAIL " + fail);
 		if (fail > 0) System.exit(1);
 	}

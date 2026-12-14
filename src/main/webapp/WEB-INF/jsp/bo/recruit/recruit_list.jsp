@@ -1383,13 +1383,15 @@ function intvForm(a) {
 	$.each(WAY, function(k, v) { $w.append($('<button type="button" class="rc-wayb">').attr('aria-pressed', k === way).text(v).on('click', function() { way = k; $w.find('button').attr('aria-pressed', false); $(this).attr('aria-pressed', true); })); });
 	var $p = $('<input class="form-control form-control-sm" id="ivP" maxlength="300">').val(a.INTV_PLACE || r.WORK_AREA || '');
 	var $mn = $('<input class="form-control form-control-sm" id="ivMn" maxlength="100" placeholder="이름">').val(a.INTV_MGR_NM || ''), $mt = $('<input class="form-control form-control-sm" id="ivMt" maxlength="50" placeholder="연락처" inputmode="tel" aria-label="인터뷰 담당자 연락처">').val(a.INTV_MGR_TEL || '');
+	var $g = $('<textarea class="form-control form-control-sm" id="ivG" rows="2" maxlength="500" placeholder="당사자에게 보일 안내 (예: 소속은 ○○로 하시면 됩니다)">').val(a.INTV_GUIDE || '');
 	var $k = $('<div class="rc-kv">').append('<label for="ivD">일시</label>').append($('<div class="d-flex align-items-center" style="gap:4px">').append($d).append($s).append('~').append($e))
 		.append('<label>방식</label>').append($w).append('<label for="ivP">장소</label>').append($p)
 		.append('<label for="ivMn">인터뷰 담당자</label>').append($('<div class="d-flex" style="gap:4px">').append($mn).append($mt))
-		.append('<label>알림</label>').append('<span class="small">✉ 저장하면 본인 회사 메일로 자동 발송 · 바꾸거나 취소해도 다시 보내요(담당자만 바꾸면 안 보냄)</span>');
+		.append('<label for="ivG">안내</label>').append($g)
+		.append('<label>알림</label>').append('<span class="small">✉ 저장하면 본인 회사 메일로 자동 발송 · 바꾸거나 취소해도 다시 보내요(인터뷰 담당자·안내만 바꾸면 안 보냄)</span>');
 	return { $k: $k, save: function(done) {
 		if (!$d.val() || !$s.val()) return bootbox.alert('날짜와 시작 시각을 넣어 주세요.');
-		var sent = { APPLY_SQ: a.APPLY_SQ, INTV_DT: $d.val() + ' ' + $s.val(), INTV_END_DT: $e.val() ? $d.val() + ' ' + $e.val() : '', INTV_WAY: way, INTV_PLACE: $p.val(), INTV_MGR_NM: $mn.val(), INTV_MGR_TEL: $mt.val() };
+		var sent = { APPLY_SQ: a.APPLY_SQ, INTV_DT: $d.val() + ' ' + $s.val(), INTV_END_DT: $e.val() ? $d.val() + ' ' + $e.val() : '', INTV_WAY: way, INTV_PLACE: $p.val(), INTV_MGR_NM: $mn.val(), INTV_MGR_TEL: $mt.val(), INTV_GUIDE: $g.val() };
 		hrPost('/admin/recruit/interviewData.do', sent, function(res) {
 			// 끝 시각을 비우면 서버가 1시간 뒤로 잡는다
 			if (!sent.INTV_END_DT) { var h = +$s.val().substring(0, 2) + 1; sent.INTV_END_DT = $d.val() + ' ' + (h > 23 ? '23:59' : ('0' + h).slice(-2) + $s.val().substring(2)); }
