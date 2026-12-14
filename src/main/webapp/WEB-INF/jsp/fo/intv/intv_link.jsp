@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>인터뷰 기록</title>
+<title>인터뷰 안내</title>
 <style>
 	* { box-sizing: border-box; }
 	body { margin: 0; background: #f5f7f9; color: #1f2933; font: 15px/1.5 "Pretendard", "Malgun Gothic", -apple-system, sans-serif; }
@@ -36,6 +36,24 @@
 	.tabs .cnt { margin-left: 3px; font-size: 12px; } .tabs .cnt:empty { display: none; }
 	.next { display: block; width: 100%; margin-top: 12px; border: 1px dashed #0b6e8a; background: #fff; color: #0b6e8a; border-radius: 10px; padding: 10px; font-size: 15px; font-weight: 800; }
 	.err { color: #c92a2a; font-size: 13px; text-align: center; margin-top: 6px; }
+	details.grp > summary { cursor: pointer; list-style: none; } details.grp > summary::-webkit-details-marker { display: none; }
+	details.grp > summary::after { content: ' ▾'; color: #adb5bd; } details.grp[open] > summary::after { content: ' ▴'; }
+	.kv { display: grid; grid-template-columns: 56px 1fr; gap: 4px 8px; font-size: 14px; } .kv b { color: #6b7680; font-weight: 600; } .kv a { color: #0b6e8a; font-weight: 700; }
+	.sub { font-size: 12.5px; color: #868e96; margin-bottom: 4px; }
+	.ck { display: flex; width: 100%; align-items: center; gap: 10px; padding: 10px 4px; border: 0; border-bottom: 1px dashed #dfe4e8; background: none; font: inherit; font-size: 15px; text-align: left; color: #1f2933; }
+	.ck .c { width: 26px; height: 26px; border: 2px solid #adb5bd; border-radius: 7px; flex: none; text-align: center; line-height: 22px; font-weight: 900; color: #fff; }
+	.ck.on .c { background: #0b6e8a; border-color: #0b6e8a; } .ck.next { font-weight: 800; color: #0b6e8a; } .ck.next .c { border-color: #0b6e8a; }
+	.ck .tm { margin-left: auto; color: #868e96; font-size: 12.5px; font-weight: 400; }
+	.acts { display: flex; gap: 6px; margin-top: 10px; } .acts .late { flex: 1; border: 1px solid #ffc9c9; background: #fff5f5; color: #c92a2a; border-radius: 10px; padding: 9px; font-size: 14px; font-weight: 700; }
+	.warn { margin-top: 8px; background: #fff5f5; border: 1px solid #ffc9c9; color: #c92a2a; border-radius: 8px; padding: 6px 10px; font-size: 13.5px; font-weight: 700; }
+	.warn .undo { border: 0; background: none; color: #868e96; text-decoration: underline; font-size: 12.5px; }
+	.lockmsg { margin-top: 10px; text-align: center; color: #6b7680; background: #fff; border: 1px dashed #ced4da; border-radius: 12px; padding: 22px 10px; font-size: 14px; }
+	.ov { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+	.sheet { background: #fff; width: 100%; max-width: 640px; border-radius: 16px 16px 0 0; padding: 18px 16px 22px; } .sheet h2 { margin: 0 0 4px; font-size: 18px; } .sheet p { margin: 0 0 8px; }
+	.sheet .who { font-size: 16px; font-weight: 800; margin-bottom: 8px; }
+	.calls { display: flex; gap: 8px; margin-top: 8px; } .calls > * { flex: 1; text-align: center; border-radius: 10px; padding: 11px; font-size: 15px; font-weight: 800; text-decoration: none; border: 1px solid #0b6e8a; color: #0b6e8a; background: #eef9fc; }
+	.calls .ok { background: #c92a2a; border-color: #c92a2a; color: #fff; } .calls .no { background: #fff; border-color: #ced4da; color: #495057; }
+	.why { width: 100%; border: 1px solid #ced4da; border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 15px; }
 </style>
 </head>
 <body>
@@ -60,14 +78,86 @@
 			ok(res.result);
 		}).fail(function() { msg('⚠️', '연결하지 못했어요', '잠시 뒤 다시 열어 주세요.'); });
 	}
+	function today() { var t = new Date(); return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); }
+	function when(d) {
+		var s = d.INTV_DT, dt = new Date(+s.substring(0, 4), +s.substring(5, 7) - 1, +s.substring(8, 10));
+		return s.substring(0, 10) + ' (' + '일월화수목금토'.charAt(dt.getDay()) + ') ' + s.substring(11, 16) + (d.INTV_END ? ' ~ ' + d.INTV_END : '');
+	}
 	if (!token) return msg('⚠️', '링크가 올바르지 않아요', '받은 링크를 그대로 열어 주세요.');
 	post('/intvData.do', {}, function(d) {
 		var n = d.note || {};
 		CATS.forEach(function(c) { if (c[3]) n[c[0]] = $.isArray(n[c[0]]) ? n[c[0]] : []; else n[c[0]] = n[c[0]] || ''; });
 		var skills = String(d.SKILLS || '').split(/[,/·]+/).map(function(x) { return $.trim(x); }).filter(Boolean);
-		$app.empty().append($('<h1>').text('인터뷰 어떠셨어요?'))
-			.append($('<div class="meta">').text([d.STAFF_NM + ' 님', d.CLIENT_NM, d.INTV_DT ? d.INTV_DT + ' ' + d.INTV_WAY : ''].filter(Boolean).join(' · ')))
-			.append($('<div class="hint">').text('위 탭을 넘겨 가며 기억나는 대로 눌러 주세요. 해당 없으면 비워 둬도 돼요. ' + d.LINK_EXP_DT + ' 까지 이 링크로 다시 들어와 고칠 수 있어요.'));
+		var chk = d.chk || {};
+		$app.empty().append($('<h1>').text('인터뷰 안내'))
+			.append($('<div class="meta">').text([d.STAFF_NM + ' 님', d.CLIENT_NM].filter(Boolean).join(' · ')));
+		// 인터뷰 정보
+		var mgrTel = d.INTV_MGR_TEL || '', callNm = chk.sendNm || d.INTV_MGR_NM || '담당자', callTel = chk.sendTel || mgrTel;
+		var $info = $('<details class="grp" open>').append($('<summary class="t">'));
+		var $kv = $('<div class="kv">');
+		function kv(k, v) { if (v) $kv.append($('<b>').text(k)).append($('<span>').append(v)); }
+		kv('고객사', [d.CLIENT_NM, d.PRJ_NM].filter(Boolean).join(' / '));
+		kv('일시', d.INTV_DT ? when(d) : '(미정)');
+		kv('방식', d.INTV_WAY || '-');
+		kv('장소', d.INTV_PLACE ? $('<span>').text(d.INTV_PLACE + ' ').append($('<a target="_blank" rel="noopener">').attr('href', 'https://map.naver.com/p/search/' + encodeURIComponent(d.INTV_PLACE)).text('지도')) : '-');
+		kv('동행', d.INTV_WITH);
+		kv('담당자', (d.INTV_MGR_NM || mgrTel) ? $('<span>').text([d.INTV_MGR_NM, mgrTel].filter(Boolean).join(' ') + ' ').append(mgrTel ? $('<a>').attr('href', 'tel:' + mgrTel.replace(/[^0-9+]/g, '')).text('📞 전화') : '') : '');
+		kv('준비', '제출한 수행이력 프로필을 미리 확인해 주세요.');
+		$info.append($kv);
+		// 진행 체크(누르는 순간 저장 → 담당자 화면에 바로 보임)
+		var STEPS = [['read', '인터뷰 내용 확인했어요'], ['attend', '참석해요 (1시간 전)'], ['arrive', '장소에 도착했어요'], ['start', '곧 시작해요'], ['end', '인터뷰 끝났어요 → 기록 쓰기']];
+		var $chk = $('<details class="grp" open>').append($('<summary class="t">')), $list = $('<div>'), $warn = $('<div class="warn">');
+		$chk.append($('<div class="sub">').text('누르면 담당자에게 바로 보여요. 잘못 눌렀으면 다시 눌러 취소.')).append($list).append($warn)
+			.append($('<div class="acts">').append($('<button type="button" class="late">⏰ 늦을 것 같아요</button>').on('click', function() { trouble('late'); }))
+				.append($('<button type="button" class="late">🚫 못 가요</button>').on('click', function() { trouble('absent'); })));
+		function hm(t) { return t ? (t.substring(0, 10) === today() ? '' : t.substring(5, 10).replace('-', '/') + ' ') + t.substring(11, 16) : ''; }
+		function paintChk() {
+			$list.empty();
+			var nextDone = false;
+			STEPS.forEach(function(s, i) {
+				var on = !!chk[s[0]], next = !on && !nextDone;
+				if (next) nextDone = true;
+				$list.append($('<button type="button" class="ck">').toggleClass('on', on).toggleClass('next', next).attr('aria-pressed', on)
+					.append($('<span class="c">').text(on ? '✓' : '')).append($('<span>').text((i + 1) + '. ' + s[1])).append($('<span class="tm">').text(hm(chk[s[0]])))
+					.on('click', function() { check(s[0], !on); }));
+			});
+			$warn.empty().prop('hidden', !chk.late && !chk.absent);
+			if (chk.absent) $warn.text('🚫 못 가요로 알렸어요' + (chk.why ? ' · ' + chk.why : '') + ' ').append($('<button type="button" class="undo">취소</button>').on('click', function() { check('absent', false); }));
+			else if (chk.late) $warn.text('⏰ 늦어요로 알렸어요' + (chk.why ? ' · ' + chk.why : '') + ' ').append($('<button type="button" class="undo">취소</button>').on('click', function() { check('late', false); }));
+			var done = STEPS.filter(function(s) { return chk[s[0]]; }).length;
+			$info.find('summary').text('📅 인터뷰 정보' + (chk.end ? ' · ' + (d.INTV_DT ? when(d) : '') : ''));
+			$chk.find('summary').text('✅ 진행 체크 ' + done + '/5' + (chk.end ? ' · ' + hm(chk.end) + ' 인터뷰 끝남' : ''));
+			$info.prop('open', !chk.end); $chk.prop('open', !chk.end);
+			$lock.prop('hidden', !!chk.end); $rec.prop('hidden', !chk.end); $('.bar').prop('hidden', !chk.end);
+		}
+		function check(key, on, why) {
+			$.ajax({ url: '/intvCheck.do', type: 'POST', data: { t: token, KEY: key, ON: on ? 'Y' : 'N', WHY: why || '' }, dataType: 'json' }).done(function(res) {
+				if (res.error) return alert(res.error);
+				var was = !!chk.end; chk = res.result || {}; paintChk();
+				if (!was && chk.end) { show(0); }
+			}).fail(function() { alert('저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.'); });
+		}
+		// 늦어요·못 가요: 사유 한 줄 + 보낸 담당자에게 바로 전화·문자
+		function trouble(kind) {
+			var $why = $('<input class="why" maxlength="200">').attr('placeholder', kind === 'late' ? '예: 10분 늦어요, 지하철 지연' : '예: 몸이 안 좋아요');
+			var tel = callTel.replace(/[^0-9+]/g, ''), sms = '[' + d.STAFF_NM + '] ' + (d.CLIENT_NM || '') + ' 인터뷰 ' + (kind === 'late' ? '늦을 것 같아요' : '못 갈 것 같아요');
+			var $ov = $('<div class="ov" role="dialog" aria-modal="true">'), $box = $('<div class="sheet">');
+			function close() { $ov.remove(); }
+			$box.append($('<h2>').text(kind === 'late' ? '⏰ 늦을 것 같아요' : '🚫 못 가요'))
+				.append($('<p>').text('이에스티소프트 담당자에게 지금 바로 연락해 주세요.'))
+				.append($('<div class="who">').text(callNm + (callTel ? ' · ' + callTel : '')))
+				.append(tel ? $('<div class="calls">').append($('<a class="call">').attr('href', 'tel:' + tel).text('📞 전화'))
+					.append($('<a class="call">').attr('href', 'sms:' + tel + '?body=' + encodeURIComponent(sms)).text('💬 문자')) : $('<p class="sub">').text('연락처가 없어요. 링크를 보낸 담당자에게 연락해 주세요.'))
+				.append($('<label class="sub" style="display:block;margin-top:10px">').text('사유 (담당자 화면에 같이 보여요)')).append($why)
+				.append($('<div class="calls">').append($('<button type="button" class="ok">').text('알리기').on('click', function() { check(kind, true, $.trim($why.val())); close(); }))
+					.append($('<button type="button" class="no">닫기</button>').on('click', close)));
+			$('body').append($ov.append($box).on('click', function(e) { if (e.target === this) close(); }));
+			$why.focus();
+		}
+		$app.append($info).append($chk);
+		var $lock = $('<div class="lockmsg">').text('🔒 5번 「인터뷰 끝났어요」를 누르면 기록을 쓸 수 있어요');
+		var $rec = $('<div>').append($('<div class="hint">').text('위 탭을 넘겨 가며 기억나는 대로 눌러 주세요. 해당 없으면 비워 둬도 돼요. ' + d.LINK_EXP_DT + ' 까지 이 링크로 다시 들어와 고칠 수 있어요.'));
+		$app.append($lock).append($rec);
 		var $tabs = $('<div class="tabs" role="tablist">'), panes = TABS.map(function() { return $('<div role="tabpanel">'); });
 		function show(i) {
 			$tabs.find('button').each(function(j) { $(this).attr('aria-selected', j === i); });
@@ -75,7 +165,7 @@
 			window.scrollTo(0, 0);
 		}
 		TABS.forEach(function(t, i) { $tabs.append($('<button type="button" role="tab">').append($('<span>').text(t)).append($('<b class="cnt">')).on('click', function() { show(i); })); });
-		$app.append($tabs).append(panes);
+		$rec.append($tabs).append(panes);
 		var $qa = null, $memo = null;
 		function counts() {
 			var c = [0, 0, 0, 0];
@@ -119,9 +209,10 @@
 		show(0);
 		counts();
 		var $err = $('<div class="err">');
-		$app.append($err);
+		$rec.append($err);
 		var $btn = $('<button type="button">제출하기</button>');
 		$('body').append($('<div class="bar">').append($btn));
+		paintChk();
 		$btn.on('click', function() {
 			n.qa = $qa.find('.qa').map(function() { return { q: $.trim($(this).find('.q').val()), a: $.trim($(this).find('.a').val()) }; }).get().filter(function(x) { return x.q || x.a; });
 			n.memo = $.trim($memo.val());

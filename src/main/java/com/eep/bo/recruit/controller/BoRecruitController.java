@@ -178,8 +178,8 @@ public class BoRecruitController {
 
 	/** 인터뷰 기록 링크 만들기(옛 링크는 막힘) */
 	@RequestMapping(value = "/admin/recruit/linkData.do", method = RequestMethod.POST)
-	public ModelAndView linkData(@RequestParam("APPLY_SQ") int applySq, HttpSession session) {
-		return run(() -> { guardApply(applySq, session); return recruit.linkIssue(applySq, loginId(session)); });
+	public ModelAndView linkData(@RequestParam("APPLY_SQ") int applySq, @RequestParam(value = "KEEP", defaultValue = "N") String keep, HttpSession session) {
+		return run(() -> { guardApply(applySq, session); return recruit.linkIssue(applySq, loginId(session), "Y".equals(keep)); });
 	}
 
 	@RequestMapping(value = "/admin/recruit/noteSeenData.do", method = RequestMethod.POST)
@@ -214,6 +214,12 @@ public class BoRecruitController {
 	@RequestMapping(value = "/intvData.do", method = RequestMethod.POST)
 	public ModelAndView intvData(@RequestParam(value = "t", defaultValue = "") String token) {
 		return run(() -> recruit.linkView(token));
+	}
+
+	@RequestMapping(value = "/intvCheck.do", method = RequestMethod.POST)
+	public ModelAndView intvCheck(@RequestParam(value = "t", defaultValue = "") String token, @RequestParam(value = "KEY", defaultValue = "") String key,
+			@RequestParam(value = "ON", defaultValue = "Y") String on, @RequestParam(value = "WHY", defaultValue = "") String why) {
+		return run(() -> recruit.linkCheck(token, key, "Y".equals(on), why));
 	}
 
 	@RequestMapping(value = "/intvSave.do", method = RequestMethod.POST)

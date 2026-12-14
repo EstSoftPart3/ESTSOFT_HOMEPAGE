@@ -90,6 +90,7 @@
 	.rc-sideclose { float: right; margin-left: 6px; border: 1px solid #ced4da; border-radius: 4px; padding: 0 6px; font-size: 11px; color: #495057; background: #fff; cursor: pointer; } .rc-sideclose:hover { border-color: #c92a2a; color: #c92a2a; } .rc-sideclose.done { cursor: default; color: #adb5bd; border-color: #e9ecef; }
 	.rc-schedline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 6px; padding: 4px 8px; font-size: 12.5px; }
 	.rc-schedline > span { font-weight: 700; color: #343a40; margin-right: auto; }
+	.rc-schededit { border: 1px solid #a5d8ff; background: #f8fbff; border-radius: 6px; padding: 8px 10px; }
 	.rc-day-no { border: 0; background: none; padding: 0 5px; border-radius: 10px; font: inherit; color: inherit; min-width: 22px; } .rc-day-no:hover { background: #dbe4ea; }
 	.rc-cal td.pick { box-shadow: inset 0 0 0 2px #0b6e8a; } .rc-cal td.pick .rc-day-no { background: #0b6e8a; color: #fff; }
 	.rc-cal.m-week td { height: 420px; } .rc-cal.m-day td { height: 420px; font-size: 13px; } .rc-cal.m-day .ev { padding: 2px 8px; margin-top: 4px; }
@@ -112,6 +113,9 @@
 	@media (max-width: 767px) { .rc-qa-row { grid-template-columns: 1fr 20px; } .rc-qa-row .a { grid-column: 1; } }
 	.rc-linkbtn { border: 1px solid #0b6e8a; background: #eef9fc; color: #0b6e8a; border-radius: 999px; padding: 0 9px; font-size: 11.5px; font-weight: 700; }
 	.rc-linkbtn.sent { border-style: dashed; background: #fff; } .rc-linkbtn:hover, .rc-linkbtn:focus { background: #d0f0fa; }
+	.rc-chk { display: inline-flex; flex-wrap: wrap; gap: 3px; vertical-align: middle; font-size: 11px; }
+	.rc-chk > * { border-radius: 999px; padding: 0 7px; background: #f1f3f5; color: #868e96; white-space: nowrap; }
+	.rc-chk .on { background: #e3fafc; color: #0b7285; font-weight: 700; } .rc-chk .bad { background: #fff5f5; color: #c92a2a; } .rc-chk .none { background: none; padding: 0; }
 	.rc-self { display: inline-block; border-radius: 999px; padding: 0 8px; font-size: 11px; font-weight: 800; background: #d3f9d8; color: #2b8a3e; } .rc-self.adm { background: #e7f5ff; color: #1864ab; } .rc-self.wait { background: #fff3bf; color: #e67700; }
 	.rc-newdot { color: #e8590c; font-size: 12px; } .rc-selfev { color: #2b8a3e; font-size: 10px; }
 	.rc-vchip { background: #eef9fc; color: #0b6e8a; border: 1px solid #b6e3ef; border-radius: 999px; padding: 0 9px; font-size: 12.5px; font-weight: 700; }
@@ -686,17 +690,18 @@ function calSideList(ev, rg) {
 			var is = intvState(v.a), sum = noteSummary(noteOf(v.a)), dd = v.a.INTV_DT.substring(0, 10);
 			// 날짜가 바뀔 때마다 「연-월-일 (요일)」 머리줄
 			if (dd !== lastDay) { lastDay = dd; $list.append($('<div class="rc-sideday">').toggleClass('today', dd === today()).text(dd + ' (' + '일월화수목금토'.charAt(new Date(+dd.substring(0, 4), +dd.substring(5, 7) - 1, +dd.substring(8, 10)).getDay()) + ')')); }
-			// 줄 오른쪽: 📋 안내 복사, 취소(지원 기록 삭제, 투입확정은 서버가 막음)
+			// 줄 오른쪽: 🔗 인터뷰 링크 복사, 취소(지원 기록 삭제, 투입확정은 서버가 막음)
 			function act(label, title, fn) {
 				return $('<span role="button" tabindex="0" class="rc-sideclose">').text(label).attr('title', title).on('click keydown', function(e) {
 					if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
 					e.stopPropagation(); e.preventDefault(); fn();
 				});
 			}
-			var $acts = $('<span>').append(v.a.STEP_CD === 'JOIN' ? '' : act('취소', v.a.STAFF_NM + ' 지원 취소(기록을 지워 다시 지원 가능)', function() { cancelApply(v.a); })).append(act('📋 안내', v.a.STAFF_NM + ' 님께 보낼 인터뷰 안내 복사', function() { copyIntvInfo(v.a); }));
+			var $acts = $('<span>').append(v.a.STEP_CD === 'JOIN' ? '' : act('취소', v.a.STAFF_NM + ' 지원 취소(기록을 지워 다시 지원 가능)', function() { cancelApply(v.a); })).append(act('🔗 링크', v.a.STAFF_NM + ' 님께 보낼 인터뷰 링크 복사(정보·진행 체크·기록)', function() { newLink(v.a, true); }));
 			$list.append($('<button type="button" class="rc-sideitem intv">').on('click', function() { noteDialog(v.a); })
 				.append($('<div>').append($acts).append($('<b>').text(v.a.INTV_DT.substring(11, 16))).append(' 🎤 ' ).append($('<b>').text(v.a.STAFF_NM)).append(' ').append($('<i class="ist">').addClass(is[0]).text(is[1])).append(v.a.LINK_SUBMIT_DT ? $('<b class="rc-selfev">').text(' 📝 제출' + (selfNew(v.a) ? ' ●' : '')) : ''))
 				.append($('<div class="sub">').text([v.r.CLIENT_NM, v.r.PRJ_NM, v.a.INTV_PLACE].filter(Boolean).join(' · ')))
+				.append(v.a.LINK_TOKEN && !v.a.LINK_SUBMIT_DT ? $('<div>').append(chkView(v.a, false)) : '')
 				.append(sum ? $('<div class="sub">').text('📝 ' + sum) : ''));
 		});
 	} else {
@@ -910,7 +915,7 @@ function applyRow(a) {
 	if (a.INTV_DT) { var is = intvState(a); $r.append($('<span class="rc-note">').text('🎤 ' + a.INTV_DT + ' · ' + (WAY[a.INTV_WAY] || '') + (a.INTV_PLACE ? ' · ' + a.INTV_PLACE : '') + ' ').append($('<i class="ist">').addClass(is[0]).text(is[1]))); }
 	if (a.INTV_DT || a.INTV_NOTE) {
 		var sum = noteSummary(noteOf(a));
-		if (!a.LINK_SUBMIT_DT) $r.append(linkBtn(a));
+		if (!a.LINK_SUBMIT_DT) $r.append(linkBtn(a)).append(chkView(a, true));
 		$r.append($('<button type="button" class="rc-notebtn">').toggleClass('has', !!sum).attr('title', sum ? '인터뷰 기록 보기' : '인터뷰 기록 남기기').text(sum ? '📝 ' + sum : '📝 인터뷰 기록').on('click', function(e) { e.stopPropagation(); noteDialog(a); }));
 		if (a.LINK_SUBMIT_DT) $r.append($('<span class="rc-self">').text('본인 제출 ' + md(a.LINK_SUBMIT_DT) + ' ' + a.LINK_SUBMIT_DT.substring(11))).append(selfNew(a) ? $('<span class="rc-newdot" title="새로 제출됨">●</span>') : '');
 	}
@@ -1171,20 +1176,36 @@ function copyText(t, done) {
 	bootbox.prompt({ title: '링크를 복사해 주세요', value: t, callback: function() {} });
 }
 function linkLive(a) { return a.LINK_TOKEN && a.LINK_EXP_DT && a.LINK_EXP_DT > nowYmdHm(); }
-function newLink(a) {
-	hrPost('/admin/recruit/linkData.do', { APPLY_SQ: a.APPLY_SQ }, function(res) {
-		a.LINK_TOKEN = res.result.TOKEN; a.LINK_EXP_DT = res.result.LINK_EXP_DT;
-		copyText(linkUrl(a.LINK_TOKEN), '링크를 복사했어요 · ' + md(a.LINK_EXP_DT) + ' 까지 열려요');
-		reload();
+// 인터뷰 링크: 당사자가 인터뷰 정보 확인 → 진행 체크 → 끝나면 기록 제출. 복사할 때 내 이름·연락처가 연락처로 같이 간다(담당자가 비면 나로 채움)
+function newLink(a, keep, then) {
+	hrPost('/admin/recruit/linkData.do', { APPLY_SQ: a.APPLY_SQ, KEEP: keep ? 'Y' : 'N' }, function(res) {
+		var x = res.result;
+		$.extend(a, { LINK_TOKEN: x.TOKEN, LINK_EXP_DT: x.LINK_EXP_DT, INTV_MGR_NM: x.INTV_MGR_NM, INTV_MGR_TEL: x.INTV_MGR_TEL, LINK_CHK: x.LINK_CHK });
+		var r = recruitOf(a.RECRUIT_SQ) || {};
+		copyText(['[인터뷰 안내] ' + a.STAFF_NM + ' 님', [r.CLIENT_NM, r.PRJ_NM].filter(Boolean).join(' / ') + (a.INTV_DT ? ' · ' + intvWhen(a) : ''),
+			'아래 링크에서 인터뷰 정보를 확인하고 진행 체크(확인·참석·도착·시작·종료)를 눌러 주세요. 늦거나 못 가면 링크에서 바로 연락할 수 있어요. 끝나면 인터뷰 기록까지 남겨 주세요.', linkUrl(a.LINK_TOKEN)].join('\n'),
+			a.STAFF_NM + ' 님 인터뷰 링크를 복사했어요 · ' + md(a.LINK_EXP_DT) + ' 까지 열려요');
+		if (then) then(); else reload();
 	});
 }
 function linkBtn(a) {
 	var live = linkLive(a);
-	return $('<button type="button" class="rc-linkbtn">').toggleClass('sent', !!live).attr('title', live ? '눌러서 같은 링크 다시 복사' : '본인이 계정 없이 인터뷰 기록을 남기는 링크를 만들어 복사')
-		.text(live ? '🔗 링크 보냄 · ' + md(a.LINK_EXP_DT) + ' 만료' : '🔗 기록 링크').on('click', function(e) {
-			e.stopPropagation();
-			if (live) copyText(linkUrl(a.LINK_TOKEN), '링크를 다시 복사했어요'); else newLink(a);
-		});
+	return $('<button type="button" class="rc-linkbtn">').toggleClass('sent', !!live).attr('title', '인터뷰 정보·진행 체크·기록 링크 복사')
+		.text(live ? '🔗 링크 보냄 · ' + md(a.LINK_EXP_DT) + ' 만료' : '🔗 인터뷰 링크').on('click', function(e) { e.stopPropagation(); newLink(a, true); });
+}
+// 진행 체크(당사자가 링크에서 누름). full=false 면 가장 최근 것 하나만
+var CHK_STEPS = [['open', '열어 봄'], ['read', '내용 확인'], ['attend', '참석'], ['arrive', '도착'], ['start', '시작'], ['end', '종료']];
+function chkOf(a) { try { return JSON.parse(a.LINK_CHK || '{}') || {}; } catch (e) { return {}; } }
+function chkHm(t) { return t ? md(t) + ' ' + t.substring(11, 16) : ''; }
+function chkView(a, full) {
+	var c = chkOf(a), $s = $('<span class="rc-chk">');
+	if (!a.LINK_TOKEN) return $s;
+	if (c.absent) return $s.append($('<b class="bad">').attr('title', chkHm(c.absent)).text('🚫 못 가요' + (c.why ? ' · ' + c.why : '')));
+	if (c.late) $s.append($('<b class="bad">').attr('title', chkHm(c.late)).text('⏰ 늦어요' + (c.why ? ' · ' + c.why : '')));
+	if (!c.open) return $s.append($('<span class="none">').text('링크 안 열어 봄'));
+	if (!full) { var last = CHK_STEPS.filter(function(x) { return c[x[0]]; }).pop(); return $s.append($('<span class="on">').text('✓ ' + last[1] + ' ' + c[last[0]].substring(11, 16))); }
+	CHK_STEPS.forEach(function(x) { $s.append($('<span>').toggleClass('on', !!c[x[0]]).attr('title', c[x[0]] ? chkHm(c[x[0]]) : '아직').text((c[x[0]] ? '✓ ' : '') + x[1] + (c[x[0]] ? ' ' + c[x[0]].substring(11, 16) : ''))); });
+	return $s;
 }
 // 본인 제출 뒤 관리자가 아직 안 열어 봤으면 새 제출(●)
 function selfNew(a) { var n = noteOf(a); return !!a.LINK_SUBMIT_DT && n.by === 'SELF' && (!n.seenAt || n.seenAt < (n.selfAt || a.LINK_SUBMIT_DT)); }
@@ -1204,30 +1225,32 @@ function noteDialog(a) {
 	if (n.adminAt) $state.append($('<span class="rc-self adm">').text('관리자 수정 ' + n.adminAt));
 	if (n.by === 'CAL') $state.append($('<span class="rc-fromcal">').text('📅 캘린더 보고에서 가져옴 ' + (n.calAt || '')));
 	$state.append($('<span class="rc-step">').addClass(a.STEP_CD).text(STEP_NM[a.STEP_CD] || ''));
-	$state.append($('<button type="button" class="rc-linkbtn">🔗 제출 링크 복사</button>').attr('title', '본인이 계정 없이 이 기록을 남기는 링크').on('click', function() {
-		if (linkLive(a)) copyText(linkUrl(a.LINK_TOKEN), '링크를 복사했어요 · ' + md(a.LINK_EXP_DT) + ' 까지 열려요');
-		else hrPost('/admin/recruit/linkData.do', { APPLY_SQ: a.APPLY_SQ }, function(res) {
-			a.LINK_TOKEN = res.result.TOKEN; a.LINK_EXP_DT = res.result.LINK_EXP_DT;
-			copyText(linkUrl(a.LINK_TOKEN), '링크를 복사했어요 · ' + md(a.LINK_EXP_DT) + ' 까지 열려요');
-			if (!a.LINK_SUBMIT_DT) $state.find('.rc-self.wait').text('제출 전 · 링크 보냄 ' + md(a.LINK_EXP_DT) + ' 만료');
-		});
-	}));
 	if (linkLive(a) || a.LINK_SUBMIT_DT) $state.append($('<button type="button" class="btn btn-sm btn-link p-0">링크 다시 만들기</button>').attr('title', '지금 링크를 막고 새 링크를 복사').on('click', function() {
-		bootbox.confirm('새 링크를 만들까요? 지금 링크는 바로 막혀요.', function(ok) { if (ok) { done = true; dlg.modal('hide'); newLink(a); } });
+		bootbox.confirm('새 링크를 만들까요? 지금 링크는 바로 막히고 진행 체크도 처음부터예요.', function(ok) { if (ok) { done = true; dlg.modal('hide'); newLink(a); } });
 	}));
 	$k.append($state);
-	// 일정·담당자 한 줄 + 바꾸기 + 당사자 안내 복사
-	var $sched = $('<div class="rc-schedline" style="grid-column:1/-1">');
+	// 일정·담당자 한 줄 + 그 자리에서 고치기(팝업 없이) + 인터뷰 링크 복사 + 당사자 진행 체크
+	var $sched = $('<div class="rc-schedline" style="grid-column:1/-1">'), $schedEdit = $('<div style="grid-column:1/-1">'), $chkLine = $('<div style="grid-column:1/-1">');
 	function paintSched() {
 		$sched.empty().append($('<span>').text('📅 ' + (a.INTV_DT ? intvWhen(a) : '일정 없음') + ' · ' + (WAY[a.INTV_WAY] || '-') + (a.INTV_PLACE ? ' · ' + a.INTV_PLACE : '')
 			+ ' · 담당 ' + ([a.INTV_MGR_NM, a.INTV_MGR_TEL].filter(Boolean).join(' ') || '없음')))
-			.append($('<button type="button" class="btn btn-sm btn-outline-primary py-0">✎ 날짜·담당자 변경</button>').on('click', function() {
-				interviewDialog(a, function(v) { $.extend(a, v, { INTV_END_DT: v.INTV_END_DT || a.INTV_END_DT }); paintSched(); });
+			.append($('<button type="button" class="btn btn-sm btn-outline-primary py-0">').text($schedEdit.children().length ? '✕ 고치기 닫기' : '✎ 일정·담당자 고치기').on('click', function() {
+				if ($schedEdit.children().length) { $schedEdit.empty(); return paintSched(); }
+				var f = intvForm(a);
+				$schedEdit.append($('<div class="rc-schededit">').append(f.$k).append($('<div class="d-flex align-items-center mt-2" style="gap:6px">')
+					.append($('<button type="button" class="btn btn-sm btn-primary">저장</button>').on('click', function() {
+						f.save(function(v) { $.extend(a, v); $schedEdit.empty(); paintSched(); });
+					}))
+					.append($('<button type="button" class="btn btn-sm btn-outline-secondary">닫기</button>').on('click', function() { $schedEdit.empty(); paintSched(); }))));
+				paintSched();
 			}))
-			.append($('<button type="button" class="btn btn-sm btn-outline-secondary py-0">📋 안내 복사</button>').attr('title', '당사자에게 보낼 인터뷰 정보(일시·장소·담당자)를 글로 복사').on('click', function() { copyIntvInfo(a); }));
+			.append($('<button type="button" class="btn btn-sm btn-outline-secondary py-0">🔗 인터뷰 링크 복사</button>').attr('title', '당사자가 인터뷰 정보 확인 · 진행 체크 · 끝나면 기록 제출하는 링크(내 연락처가 같이 감)').on('click', function() {
+				newLink(a, true, function() { paintSched(); paintChk(); });
+			}));
 	}
-	paintSched();
-	$k.append($sched);
+	function paintChk() { $chkLine.empty().append(a.LINK_TOKEN ? $('<span class="rc-note">').text('당사자 진행 ') : '').append(chkView(a, true)); }
+	paintSched(); paintChk();
+	$k.append($sched).append($schedEdit).append($chkLine);
 	$k.append($('<div class="rc-note" style="grid-column:1/-1">').text('통화로 들은 내용을 칩으로 골라요. 없는 예시는 「＋」로 바로 추가하면 다음부터 고를 수 있어요. ').append($edit));
 	// 탭 4개: 위에 탭(고른 개수), 아래 탭마다 칸 묶음
 	var $tabs = $('<div class="rc-ntabs" role="tablist" style="grid-column:1/-1">'), $panes = NOTE_TABS.map(function() { return $('<div class="rc-kv rc-note-kv rc-npane" role="tabpanel" style="grid-column:1/-1">'); });
@@ -1338,14 +1361,8 @@ function intvWhen(a) {
 	var d = a.INTV_DT || '';
 	return d ? d.substring(0, 10) + ' (' + '일월화수목금토'.charAt(new Date(+d.substring(0, 4), +d.substring(5, 7) - 1, +d.substring(8, 10)).getDay()) + ') ' + d.substring(11, 16) + (a.INTV_END_DT ? ' ~ ' + a.INTV_END_DT.substring(11, 16) : '') : '(미정)';
 }
-function intvInfoText(a) {
-	var r = recruitOf(a.RECRUIT_SQ) || {}, when = intvWhen(a);
-	return ['[인터뷰 안내] ' + a.STAFF_NM + ' 님', '· 고객사: ' + [r.CLIENT_NM, r.PRJ_NM].filter(Boolean).join(' / '), '· 일시: ' + when, '· 방식: ' + (WAY[a.INTV_WAY] || '-'),
-		'· 장소: ' + (a.INTV_PLACE || '-'), a.INTV_WITH ? '· 동행: ' + a.INTV_WITH : '', (a.INTV_MGR_NM || a.INTV_MGR_TEL) ? '· 담당자: ' + [a.INTV_MGR_NM, a.INTV_MGR_TEL].filter(Boolean).join(' ') : '',
-		'· 준비: 제출한 수행이력 프로필을 미리 확인해 주세요.'].filter(Boolean).join('\n');
-}
-function copyIntvInfo(a) { copyText(intvInfoText(a), a.STAFF_NM + ' 님 인터뷰 안내를 복사했어요.'); }
-function interviewDialog(a, done) {
+// 일정 입력 칸(일정 창과 인터뷰 기록 창 안에서 같이 씀). save(done): 저장 뒤 done(보낸 값)
+function intvForm(a) {
 	var r = recruitOf(a.RECRUIT_SQ) || {}, cur = a.INTV_DT || '', way = a.INTV_WAY || 'FACE';
 	var $d = $('<input type="date" class="form-control form-control-sm" id="ivD">').val(cur ? cur.substring(0, 10) : '');
 	var $s = $('<input type="time" class="form-control form-control-sm" id="ivS" step="600">').val(cur ? cur.substring(11, 16) : '14:00');
@@ -1353,21 +1370,30 @@ function interviewDialog(a, done) {
 	var $w = $('<span role="group" aria-label="방식">');
 	$.each(WAY, function(k, v) { $w.append($('<button type="button" class="rc-wayb">').attr('aria-pressed', k === way).text(v).on('click', function() { way = k; $w.find('button').attr('aria-pressed', false); $(this).attr('aria-pressed', true); })); });
 	var $p = $('<input class="form-control form-control-sm" id="ivP" maxlength="300">').val(a.INTV_PLACE || r.WORK_AREA || '');
-	var $with = $('<input class="form-control form-control-sm" id="ivW" maxlength="200" placeholder="선택">').val(a.INTV_WITH || '');
-	var $mn = $('<input class="form-control form-control-sm" id="ivMn" maxlength="100" placeholder="이름">').val(a.INTV_MGR_NM || ''), $mt = $('<input class="form-control form-control-sm" id="ivMt" maxlength="50" placeholder="연락처" inputmode="tel" aria-label="담당자 연락처">').val(a.INTV_MGR_TEL || '');
+	var $with = $('<input class="form-control form-control-sm" id="ivW" maxlength="200" placeholder="같이 가는 우리 쪽 사람 (선택)">').val(a.INTV_WITH || '');
+	var $mn = $('<input class="form-control form-control-sm" id="ivMn" maxlength="100" placeholder="이름 (비우면 링크 보낸 사람)">').val(a.INTV_MGR_NM || ''), $mt = $('<input class="form-control form-control-sm" id="ivMt" maxlength="50" placeholder="연락처" inputmode="tel" aria-label="담당자 연락처">').val(a.INTV_MGR_TEL || '');
 	var $k = $('<div class="rc-kv">').append('<label for="ivD">일시</label>').append($('<div class="d-flex align-items-center" style="gap:4px">').append($d).append($s).append('~').append($e))
 		.append('<label>방식</label>').append($w).append('<label for="ivP">장소</label>').append($p).append('<label for="ivW">동행</label>').append($with)
 		.append('<label for="ivMn">담당자</label>').append($('<div class="d-flex" style="gap:4px">').append($mn).append($mt))
 		.append('<label>알림</label>').append('<span class="small">✉ 저장하면 본인 회사 메일로 자동 발송 · 바꾸거나 취소해도 다시 보내요(담당자만 바꾸면 안 보냄)</span>');
-	var dlg = bootbox.dialog({ title: '🎤 ' + a.STAFF_NM + ' · ' + (r.CLIENT_NM || '') + ' 인터뷰 일정', message: $k, onEscape: true, buttons: {
+	return { $k: $k, save: function(done) {
+		if (!$d.val() || !$s.val()) return bootbox.alert('날짜와 시작 시각을 넣어 주세요.');
+		var sent = { APPLY_SQ: a.APPLY_SQ, INTV_DT: $d.val() + ' ' + $s.val(), INTV_END_DT: $e.val() ? $d.val() + ' ' + $e.val() : '', INTV_WAY: way, INTV_PLACE: $p.val(), INTV_WITH: $with.val(), INTV_MGR_NM: $mn.val(), INTV_MGR_TEL: $mt.val() };
+		hrPost('/admin/recruit/interviewData.do', sent, function(res) {
+			// 끝 시각을 비우면 서버가 1시간 뒤로 잡는다
+			if (!sent.INTV_END_DT) { var h = +$s.val().substring(0, 2) + 1; sent.INTV_END_DT = $d.val() + ' ' + (h > 23 ? '23:59' : ('0' + h).slice(-2) + $s.val().substring(2)); }
+			notes(res.result); done(sent); reload();
+		});
+	} };
+}
+function interviewDialog(a, done) {
+	var r = recruitOf(a.RECRUIT_SQ) || {}, f = intvForm(a);
+	var dlg = bootbox.dialog({ title: '🎤 ' + a.STAFF_NM + ' · ' + (r.CLIENT_NM || '') + ' 인터뷰 일정', message: f.$k, onEscape: true, buttons: {
 		later: { label: '나중에', className: 'btn-sm btn-outline-secondary', callback: function() {
 			if (a.STEP_CD === 'DOC') hrPost('/admin/recruit/stepData.do', { APPLY_SQ: a.APPLY_SQ, STEP_CD: 'INTV_WAIT' }, reload); // 일정을 비우면 인터뷰대기에 머문다
 		} },
 		ok: { label: '일정 저장', className: 'btn-sm btn-primary', callback: function() {
-			if (!$d.val() || !$s.val()) { bootbox.alert('날짜와 시작 시각을 넣어 주세요.'); return false; }
-			var sent = { APPLY_SQ: a.APPLY_SQ, INTV_DT: $d.val() + ' ' + $s.val(), INTV_END_DT: $e.val() ? $d.val() + ' ' + $e.val() : '', INTV_WAY: way, INTV_PLACE: $p.val(), INTV_WITH: $with.val(), INTV_MGR_NM: $mn.val(), INTV_MGR_TEL: $mt.val() };
-			hrPost('/admin/recruit/interviewData.do', sent,
-				function(res) { dlg.modal('hide'); notes(res.result); if (done) done(sent); reload(); });
+			f.save(function(sent) { dlg.modal('hide'); if (done) done(sent); });
 			return false;
 		} } } });
 }

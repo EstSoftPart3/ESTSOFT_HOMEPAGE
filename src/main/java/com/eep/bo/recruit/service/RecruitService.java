@@ -143,6 +143,8 @@ public class RecruitService {
 			// 인터뷰 담당자(이름·연락처). 2026-12-14 사용자 요청(바로 배포)
 			jdbc.execute("ALTER TABLE TB_EEP_RECRUIT_APPLY_R ADD COLUMN IF NOT EXISTS INTV_MGR_NM VARCHAR(100) NULL COMMENT '인터뷰 담당자' AFTER INTV_WITH,"
 					+ " ADD COLUMN IF NOT EXISTS INTV_MGR_TEL VARCHAR(50) NULL COMMENT '인터뷰 담당자 연락처' AFTER INTV_MGR_NM");
+			// 인터뷰 링크 진행 체크(열어 봄·내용 확인·참석·도착·시작·종료·늦어요·못 가요 시각, 보낸 관리자 JSON). 2026-12-14 사용자 승인(plans/recruit-intv-share-spec.html)
+			jdbc.execute("ALTER TABLE TB_EEP_RECRUIT_APPLY_R ADD COLUMN IF NOT EXISTS LINK_CHK TEXT NULL COMMENT '인터뷰 링크 진행 체크 JSON' AFTER LINK_SUBMIT_DT");
 			jdbc.update("INSERT IGNORE INTO TB_EEP_MAIL_USE_M (USE_CD, ACC_SQ, TO_LIST) VALUES (?, 1, NULL)", MAIL_INTV);
 			seedMenu();
 		} catch (RuntimeException e) {
@@ -237,7 +239,7 @@ public class RecruitService {
 	public List<Map<String, Object>> applies() {
 		return jdbc.queryForList("SELECT A.APPLY_SQ, A.RECRUIT_SQ, A.STAFF_SQ, A.STEP_CD, A.VER_NO, A.VER_LABEL, A.FILE_ID, A.FILE_NM, A.DEPLOY_SQ, A.DROP_REASON, A.DRAFT,"
 				+ " DATE_FORMAT(A.INTV_DT, '%Y-%m-%d %H:%i') AS INTV_DT, DATE_FORMAT(A.INTV_END_DT, '%Y-%m-%d %H:%i') AS INTV_END_DT, A.INTV_WAY, A.INTV_PLACE, A.INTV_WITH, A.INTV_MGR_NM, A.INTV_MGR_TEL, A.INTV_NOTE, A.LINK_TOKEN, IF(A.CAL_UID IS NULL, 'N', 'Y') AS FROM_CAL,"
-				+ " DATE_FORMAT(A.LINK_EXP_DT, '%Y-%m-%d %H:%i') AS LINK_EXP_DT, DATE_FORMAT(A.LINK_SUBMIT_DT, '%Y-%m-%d %H:%i') AS LINK_SUBMIT_DT,"
+				+ " DATE_FORMAT(A.LINK_EXP_DT, '%Y-%m-%d %H:%i') AS LINK_EXP_DT, DATE_FORMAT(A.LINK_SUBMIT_DT, '%Y-%m-%d %H:%i') AS LINK_SUBMIT_DT, A.LINK_CHK,"
 				+ " DATE_FORMAT(A.UPDT_DT, '%Y-%m-%d %H:%i') AS UPDT_DT, A.UPDT_EMPLY_ID, S.STAFF_NM, S.POSITION_NM, S.DEPT_NM"
 				+ " FROM TB_EEP_RECRUIT_APPLY_R A JOIN TB_EEP_HR_STAFF_M S ON S.STAFF_SQ = A.STAFF_SQ JOIN TB_EEP_RECRUIT_M R ON R.RECRUIT_SQ = A.RECRUIT_SQ AND R.DEL_YN = 'N' ORDER BY A.APPLY_SQ");
 	}
@@ -884,26 +886,55 @@ public class RecruitService {
 	static final String[] NOTE_ONE = { "mood", "dur", "feel", "cli", "notice" }, NOTE_MANY = { "who", "flow", "askd", "tech", "etc", "pinfra", "pfront", "pstack", "ptool", "petc", "ploc", "pteam", "pwork", "penv" };
 	private final Map<String, java.util.Deque<Long>> linkHits = new java.util.concurrent.ConcurrentHashMap<>();
 
-	/** 새 링크(옛 링크는 막힘). @return TOKEN, LINK_EXP_DT */
-	public Map<String, Object> linkIssue(Object applySq, String loginId) {
+	/** 진행 체크 키: 내용 확인·참석·도착·시작·종료 + 늦어요·못 가요 */
+	static final List<String> CHK_KEYS = Arrays.asList("read", "attend", "arrive", "start", "end", "late", "absent");
+
+	/**
+	 * 인터뷰 링크 복사. keep=true 면 살아 있는 링크를 그대로 쓰고, 아니면 새로 만든다(옛 링크는 막힘).
+	 * 만료는 인터뷰 날 + 3일(적어도 오늘 + 7일). 보낸 관리자 이름·연락처를 남겨 당사자가 바로 연락하게 하고, 담당자가 비어 있으면 보낸 관리자로 채운다.
+	 * @return TOKEN, LINK_EXP_DT, INTV_MGR_NM, INTV_MGR_TEL
+	 */
+	public Map<String, Object> linkIssue(Object applySq, String loginId, boolean keep) {
 		Map<String, Object> a = apply(applySq);
-		byte[] b = new byte[24];
-		new java.security.SecureRandom().nextBytes(b);
-		String token = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(b);
-		LocalDateTime exp = LocalDateTime.now(SEOUL).plusDays(LINK_DAYS);
-		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET LINK_TOKEN = ?, LINK_EXP_DT = ? WHERE APPLY_SQ = ?", token, exp.format(DT), applySq);
-		log(a.get("RECRUIT_SQ"), applySq, "LINK", a.get("STAFF_NM") + " 인터뷰 기록 링크 만듦(" + exp.format(DT) + " 만료)", loginId);
+		Map<String, Object> cur = jdbc.queryForMap("SELECT LINK_TOKEN, LINK_EXP_DT, IFNULL(LINK_CHK, '') AS LINK_CHK FROM TB_EEP_RECRUIT_APPLY_R WHERE APPLY_SQ = ?", applySq);
+		LocalDateTime now = LocalDateTime.now(SEOUL), oldExp = dateTime(cur.get("LINK_EXP_DT")), intv = dateTime(a.get("INTV_DT"));
+		String token = s(cur.get("LINK_TOKEN"));
+		boolean fresh = !keep || token.isEmpty() || oldExp == null || !oldExp.isAfter(now);
+		if (fresh) {
+			byte[] b = new byte[24];
+			new java.security.SecureRandom().nextBytes(b);
+			token = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(b);
+		}
+		LocalDateTime exp = now.plusDays(LINK_DAYS);
+		if (intv != null && intv.toLocalDate().plusDays(4).atStartOfDay().isAfter(exp)) exp = intv.toLocalDate().plusDays(4).atStartOfDay();
+		if (!fresh && oldExp.isAfter(exp)) exp = oldExp;
+		List<Map<String, Object>> meL = jdbc.queryForList("SELECT EMPLY_NM, IFNULL(EMPLY_PH_NUM, '') AS TEL FROM TB_EEP_EMPLY_M WHERE EMPLY_ID = ? LIMIT 1", loginId);
+		Map<String, Object> me = meL.isEmpty() ? new HashMap<>() : meL.get(0);
+		String myNm = s(me.get("EMPLY_NM")), myTel = s(me.get("TEL"));
+		Map<String, Object> chk = parseNote(s(cur.get("LINK_CHK")));
+		if (fresh) chk.keySet().removeIf(k -> CHK_KEYS.contains(k) || "open".equals(k) || "why".equals(k)); // 새 링크는 체크를 처음부터
+		chk.put("sendNm", cut(myNm, 100));
+		chk.put("sendTel", cut(myTel, 50));
+		String mgr = s(a.get("INTV_MGR_NM")), tel = s(a.get("INTV_MGR_TEL"));
+		if (mgr.isEmpty() && tel.isEmpty()) { mgr = cut(myNm, 100); tel = cut(myTel, 50); }
+		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET LINK_TOKEN = ?, LINK_EXP_DT = ?, LINK_CHK = ?, INTV_MGR_NM = ?, INTV_MGR_TEL = ? WHERE APPLY_SQ = ?",
+				token, exp.format(DT), json(chk), mgr.isEmpty() ? null : mgr, tel.isEmpty() ? null : tel, applySq);
+		if (fresh) log(a.get("RECRUIT_SQ"), applySq, "LINK", a.get("STAFF_NM") + " 인터뷰 링크 만듦(" + exp.format(DT) + " 만료)", loginId);
 		Map<String, Object> out = new HashMap<>();
 		out.put("TOKEN", token);
 		out.put("LINK_EXP_DT", exp.format(DT));
+		out.put("INTV_MGR_NM", mgr);
+		out.put("INTV_MGR_TEL", tel);
+		out.put("LINK_CHK", json(chk));
 		return out;
 	}
 
 	/** 링크 주인 지원 1건. 없거나 만료면 막는다 */
 	private Map<String, Object> linkApply(String token) {
 		require(s(token).matches("[A-Za-z0-9_-]{20,64}"), "링크가 올바르지 않아요.");
-		List<Map<String, Object>> l = jdbc.queryForList("SELECT A.APPLY_SQ, A.RECRUIT_SQ, A.STEP_CD, A.INTV_NOTE, A.LINK_EXP_DT, DATE_FORMAT(A.INTV_DT, '%Y-%m-%d %H:%i') AS INTV_DT, A.INTV_WAY, A.INTV_PLACE,"
-				+ " S.STAFF_NM, R.CLIENT_NM, R.SKILLS FROM TB_EEP_RECRUIT_APPLY_R A JOIN TB_EEP_HR_STAFF_M S ON S.STAFF_SQ = A.STAFF_SQ"
+		List<Map<String, Object>> l = jdbc.queryForList("SELECT A.APPLY_SQ, A.RECRUIT_SQ, A.STEP_CD, A.INTV_NOTE, A.LINK_EXP_DT, IFNULL(A.LINK_CHK, '') AS LINK_CHK, DATE_FORMAT(A.INTV_DT, '%Y-%m-%d %H:%i') AS INTV_DT,"
+				+ " DATE_FORMAT(A.INTV_END_DT, '%H:%i') AS INTV_END, A.INTV_WAY, A.INTV_PLACE, A.INTV_WITH, A.INTV_MGR_NM, A.INTV_MGR_TEL,"
+				+ " S.STAFF_NM, R.CLIENT_NM, R.PRJ_NM, R.SKILLS FROM TB_EEP_RECRUIT_APPLY_R A JOIN TB_EEP_HR_STAFF_M S ON S.STAFF_SQ = A.STAFF_SQ"
 				+ " JOIN TB_EEP_RECRUIT_M R ON R.RECRUIT_SQ = A.RECRUIT_SQ AND R.DEL_YN = 'N' WHERE A.LINK_TOKEN = ?", token);
 		require(!l.isEmpty(), "링크가 없거나 새 링크로 바뀌었어요. 담당자에게 새 링크를 요청해 주세요.");
 		LocalDateTime exp = dateTime(l.get(0).get("LINK_EXP_DT"));
@@ -911,28 +942,64 @@ public class RecruitService {
 		return l.get(0);
 	}
 
-	/** 링크 화면에 보일 것: 이름·고객사·인터뷰 일시·고를 칩·지금 기록(허용한 칸만) */
+	/** 링크 화면에 보일 것: 인터뷰 정보·담당자·보낸 관리자 연락처·진행 체크·고를 칩·지금 기록(허용한 칸만). 처음 열면 「열어 봄」을 남긴다 */
 	public Map<String, Object> linkView(String token) {
 		Map<String, Object> a = linkApply(token);
+		Map<String, Object> chk = parseNote(s(a.get("LINK_CHK")));
+		if (chk.get("open") == null) {
+			chk.put("open", LocalDateTime.now(SEOUL).format(DT));
+			jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET LINK_CHK = ? WHERE APPLY_SQ = ?", json(chk), a.get("APPLY_SQ"));
+		}
 		Map<String, Object> out = new HashMap<>();
-		for (String k : new String[] { "STAFF_NM", "CLIENT_NM", "INTV_DT", "INTV_PLACE", "SKILLS" }) out.put(k, a.get(k));
+		for (String k : new String[] { "STAFF_NM", "CLIENT_NM", "PRJ_NM", "INTV_DT", "INTV_END", "INTV_PLACE", "INTV_WITH", "INTV_MGR_NM", "INTV_MGR_TEL", "SKILLS" }) out.put(k, a.get(k));
 		out.put("INTV_WAY", a.get("INTV_DT") == null ? "" : wayName(s(a.get("INTV_WAY"))));
+		out.put("chk", chkOut(chk));
 		out.put("codes", intvCodes());
 		out.put("note", cleanNote(s(a.get("INTV_NOTE"))));
 		out.put("LINK_EXP_DT", dateTime(a.get("LINK_EXP_DT")).format(DT));
 		return out;
 	}
 
-	/** 본인 제출. 토큰마다 10분에 20번까지 */
-	public void linkSave(String token, String note) {
-		Map<String, Object> a = linkApply(token);
+	/** 링크 화면에 돌려줄 체크(시각·사유·보낸 관리자만) */
+	private static Map<String, Object> chkOut(Map<String, Object> chk) {
+		Map<String, Object> o = new LinkedHashMap<>();
+		for (String k : CHK_KEYS) if (chk.get(k) != null) o.put(k, chk.get(k));
+		for (String k : new String[] { "why", "sendNm", "sendTel" }) if (chk.get(k) != null) o.put(k, chk.get(k));
+		return o;
+	}
+
+	/** 토큰마다 10분에 20번까지 */
+	private void linkHit(String token) {
 		long now = System.currentTimeMillis();
 		java.util.Deque<Long> q = linkHits.computeIfAbsent(token, k -> new java.util.ArrayDeque<>());
 		synchronized (q) {
 			while (!q.isEmpty() && now - q.peekFirst() > 600_000) q.pollFirst();
-			require(q.size() < 20, "너무 자주 저장했어요. 잠시 뒤 다시 해 주세요.");
+			require(q.size() < 20, "너무 자주 눌렀어요. 잠시 뒤 다시 해 주세요.");
 			q.addLast(now);
 		}
+	}
+
+	/** 당사자 진행 체크 켜기·끄기(누르는 순간 저장). 늦어요·못 가요는 사유 한 줄 */
+	public Map<String, Object> linkCheck(String token, String key, boolean on, String why) {
+		Map<String, Object> a = linkApply(token);
+		require(CHK_KEYS.contains(key), "알 수 없는 체크예요.");
+		linkHit(token);
+		Map<String, Object> chk = parseNote(s(a.get("LINK_CHK")));
+		if (on) chk.put(key, LocalDateTime.now(SEOUL).format(DT)); else chk.remove(key);
+		if (("late".equals(key) || "absent".equals(key)) && on) chk.put("why", cut(s(why).trim(), 200));
+		if (chk.get("late") == null && chk.get("absent") == null) chk.remove("why");
+		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET LINK_CHK = ? WHERE APPLY_SQ = ?", json(chk), a.get("APPLY_SQ"));
+		if (on && ("late".equals(key) || "absent".equals(key)))
+			log(a.get("RECRUIT_SQ"), a.get("APPLY_SQ"), "CHK", a.get("STAFF_NM") + " 인터뷰 " + ("late".equals(key) ? "늦어요" : "못 가요") + (s(chk.get("why")).isEmpty() ? "" : " · " + chk.get("why")), "(링크)");
+		return chkOut(chk);
+	}
+
+	/** 본인 제출 */
+	public void linkSave(String token, String note) {
+		Map<String, Object> a = linkApply(token);
+		linkHit(token);
+		Map<String, Object> chk = parseNote(s(a.get("LINK_CHK")));
+		require(chk.get("end") != null, "「인터뷰 끝났어요」를 먼저 눌러 주세요.");
 		require(s(note).length() <= 30000, "기록이 너무 깁니다.");
 		Map<String, Object> n = cleanNote(note);
 		Map<String, Object> old = cleanNote(s(a.get("INTV_NOTE")));
