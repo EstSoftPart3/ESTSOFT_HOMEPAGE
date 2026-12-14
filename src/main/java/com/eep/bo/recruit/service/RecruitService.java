@@ -140,6 +140,9 @@ public class RecruitService {
 			// 모집 캘린더 가져오기: 가져온 캘린더 일정 ID(쉼표로 여러 개). 2026-11-25 사용자 승인(plans/recruit-cal-import-spec.html)
 			jdbc.execute("ALTER TABLE TB_EEP_RECRUIT_M ADD COLUMN IF NOT EXISTS CAL_UID TEXT NULL COMMENT '캘린더 일정 ID'");
 			jdbc.execute("ALTER TABLE TB_EEP_RECRUIT_APPLY_R ADD COLUMN IF NOT EXISTS CAL_UID TEXT NULL COMMENT '캘린더 일정 ID'");
+			// 인터뷰 담당자(이름·연락처). 2026-12-14 사용자 요청(바로 배포)
+			jdbc.execute("ALTER TABLE TB_EEP_RECRUIT_APPLY_R ADD COLUMN IF NOT EXISTS INTV_MGR_NM VARCHAR(100) NULL COMMENT '인터뷰 담당자' AFTER INTV_WITH,"
+					+ " ADD COLUMN IF NOT EXISTS INTV_MGR_TEL VARCHAR(50) NULL COMMENT '인터뷰 담당자 연락처' AFTER INTV_MGR_NM");
 			jdbc.update("INSERT IGNORE INTO TB_EEP_MAIL_USE_M (USE_CD, ACC_SQ, TO_LIST) VALUES (?, 1, NULL)", MAIL_INTV);
 			seedMenu();
 		} catch (RuntimeException e) {
@@ -233,7 +236,7 @@ public class RecruitService {
 	/** 지원 전체. 직원 이름 포함 */
 	public List<Map<String, Object>> applies() {
 		return jdbc.queryForList("SELECT A.APPLY_SQ, A.RECRUIT_SQ, A.STAFF_SQ, A.STEP_CD, A.VER_NO, A.VER_LABEL, A.FILE_ID, A.FILE_NM, A.DEPLOY_SQ, A.DROP_REASON, A.DRAFT,"
-				+ " DATE_FORMAT(A.INTV_DT, '%Y-%m-%d %H:%i') AS INTV_DT, DATE_FORMAT(A.INTV_END_DT, '%Y-%m-%d %H:%i') AS INTV_END_DT, A.INTV_WAY, A.INTV_PLACE, A.INTV_WITH, A.INTV_NOTE, A.LINK_TOKEN, IF(A.CAL_UID IS NULL, 'N', 'Y') AS FROM_CAL,"
+				+ " DATE_FORMAT(A.INTV_DT, '%Y-%m-%d %H:%i') AS INTV_DT, DATE_FORMAT(A.INTV_END_DT, '%Y-%m-%d %H:%i') AS INTV_END_DT, A.INTV_WAY, A.INTV_PLACE, A.INTV_WITH, A.INTV_MGR_NM, A.INTV_MGR_TEL, A.INTV_NOTE, A.LINK_TOKEN, IF(A.CAL_UID IS NULL, 'N', 'Y') AS FROM_CAL,"
 				+ " DATE_FORMAT(A.LINK_EXP_DT, '%Y-%m-%d %H:%i') AS LINK_EXP_DT, DATE_FORMAT(A.LINK_SUBMIT_DT, '%Y-%m-%d %H:%i') AS LINK_SUBMIT_DT,"
 				+ " DATE_FORMAT(A.UPDT_DT, '%Y-%m-%d %H:%i') AS UPDT_DT, A.UPDT_EMPLY_ID, S.STAFF_NM, S.POSITION_NM, S.DEPT_NM"
 				+ " FROM TB_EEP_RECRUIT_APPLY_R A JOIN TB_EEP_HR_STAFF_M S ON S.STAFF_SQ = A.STAFF_SQ JOIN TB_EEP_RECRUIT_M R ON R.RECRUIT_SQ = A.RECRUIT_SQ AND R.DEL_YN = 'N' ORDER BY A.APPLY_SQ");
@@ -795,7 +798,7 @@ public class RecruitService {
 
 	public Map<String, Object> apply(Object applySq) {
 		List<Map<String, Object>> a = jdbc.queryForList("SELECT A.APPLY_SQ, A.RECRUIT_SQ, A.STAFF_SQ, A.STEP_CD, A.VER_NO, A.VER_LABEL, A.DEPLOY_SQ, A.DRAFT,"
-				+ " DATE_FORMAT(A.INTV_DT, '%Y-%m-%d %H:%i') AS INTV_DT, DATE_FORMAT(A.INTV_END_DT, '%Y-%m-%d %H:%i') AS INTV_END_DT, A.INTV_WAY, A.INTV_PLACE, A.INTV_WITH,"
+				+ " DATE_FORMAT(A.INTV_DT, '%Y-%m-%d %H:%i') AS INTV_DT, DATE_FORMAT(A.INTV_END_DT, '%Y-%m-%d %H:%i') AS INTV_END_DT, A.INTV_WAY, A.INTV_PLACE, A.INTV_WITH, A.INTV_MGR_NM, A.INTV_MGR_TEL,"
 				+ " S.STAFF_NM, S.COMPANY_EMAIL, R.CLIENT_NM, R.PRJ_NM, R.WORK_AREA FROM TB_EEP_RECRUIT_APPLY_R A"
 				+ " JOIN TB_EEP_HR_STAFF_M S ON S.STAFF_SQ = A.STAFF_SQ JOIN TB_EEP_RECRUIT_M R ON R.RECRUIT_SQ = A.RECRUIT_SQ AND R.DEL_YN = 'N' WHERE A.APPLY_SQ = ?", applySq);
 		require(!a.isEmpty(), "지원을 찾지 못했습니다. 새로 고쳐 주세요.");
@@ -1004,10 +1007,18 @@ public class RecruitService {
 		String way = s(p.get("INTV_WAY"));
 		require(Arrays.asList("FACE", "VIDEO", "PHONE").contains(way), "방식을 골라 주세요.");
 		String place = cut(s(p.get("INTV_PLACE")).trim(), 300), with = cut(s(p.get("INTV_WITH")).trim(), 200);
+		String mgr = cut(s(p.get("INTV_MGR_NM")).trim(), 100), tel = cut(s(p.get("INTV_MGR_TEL")).trim(), 50);
 		boolean changed = a.get("INTV_DT") != null;
-		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET STEP_CD = 'INTV', INTV_DT = ?, INTV_END_DT = ?, INTV_WAY = ?, INTV_PLACE = ?, INTV_WITH = ?, UPDT_EMPLY_ID = ?, UPDT_DT = NOW() WHERE APPLY_SQ = ?",
-				start.format(DT), end.format(DT), way, place, with, loginId, applySq);
-		log(a.get("RECRUIT_SQ"), applySq, "INTV", a.get("STAFF_NM") + " 인터뷰 " + (changed ? "변경 " : "확정 ") + start.format(DT) + " · " + wayName(way) + (place.isEmpty() ? "" : " · " + place), loginId);
+		// 담당자만 바꾸면 메일은 다시 보내지 않는다(일시·방식·장소·동행이 그대로)
+		boolean same = changed && start.format(DT).equals(s(a.get("INTV_DT"))) && end.format(DT).equals(s(a.get("INTV_END_DT"))) && way.equals(s(a.get("INTV_WAY")))
+				&& place.equals(s(a.get("INTV_PLACE"))) && with.equals(s(a.get("INTV_WITH")));
+		// 서류검토·인터뷰대기만 인터뷰확정으로 올리고, 그 뒤 단계(결과 제출·확인중·투입·탈락)에서 날짜·담당자를 고치면 단계는 그대로
+		String step = Arrays.asList("DOC", "INTV_WAIT").contains(s(a.get("STEP_CD"))) ? "INTV" : s(a.get("STEP_CD"));
+		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET STEP_CD = ?, INTV_DT = ?, INTV_END_DT = ?, INTV_WAY = ?, INTV_PLACE = ?, INTV_WITH = ?, INTV_MGR_NM = ?, INTV_MGR_TEL = ?, UPDT_EMPLY_ID = ?, UPDT_DT = NOW() WHERE APPLY_SQ = ?",
+				step, start.format(DT), end.format(DT), way, place, with, mgr.isEmpty() ? null : mgr, tel.isEmpty() ? null : tel, loginId, applySq);
+		log(a.get("RECRUIT_SQ"), applySq, "INTV", a.get("STAFF_NM") + " 인터뷰 " + (same ? "담당자 변경 " : changed ? "변경 " : "확정 ") + start.format(DT) + " · " + wayName(way) + (place.isEmpty() ? "" : " · " + place) + (mgr.isEmpty() ? "" : " · 담당 " + mgr), loginId);
+		if (same) return new ArrayList<>();
+		a.put("INTV_MGR_NM", mgr); a.put("INTV_MGR_TEL", tel);
 		return mailInterview(a, changed ? "변경" : "안내", start, end, way, place, with);
 	}
 
@@ -1030,6 +1041,8 @@ public class RecruitService {
 			if (end != null) b.append(" ~ ").append(end.format(DateTimeFormatter.ofPattern("HH:mm")));
 			b.append("\n방식: ").append(wayName(way)).append("\n장소: ").append(place.isEmpty() ? "-" : place);
 			if (!with.isEmpty()) b.append("\n동행: ").append(with);
+			String mgr = (s(a.get("INTV_MGR_NM")) + " " + s(a.get("INTV_MGR_TEL"))).trim();
+			if (!mgr.isEmpty()) b.append("\n담당자: ").append(mgr);
 			if (!"취소".equals(kind)) b.append("\n\n준비: 제출한 수행이력 프로필을 미리 확인해 주세요.");
 			m.h.setText(b.toString());
 			mailConf.send(m);
