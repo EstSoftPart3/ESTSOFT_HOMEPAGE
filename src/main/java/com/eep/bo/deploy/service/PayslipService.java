@@ -87,6 +87,83 @@ public class PayslipService {
 		} catch (RuntimeException e) {
 			System.out.println("PAYSLIP_CLOSE_SCHEMA_ERROR " + e.getClass().getSimpleName());
 		}
+		try {
+			jdbc.execute("CREATE TABLE IF NOT EXISTS TB_EEP_PAYSLIP_RSV_R (RSV_SQ BIGINT AUTO_INCREMENT PRIMARY KEY, PAY_YM CHAR(7) NOT NULL, STAFF_SQ INT NOT NULL, SEND_AT DATETIME NOT NULL,"
+					+ " BASE_URL VARCHAR(200) NULL, STATUS_CD VARCHAR(10) NOT NULL DEFAULT 'WAIT', EMPLY_ID VARCHAR(50) NULL, REG_DT DATETIME NULL, DONE_DT DATETIME NULL, KEY IX_PAYSLIP_RSV (STATUS_CD, SEND_AT))"
+					+ " COMMENT='급여명세서 예약발송(SEND_AT 서울 시각, WAIT·SENDING·DONE·FAIL·CANCEL). 1분 배치가 보낸다'");
+		} catch (RuntimeException e) {
+			System.out.println("PAYSLIP_RSV_SCHEMA_ERROR " + e.getClass().getSimpleName());
+		}
+	}
+
+	// ── 예약발송(12/14): 체크한 사람을 정한 시각에. 1분 배치(rsvTick)가 지금 보내기(send)와 같은 길로 보낸다 ──
+
+	static final java.time.ZoneId SEOUL = java.time.ZoneId.of("Asia/Seoul");
+
+	/** 예약: 같은 사람의 그 달 대기 예약은 새 시각으로 바꾼다. 시각은 서울 기준 'yyyy-MM-ddTHH:mm' */
+	public int reserve(String ym, List<Integer> staffSqs, String sendAt, String baseUrl, String loginId) {
+		require(payroll.closed(ym), "마감된 달만 예약할 수 있습니다. 급여관리에서 먼저 마감해 주세요.");
+		require(!slipClosed(ym), "발송 마감한 달입니다.");
+		require("Y".equals(conf(MailConfService.PAYSLIP).get("VERIFIED_YN")), NOT_VERIFIED);
+		require(!staffSqs.isEmpty(), "예약할 사람을 골라 주세요.");
+		java.time.LocalDateTime at;
+		try {
+			at = java.time.LocalDateTime.parse(str(sendAt)).withSecond(0);
+		} catch (RuntimeException e) {
+			throw new IllegalArgumentException("보낼 날짜·시각을 골라 주세요.");
+		}
+		java.time.LocalDateTime now = java.time.LocalDateTime.now(SEOUL);
+		require(at.isAfter(now.plusMinutes(1)), "지금보다 뒤의 시각을 골라 주세요.");
+		require(at.isBefore(now.plusDays(60)), "60일 안의 시각만 예약할 수 있습니다.");
+		for (Integer sq : staffSqs) {
+			jdbc.update("UPDATE TB_EEP_PAYSLIP_RSV_R SET STATUS_CD = 'CANCEL', DONE_DT = NOW() WHERE PAY_YM = ? AND STAFF_SQ = ? AND STATUS_CD = 'WAIT'", ym, sq);
+			jdbc.update("INSERT INTO TB_EEP_PAYSLIP_RSV_R (PAY_YM, STAFF_SQ, SEND_AT, BASE_URL, STATUS_CD, EMPLY_ID, REG_DT) VALUES (?, ?, ?, ?, 'WAIT', ?, NOW())",
+					ym, sq, java.sql.Timestamp.valueOf(at), baseUrl, loginId);
+		}
+		return staffSqs.size();
+	}
+
+	/** 그 달 대기 예약 취소(가려진 시크릿 직원 예약은 건드리지 않음). 몇 건 취소했는지 */
+	public int cancelReserve(String ym, java.util.function.Predicate<Object> hide) {
+		int n = 0;
+		for (Map<String, Object> r : jdbc.queryForList("SELECT RSV_SQ, STAFF_SQ FROM TB_EEP_PAYSLIP_RSV_R WHERE PAY_YM = ? AND STATUS_CD = 'WAIT'", ym)) {
+			if (!hide.test(r.get("STAFF_SQ"))) n += jdbc.update("UPDATE TB_EEP_PAYSLIP_RSV_R SET STATUS_CD = 'CANCEL', DONE_DT = NOW() WHERE RSV_SQ = ? AND STATUS_CD = 'WAIT'", r.get("RSV_SQ"));
+		}
+		return n;
+	}
+
+	/** 그 달 대기 예약: STAFF_SQ → 'yyyy-MM-dd HH:mm' */
+	Map<String, String> reserved(String ym) {
+		Map<String, String> out = new HashMap<>();
+		jdbc.queryForList("SELECT STAFF_SQ, DATE_FORMAT(SEND_AT, '%Y-%m-%d %H:%i') AT FROM TB_EEP_PAYSLIP_RSV_R WHERE PAY_YM = ? AND STATUS_CD = 'WAIT'", ym)
+				.forEach(r -> out.put(str(r.get("STAFF_SQ")), str(r.get("AT"))));
+		return out;
+	}
+
+	/** 1분 배치: 때가 된 예약을 한 건씩 잡아(WAIT→SENDING, 두 곳에서 돌아도 한 번만) 보낸다. 발송 마감한 달이면 취소 */
+	@org.springframework.scheduling.annotation.Scheduled(cron = "20 * * * * *")
+	public void rsvTick() {
+		List<Map<String, Object>> due;
+		try {
+			due = jdbc.queryForList("SELECT RSV_SQ, PAY_YM, STAFF_SQ, BASE_URL, EMPLY_ID FROM TB_EEP_PAYSLIP_RSV_R WHERE STATUS_CD = 'WAIT' AND SEND_AT <= ? ORDER BY SEND_AT, RSV_SQ",
+					java.sql.Timestamp.valueOf(java.time.LocalDateTime.now(SEOUL)));
+		} catch (RuntimeException e) {
+			System.out.println("PAYSLIP_RSV_ERROR " + e.getClass().getSimpleName());
+			return;
+		}
+		for (Map<String, Object> r : due) {
+			Object sq = r.get("RSV_SQ");
+			if (jdbc.update("UPDATE TB_EEP_PAYSLIP_RSV_R SET STATUS_CD = 'SENDING' WHERE RSV_SQ = ? AND STATUS_CD = 'WAIT'", sq) == 0) continue;
+			String st;
+			try {
+				String ym = str(r.get("PAY_YM"));
+				st = slipClosed(ym) ? "CANCEL" : "OK".equals(send(ym, r.get("STAFF_SQ"), str(r.get("BASE_URL")), str(r.get("EMPLY_ID"))).get("RESULT")) ? "DONE" : "FAIL";
+			} catch (RuntimeException e) {
+				st = "FAIL"; // 마감 해제·계정 문제 등. 실패 이력은 send 가 남기지 못한 경우라 상태로만
+				System.out.println("PAYSLIP_RSV_SEND_ERROR " + e.getClass().getSimpleName());
+			}
+			jdbc.update("UPDATE TB_EEP_PAYSLIP_RSV_R SET STATUS_CD = ?, DONE_DT = NOW() WHERE RSV_SQ = ?", st, sq);
+		}
 	}
 
 	// ── 발송 마감(12/8): 그 달 명세서를 다 보냈다고 사람이 닫는다. 메일은 안 나간다 ──
@@ -126,6 +203,7 @@ public class PayslipService {
 		Map<String, Object> q = new HashMap<>();
 		q.put("YM", ym);
 		mapper.selectLastLogs(q).forEach(l -> last.put(str(l.get("STAFF_SQ")), l));
+		Map<String, String> rsv = reserved(ym);
 		List<Map<String, Object>> rows = new ArrayList<>();
 		for (Map<String, Object> r : (List<Map<String, Object>>) month.get("rows")) {
 			if (Boolean.TRUE.equals(r.get("REF_ONLY"))) {
@@ -147,6 +225,7 @@ public class PayslipService {
 			row.put("EMAIL", str(s.get("EMAIL")).trim());
 			row.put("JOIN_DT", str(s.get("JOIN_DT")).length() >= 10 ? str(s.get("JOIN_DT")).substring(0, 10) : "");
 			row.put("LAST", last.get(sq));
+			row.put("RSV", rsv.get(sq)); // 대기 중인 예약 시각
 			rows.add(row);
 		}
 		Map<String, Object> out = new HashMap<>();

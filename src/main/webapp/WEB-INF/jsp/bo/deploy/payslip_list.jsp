@@ -118,6 +118,7 @@
 						<div class="ps-bar">
 							<b id="pickCount">0명 선택</b>
 							<span class="small text-muted">체크한 사람에게 암호(생년월일 8자리)가 걸린 PDF 명세서를 보냅니다</span>
+							<span id="rsvInfo" hidden></span>
 							<div class="ml-auto d-flex" style="gap:6px">
 								<button type="button" class="btn btn-sm btn-primary" id="btnMail">📧 메일 보내기</button>
 								<button type="button" class="btn btn-sm btn-outline-secondary" disabled title="문자 업체가 정해지면 추가됩니다">💬 문자 보내기 (준비 중)</button>
@@ -164,6 +165,9 @@
 				</div>
 				<div class="modal-footer">
 					<span class="small text-muted mr-auto" id="sendProgress" aria-live="polite"></span>
+					<%-- 예약발송(12/14): 고른 시각에 1분 배치가 보낸다 --%>
+					<input type="datetime-local" id="rsvAt" class="form-control form-control-sm" style="width:200px" aria-label="예약 발송 시각">
+					<button type="button" class="btn btn-sm btn-outline-primary" id="rsvGo">⏰ 예약</button>
 					<button type="button" class="btn btn-sm btn-outline-secondary" data-dismiss="modal" id="sendClose">취소</button>
 					<button type="button" class="btn btn-sm btn-primary" id="sendGo"></button>
 				</div>
@@ -313,6 +317,7 @@
 		});
 		$('#btnConf').on('click', openConf);
 		$('#sendGo').on('click', runSend);
+		$('#rsvGo').on('click', reserve);
 		$('#sendModal').on('hide.bs.modal', function(e) { if (sending) e.preventDefault(); }).on('hidden.bs.modal', load);
 		$('#confTabs').on('click', '.cate-tab', function() { showConfTab($(this).attr('data-tab')); });
 		$('#btnBody').on('click', saveBody);
@@ -644,11 +649,12 @@
 				.append($('<td class="dp-num">').text(dpWon(r.PAY_TOTAL))).append($('<td class="dp-num">').text(dpWon(r.DED_TOTAL))).append($('<td class="dp-num font-weight-bold">').text(dpWon(r.NET)))
 				.append($('<td>').append(r.HAS_BIRTH ? $('<span class="dp-pill ok">').text('●●●●●●●● 있음') : $('<span class="dp-pill bad" title="인사카드에 주민번호를 넣어야 암호를 걸 수 있습니다">').text('주민번호 없음')))
 				.append($('<td>').append(r.EMAIL ? document.createTextNode(r.EMAIL) : $('<span class="dp-pill bad" title="인사카드의 개인 메일">').text('없음')))
-				.append($('<td>').append(lastPill(r)))
+				.append($('<td>').append(lastPill(r)).append(r.RSV ? $('<span class="dp-pill warn ml-1">').text('⏰ ' + r.RSV.substring(5)).attr('title', '예약 발송 ' + r.RSV) : ''))
 				.append($('<td>').append($('<a class="btn btn-sm btn-outline-secondary py-0" target="_blank" rel="noopener">').attr({ href: '/admin/pay/slip/preview.do?YM=' + ym + '&STAFF_SQ=' + r.STAFF_SQ, 'aria-label': r.STAFF_NM + ' 명세서 미리보기' }).text('👁 미리보기'))
 					.append(' ').append($('<button type="button" class="btn btn-sm btn-outline-secondary py-0">').attr('aria-label', r.STAFF_NM + ' 메일 미리보기').text('✉ 메일').on('click', function() { mailPreview(r); }))));
 		});
 		paintBar();
+		paintRsv();
 	}
 
 	function renderChips() {
@@ -712,15 +718,40 @@
 		sendQueue.forEach(function(r) { $l.append($('<tr>').attr('data-sq', r.STAFF_SQ).append($('<td>').text(r.STAFF_NM)).append($('<td>').text(r.EMAIL)).append($('<td class="res">').append('<span class="dp-pill">대기</span>'))); });
 		skip.forEach(function(x) { $l.append($('<tr class="text-muted">').append($('<td>').text(x[0].STAFF_NM)).append($('<td>').text(x[0].EMAIL || '—')).append($('<td>').append($('<span class="dp-pill bad">').text('빠짐 · ' + x[1])))); });
 		$('#sendGo').text(sendQueue.length + '명에게 보내기').prop('disabled', !sendQueue.length).show();
+		$('#rsvAt').val(moment().add(1, 'days').format('YYYY-MM-DD') + 'T09:00').show();
+		$('#rsvGo').text('⏰ ' + sendQueue.length + '명 예약').prop('disabled', !sendQueue.length).show();
 		$('#sendClose').text('취소');
 		$('#sendProgress').text('');
 		$('#sendModal').modal('show');
 	}
 
+	// 예약: 빠진 사람을 뺀 같은 명단을 고른 시각에. 같은 사람의 이 달 대기 예약은 새 시각으로 바뀐다
+	function reserve() {
+		var at = $('#rsvAt').val();
+		if (!at) { bootbox.alert('보낼 날짜·시각을 골라 주세요.'); return; }
+		$.ajax({ url: '/admin/pay/slip/reserveData.do', type: 'POST', traditional: true, data: { YM: ym, SEND_AT: at, STAFF_SQ: sendQueue.map(function(r) { return r.STAFF_SQ; }) } }).done(function(res) {
+			if (!res || res.error) { bootbox.alert((res && res.error) || '예약하지 못했습니다.'); return; }
+			$('#sendModal').modal('hide');
+			hrToast(res.result + '명을 ' + at.replace('T', ' ') + ' 에 보내도록 예약했습니다.');
+		}).fail(function() { bootbox.alert('서버에 연결하지 못했습니다.'); });
+	}
+	function paintRsv() {
+		var rs = rows.filter(function(r) { return r.RSV; }), ats = rs.map(function(r) { return r.RSV; }).sort();
+		$('#rsvInfo').prop('hidden', !rs.length).empty();
+		if (!rs.length) return;
+		$('#rsvInfo').append($('<span class="dp-pill warn">').text('⏰ 예약 ' + rs.length + '명 · ' + ats[0] + (ats[0] !== ats[ats.length - 1] ? ' ~ ' + ats[ats.length - 1] : '')))
+			.append(' ').append($('<button type="button" class="btn btn-sm btn-outline-secondary py-0">').text('예약 취소').on('click', function() {
+				bootbox.confirm(dpYmLabel(ym) + ' 명세서 예약 ' + rs.length + '명을 모두 취소할까요?', function(ok) {
+					if (ok) hrPost('/admin/pay/slip/rsvCancelData.do', { YM: ym }, function(res) { hrToast('예약 ' + res.result + '건을 취소했습니다.'); load(); });
+				});
+			}));
+	}
+
 	function runSend() {
 		var queue = sendQueue.slice(), ok = 0, fail = [], total = queue.length;
 		sending = true;
-		$('#sendGo, #sendClose').prop('disabled', true);
+		$('#sendGo, #sendClose, #rsvGo').prop('disabled', true);
+		$('#rsvAt, #rsvGo').hide();
 		function result(r, good, msg) {
 			$('#sendList tr[data-sq=' + r.STAFF_SQ + '] .res').empty().append($('<span class="dp-pill">').addClass(good ? 'ok' : 'bad').text(good ? '보냄' : '실패')).append(msg ? document.createTextNode(' ' + msg) : '');
 			if (good) ok++; else fail.push(r);

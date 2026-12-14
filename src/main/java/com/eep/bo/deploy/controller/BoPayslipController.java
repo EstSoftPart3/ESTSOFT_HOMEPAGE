@@ -110,6 +110,21 @@ public class BoPayslipController {
 		});
 	}
 
+	/** 예약발송: 고른 사람(STAFF_SQ 여러 개)을 SEND_AT(서울 'yyyy-MM-ddTHH:mm')에 */
+	@RequestMapping(value = "/admin/pay/slip/reserveData.do", method = RequestMethod.POST)
+	public ModelAndView reserveData(@RequestParam("YM") String ym, @RequestParam("STAFF_SQ") List<Integer> staffSqs, @RequestParam("SEND_AT") String sendAt, HttpServletRequest request, HttpSession session) {
+		return run(() -> {
+			SecretFilter.View v = secret.view(loginId(session));
+			staffSqs.forEach(v::guard);
+			return service.reserve(ym, staffSqs, sendAt, baseUrl(request), loginId(session));
+		});
+	}
+
+	@RequestMapping(value = "/admin/pay/slip/rsvCancelData.do", method = RequestMethod.POST)
+	public ModelAndView rsvCancelData(@RequestParam("YM") String ym, HttpSession session) {
+		return run(() -> service.cancelReserve(ym, secret.view(loginId(session))::hides));
+	}
+
 	@RequestMapping(value = "/admin/pay/slip/logData.do", method = RequestMethod.POST)
 	public ModelAndView logData(@RequestParam("YM") String ym, @RequestParam("STAFF_SQ") int staffSq, HttpSession session) {
 		return run(() -> {
