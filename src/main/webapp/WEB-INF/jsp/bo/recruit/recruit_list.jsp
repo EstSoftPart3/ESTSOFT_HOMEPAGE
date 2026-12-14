@@ -1187,9 +1187,19 @@ function newLink(a, keep, then, edit) {
 	hrPost('/admin/recruit/linkData.do', { APPLY_SQ: a.APPLY_SQ, KEEP: keep ? 'Y' : 'N' }, function(res) {
 		var x = res.result;
 		$.extend(a, { LINK_TOKEN: x.TOKEN, LINK_EXP_DT: x.LINK_EXP_DT, LINK_CHK: x.LINK_CHK });
-		var r = recruitOf(a.RECRUIT_SQ) || {};
-		copyText(['[인터뷰 안내] ' + a.STAFF_NM + ' 님', [r.CLIENT_NM, r.PRJ_NM].filter(Boolean).join(' / ') + (a.INTV_DT ? ' · ' + intvWhen(a) : ''),
-			'아래 링크에서 인터뷰 정보를 확인하고 진행 체크(확인·참석·도착·시작·종료)를 눌러 주세요. 늦거나 못 가면 링크에서 바로 연락할 수 있어요. 끝나면 인터뷰 기록까지 남겨 주세요.', linkUrl(a.LINK_TOKEN)].join('\n'),
+		var r = recruitOf(a.RECRUIT_SQ) || {}, me = chkOf(a); // me.sendNm·sendTel = 링크를 복사한 영업 담당(로그인 관리자)
+		copyText(['[인터뷰 안내] ' + a.STAFF_NM + ' 님', '',
+			'▪ 고객사 : ' + [r.CLIENT_NM, r.PRJ_NM].filter(Boolean).join(' / '),
+			'▪ 일시 : ' + intvWhen(a),
+			a.INTV_PLACE ? '▪ 장소 : ' + a.INTV_PLACE : '▪ 방식 : ' + (WAY[a.INTV_WAY] || '-'), '',
+			'아래 링크에서',
+			'1. 인터뷰 정보를 확인하고',
+			'2. 단계마다 진행 체크를 눌러 주세요',
+			'   (확인 → 참석 → 도착 → 시작 → 종료)',
+			'3. 끝나면 인터뷰 기록을 남겨 주세요', '',
+			'특이사항이 생기면 바로 연락주세요.',
+			'☎ ' + ([me.sendNm, me.sendTel].filter(Boolean).join(' ') || '영업 담당자'), '',
+			'👉 ' + linkUrl(a.LINK_TOKEN)].join('\n'),
 			a.STAFF_NM + ' 님 인터뷰 링크를 복사했어요 · ' + md(a.LINK_EXP_DT) + ' 까지 열려요');
 		if (then) then(); else reload();
 	});
