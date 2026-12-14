@@ -270,6 +270,10 @@ public class BoHrServiceImpl implements BoHrService {
 		NOTE_CODES.put("TECH", new String[] { "면접결과 기술 이해도", "상", "중상", "중", "중하", "하" });
 		NOTE_CODES.put("ATTI", new String[] { "면접결과 태도", "성실함", "적극적", "밝음", "차분함", "소극적", "산만함" });
 		NOTE_CODES.put("WILL", new String[] { "면접결과 입사 의지", "높음", "보통", "낮음" });
+		// 화면에 고정돼 있던 칩도 ＋·✎ 로 고치게 공통코드로(2026-12-14 사용자 승인)
+		NOTE_CODES.put("COMMUTE", new String[] { "면접결과 출퇴근 최대", "30분", "1시간", "1시간 30분", "2시간 이상" });
+		NOTE_CODES.put("MILITARY", new String[] { "면접결과 병역", "군필", "미필", "면제", "해당 없음" });
+		NOTE_CODES.put("MARRIED", new String[] { "면접결과 결혼", "미혼", "기혼" });
 	}
 	private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BoHrServiceImpl.class);
@@ -303,7 +307,10 @@ public class BoHrServiceImpl implements BoHrService {
 	public List<Map<String, Object>> IntvCodeSave(String kind, String act, String raw) {
 		String n = raw == null ? "" : raw.trim().replaceAll("\\s+", " ");
 		if (n.isEmpty() || n.length() > 50) throw new IllegalArgumentException("이름은 1~50자로 넣어 주세요.");
-		int g = noteGroup(kind);
+		// 지방 가능은 교육생 관리와 같이 쓰는 HR_LOCAL(값 = 코드). 추가만 받고, 빼기는 공통코드관리에서
+		boolean local = "LOCAL".equals(kind);
+		if (local && "DEL".equals(act)) throw new IllegalArgumentException("지방 가능 예시는 교육생 관리와 같이 쓰므로 공통코드관리에서 빼 주세요.");
+		int g = local ? jdbc.queryForObject("SELECT COMN_CD_SQ FROM TB_EEP_COMN_CD_M WHERE COMN_CD = 'HR_LOCAL' AND DEL_YN = 'N' LIMIT 1", Integer.class) : noteGroup(kind);
 		if ("DEL".equals(act)) {
 			jdbc.update("UPDATE TB_EEP_COMN_DTL_CD_S SET DEL_YN = 'Y', UPDT_DT = NOW() WHERE COMN_CD_SQ = ? AND DEL_YN = 'N' AND COMN_DTL_CD_NM = ?", g, n);
 		} else if (jdbc.queryForObject("SELECT COUNT(*) FROM TB_EEP_COMN_DTL_CD_S WHERE COMN_CD_SQ = ? AND COMN_DTL_CD_NM = ? AND DEL_YN = 'N'", Integer.class, g, n) == 0) {

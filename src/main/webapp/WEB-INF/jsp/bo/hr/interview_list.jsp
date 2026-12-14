@@ -947,8 +947,8 @@
 	}
 
 	// ── 면접결과 탭(칩) ── 모집관리 인터뷰 기록과 같은 방식: 칩을 눌러 고르고(여러 개 항목은 여러 번), 없는 예시는 ＋ 로 추가
-	// 항목: [키, 종류, 이름, 여러 개]. 종류: 공통코드(HR_INTV_…), 배열(고정 칩, ＋ 없음), null(글 칸), 'F:칸'(기본 정보 칸 그 자체 — 중복 없이 같은 값을 보여 주고 고침)
-	var MILITARY = ['군필', '미필', '면제', '해당 없음'], MARRIED = ['미혼', '기혼'], COMMUTE = ['30분', '1시간', '1시간 30분', '2시간 이상'];
+	// 항목: [키, 종류, 이름, 여러 개]. 종류: 공통코드(HR_INTV_…, ＋·✎ 로 고침), null(글 칸), 'F:칸'(기본 정보 칸 그 자체 — 중복 없이 같은 값을 보여 주고 고침)
+	var MILITARY = 'MILITARY', MARRIED = 'MARRIED', COMMUTE = 'COMMUTE';
 	var NOTE_EXP = [
 		['① 기본정보', [['sched', 'SCHED', '일정'], ['ADDR', 'F:ADDR', '주소'], ['STATION', 'F:STATION', '인근역'], ['area', 'AREA', '희망 투입지역', true], ['areaNo', 'AREA', '불가 지역', true],
 			['commute', COMMUTE, '출퇴근 최대'], ['LOCAL_YN', 'F:LOCAL_YN', '지방 가능'], ['military', MILITARY, '병역'], ['married', MARRIED, '결혼'],
@@ -1037,7 +1037,11 @@
 			if (name === 'LOCAL_YN') {
 				var $lg = chipGroup(c, function() { return (HR_CODES.HR_LOCAL || []).map(function(x) { return x.NM; }); },
 					function() { return hrCodeName('HR_LOCAL', $f.val()); },
-					function(x, on) { var cd = ((HR_CODES.HR_LOCAL || []).filter(function(o) { return o.NM === x; })[0] || {}).CD || ''; $f.val(on ? '' : cd); paintNoteCard(); });
+					function(x, on) {
+						var cd = ((HR_CODES.HR_LOCAL || []).filter(function(o) { return o.NM === x; })[0] || {}).CD || '';
+						if (cd && !$f.find('option').filter(function() { return this.value === cd; }).length) $f.append($('<option>').val(cd).text(x)); // ＋ 로 막 추가한 값
+						$f.val(on ? '' : cd); paintNoteCard();
+					}, 'LOCAL');
 				$f.off('change.note').on('change.note', function() { $lg.data('paint')(); paintNoteCard(); });
 				return $lg;
 			}
@@ -1057,9 +1061,9 @@
 		});
 	}
 
-	// 칩 묶음. list(): 예시, cur(): 지금 값(문자 또는 배열), pick(x, 눌려 있었나)
-	function chipGroup(c, list, cur, pick) {
-		var key = c[0], code = typeof c[1] === 'string' && !isField(c) ? c[1] : null;
+	// 칩 묶음. list(): 예시, cur(): 지금 값(문자 또는 배열), pick(x, 눌려 있었나), codeKind: 기본 정보 칸 칩의 ＋ 대상(LOCAL = 지방 가능)
+	function chipGroup(c, list, cur, pick, codeKind) {
+		var key = c[0], code = codeKind || (typeof c[1] === 'string' && !isField(c) ? c[1] : null);
 		var $g = $('<span class="d-flex flex-wrap" style="gap:4px" role="group">').attr({ 'aria-label': c[2], 'data-key': key }).toggleClass('in-auto', !!noteAuto[key]);
 		function paint() {
 			var v = cur(), vs = $.isArray(v) ? v : v ? [v] : [], all = list();
@@ -1068,7 +1072,7 @@
 			all.forEach(function(x) {
 				var on = vs.indexOf(x) >= 0;
 				$g.append($('<button type="button" class="in-chip">').attr('aria-pressed', on).text(x).on('click', function() {
-					if (noteEditCodes && code) return bootbox.confirm('「' + x + '」 예시를 ' + c[2] + ' 목록에서 뺄까요? 이미 남긴 기록은 그대로예요.', function(ok) {
+					if (noteEditCodes && code && code !== 'LOCAL') return bootbox.confirm('「' + x + '」 예시를 ' + c[2] + ' 목록에서 뺄까요? 이미 남긴 기록은 그대로예요.', function(ok) {
 						if (ok) hrPost('/admin/hr/interviewCodeData.do', { KIND: code, ACT: 'DEL', NM: x }, function(res) { hrSetCodes(res.result); paint(); });
 					});
 					pick(x, on);
