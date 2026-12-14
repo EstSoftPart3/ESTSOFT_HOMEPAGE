@@ -891,7 +891,7 @@ public class RecruitService {
 
 	/**
 	 * 인터뷰 링크 복사. keep=true 면 살아 있는 링크를 그대로 쓰고, 아니면 새로 만든다(옛 링크는 막힘).
-	 * 만료는 인터뷰 날 + 3일(적어도 오늘 + 7일). 보낸 관리자 이름·연락처를 남겨 당사자가 바로 연락하게 하고, 담당자가 비어 있으면 보낸 관리자로 채운다.
+	 * 만료는 인터뷰 날 + 3일(적어도 오늘 + 7일). 보낸 관리자 이름·연락처를 남겨 당사자가 늦거나 못 갈 때 바로 연락하게 한다(인터뷰 담당자와 별개).
 	 * @return TOKEN, LINK_EXP_DT, INTV_MGR_NM, INTV_MGR_TEL
 	 */
 	public Map<String, Object> linkIssue(Object applySq, String loginId, boolean keep) {
@@ -915,16 +915,11 @@ public class RecruitService {
 		if (fresh) chk.keySet().removeIf(k -> CHK_KEYS.contains(k) || "open".equals(k) || "why".equals(k)); // 새 링크는 체크를 처음부터
 		chk.put("sendNm", cut(myNm, 100));
 		chk.put("sendTel", cut(myTel, 50));
-		String mgr = s(a.get("INTV_MGR_NM")), tel = s(a.get("INTV_MGR_TEL"));
-		if (mgr.isEmpty() && tel.isEmpty()) { mgr = cut(myNm, 100); tel = cut(myTel, 50); }
-		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET LINK_TOKEN = ?, LINK_EXP_DT = ?, LINK_CHK = ?, INTV_MGR_NM = ?, INTV_MGR_TEL = ? WHERE APPLY_SQ = ?",
-				token, exp.format(DT), json(chk), mgr.isEmpty() ? null : mgr, tel.isEmpty() ? null : tel, applySq);
+		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET LINK_TOKEN = ?, LINK_EXP_DT = ?, LINK_CHK = ? WHERE APPLY_SQ = ?", token, exp.format(DT), json(chk), applySq);
 		if (fresh) log(a.get("RECRUIT_SQ"), applySq, "LINK", a.get("STAFF_NM") + " 인터뷰 링크 만듦(" + exp.format(DT) + " 만료)", loginId);
 		Map<String, Object> out = new HashMap<>();
 		out.put("TOKEN", token);
 		out.put("LINK_EXP_DT", exp.format(DT));
-		out.put("INTV_MGR_NM", mgr);
-		out.put("INTV_MGR_TEL", tel);
 		out.put("LINK_CHK", json(chk));
 		return out;
 	}
@@ -951,7 +946,7 @@ public class RecruitService {
 			jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET LINK_CHK = ? WHERE APPLY_SQ = ?", json(chk), a.get("APPLY_SQ"));
 		}
 		Map<String, Object> out = new HashMap<>();
-		for (String k : new String[] { "STAFF_NM", "CLIENT_NM", "PRJ_NM", "INTV_DT", "INTV_END", "INTV_PLACE", "INTV_WITH", "INTV_MGR_NM", "INTV_MGR_TEL", "SKILLS" }) out.put(k, a.get(k));
+		for (String k : new String[] { "STAFF_NM", "CLIENT_NM", "PRJ_NM", "INTV_DT", "INTV_END", "INTV_PLACE", "INTV_MGR_NM", "INTV_MGR_TEL", "SKILLS" }) out.put(k, a.get(k));
 		out.put("INTV_WAY", a.get("INTV_DT") == null ? "" : wayName(s(a.get("INTV_WAY"))));
 		out.put("chk", chkOut(chk));
 		out.put("codes", intvCodes());
@@ -1073,17 +1068,17 @@ public class RecruitService {
 		if (end == null || !end.isAfter(start)) end = start.plusHours(1);
 		String way = s(p.get("INTV_WAY"));
 		require(Arrays.asList("FACE", "VIDEO", "PHONE").contains(way), "방식을 골라 주세요.");
-		String place = cut(s(p.get("INTV_PLACE")).trim(), 300), with = cut(s(p.get("INTV_WITH")).trim(), 200);
+		String place = cut(s(p.get("INTV_PLACE")).trim(), 300), with = s(a.get("INTV_WITH")); // 동행 칸은 2026-12-14 화면에서 뺌(예전 값은 그대로 둠)
 		String mgr = cut(s(p.get("INTV_MGR_NM")).trim(), 100), tel = cut(s(p.get("INTV_MGR_TEL")).trim(), 50);
 		boolean changed = a.get("INTV_DT") != null;
-		// 담당자만 바꾸면 메일은 다시 보내지 않는다(일시·방식·장소·동행이 그대로)
+		// 담당자만 바꾸면 메일은 다시 보내지 않는다(일시·방식·장소가 그대로)
 		boolean same = changed && start.format(DT).equals(s(a.get("INTV_DT"))) && end.format(DT).equals(s(a.get("INTV_END_DT"))) && way.equals(s(a.get("INTV_WAY")))
 				&& place.equals(s(a.get("INTV_PLACE"))) && with.equals(s(a.get("INTV_WITH")));
 		// 서류검토·인터뷰대기만 인터뷰확정으로 올리고, 그 뒤 단계(결과 제출·확인중·투입·탈락)에서 날짜·담당자를 고치면 단계는 그대로
 		String step = Arrays.asList("DOC", "INTV_WAIT").contains(s(a.get("STEP_CD"))) ? "INTV" : s(a.get("STEP_CD"));
 		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET STEP_CD = ?, INTV_DT = ?, INTV_END_DT = ?, INTV_WAY = ?, INTV_PLACE = ?, INTV_WITH = ?, INTV_MGR_NM = ?, INTV_MGR_TEL = ?, UPDT_EMPLY_ID = ?, UPDT_DT = NOW() WHERE APPLY_SQ = ?",
 				step, start.format(DT), end.format(DT), way, place, with, mgr.isEmpty() ? null : mgr, tel.isEmpty() ? null : tel, loginId, applySq);
-		log(a.get("RECRUIT_SQ"), applySq, "INTV", a.get("STAFF_NM") + " 인터뷰 " + (same ? "담당자 변경 " : changed ? "변경 " : "확정 ") + start.format(DT) + " · " + wayName(way) + (place.isEmpty() ? "" : " · " + place) + (mgr.isEmpty() ? "" : " · 담당 " + mgr), loginId);
+		log(a.get("RECRUIT_SQ"), applySq, "INTV", a.get("STAFF_NM") + " 인터뷰 " + (same ? "담당자 변경 " : changed ? "변경 " : "확정 ") + start.format(DT) + " · " + wayName(way) + (place.isEmpty() ? "" : " · " + place) + (mgr.isEmpty() ? "" : " · 인터뷰 담당 " + mgr), loginId);
 		if (same) return new ArrayList<>();
 		a.put("INTV_MGR_NM", mgr); a.put("INTV_MGR_TEL", tel);
 		return mailInterview(a, changed ? "변경" : "안내", start, end, way, place, with);
@@ -1107,9 +1102,8 @@ public class RecruitService {
 			b.append("일시: ").append(start.format(DateTimeFormatter.ofPattern("yyyy-MM-dd (E) HH:mm", java.util.Locale.KOREAN)));
 			if (end != null) b.append(" ~ ").append(end.format(DateTimeFormatter.ofPattern("HH:mm")));
 			b.append("\n방식: ").append(wayName(way)).append("\n장소: ").append(place.isEmpty() ? "-" : place);
-			if (!with.isEmpty()) b.append("\n동행: ").append(with);
 			String mgr = (s(a.get("INTV_MGR_NM")) + " " + s(a.get("INTV_MGR_TEL"))).trim();
-			if (!mgr.isEmpty()) b.append("\n담당자: ").append(mgr);
+			if (!mgr.isEmpty()) b.append("\n인터뷰 담당자: ").append(mgr);
 			if (!"취소".equals(kind)) b.append("\n\n준비: 제출한 수행이력 프로필을 미리 확인해 주세요.");
 			m.h.setText(b.toString());
 			mailConf.send(m);

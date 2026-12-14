@@ -38,7 +38,7 @@
 	.err { color: #c92a2a; font-size: 13px; text-align: center; margin-top: 6px; }
 	details.grp > summary { cursor: pointer; list-style: none; } details.grp > summary::-webkit-details-marker { display: none; }
 	details.grp > summary::after { content: ' ▾'; color: #adb5bd; } details.grp[open] > summary::after { content: ' ▴'; }
-	.kv { display: grid; grid-template-columns: 56px 1fr; gap: 4px 8px; font-size: 14px; } .kv b { color: #6b7680; font-weight: 600; } .kv a { color: #0b6e8a; font-weight: 700; }
+	.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; font-size: 14px; } .kv b { color: #6b7680; font-weight: 600; white-space: nowrap; } .kv a { color: #0b6e8a; font-weight: 700; }
 	.sub { font-size: 12.5px; color: #868e96; margin-bottom: 4px; }
 	.ck { display: flex; width: 100%; align-items: center; gap: 10px; padding: 10px 4px; border: 0; border-bottom: 1px dashed #dfe4e8; background: none; font: inherit; font-size: 15px; text-align: left; color: #1f2933; }
 	.ck .c { width: 26px; height: 26px; border: 2px solid #adb5bd; border-radius: 7px; flex: none; text-align: center; line-height: 22px; font-weight: 900; color: #fff; }
@@ -92,7 +92,7 @@
 		$app.empty().append($('<h1>').text('인터뷰 안내'))
 			.append($('<div class="meta">').text([d.STAFF_NM + ' 님', d.CLIENT_NM].filter(Boolean).join(' · ')));
 		// 인터뷰 정보
-		var mgrTel = d.INTV_MGR_TEL || '', callNm = chk.sendNm || d.INTV_MGR_NM || '담당자', callTel = chk.sendTel || mgrTel;
+		var mgrTel = d.INTV_MGR_TEL || '', callNm = chk.sendNm || '이에스티소프트 담당자', callTel = chk.sendTel || ''; // 늦거나 못 갈 때 연락처 = 링크를 보낸 관리자(인터뷰 담당자와 별개)
 		var $info = $('<details class="grp" open>').append($('<summary class="t">'));
 		var $kv = $('<div class="kv">');
 		function kv(k, v) { if (v) $kv.append($('<b>').text(k)).append($('<span>').append(v)); }
@@ -100,14 +100,13 @@
 		kv('일시', d.INTV_DT ? when(d) : '(미정)');
 		kv('방식', d.INTV_WAY || '-');
 		kv('장소', d.INTV_PLACE ? $('<span>').text(d.INTV_PLACE + ' ').append($('<a target="_blank" rel="noopener">').attr('href', 'https://map.naver.com/p/search/' + encodeURIComponent(d.INTV_PLACE)).text('지도')) : '-');
-		kv('동행', d.INTV_WITH);
-		kv('담당자', (d.INTV_MGR_NM || mgrTel) ? $('<span>').text([d.INTV_MGR_NM, mgrTel].filter(Boolean).join(' ') + ' ').append(mgrTel ? $('<a>').attr('href', 'tel:' + mgrTel.replace(/[^0-9+]/g, '')).text('📞 전화') : '') : '');
+		kv('인터뷰 담당자', (d.INTV_MGR_NM || mgrTel) ? $('<span>').text([d.INTV_MGR_NM, mgrTel].filter(Boolean).join(' ') + ' ').append(mgrTel ? $('<a>').attr('href', 'tel:' + mgrTel.replace(/[^0-9+]/g, '')).text('📞 전화') : '') : '');
 		kv('준비', '제출한 수행이력 프로필을 미리 확인해 주세요.');
 		$info.append($kv);
 		// 진행 체크(누르는 순간 저장 → 담당자 화면에 바로 보임)
 		var STEPS = [['read', '인터뷰 내용 확인했어요'], ['attend', '참석해요 (1시간 전)'], ['arrive', '장소에 도착했어요'], ['start', '곧 시작해요'], ['end', '인터뷰 끝났어요 → 기록 쓰기']];
 		var $chk = $('<details class="grp" open>').append($('<summary class="t">')), $list = $('<div>'), $warn = $('<div class="warn">');
-		$chk.append($('<div class="sub">').text('누르면 담당자에게 바로 보여요. 잘못 눌렀으면 다시 눌러 취소.')).append($list).append($warn)
+		$chk.append($('<div class="sub">').text('누르면 담당자 화면에 바로 보여요. 잘못 누르면 다시 눌러 취소.')).append($list).append($warn)
 			.append($('<div class="acts">').append($('<button type="button" class="late">⏰ 늦을 것 같아요</button>').on('click', function() { trouble('late'); }))
 				.append($('<button type="button" class="late">🚫 못 가요</button>').on('click', function() { trouble('absent'); })));
 		function hm(t) { return t ? (t.substring(0, 10) === today() ? '' : t.substring(5, 10).replace('-', '/') + ' ') + t.substring(11, 16) : ''; }

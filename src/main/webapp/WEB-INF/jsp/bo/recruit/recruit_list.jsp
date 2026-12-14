@@ -1176,11 +1176,11 @@ function copyText(t, done) {
 	bootbox.prompt({ title: '링크를 복사해 주세요', value: t, callback: function() {} });
 }
 function linkLive(a) { return a.LINK_TOKEN && a.LINK_EXP_DT && a.LINK_EXP_DT > nowYmdHm(); }
-// 인터뷰 링크: 당사자가 인터뷰 정보 확인 → 진행 체크 → 끝나면 기록 제출. 복사할 때 내 이름·연락처가 연락처로 같이 간다(담당자가 비면 나로 채움)
+// 인터뷰 링크: 당사자가 인터뷰 정보 확인 → 진행 체크 → 끝나면 기록 제출. 복사할 때 내 이름·연락처가 「늦거나 못 갈 때 연락처」로 같이 간다(인터뷰 담당자와 별개)
 function newLink(a, keep, then) {
 	hrPost('/admin/recruit/linkData.do', { APPLY_SQ: a.APPLY_SQ, KEEP: keep ? 'Y' : 'N' }, function(res) {
 		var x = res.result;
-		$.extend(a, { LINK_TOKEN: x.TOKEN, LINK_EXP_DT: x.LINK_EXP_DT, INTV_MGR_NM: x.INTV_MGR_NM, INTV_MGR_TEL: x.INTV_MGR_TEL, LINK_CHK: x.LINK_CHK });
+		$.extend(a, { LINK_TOKEN: x.TOKEN, LINK_EXP_DT: x.LINK_EXP_DT, LINK_CHK: x.LINK_CHK });
 		var r = recruitOf(a.RECRUIT_SQ) || {};
 		copyText(['[인터뷰 안내] ' + a.STAFF_NM + ' 님', [r.CLIENT_NM, r.PRJ_NM].filter(Boolean).join(' / ') + (a.INTV_DT ? ' · ' + intvWhen(a) : ''),
 			'아래 링크에서 인터뷰 정보를 확인하고 진행 체크(확인·참석·도착·시작·종료)를 눌러 주세요. 늦거나 못 가면 링크에서 바로 연락할 수 있어요. 끝나면 인터뷰 기록까지 남겨 주세요.', linkUrl(a.LINK_TOKEN)].join('\n'),
@@ -1233,8 +1233,8 @@ function noteDialog(a) {
 	var $sched = $('<div class="rc-schedline" style="grid-column:1/-1">'), $schedEdit = $('<div style="grid-column:1/-1">'), $chkLine = $('<div style="grid-column:1/-1">');
 	function paintSched() {
 		$sched.empty().append($('<span>').text('📅 ' + (a.INTV_DT ? intvWhen(a) : '일정 없음') + ' · ' + (WAY[a.INTV_WAY] || '-') + (a.INTV_PLACE ? ' · ' + a.INTV_PLACE : '')
-			+ ' · 담당 ' + ([a.INTV_MGR_NM, a.INTV_MGR_TEL].filter(Boolean).join(' ') || '없음')))
-			.append($('<button type="button" class="btn btn-sm btn-outline-primary py-0">').text($schedEdit.children().length ? '✕ 고치기 닫기' : '✎ 일정·담당자 고치기').on('click', function() {
+			+ ' · 인터뷰 담당 ' + ([a.INTV_MGR_NM, a.INTV_MGR_TEL].filter(Boolean).join(' ') || '없음')))
+			.append($('<button type="button" class="btn btn-sm btn-outline-primary py-0">').text($schedEdit.children().length ? '✕ 고치기 닫기' : '✎ 일정·인터뷰 담당자 고치기').on('click', function() {
 				if ($schedEdit.children().length) { $schedEdit.empty(); return paintSched(); }
 				var f = intvForm(a);
 				$schedEdit.append($('<div class="rc-schededit">').append(f.$k).append($('<div class="d-flex align-items-center mt-2" style="gap:6px">')
@@ -1370,15 +1370,14 @@ function intvForm(a) {
 	var $w = $('<span role="group" aria-label="방식">');
 	$.each(WAY, function(k, v) { $w.append($('<button type="button" class="rc-wayb">').attr('aria-pressed', k === way).text(v).on('click', function() { way = k; $w.find('button').attr('aria-pressed', false); $(this).attr('aria-pressed', true); })); });
 	var $p = $('<input class="form-control form-control-sm" id="ivP" maxlength="300">').val(a.INTV_PLACE || r.WORK_AREA || '');
-	var $with = $('<input class="form-control form-control-sm" id="ivW" maxlength="200" placeholder="같이 가는 우리 쪽 사람 (선택)">').val(a.INTV_WITH || '');
-	var $mn = $('<input class="form-control form-control-sm" id="ivMn" maxlength="100" placeholder="이름 (비우면 링크 보낸 사람)">').val(a.INTV_MGR_NM || ''), $mt = $('<input class="form-control form-control-sm" id="ivMt" maxlength="50" placeholder="연락처" inputmode="tel" aria-label="담당자 연락처">').val(a.INTV_MGR_TEL || '');
+	var $mn = $('<input class="form-control form-control-sm" id="ivMn" maxlength="100" placeholder="이름">').val(a.INTV_MGR_NM || ''), $mt = $('<input class="form-control form-control-sm" id="ivMt" maxlength="50" placeholder="연락처" inputmode="tel" aria-label="인터뷰 담당자 연락처">').val(a.INTV_MGR_TEL || '');
 	var $k = $('<div class="rc-kv">').append('<label for="ivD">일시</label>').append($('<div class="d-flex align-items-center" style="gap:4px">').append($d).append($s).append('~').append($e))
-		.append('<label>방식</label>').append($w).append('<label for="ivP">장소</label>').append($p).append('<label for="ivW">동행</label>').append($with)
-		.append('<label for="ivMn">담당자</label>').append($('<div class="d-flex" style="gap:4px">').append($mn).append($mt))
+		.append('<label>방식</label>').append($w).append('<label for="ivP">장소</label>').append($p)
+		.append('<label for="ivMn">인터뷰 담당자</label>').append($('<div class="d-flex" style="gap:4px">').append($mn).append($mt))
 		.append('<label>알림</label>').append('<span class="small">✉ 저장하면 본인 회사 메일로 자동 발송 · 바꾸거나 취소해도 다시 보내요(담당자만 바꾸면 안 보냄)</span>');
 	return { $k: $k, save: function(done) {
 		if (!$d.val() || !$s.val()) return bootbox.alert('날짜와 시작 시각을 넣어 주세요.');
-		var sent = { APPLY_SQ: a.APPLY_SQ, INTV_DT: $d.val() + ' ' + $s.val(), INTV_END_DT: $e.val() ? $d.val() + ' ' + $e.val() : '', INTV_WAY: way, INTV_PLACE: $p.val(), INTV_WITH: $with.val(), INTV_MGR_NM: $mn.val(), INTV_MGR_TEL: $mt.val() };
+		var sent = { APPLY_SQ: a.APPLY_SQ, INTV_DT: $d.val() + ' ' + $s.val(), INTV_END_DT: $e.val() ? $d.val() + ' ' + $e.val() : '', INTV_WAY: way, INTV_PLACE: $p.val(), INTV_MGR_NM: $mn.val(), INTV_MGR_TEL: $mt.val() };
 		hrPost('/admin/recruit/interviewData.do', sent, function(res) {
 			// 끝 시각을 비우면 서버가 1시간 뒤로 잡는다
 			if (!sent.INTV_END_DT) { var h = +$s.val().substring(0, 2) + 1; sent.INTV_END_DT = $d.val() + ' ' + (h > 23 ? '23:59' : ('0' + h).slice(-2) + $s.val().substring(2)); }
