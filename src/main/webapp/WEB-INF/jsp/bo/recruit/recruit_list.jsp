@@ -86,6 +86,8 @@
 	.rc-sideitem:hover { background: #f8fbfc; } .rc-sideitem .sub { font-size: 11.5px; color: #6b7680; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.rc-sideitem.reg { border-left-color: currentColor; } .rc-sideitem.reg > div:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.rc-sideitem.reg.c0 { color: #1864ab; } .rc-sideitem.reg.c1 { color: #5f3dc4; } .rc-sideitem.reg.c2 { color: #087f5b; } .rc-sideitem.reg.c3 { color: #a61e4d; } .rc-sideitem.reg.c4 { color: #8f5a00; } .rc-sideitem.reg.c5 { color: #0b7285; }
+	.rc-sideday { position: sticky; top: 0; z-index: 1; background: #f1f3f5; border-radius: 4px; padding: 2px 8px; margin: 6px 0 4px; font-size: 12px; font-weight: 800; color: #495057; } .rc-sideday.today { background: #e3f6fb; color: #0b6e8a; }
+	.rc-sideclose { float: right; margin-left: 6px; border: 1px solid #ced4da; border-radius: 4px; padding: 0 6px; font-size: 11px; color: #495057; background: #fff; cursor: pointer; } .rc-sideclose:hover { border-color: #c92a2a; color: #c92a2a; } .rc-sideclose.done { cursor: default; color: #adb5bd; border-color: #e9ecef; }
 	.rc-day-no { border: 0; background: none; padding: 0 5px; border-radius: 10px; font: inherit; color: inherit; min-width: 22px; } .rc-day-no:hover { background: #dbe4ea; }
 	.rc-cal td.pick { box-shadow: inset 0 0 0 2px #0b6e8a; } .rc-cal td.pick .rc-day-no { background: #0b6e8a; color: #fff; }
 	.rc-cal.m-week td { height: 420px; } .rc-cal.m-day td { height: 420px; font-size: 13px; } .rc-cal.m-day .ev { padding: 2px 8px; margin-top: 4px; }
@@ -677,10 +679,13 @@ function calSideList(ev, rg) {
 	$p.append($tabs).append($list);
 	if (calSide === 'intv') {
 		if (!ints.length) $list.append('<div class="rc-note p-2">이 기간에 인터뷰가 없어요.</div>');
+		var lastDay = '';
 		ints.forEach(function(v) {
-			var is = intvState(v.a), sum = noteSummary(noteOf(v.a));
+			var is = intvState(v.a), sum = noteSummary(noteOf(v.a)), dd = v.a.INTV_DT.substring(0, 10);
+			// 날짜가 바뀔 때마다 「연-월-일 (요일)」 머리줄
+			if (dd !== lastDay) { lastDay = dd; $list.append($('<div class="rc-sideday">').toggleClass('today', dd === today()).text(dd + ' (' + '일월화수목금토'.charAt(new Date(+dd.substring(0, 4), +dd.substring(5, 7) - 1, +dd.substring(8, 10)).getDay()) + ')')); }
 			$list.append($('<button type="button" class="rc-sideitem intv">').on('click', function() { noteDialog(v.a); })
-				.append($('<div>').append($('<b>').text(md(v.a.INTV_DT) + ' ' + v.a.INTV_DT.substring(11, 16))).append(' 🎤 ' ).append($('<b>').text(v.a.STAFF_NM)).append(' ').append($('<i class="ist">').addClass(is[0]).text(is[1])).append(v.a.LINK_SUBMIT_DT ? $('<b class="rc-selfev">').text(' 📝 제출' + (selfNew(v.a) ? ' ●' : '')) : ''))
+				.append($('<div>').append($('<b>').text(v.a.INTV_DT.substring(11, 16))).append(' 🎤 ' ).append($('<b>').text(v.a.STAFF_NM)).append(' ').append($('<i class="ist">').addClass(is[0]).text(is[1])).append(v.a.LINK_SUBMIT_DT ? $('<b class="rc-selfev">').text(' 📝 제출' + (selfNew(v.a) ? ' ●' : '')) : ''))
 				.append($('<div class="sub">').text([v.r.CLIENT_NM, v.r.PRJ_NM, v.a.INTV_PLACE].filter(Boolean).join(' · ')))
 				.append(sum ? $('<div class="sub">').text('📝 ' + sum) : ''));
 		});
@@ -688,8 +693,16 @@ function calSideList(ev, rg) {
 		if (!regs.length) $list.append('<div class="rc-note p-2">이 기간에 등록된 모집이 없어요.</div>');
 		regs.forEach(function(x) {
 			var r = recruitOf(x.sq) || {}, ap = appsOf(x.sq).filter(function(a) { return a.STEP_CD !== 'DROP'; });
+			// 「마감」은 상태만 마감으로(마감 칩이 꺼져 있으면 목록·달력에서 빠짐)
+			var $close = r.STATUS_CD === 'CLOSED' ? $('<span class="rc-sideclose done">마감됨</span>') : $('<span role="button" tabindex="0" class="rc-sideclose">마감</span>').attr('aria-label', (r.CLIENT_NM || '') + ' 모집 마감').on('click keydown', function(e) {
+				if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+				e.stopPropagation(); e.preventDefault();
+				bootbox.confirm('「' + (r.CLIENT_NM || '') + ' · ' + (r.PRJ_NM || '') + '」 모집을 마감할까요?', function(ok) {
+					if (ok) hrPost('/admin/recruit/statusData.do', { RECRUIT_SQ: x.sq, STATUS_CD: 'CLOSED' }, function() { hrToast('마감했어요.'); load(); });
+				});
+			});
 			$list.append($('<button type="button" class="rc-sideitem reg">').addClass('c' + (Number(x.sq) % 6)).on('click', function() { detail(x.sq); })
-				.append($('<div>').append($('<b>').text(r.CLIENT_NM || '모집')).append(' · ' + (r.PRJ_NM || '')))
+				.append($('<div>').append($close).append($('<b>').text(r.CLIENT_NM || '모집')).append(' · ' + (r.PRJ_NM || '')))
 				.append($('<div class="sub">').text(['등록 ' + md(x.d), gradeLine(r), period(r) && '투입 ' + period(r), r.WORK_AREA].filter(Boolean).join(' · ')))
 				.append(ap.length ? $('<div class="sub">').text('👤 ' + ap.map(function(a) { return a.STAFF_NM + ' ' + STEP_NM[a.STEP_CD]; }).join(' · ')) : ''));
 		});
@@ -1128,11 +1141,11 @@ function applyDialog(recruitSq, staffSq) {
 // [키, 이름, 여러 개?]. 질문·답변(여러 쌍, 모의 인터뷰 자료)과 메모만 글로 쓴다
 var NOTE_CATS = [['mood', 'MOOD', '분위기'], ['who', 'WHO', '면접관', true], ['dur', 'DUR', '소요 시간'], ['flow', 'FLOW', '진행 흐름', true], ['askd', 'ASKD', '많이 받은 질문', true],
 	['tech', 'TECH', '질문받은 기술', true], ['feel', 'FEEL', '본인 느낌'], ['cli', 'CLI', '고객 반응', null, '본인이 느낀'],
-	['pstack', 'PRJ_STACK', '기술 스택', true], ['ploc', 'PRJ_LOC', '근무 위치', true], ['pteam', 'PRJ_TEAM', '팀 구성', true], ['pwork', 'PRJ_WORK', '맡을 업무', true], ['penv', 'PRJ_ENV', '근무 환경', true],
+	['pinfra', 'PRJ_INFRA', '기술 · 인프라', true], ['pfront', 'PRJ_FRONT', '기술 · 프론트', true], ['pstack', 'PRJ_STACK', '기술 · 백엔드', true], ['ptool', 'PRJ_TOOL', '기술 · 툴', true], ['petc', 'PRJ_ETC', '기술 · 기타', true], ['ploc', 'PRJ_LOC', '근무 위치', true], ['pteam', 'PRJ_TEAM', '팀 구성', true], ['pwork', 'PRJ_WORK', '맡을 업무', true], ['penv', 'PRJ_ENV', '근무 환경', true],
 	['etc', 'ETC', '특이사항', true], ['notice', 'NOTICE', '결과 안내']];
 // 칸이 많아 탭 4개로 나눈다(휴대폰에서 주로 씀). 링크 페이지 intv_link.jsp 도 같은 묶음
 var NOTE_TABS = ['분위기', '질문', '프로젝트', '특이사항'];
-var NOTE_TAB = { mood: 0, who: 0, dur: 0, feel: 0, cli: 0, flow: 1, askd: 1, tech: 1, pstack: 2, ploc: 2, pteam: 2, pwork: 2, penv: 2, etc: 3, notice: 3 };
+var NOTE_TAB = { mood: 0, who: 0, dur: 0, feel: 0, cli: 0, flow: 1, askd: 1, tech: 1, pinfra: 2, pfront: 2, pstack: 2, ptool: 2, petc: 2, ploc: 2, pteam: 2, pwork: 2, penv: 2, etc: 3, notice: 3 };
 function noteOf(a) { try { return JSON.parse(a.INTV_NOTE || '{}') || {}; } catch (e) { return {}; } }
 function noteSummary(n) {
 	var qa = (n.qa || []).filter(function(x) { return x.q; }).length;
@@ -1215,7 +1228,7 @@ function noteDialog(a) {
 	$k.on('click input', function() { setTimeout(counts); });
 	NOTE_CATS.forEach(function(c) {
 		var key = c[0], $g = $('<span class="d-flex flex-wrap" style="gap:4px" role="group">').attr('aria-label', c[2]);
-		function opts() { var l = (D.intvCodes && D.intvCodes[c[1]]) || []; return (key === 'tech' || key === 'pstack' ? skills.filter(function(x) { return l.indexOf(x) < 0; }) : []).concat(l); }
+		function opts() { var l = (D.intvCodes && D.intvCodes[c[1]]) || []; return (key === 'tech' ? skills.filter(function(x) { return l.indexOf(x) < 0; }) : []).concat(l); }
 		function on(v) { return c[3] ? n[key].indexOf(v) >= 0 : n[key] === v; }
 		function paint() {
 			$g.empty();

@@ -47,11 +47,11 @@
 	// [키, 공통코드 묶음, 이름, 여러 개?] — 관리자 기록 창(recruit_list.jsp NOTE_CATS)과 같은 순서
 	var CATS = [['mood', 'MOOD', '분위기'], ['who', 'WHO', '면접관', 1], ['dur', 'DUR', '소요 시간'], ['flow', 'FLOW', '진행 흐름', 1], ['askd', 'ASKD', '많이 받은 질문', 1],
 		['tech', 'TECH', '질문받은 기술', 1], ['feel', 'FEEL', '본인 느낌'], ['cli', 'CLI', '고객 반응 (내가 느낀)'],
-		['pstack', 'PRJ_STACK', '기술 스택', 1], ['ploc', 'PRJ_LOC', '근무 위치', 1], ['pteam', 'PRJ_TEAM', '팀 구성', 1], ['pwork', 'PRJ_WORK', '맡을 업무', 1], ['penv', 'PRJ_ENV', '근무 환경', 1],
+		['pinfra', 'PRJ_INFRA', '기술 · 인프라', 1], ['pfront', 'PRJ_FRONT', '기술 · 프론트', 1], ['pstack', 'PRJ_STACK', '기술 · 백엔드', 1], ['ptool', 'PRJ_TOOL', '기술 · 툴', 1], ['petc', 'PRJ_ETC', '기술 · 기타', 1], ['ploc', 'PRJ_LOC', '근무 위치', 1], ['pteam', 'PRJ_TEAM', '팀 구성', 1], ['pwork', 'PRJ_WORK', '맡을 업무', 1], ['penv', 'PRJ_ENV', '근무 환경', 1],
 		['etc', 'ETC', '특이사항', 1], ['notice', 'NOTICE', '결과 안내']];
 	// 탭 4개(관리자 창 NOTE_TABS 와 같음)
 	var TABS = ['분위기', '질문', '프로젝트', '특이사항'];
-	var TAB = { mood: 0, who: 0, dur: 0, feel: 0, cli: 0, flow: 1, askd: 1, tech: 1, pstack: 2, ploc: 2, pteam: 2, pwork: 2, penv: 2, etc: 3, notice: 3 };
+	var TAB = { mood: 0, who: 0, dur: 0, feel: 0, cli: 0, flow: 1, askd: 1, tech: 1, pinfra: 2, pfront: 2, pstack: 2, ptool: 2, petc: 2, ploc: 2, pteam: 2, pwork: 2, penv: 2, etc: 3, notice: 3 };
 	var $app = $('#app');
 	function msg(icon, title, text) { $app.empty().append($('<div class="msg">').append($('<div class="big">').text(icon)).append($('<h1>').text(title)).append($('<div class="meta">').text(text))); $('.bar').remove(); }
 	function post(url, data, ok) {
@@ -86,7 +86,7 @@
 		}
 		$app.on('click input', function() { setTimeout(counts); });
 		CATS.forEach(function(c) {
-			var key = c[0], list = (key === 'tech' || key === 'pstack' ? skills : []).concat((d.codes || {})[c[1]] || []);
+			var key = c[0], list = (key === 'tech' ? skills : []).concat((d.codes || {})[c[1]] || []);
 			(c[3] ? n[key] : n[key] ? [n[key]] : []).forEach(function(v) { if (list.indexOf(v) < 0) list.push(v); });
 			list = list.filter(function(v, i) { return list.indexOf(v) === i; });
 			var $c = $('<div class="chips">');
