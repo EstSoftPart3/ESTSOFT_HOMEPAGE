@@ -81,6 +81,11 @@
 	.rc-cal .ev.intv, .rc-cal-legend .ev.intv { background: #fff; color: #c2410c; border: 1px solid #ffc9a8; border-left: 4px solid #e8590c; border-radius: 3px; }
 	.rc-cal .ev.intv b, .rc-cal-legend .ev.intv b { font-weight: 800; } .rc-cal .ev.intv small { color: #868e96; }
 	.rc-note-kv { grid-template-columns: 100px 1fr; gap: 8px 10px; } .rc-note-kv > label { align-self: start; padding-top: 3px; }
+	.rc-ntabs { display: flex; gap: 2px; border-bottom: 2px solid #dfe4e8; position: sticky; top: 0; z-index: 3; background: #fff; }
+	.rc-ntabs button { flex: 1; border: 0; background: none; padding: 7px 4px; font-weight: 800; color: #6b7680; border-radius: 6px 6px 0 0; }
+	.rc-ntabs button[aria-selected=true] { color: #0b6e8a; background: #eef9fc; box-shadow: inset 0 -3px 0 #0b6e8a; }
+	.rc-ncnt { margin-left: 4px; color: #0b6e8a; font-size: 11px; } .rc-ncnt:empty { display: none; }
+	@media (max-width: 767px) { .rc-kv.rc-note-kv { grid-template-columns: minmax(0, 1fr); gap: 4px; } .rc-npane > label { padding-top: 6px; } .rc-npane .rc-wayb { padding: 6px 12px; font-size: 14px; } .rc-note-dlg .modal-footer { flex-wrap: wrap; gap: 4px; } .rc-note-dlg .modal-footer > * { margin: 0; } }
 	.rc-note-kv.editing .rc-wayb:not(.rc-add-code) { border-color: #fa5252; color: #c92a2a; } .rc-note-kv.editing .rc-wayb:not(.rc-add-code)::after { content: ' ✕'; }
 	.rc-add-code { border-style: dashed; color: #0b6e8a; }
 	.rc-qa-row { display: grid; grid-template-columns: 1fr 1.4fr 20px; gap: 4px; margin-bottom: 4px; align-items: start; }
@@ -1044,7 +1049,12 @@ function applyDialog(recruitSq, staffSq) {
 // ── 인터뷰 기록: 인터뷰를 본 사람과 통화하며 들은 내용. 칩은 공통코드(RC_INTV_*)라 ＋로 바로 추가, ✎ 로 빼기 ──
 // [키, 이름, 여러 개?]. 질문·답변(여러 쌍, 모의 인터뷰 자료)과 메모만 글로 쓴다
 var NOTE_CATS = [['mood', 'MOOD', '분위기'], ['who', 'WHO', '면접관', true], ['dur', 'DUR', '소요 시간'], ['flow', 'FLOW', '진행 흐름', true], ['askd', 'ASKD', '많이 받은 질문', true],
-	['tech', 'TECH', '질문받은 기술', true], ['feel', 'FEEL', '본인 느낌'], ['cli', 'CLI', '고객 반응', null, '본인이 느낀'], ['etc', 'ETC', '특이사항', true], ['notice', 'NOTICE', '결과 안내']];
+	['tech', 'TECH', '질문받은 기술', true], ['feel', 'FEEL', '본인 느낌'], ['cli', 'CLI', '고객 반응', null, '본인이 느낀'],
+	['pstack', 'PRJ_STACK', '기술 스택', true], ['ploc', 'PRJ_LOC', '근무 위치', true], ['pteam', 'PRJ_TEAM', '팀 구성', true], ['pwork', 'PRJ_WORK', '맡을 업무', true], ['penv', 'PRJ_ENV', '근무 환경', true],
+	['etc', 'ETC', '특이사항', true], ['notice', 'NOTICE', '결과 안내']];
+// 칸이 많아 탭 4개로 나눈다(휴대폰에서 주로 씀). 링크 페이지 intv_link.jsp 도 같은 묶음
+var NOTE_TABS = ['분위기', '질문', '프로젝트', '특이사항'];
+var NOTE_TAB = { mood: 0, who: 0, dur: 0, feel: 0, cli: 0, flow: 1, askd: 1, tech: 1, pstack: 2, ploc: 2, pteam: 2, pwork: 2, penv: 2, etc: 3, notice: 3 };
 function noteOf(a) { try { return JSON.parse(a.INTV_NOTE || '{}') || {}; } catch (e) { return {}; } }
 function noteSummary(n) {
 	var qa = (n.qa || []).filter(function(x) { return x.q; }).length;
@@ -1106,9 +1116,28 @@ function noteDialog(a) {
 	}));
 	$k.append($state);
 	$k.append($('<div class="rc-note" style="grid-column:1/-1">').text('통화로 들은 내용을 칩으로 골라요. 없는 예시는 「＋」로 바로 추가하면 다음부터 고를 수 있어요. ').append($edit));
+	// 탭 4개: 위에 탭(고른 개수), 아래 탭마다 칸 묶음
+	var $tabs = $('<div class="rc-ntabs" role="tablist" style="grid-column:1/-1">'), $panes = NOTE_TABS.map(function() { return $('<div class="rc-kv rc-note-kv rc-npane" role="tabpanel" style="grid-column:1/-1">'); });
+	NOTE_TABS.forEach(function(t, i) {
+		$tabs.append($('<button type="button" role="tab">').attr('aria-selected', i === 0).append($('<span>').text(t)).append($('<b class="rc-ncnt">')).on('click', function() {
+			$tabs.find('button').attr('aria-selected', false); $(this).attr('aria-selected', true);
+			$panes.forEach(function($p, j) { $p.prop('hidden', j !== i); });
+		}));
+		$panes[i].prop('hidden', i !== 0);
+	});
+	$k.append($tabs).append($panes);
+	function counts() {
+		var c = [0, 0, 0, 0];
+		NOTE_CATS.forEach(function(x) { c[NOTE_TAB[x[0]]] += x[3] ? n[x[0]].length : n[x[0]] ? 1 : 0; });
+		c[1] += $qa ? $qa.find('.q').filter(function() { return $.trim(this.value); }).length : 0;
+		c[3] += $memo && $.trim($memo.val()) ? 1 : 0;
+		$tabs.find('.rc-ncnt').each(function(i) { $(this).text(c[i] || ''); });
+	}
+	var $qa = null, $memo = null;
+	$k.on('click input', function() { setTimeout(counts); });
 	NOTE_CATS.forEach(function(c) {
 		var key = c[0], $g = $('<span class="d-flex flex-wrap" style="gap:4px" role="group">').attr('aria-label', c[2]);
-		function opts() { var l = (D.intvCodes && D.intvCodes[c[1]]) || []; return (key === 'tech' ? skills.filter(function(x) { return l.indexOf(x) < 0; }) : []).concat(l); }
+		function opts() { var l = (D.intvCodes && D.intvCodes[c[1]]) || []; return (key === 'tech' || key === 'pstack' ? skills.filter(function(x) { return l.indexOf(x) < 0; }) : []).concat(l); }
 		function on(v) { return c[3] ? n[key].indexOf(v) >= 0 : n[key] === v; }
 		function paint() {
 			$g.empty();
@@ -1141,10 +1170,10 @@ function noteDialog(a) {
 			}));
 		}
 		paint();
-		$k.append($('<label>').text(c[2]).append(c[3] ? $('<small class="d-block text-muted font-weight-normal">').text('여러 개') : c[4] ? $('<small class="d-block text-muted font-weight-normal">').text(c[4]) : '')).append($g);
+		$panes[NOTE_TAB[key]].append($('<label>').text(c[2]).append(c[3] ? $('<small class="d-block text-muted font-weight-normal">').text('여러 개') : c[4] ? $('<small class="d-block text-muted font-weight-normal">').text(c[4]) : '')).append($g);
 	});
 	// 기억나는 질문과 답변(여러 쌍) — 나중에 모의 인터뷰 자료로 쓴다
-	var $qa = $('<div class="rc-qa">');
+	$qa = $('<div class="rc-qa">');
 	function qaRow(x) {
 		var $row = $('<div class="rc-qa-row">')
 			.append($('<textarea rows="1" class="form-control form-control-sm q" maxlength="500" placeholder="질문 (예: Spring 트랜잭션 전파는 어떻게 썼나요?)">').val(x.q || ''))
@@ -1155,9 +1184,10 @@ function noteDialog(a) {
 	}
 	(n.qa && n.qa.length ? n.qa : [{}]).forEach(qaRow);
 	var $addQ = $('<button type="button" class="btn btn-sm btn-outline-primary mt-1">＋ 질문 추가</button>').on('click', function() { qaRow({}).find('.q').focus(); });
-	$k.append($('<label>').text('기억나는 질문').append($('<small class="d-block text-muted font-weight-normal">').text('질문 · 답변'))).append($('<div>').append($qa).append($addQ));
-	var $memo = $('<textarea rows="2" class="form-control form-control-sm" maxlength="1000" placeholder="그 밖에 들은 것 (선택)">').val(n.memo || '');
-	$k.append('<label>메모</label>').append($memo);
+	$panes[1].append($('<label>').text('기억나는 질문').append($('<small class="d-block text-muted font-weight-normal">').text('질문 · 답변'))).append($('<div>').append($qa).append($addQ));
+	$memo = $('<textarea rows="2" class="form-control form-control-sm" maxlength="1000" placeholder="그 밖에 들은 것 (선택)">').val(n.memo || '');
+	$panes[3].append('<label>메모</label>').append($memo);
+	counts();
 	function collect() {
 		n.qa = $qa.find('.rc-qa-row').map(function() { return { q: $.trim($(this).find('.q').val()), a: $.trim($(this).find('.a').val()) }; }).get().filter(function(x) { return x.q || x.a; });
 		n.memo = $.trim($memo.val());
@@ -1165,7 +1195,7 @@ function noteDialog(a) {
 		return n;
 	}
 	var before = JSON.stringify(collect());
-	var dlg = bootbox.dialog({ title: '📝 ' + a.STAFF_NM + ' · ' + (r.CLIENT_NM || '') + ' 인터뷰 기록' + (a.INTV_DT ? ' (' + a.INTV_DT + ')' : ''), message: $k, size: 'large', onEscape: true, buttons: {
+	var dlg = bootbox.dialog({ title: '📝 ' + a.STAFF_NM + ' · ' + (r.CLIENT_NM || '') + ' 인터뷰 기록' + (a.INTV_DT ? ' (' + a.INTV_DT + ')' : ''), message: $k, size: 'large', className: 'rc-note-dlg', onEscape: true, buttons: {
 		del: { label: '🗑 기록 지우기', className: 'btn-sm btn-outline-danger mr-1' + (a.INTV_NOTE ? '' : ' d-none'), callback: function() {
 			bootbox.confirm('이 인터뷰 기록을 지울까요? 본인이 제출한 내용도 함께 지워져요(링크는 그대로).', function(ok) {
 				if (ok) hrPost('/admin/recruit/noteData.do', { APPLY_SQ: a.APPLY_SQ, INTV_NOTE: '', SUMMARY: '' }, function() { done = true; dlg.modal('hide'); hrToast('인터뷰 기록을 지웠어요.'); reload(); });

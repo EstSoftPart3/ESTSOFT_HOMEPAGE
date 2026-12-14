@@ -72,6 +72,12 @@ public class RecruitService {
 		INTV_CODES.put("CLI", new String[] { "인터뷰 고객 반응", "호의적", "보통", "무덤덤", "부정적" });
 		INTV_CODES.put("ETC", new String[] { "인터뷰 특이사항", "바로 투입 원함", "투입일 조율 언급", "재택·근무 형태 언급", "2차 인터뷰 예정", "다른 후보 있음", "단가 언급", "장비·보안 안내 받음" });
 		INTV_CODES.put("NOTICE", new String[] { "인터뷰 결과 안내", "당일", "1~2일 내", "이번 주", "언급 없음" });
+		// 프로젝트 탭(2026-12-14 사용자 요청): 인터뷰에서 들은 프로젝트 정보
+		INTV_CODES.put("PRJ_STACK", new String[] { "인터뷰 프로젝트 기술 스택", "Java", "Spring", "Spring Boot", "Vue.js", "React", "JSP", "Oracle", "MySQL", "PostgreSQL", "Nexacro", "WebSquare" });
+		INTV_CODES.put("PRJ_LOC", new String[] { "인터뷰 프로젝트 근무 위치", "고객사 상주", "재택 병행", "주 1회 재택", "원격", "지방 근무", "출장 잦음" });
+		INTV_CODES.put("PRJ_TEAM", new String[] { "인터뷰 프로젝트 팀 구성", "1~3명", "4~10명", "10명 넘게", "새로 꾸리는 팀", "기존 팀 합류", "PL 있음", "혼자 담당" });
+		INTV_CODES.put("PRJ_WORK", new String[] { "인터뷰 프로젝트 맡을 업무", "개발", "운영", "유지보수", "분석설계", "고도화", "이관·전환" });
+		INTV_CODES.put("PRJ_ENV", new String[] { "인터뷰 프로젝트 근무 환경", "망분리", "노트북 지참", "보안 엄격", "자율 복장", "야근 잦음", "주말 대응" });
 	}
 	private static final ObjectMapper JSON = new ObjectMapper();
 	private static final DateTimeFormatter DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -867,7 +873,7 @@ public class RecruitService {
 	// ── 인터뷰 기록 링크: 계정 없이 본인이 제출(plans/recruit-intv-link-spec.html, A 방식) ──
 
 	static final int LINK_DAYS = 7;
-	static final String[] NOTE_ONE = { "mood", "dur", "feel", "cli", "notice" }, NOTE_MANY = { "who", "flow", "askd", "tech", "etc" };
+	static final String[] NOTE_ONE = { "mood", "dur", "feel", "cli", "notice" }, NOTE_MANY = { "who", "flow", "askd", "tech", "etc", "pstack", "ploc", "pteam", "pwork", "penv" };
 	private final Map<String, java.util.Deque<Long>> linkHits = new java.util.concurrent.ConcurrentHashMap<>();
 
 	/** 새 링크(옛 링크는 막힘). @return TOKEN, LINK_EXP_DT */
