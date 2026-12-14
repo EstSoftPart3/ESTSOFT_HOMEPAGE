@@ -1177,7 +1177,13 @@ function copyText(t, done) {
 }
 function linkLive(a) { return a.LINK_TOKEN && a.LINK_EXP_DT && a.LINK_EXP_DT > nowYmdHm(); }
 // 인터뷰 링크: 당사자가 인터뷰 정보 확인 → 진행 체크 → 끝나면 기록 제출. 복사할 때 내 이름·연락처가 「늦거나 못 갈 때 연락처」로 같이 간다(인터뷰 담당자와 별개)
-function newLink(a, keep, then) {
+// 당사자에게 보이는 칸이 비면 복사하지 않고 입력부터(장소는 대면일 때만). edit: 일정 칸 펼치기(기본은 인터뷰 기록 창을 열어 펼침)
+function newLink(a, keep, then, edit) {
+	var miss = [!a.INTV_DT && '일시', a.INTV_WAY === 'FACE' && !$.trim(a.INTV_PLACE || '') && '장소', !$.trim(a.INTV_MGR_NM || '') && '인터뷰 담당자 이름', !$.trim(a.INTV_MGR_TEL || '') && '인터뷰 담당자 연락처'].filter(Boolean);
+	if (miss.length) return bootbox.dialog({ title: '⚠ 비어 있는 항목이 있어요', message: $('<div>').append($('<p class="mb-1">').text(a.STAFF_NM + ' 님 링크에 보일 아래 항목을 먼저 입력하고 보내 주세요.'))
+		.append($('<b class="text-danger">').text(miss.join(' · '))), onEscape: true, buttons: {
+		no: { label: '닫기', className: 'btn-sm btn-outline-secondary' },
+		ok: { label: '입력하기', className: 'btn-sm btn-primary', callback: function() { (edit || function() { noteDialog(a, true); })(); } } } });
 	hrPost('/admin/recruit/linkData.do', { APPLY_SQ: a.APPLY_SQ, KEEP: keep ? 'Y' : 'N' }, function(res) {
 		var x = res.result;
 		$.extend(a, { LINK_TOKEN: x.TOKEN, LINK_EXP_DT: x.LINK_EXP_DT, LINK_CHK: x.LINK_CHK });
@@ -1210,7 +1216,7 @@ function chkView(a, full) {
 // 본인 제출 뒤 관리자가 아직 안 열어 봤으면 새 제출(●)
 function selfNew(a) { var n = noteOf(a); return !!a.LINK_SUBMIT_DT && n.by === 'SELF' && (!n.seenAt || n.seenAt < (n.selfAt || a.LINK_SUBMIT_DT)); }
 // 인터뷰 기록 창 하나로 등록·수정·질문 추가/삭제·기록 지우기. 본인이 링크로 낸 기록도 여기서 바로 고친다
-function noteDialog(a) {
+function noteDialog(a, editNow) {
 	var r = recruitOf(a.RECRUIT_SQ) || {}, n = $.extend({}, noteOf(a)), fromDetail = $('#rcDetail').length > 0, editing = false; // 달력에서 열면 「모집 상세 열기」를 보인다
 	var wasNew = selfNew(a), done = false, canCheck = ['DOC', 'INTV_WAIT', 'INTV', 'INTV_SUB'].indexOf(a.STEP_CD) >= 0;
 	if (wasNew) hrPost('/admin/recruit/noteSeenData.do', { APPLY_SQ: a.APPLY_SQ }, function() {}); // 새 제출 ● 끄기
@@ -1231,26 +1237,32 @@ function noteDialog(a) {
 	$k.append($state);
 	// 일정·담당자 한 줄 + 그 자리에서 고치기(팝업 없이) + 인터뷰 링크 복사 + 당사자 진행 체크
 	var $sched = $('<div class="rc-schedline" style="grid-column:1/-1">'), $schedEdit = $('<div style="grid-column:1/-1">'), $chkLine = $('<div style="grid-column:1/-1">');
+	function openEdit() {
+		if ($schedEdit.children().length) return $schedEdit.find('input:visible').filter(function() { return !this.value; }).first().focus();
+		var f = intvForm(a);
+		$schedEdit.append($('<div class="rc-schededit">').append(f.$k).append($('<div class="d-flex align-items-center mt-2" style="gap:6px">')
+			.append($('<button type="button" class="btn btn-sm btn-primary">저장</button>').on('click', function() {
+				f.save(function(v) { $.extend(a, v); $schedEdit.empty(); paintSched(); });
+			}))
+			.append($('<button type="button" class="btn btn-sm btn-outline-secondary">닫기</button>').on('click', function() { $schedEdit.empty(); paintSched(); }))));
+		paintSched();
+		setTimeout(function() { $schedEdit.find('input:visible').filter(function() { return !this.value; }).first().focus(); }, 400); // 빈 칸으로 바로
+	}
 	function paintSched() {
 		$sched.empty().append($('<span>').text('📅 ' + (a.INTV_DT ? intvWhen(a) : '일정 없음') + ' · ' + (WAY[a.INTV_WAY] || '-') + (a.INTV_PLACE ? ' · ' + a.INTV_PLACE : '')
 			+ ' · 인터뷰 담당 ' + ([a.INTV_MGR_NM, a.INTV_MGR_TEL].filter(Boolean).join(' ') || '없음')))
 			.append($('<button type="button" class="btn btn-sm btn-outline-primary py-0">').text($schedEdit.children().length ? '✕ 고치기 닫기' : '✎ 일정·인터뷰 담당자 고치기').on('click', function() {
 				if ($schedEdit.children().length) { $schedEdit.empty(); return paintSched(); }
-				var f = intvForm(a);
-				$schedEdit.append($('<div class="rc-schededit">').append(f.$k).append($('<div class="d-flex align-items-center mt-2" style="gap:6px">')
-					.append($('<button type="button" class="btn btn-sm btn-primary">저장</button>').on('click', function() {
-						f.save(function(v) { $.extend(a, v); $schedEdit.empty(); paintSched(); });
-					}))
-					.append($('<button type="button" class="btn btn-sm btn-outline-secondary">닫기</button>').on('click', function() { $schedEdit.empty(); paintSched(); }))));
-				paintSched();
+				openEdit();
 			}))
 			.append($('<button type="button" class="btn btn-sm btn-outline-secondary py-0">🔗 인터뷰 링크 복사</button>').attr('title', '당사자가 인터뷰 정보 확인 · 진행 체크 · 끝나면 기록 제출하는 링크(내 연락처가 같이 감)').on('click', function() {
-				newLink(a, true, function() { paintSched(); paintChk(); });
+				newLink(a, true, function() { paintSched(); paintChk(); }, openEdit);
 			}));
 	}
 	function paintChk() { $chkLine.empty().append(a.LINK_TOKEN ? $('<span class="rc-note">').text('당사자 진행 ') : '').append(chkView(a, true)); }
 	paintSched(); paintChk();
 	$k.append($sched).append($schedEdit).append($chkLine);
+	if (editNow) openEdit();
 	$k.append($('<div class="rc-note" style="grid-column:1/-1">').text('통화로 들은 내용을 칩으로 골라요. 없는 예시는 「＋」로 바로 추가하면 다음부터 고를 수 있어요. ').append($edit));
 	// 탭 4개: 위에 탭(고른 개수), 아래 탭마다 칸 묶음
 	var $tabs = $('<div class="rc-ntabs" role="tablist" style="grid-column:1/-1">'), $panes = NOTE_TABS.map(function() { return $('<div class="rc-kv rc-note-kv rc-npane" role="tabpanel" style="grid-column:1/-1">'); });
