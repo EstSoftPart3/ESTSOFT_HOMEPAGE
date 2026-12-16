@@ -949,9 +949,10 @@
 	// ── 면접결과 탭(칩) ── 모집관리 인터뷰 기록과 같은 방식: 칩을 눌러 고르고(여러 개 항목은 여러 번), 없는 예시는 ＋ 로 추가
 	// 항목: [키, 종류, 이름, 여러 개]. 종류: 공통코드(HR_INTV_…, ＋·✎ 로 고침), null(글 칸), 'F:칸'(기본 정보 칸 그 자체 — 중복 없이 같은 값을 보여 주고 고침)
 	var MILITARY = 'MILITARY', MARRIED = 'MARRIED', COMMUTE = 'COMMUTE';
-	// RANGE: 최소 ~ 최대 숫자 칸 두 개(만원, note.payMin·payMax). ⑤ 장비: 노트북·모니터는 하나만 고르는 고정 칩
-	var RANGE = 'RANGE', GIVE = ['현장지급', '개인지참'];
-	var EQUIP = ['⑤ 장비', [['laptop', GIVE, '노트북'], ['monitor', GIVE, '모니터'], ['equipEtc', null, '그 외 필요장비']]];
+	// RANGE: 최소 ~ 최대 숫자 칸 두 개(만원, note.payMin·payMax). ⑤ 장비는 메모 한 칸(예전 노트북·모니터 칩 값은 요약 카드에만 남아 보인다)
+	var RANGE = 'RANGE';
+	var EQUIP = ['⑤ 장비', [['equipEtc', null, '장비 메모']]];
+	var CONTRACT = ['contract', 'CONTRACT', '희망 계약방식', true];
 	var NOTE_EXP = [
 		['① 기본정보', [['sched', 'SCHED', '일정'], ['ADDR', 'F:ADDR', '주소'], ['STATION', 'F:STATION', '인근역'], ['area', 'AREA', '희망 투입지역', true], ['areaNo', 'AREA', '불가 지역', true],
 			['commute', COMMUTE, '출퇴근 최대'], ['LOCAL_YN', 'F:LOCAL_YN', '지방 가능'], ['military', MILITARY, '병역'], ['married', MARRIED, '결혼'],
@@ -959,14 +960,14 @@
 		['② 인상 · 말투 · 성격', [['score', 'SCORE', '점수'], ['pers', 'PERS', '성격 · 말투', true], ['comm', 'COMM', '소통'], ['verdict', 'VERDICT', '종합']]],
 		['③ 도메인 · 스킬셋 · 프로젝트', [['domain', 'DOMAIN', '업무 도메인', true], ['work', 'WORK', '업무 형태', true], ['pos', 'POS', '포지션', true], ['fe', 'FE', '프론트', true], ['be', 'BE', '백엔드', true],
 			['db', 'DB', 'DB', true], ['fw', 'FW', '프레임워크', true], ['sp', 'SP', '특수', true], ['grade', 'GRADE', '지원등급'], ['years', null, '연차'], ['project', null, '주요 프로젝트']]],
-		['④ 단가', [['priceMin', null, '희망 단가 최소'], ['priceMax', null, '희망 단가 최대'], ['pricePrev', null, '직전 단가'], ['pay', RANGE, '희망 급여']]], EQUIP];
+		['④ 단가', [CONTRACT, ['priceMin', null, '희망 단가 최소'], ['priceMax', null, '희망 단가 최대'], ['pricePrev', null, '직전 단가'], ['pay', RANGE, '희망 급여']]], EQUIP];
 	var NOTE_NEW = [
 		['① 기본정보', [['sched', 'SCHED', '입사 가능'], ['ADDR', 'F:ADDR', '주소'], ['STATION', 'F:STATION', '인근역'], ['area', 'AREA', '희망 근무지역', true], ['areaNo', 'AREA', '불가 지역', true],
 			['commute', COMMUTE, '출퇴근 최대'], ['LOCAL_YN', 'F:LOCAL_YN', '지방 가능'], ['military', MILITARY, '병역'], ['married', MARRIED, '결혼'],
 			['school', null, '학교 · 전공'], ['major', 'MAJOR', '전공'], ['train', 'TRAIN', '교육 이수', true], ['etc', null, '기타']]],
 		['② 인상 · 말투 · 성격', [['atti', 'ATTI', '태도', true], ['comm', 'COMM', '소통'], ['will', 'WILL', '입사 의지'], ['verdict', 'VERDICT', '종합']]],
 		['③ 도메인 · 스킬셋 · 프로젝트', [['tech', 'TECH', '기술 이해도'], ['fe', 'FE', '프론트', true], ['be', 'BE', '백엔드', true], ['project', null, '교육 · 개인 프로젝트']]],
-		['④ 단가', [['SALARY', 'F:SALARY', '계약 예정 급여 (만원)'], ['pay', RANGE, '희망 급여']]], EQUIP];
+		['④ 단가', [CONTRACT, ['pay', RANGE, '희망 급여']]], EQUIP];
 	// 첨부 서류 글에서 1차로 채우는 칩 항목(사실 확인용). 성격·점수·종합처럼 판단하는 항목은 채우지 않는다
 	var AUTO_KEYS = ['fe', 'be', 'db', 'fw', 'sp', 'domain', 'pos', 'grade', 'cert', 'military', 'married'];
 	var note = {}, noteAuto = {}, noteDirty = false, noteDrafted = false, noteEditCodes = false;
@@ -1001,6 +1002,8 @@
 		if (n.addr && !$.trim(formEl('ADDR').val())) { formEl('ADDR').val(n.addr); noteDirty = true; }
 		if (n.station && !$.trim(formEl('STATION').val())) { formEl('STATION').val(n.station); noteDirty = true; }
 		if (n.areaNote) n.etc = [n.etc, '출근지: ' + n.areaNote].filter(Boolean).join(' / ');
+		// 예전 노트북·모니터 칩 값은 장비 메모 앞에 글로 옮긴다
+		if (n.laptop || n.monitor) { n.equipEtc = [n.laptop && '노트북 ' + n.laptop, n.monitor && '모니터 ' + n.monitor, n.equipEtc].filter(Boolean).join(' · '); delete n.laptop; delete n.monitor; noteDirty = true; }
 		if (n.price && !n.priceMin && !n.priceMax) n.priceMin = n.price;
 		// 예전 「급여」·「희망 연봉」 한 칸: 숫자면 희망 급여 최소로, 아니면 기타 뒤에
 		if (n.pay) { var p = String(n.pay).replace(/[,\s]|만원?$/g, ''); if (/^\d+$/.test(p)) { if (!n.payMin) n.payMin = p; } else n.etc = [n.etc, '급여: ' + n.pay].filter(Boolean).join(' / '); }
@@ -1185,8 +1188,8 @@
 		if ($.isEmptyObject(n)) return;
 		var skills = [n.fe, n.be, n.db, n.fw, n.sp].map(nv).filter(Boolean).join(' / ');
 		var items = [['종합', [n.verdict, n.score && '점수 ' + n.score].filter(Boolean).join(' · ')], ['등급 · 연차', [n.grade, n.years].filter(Boolean).join(' · ')],
-			['희망 단가', priceText(n) + (n.pricePrev ? ' (직전 ' + n.pricePrev + ')' : '')], ['희망 급여', rangeText(n)],
-			['장비', [n.laptop && '노트북 ' + n.laptop, n.monitor && '모니터 ' + n.monitor, n.equipEtc].filter(Boolean).join(' · ')], ['희망 지역', nv(n.area) + (n.areaNo && n.areaNo.length ? ' / 불가 ' + nv(n.areaNo) : '')],
+			['희망 계약', nv(n.contract)], ['희망 단가', priceText(n) + (n.pricePrev ? ' (직전 ' + n.pricePrev + ')' : '')], ['희망 급여', rangeText(n)],
+			['장비', n.equipEtc], ['희망 지역', nv(n.area) + (n.areaNo && n.areaNo.length ? ' / 불가 ' + nv(n.areaNo) : '')],
 			['출퇴근 · 지방', [n.commute, hrCodeName('HR_LOCAL', r.LOCAL_YN)].filter(Boolean).join(' · ')], ['병역 · 결혼', [n.military, n.married].filter(Boolean).join(' · ')],
 			['스킬', skills || nv(n.tech && '기술 ' + n.tech)], ['업무 도메인', [nv(n.domain), nv(n.pos)].filter(Boolean).join(' / ')],
 			['성격 · 소통', [nv(n.pers || n.atti), n.comm && '소통 ' + n.comm].filter(Boolean).join(' · ')], ['일정', n.sched]].filter(function(x) { return x[1]; });
