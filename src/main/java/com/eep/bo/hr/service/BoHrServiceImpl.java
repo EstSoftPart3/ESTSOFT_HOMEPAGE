@@ -264,7 +264,7 @@ public class BoHrServiceImpl implements BoHrService {
 		NOTE_CODES.put("COMM", new String[] { "면접결과 소통", "원활", "보통", "아쉬움" });
 		NOTE_CODES.put("AUTO", new String[] { "면접결과 자동지원", "예", "아니오" });
 		NOTE_CODES.put("CERT", new String[] { "면접결과 정보처리기사", "정보처리기사", "정보처리산업기사", "없음" });
-		NOTE_CODES.put("VERDICT", new String[] { "면접결과 종합", "추천", "보통", "보류", "비추천" });
+		NOTE_CODES.put("VERDICT", new String[] { "면접결과 추천도", "강력추천", "추천", "보통", "보류", "비추천" });
 		NOTE_CODES.put("MAJOR", new String[] { "면접결과 전공", "전공", "유사 전공", "비전공" });
 		NOTE_CODES.put("TRAIN", new String[] { "면접결과 교육 이수", "국비교육", "부트캠프", "학원", "독학", "없음" });
 		NOTE_CODES.put("TECH", new String[] { "면접결과 기술 이해도", "상", "중상", "중", "중하", "하" });
@@ -289,6 +289,11 @@ public class BoHrServiceImpl implements BoHrService {
 			jdbc.execute("ALTER TABLE TB_EEP_HR_INTV_M ADD COLUMN IF NOT EXISTS PROFILE_FILE_ID VARCHAR(100) NULL COMMENT '프로필 워드 드라이브 파일 ID'");
 			jdbc.execute("ALTER TABLE TB_EEP_HR_INTV_M ADD COLUMN IF NOT EXISTS INTV_NOTE TEXT NULL COMMENT '면접결과 기록 JSON'");
 			for (String k : NOTE_CODES.keySet()) noteGroup(k);
+			// 「종합」 → 「추천도」(2026-12-16 사용자 요청): 이미 있는 그룹에 강력추천을 맨 앞으로 한 번만 넣는다(나중에 빼면 다시 넣지 않음)
+			int v = noteGroup("VERDICT");
+			jdbc.update("UPDATE TB_EEP_COMN_CD_M SET COMN_CD_NM = '면접결과 추천도' WHERE COMN_CD_SQ = ? AND COMN_CD_NM = '면접결과 종합'", v);
+			jdbc.update("INSERT INTO TB_EEP_COMN_DTL_CD_S (COMN_CD_SQ, COMN_DTL_CD, COMN_DTL_CD_NM, COMN_DTL_CD_ORD, REG_DT, USE_YN, DEL_YN)"
+					+ " SELECT ?, '강력추천', '강력추천', 0, NOW(), 'Y', 'N' FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM TB_EEP_COMN_DTL_CD_S WHERE COMN_CD_SQ = ? AND COMN_DTL_CD_NM = '강력추천')", v, v);
 		} catch (RuntimeException e) {
 			log.error("면접결과 칸·코드 준비 실패: {}", e.getClass().getSimpleName());
 		}

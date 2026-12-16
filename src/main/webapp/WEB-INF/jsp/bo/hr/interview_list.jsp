@@ -957,7 +957,7 @@
 		['① 기본정보', [['sched', 'SCHED', '일정'], ['ADDR', 'F:ADDR', '주소'], ['STATION', 'F:STATION', '인근역'], ['area', 'AREA', '희망 투입지역', true], ['areaNo', 'AREA', '불가 지역', true],
 			['commute', COMMUTE, '출퇴근 최대'], ['LOCAL_YN', 'F:LOCAL_YN', '지방 가능'], ['military', MILITARY, '병역'], ['married', MARRIED, '결혼'],
 			['hs', null, '고등학교 · 졸업'], ['univ', null, '대학교 · 졸업'], ['cert', 'CERT', '정보처리기사'], ['certDt', null, '취득년월'], ['auto', 'AUTO', '자동지원'], ['etc', null, '기타']]],
-		['② 인상 · 말투 · 성격', [['score', 'SCORE', '점수'], ['pers', 'PERS', '성격 · 말투', true], ['comm', 'COMM', '소통'], ['verdict', 'VERDICT', '종합']]],
+		['② 인상 · 말투 · 성격', [['score', 'SCORE', '점수'], ['pers', 'PERS', '성격 · 말투', true], ['comm', 'COMM', '소통'], ['verdict', 'VERDICT', '추천도']]],
 		['③ 도메인 · 스킬셋 · 프로젝트', [['domain', 'DOMAIN', '업무 도메인', true], ['work', 'WORK', '업무 형태', true], ['pos', 'POS', '포지션', true], ['fe', 'FE', '프론트', true], ['be', 'BE', '백엔드', true],
 			['db', 'DB', 'DB', true], ['fw', 'FW', '프레임워크', true], ['sp', 'SP', '특수', true], ['grade', 'GRADE', '지원등급'], ['years', null, '연차'], ['project', null, '주요 프로젝트']]],
 		['④ 단가', [CONTRACT, ['priceMin', null, '희망 단가 최소'], ['priceMax', null, '희망 단가 최대'], ['pricePrev', null, '직전 단가'], ['pay', RANGE, '희망 급여']]], EQUIP];
@@ -965,7 +965,7 @@
 		['① 기본정보', [['sched', 'SCHED', '입사 가능'], ['ADDR', 'F:ADDR', '주소'], ['STATION', 'F:STATION', '인근역'], ['area', 'AREA', '희망 근무지역', true], ['areaNo', 'AREA', '불가 지역', true],
 			['commute', COMMUTE, '출퇴근 최대'], ['LOCAL_YN', 'F:LOCAL_YN', '지방 가능'], ['military', MILITARY, '병역'], ['married', MARRIED, '결혼'],
 			['school', null, '학교 · 전공'], ['major', 'MAJOR', '전공'], ['train', 'TRAIN', '교육 이수', true], ['etc', null, '기타']]],
-		['② 인상 · 말투 · 성격', [['atti', 'ATTI', '태도', true], ['comm', 'COMM', '소통'], ['will', 'WILL', '입사 의지'], ['verdict', 'VERDICT', '종합']]],
+		['② 인상 · 말투 · 성격', [['atti', 'ATTI', '태도', true], ['comm', 'COMM', '소통'], ['will', 'WILL', '입사 의지'], ['verdict', 'VERDICT', '추천도']]],
 		['③ 도메인 · 스킬셋 · 프로젝트', [['tech', 'TECH', '기술 이해도'], ['fe', 'FE', '프론트', true], ['be', 'BE', '백엔드', true], ['project', null, '교육 · 개인 프로젝트']]],
 		['④ 단가', [CONTRACT, ['pay', RANGE, '희망 급여']]], EQUIP];
 	// 첨부 서류 글에서 1차로 채우는 칩 항목(사실 확인용). 성격·점수·종합처럼 판단하는 항목은 채우지 않는다
@@ -1174,20 +1174,32 @@
 			if (!editing.INTV_SQ) return bootbox.alert('먼저 저장해야 공유 주소가 생겨요.');
 			text += '\n\n▶ 면접자 창 바로 열기: ' + location.origin + '/admin/hr/openInterviewList.do?INTV_SQ=' + editing.INTV_SQ;
 		}
+		copyText(text, share ? '보고 내용과 바로 열기 주소를 복사했어요. 메신저에 붙여 넣어 공유하세요.' : '보고 내용을 복사했어요.');
+	}
+	// http 로 접속해도 되도록 clipboard API 대신 execCommand(팝업이 초점을 붙잡으므로 팝업 안에 임시 칸)
+	function copyText(text, okMsg) {
 		var $t = $('<textarea aria-hidden="true" style="position:fixed;top:0;left:-9999px;">').val(text).appendTo('#editModal .modal-body');
 		$t[0].select();
 		var ok = false;
 		try { ok = document.execCommand('copy'); } catch (e) {}
 		$t.remove();
-		hrToast(ok ? (share ? '보고 내용과 바로 열기 주소를 복사했어요. 메신저에 붙여 넣어 공유하세요.' : '보고 내용을 복사했어요.') : '복사하지 못했어요.');
+		hrToast(ok ? okMsg : '복사하지 못했어요.');
 	}
 
-	// 기본 정보 탭 위 요약 카드(면접결과가 있을 때만)
+	// 간략 주소: 시·도 + 시·군·구까지(예: 경기 안양시 만안구 현충로… → 경기 안양시 만안구, 경기 화성시 동탄… → 경기 화성시)
+	function shortAddr(a) {
+		var t = $.trim(a || '').split(/\s+/).filter(Boolean), i;
+		for (i = 1; i < t.length && i < 3; i++) if (/[구군]$/.test(t[i])) return t.slice(0, i + 1).join(' ');
+		for (i = 1; i < t.length && i < 3; i++) if (/시$/.test(t[i])) return t.slice(0, i + 1).join(' ');
+		return t.slice(0, 2).join(' ');
+	}
+
+	// 기본 정보 탭 위 요약 카드(면접결과가 있을 때만). 「요약 복사」는 인적 사항 + 카드 줄을 메신저용 글로
 	function paintNoteCard() {
 		var n = noteOut(), r = curRow(), $c = $('#noteCard').empty();
 		if ($.isEmptyObject(n)) return;
 		var skills = [n.fe, n.be, n.db, n.fw, n.sp].map(nv).filter(Boolean).join(' / ');
-		var items = [['종합', [n.verdict, n.score && '점수 ' + n.score].filter(Boolean).join(' · ')], ['등급 · 연차', [n.grade, n.years].filter(Boolean).join(' · ')],
+		var items = [['추천도', [n.verdict, n.score && '점수 ' + n.score].filter(Boolean).join(' · ')], ['등급 · 연차', [n.grade, n.years].filter(Boolean).join(' · ')],
 			['희망 계약', nv(n.contract)], ['희망 단가', priceText(n) + (n.pricePrev ? ' (직전 ' + n.pricePrev + ')' : '')], ['희망 급여', rangeText(n)],
 			['장비', n.equipEtc], ['희망 지역', nv(n.area) + (n.areaNo && n.areaNo.length ? ' / 불가 ' + nv(n.areaNo) : '')],
 			['출퇴근 · 지방', [n.commute, hrCodeName('HR_LOCAL', r.LOCAL_YN)].filter(Boolean).join(' · ')], ['병역 · 결혼', [n.military, n.married].filter(Boolean).join(' · ')],
@@ -1195,8 +1207,12 @@
 			['성격 · 소통', [nv(n.pers || n.atti), n.comm && '소통 ' + n.comm].filter(Boolean).join(' · ')], ['일정', n.sched]].filter(function(x) { return x[1]; });
 		var $g = $('<div class="nc-grid">');
 		items.forEach(function(x) { $g.append($('<div>').append($('<span>').text(x[0])).append(document.createTextNode(x[1]))); });
+		var age = $.trim(r.AGE || ''), who = [r.APLY_NM, hrCodeName('HR_GENDER', r.GENDER), /^\d+$/.test(age) ? age + '세' : age, r.PHONE].filter(Boolean).join(' · ');
+		var where = [shortAddr(r.ADDR) && '주소 : ' + shortAddr(r.ADDR), r.STATION && '인근역 : ' + r.STATION].filter(Boolean).join(' · ');
+		var text = ['[' + r.APLY_NM + ' 면접결과 요약]', who, where].filter(Boolean).concat(items.map(function(x) { return '-' + x[0] + ' : ' + x[1]; })).join('\n');
 		$c.append($('<div class="nc">').append($('<div class="nc-head">').append('<b>📝 면접결과 요약</b>')
-			.append($('<button type="button" class="btn btn-sm btn-link p-0 ml-auto">').text('면접결과 탭에서 고치기').on('click', function() { showPane('note'); }))).append($g));
+			.append($('<button type="button" class="btn btn-sm btn-outline-primary py-0 ml-auto">').text('📋 요약 복사').on('click', function() { copyText(text, '면접결과 요약을 복사했어요. 메신저에 붙여 넣어 공유하세요.'); }))
+			.append($('<button type="button" class="btn btn-sm btn-link p-0 ml-2">').text('면접결과 탭에서 고치기').on('click', function() { showPane('note'); }))).append($g));
 	}
 
 	// 면접결과 탭을 처음 열 때, 기록이 비어 있고 서류가 있으면 한 번 자동으로 채운다
