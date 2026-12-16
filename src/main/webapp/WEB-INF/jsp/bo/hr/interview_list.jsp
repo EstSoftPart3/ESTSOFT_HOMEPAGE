@@ -1195,6 +1195,23 @@
 	}
 
 	// 기본 정보 탭 위 요약 카드(면접결과가 있을 때만). 「요약 복사」는 인적 사항 + 카드 줄을 메신저용 글로
+	// 요약 복사 글: 맨 위 면접일·합격결과·추천도, 그 아래 묶음(인적 사항·근무 조건·경력·스킬·인상). 묶음에 없는 새 카드 줄은 「기타」로
+	var SUM_SECS = [['■ 근무 조건', ['희망 계약', '희망 단가', '희망 급여', '희망 지역', '출퇴근 · 지방', '일정', '장비']], ['■ 경력 · 스킬', ['등급 · 연차', '업무 도메인', '스킬']], ['■ 인상', ['성격 · 소통']]];
+	function summaryText(r, n, items) {
+		var m = {}, used = { '추천도': 1, '병역 · 결혼': 1 }, L = ['[' + r.APLY_NM + ' 면접결과 요약]'];
+		items.forEach(function(x) { m[x[0]] = x[1]; });
+		function sec(title, lines) { lines = lines.filter(Boolean); if (lines.length) L.push.apply(L, ['', title].concat(lines)); }
+		function rows(keys) { return keys.map(function(k) { used[k] = 1; return m[k] && '-' + k + ' : ' + m[k]; }); }
+		if (r.INTV_DT) L.push('면접일 : ' + r.INTV_DT + '(' + '일월화수목금토'.charAt(new Date(r.INTV_DT + 'T00:00:00').getDay()) + ')' + (r.INTV_TM ? ' ' + r.INTV_TM : ''));
+		L.push('합격결과 : ' + (hrCodeName('HR_RESULT', r.RESULT_ST) || '미정') + ' · 추천도 : ' + (n.verdict || '미정') + (n.score ? ' (점수 ' + n.score + ')' : ''));
+		var age = $.trim(r.AGE || '');
+		sec('■ 인적 사항', [[r.APLY_NM, hrCodeName('HR_GENDER', r.GENDER), /^\d+$/.test(age) ? age + '세' : age, r.PHONE].filter(Boolean).join(' · '),
+			[shortAddr(r.ADDR) && '주소 : ' + shortAddr(r.ADDR), r.STATION && '인근역 : ' + r.STATION].filter(Boolean).join(' / '), m['병역 · 결혼'] && '병역 · 결혼 : ' + m['병역 · 결혼']]);
+		SUM_SECS.forEach(function(s) { sec(s[0], rows(s[1])); });
+		sec('■ 기타', items.filter(function(x) { return !used[x[0]]; }).map(function(x) { return '-' + x[0] + ' : ' + x[1]; }));
+		return L.join('\n');
+	}
+
 	function paintNoteCard() {
 		var n = noteOut(), r = curRow(), $c = $('#noteCard').empty();
 		if ($.isEmptyObject(n)) return;
@@ -1207,9 +1224,7 @@
 			['성격 · 소통', [nv(n.pers || n.atti), n.comm && '소통 ' + n.comm].filter(Boolean).join(' · ')], ['일정', n.sched]].filter(function(x) { return x[1]; });
 		var $g = $('<div class="nc-grid">');
 		items.forEach(function(x) { $g.append($('<div>').append($('<span>').text(x[0])).append(document.createTextNode(x[1]))); });
-		var age = $.trim(r.AGE || ''), who = [r.APLY_NM, hrCodeName('HR_GENDER', r.GENDER), /^\d+$/.test(age) ? age + '세' : age, r.PHONE].filter(Boolean).join(' · ');
-		var where = [shortAddr(r.ADDR) && '주소 : ' + shortAddr(r.ADDR), r.STATION && '인근역 : ' + r.STATION].filter(Boolean).join(' · ');
-		var text = ['[' + r.APLY_NM + ' 면접결과 요약]', who, where].filter(Boolean).concat(items.map(function(x) { return '-' + x[0] + ' : ' + x[1]; })).join('\n');
+		var text = summaryText(r, n, items);
 		$c.append($('<div class="nc">').append($('<div class="nc-head">').append('<b>📝 면접결과 요약</b>')
 			.append($('<button type="button" class="btn btn-sm btn-outline-primary py-0 ml-auto">').text('📋 요약 복사').on('click', function() { copyText(text, '면접결과 요약을 복사했어요. 메신저에 붙여 넣어 공유하세요.'); }))
 			.append($('<button type="button" class="btn btn-sm btn-link p-0 ml-2">').text('면접결과 탭에서 고치기').on('click', function() { showPane('note'); }))).append($g));
