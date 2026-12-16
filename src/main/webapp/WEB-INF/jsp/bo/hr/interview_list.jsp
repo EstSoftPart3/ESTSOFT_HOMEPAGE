@@ -20,6 +20,9 @@
 	#calView .fc-time-grid-event .fc-time { display: none; }
 	#calView .fc-time-grid-event:hover { z-index: 10 !important; bottom: auto !important; min-height: 44px; min-width: 170px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
 	#calView .fc-time-grid-event:hover .fc-content, #calView .fc-time-grid-event:hover .ic-sub { white-space: normal; max-height: none; }
+	#calView .fc-day-grid-event { position: relative; }
+	#calView .ic-copy { position: absolute; top: 1px; right: 2px; z-index: 2; display: none; padding: 0 3px; font-size: 11px; line-height: 15px; background: #fff; border: 1px solid #0d6efd; border-radius: 3px; cursor: pointer; }
+	#calView .fc-event:hover .ic-copy, #calView .ic-copy:focus { display: block; }
 	#calView .fc-event.ic-cancel { background: #f8f9fa !important; border: 1px dashed #adb5bd !important; border-left-width: 4px !important; }
 	#calView .fc-event.ic-cancel .ic-name { text-decoration: line-through; color: #6c757d; }
 	.ic-badge, .ic-chip { display: inline-block; font-size: 11px; font-weight: 700; line-height: 16px; padding: 0 5px; margin-right: 3px; border-radius: 3px; color: #fff; vertical-align: 1px; white-space: nowrap; }
@@ -735,7 +738,8 @@
 	// 일정 안: [신입/경력 배지] 이름 (참석)(결과) — 코드마다 색이 다르다. 그 아래 작은 한 줄
 	function eventHtml(r) {
 		function chip(cls, grp, cd) { return cd ? '<span class="' + cls + ' ic-' + esc(cd) + '">' + esc(hrCodeName(grp, cd)) + '</span>' : ''; }
-		var subs = eventSubs(r);
+		var subs = eventSubs(r), extra = rowSub(r); // 합격자는 목록과 같은 작은 글씨(추천도 · 이전경력 · 인근역 · 지방가능)를 이어 붙인다
+		if (extra) subs.push(extra);
 		// 합격이면 뒤에 통보 상태·입사 답변을 테두리 칩으로(목록 칸과 같은 색 기준 TONES)
 		function st(field, grp) { return r[field] ? '<span class="ic-chip ic-st t-' + (TONES[field][r[field]] || 'mute') + '">' + esc(hrCodeName(grp, r[field])) + '</span>' : ''; }
 		return chip('ic-badge', 'HR_HIRE', r.HIRE_CD) + '<span class="ic-name">' + esc(r.APLY_NM) + '</span>' + chip('ic-chip', 'HR_ATTEND', r.ATTEND_ST) + chip('ic-chip', 'HR_RESULT', r.RESULT_ST)
@@ -822,7 +826,13 @@
 			dateClick: function(info) { openNew(moment(info.date).format('YYYY-MM-DD'), info.allDay ? '' : moment(info.date).format('HH:mm')); },
 			eventRender: function(info) {
 				var r = info.event.extendedProps.row; // 말줄임으로 잘린 글은 마우스를 올리면 다 보인다
-				$(info.el).attr('title', [(r.INTV_TM ? r.INTV_TM + ' ' : '') + info.event.title].concat(eventSubs(r)).join('\n')).find('.fc-title').html(eventHtml(r));
+				$(info.el).attr('title', [(r.INTV_TM ? r.INTV_TM + ' ' : '') + info.event.title].concat(eventSubs(r), rowSub(r) ? [rowSub(r)] : []).join('\n')).find('.fc-title').html(eventHtml(r));
+				// 📋 요약 복사: 목록과 같은 조건. 마우스를 올리면 오른쪽 위에 보이고, 눌러도 상세 창·끌기가 시작되지 않게 막는다
+				if (r.ATTEND_ST === 'ATTEND' || !$.isEmptyObject(noteOf(r))) {
+					$('<button type="button" class="ic-copy" title="면접결과 요약 복사">📋</button>').attr('aria-label', r.APLY_NM + ' 면접결과 요약 복사')
+						.on('mousedown touchstart', function(e) { e.stopPropagation(); })
+						.on('click', function(e) { e.preventDefault(); e.stopPropagation(); copyRowSummary(r); }).appendTo(info.el);
+				}
 			},
 			eventClick: function(info) { openEdit(info.event.extendedProps.row); },
 			eventDrop: function(info) { moveEvent(info); }
