@@ -383,7 +383,8 @@ public class BoHrServiceImpl implements BoHrService {
 				{ "SCORE", first(n.get("score")), "50" },
 				{ "GRADE_NM", first(n.get("grade")), "50" },
 				{ "REAL_CAREER", first(n.get("years")), "100" },
-				{ "WISH_PRICE", first(n.get("price"), String.join(" ~ ", Arrays.asList(first(n.get("priceMin")), first(n.get("priceMax")))).replaceAll("^ ~ | ~ $", "").trim()), "200" },
+				// 희망 단가는 화면에서 payMin~payMax(만원) 하나로 합쳤다(2026-12-16). 예전 기록의 price·priceMin~priceMax 도 읽는다
+				{ "WISH_PRICE", first(range(n.get("payMin"), n.get("payMax"), "만원"), n.get("price"), range(n.get("priceMin"), n.get("priceMax"), "")), "200" },
 				{ "SK_FE", join(n.get("fe")), "500" },
 				{ "SK_BE", join(n.get("be")), "500" },
 				{ "SK_DB", join(n.get("db")), "500" },
@@ -413,6 +414,12 @@ public class BoHrServiceImpl implements BoHrService {
 			}
 		}
 		return String.join(" ", notes);
+	}
+
+	/** 「최소 ~ 최대」 + 단위. 둘 다 비면 빈 글 */
+	static String range(Object min, Object max, String unit) {
+		String a = first(min), b = first(max);
+		return a.isEmpty() && b.isEmpty() ? "" : (b.isEmpty() ? a : a + " ~ " + b) + unit;
 	}
 
 	/** 처음으로 비어 있지 않은 값(목록이면 쉼표로 이은 것) */
