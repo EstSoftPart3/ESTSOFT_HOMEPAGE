@@ -98,7 +98,7 @@
 			var m = modal.id ? '#' + modal.id : '.modal.show';
 			list = (modal.id && EGX.modals && EGX.modals[modal.id]) || [
 				[m + ' .modal-body', '여기에 입력하거나 확인해요', '팝업 안의 칸을 채우거나 내용을 읽어 보세요.\n바뀐 내용은 아래 버튼을 눌러야 반영돼요.'],
-				[m + ' .modal-footer', '저장 · 닫기', '끝났으면 여기서 저장하거나 닫아요.\n오른쪽 위 × 를 누르면 저장하지 않고 닫혀요.']];
+				[m + ' .modal-footer', '저장 · 닫기', '끝났으면 여기서 저장해요(Ctrl+Enter 도 저장). 저장 중에는 버튼이 잠기고, 저장되면 닫히며 「저장했어요」가 떠요.\n× · 닫기 · Esc · 바깥 클릭으로 닫혀요. 바꾼 칸이 있을 때만 「계속 쓰기 / 버리고 닫기 / 저장하고 닫기」를 물어요.\n삭제 같은 위험 버튼은 왼쪽 끝에 있어요.']];
 			document.getElementById('egWhat').textContent = (text(m + ' .modal-title') || '팝업') + ' 팝업';
 		} else {
 			list = (EGX.page && EGX.page.length) ? EGX.page.slice()

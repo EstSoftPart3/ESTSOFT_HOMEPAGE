@@ -1,23 +1,116 @@
-// 모든 bootbox 팝업: 바깥 클릭·Esc 로 닫는다. 입력칸에 뭔가 적었으면 한 번 묻고 닫는다.
-// 일부러 안 닫히게 하려면 그 창에 onEscape: false 를 준다. bootbox.alert/confirm/prompt 도 dialog 를 거친다.
+// 팝업 공통 규칙(피드백 8, 12/16) — 화면 팝업(.modal)·bootbox 창 모두
+// 닫기: ×·닫기/취소 버튼·Esc·바깥 클릭. 열 때 값과 지금 값이 다를 때만 「저장하지 않은 내용이 있어요」(계속 쓰기 / 버리고 닫기 / 저장하고 닫기).
+//   화면이 코드로 닫는 것(저장·삭제 성공 뒤 modal('hide'))은 묻지 않는다. 일부러 안 닫히게 하려면 bootbox 창에 onEscape: false.
+// 저장: 주 버튼(바닥글 파란 버튼·submit)을 누르면 요청이 끝날 때까지 잠금(두 번 저장 방지), 성공해 닫히면 「저장했어요」.
+// 단축키: 팝업 어디서나 Ctrl+Enter = 주 버튼(메모 칸 .ctrl-send·.enter-send 는 그 칸 규칙, include_bottom).
 (function () {
-	if (!window.bootbox) return;
+	if (!window.jQuery || !$.fn.modal || !$.fn.modal.Constructor) return;
+	var SHORT = '.bootbox-alert,.bootbox-confirm,.bootbox-prompt';
 	// 팝업 위 팝업을 닫으면 Bootstrap 4 가 body.modal-open 을 지워 아래 팝업이 스크롤되지 않는다
 	$(document).on('hidden.bs.modal', function () { if ($('.modal.show').length) $('body').addClass('modal-open'); });
-	$(document).on('input change', '.bootbox :input', function () { $(this).closest('.bootbox').data('dirty', true); });
+
+	// 값 비교: 칸 하나하나의 이름·값·체크. 사용자가 처음 손대기 전(포커스·마우스 누름)과 화면이 값을 채운 뒤(ajax)마다 다시 찍는다
+	function snap(m) {
+		return $(m).find(':input').not(':button,[type=submit],[type=reset],[type=hidden],.custom-control-input,[data-flag]') /* 누르면 바로 저장되는 스위치는 뺀다 */.map(function (i) {
+			return (this.name || this.id || i) + '=' + (this.type === 'checkbox' || this.type === 'radio' ? this.checked : $(this).val());
+		}).get().join('\u0001');
+	}
+	function reSnap(m) { if (!$(m).data('boTouched')) $(m).data('boSnap', snap(m)); }
+	function dirty(m) { return $(m).data('boSnap') != null && $(m).data('boSnap') !== snap(m); }
+	$(document).on('show.bs.modal shown.bs.modal', '.modal', function (e) {
+		if (e.target === this) { $(this).removeData('boTouched'); $(this).data('boSnap', snap(this)); }
+	});
+	$(document).ajaxComplete(function () { setTimeout(function () { $('.modal.show').each(function () { reSnap(this); }); }, 50); });
+	document.addEventListener('focusin', function (e) { var m = $(e.target).closest('.modal')[0]; if (m) reSnap(m); }, true);
+	document.addEventListener('mousedown', function (e) { var m = $(e.target).closest('.modal')[0]; if (m) reSnap(m); }, true);
+	// 사람이 직접 고친 것(isTrusted)부터는 다시 찍지 않는다
+	document.addEventListener('input', function (e) { if (e.isTrusted) $(e.target).closest('.modal').data('boTouched', 1); }, true);
+	document.addEventListener('change', function (e) { if (e.isTrusted) $(e.target).closest('.modal').data('boTouched', 1); }, true);
+	// 칩·달력처럼 코드로 값을 바꾸는 칸도 있어 본문 클릭도 손댄 것으로 본다(탭·링크는 화면 이동이라 빼고)
+	document.addEventListener('click', function (e) {
+		if (e.isTrusted && !$(e.target).closest('.nav-link,[data-toggle],a[href]').length) $(e.target).closest('.modal-body').closest('.modal').data('boTouched', 1);
+	}, true);
+
+	// 사람이 닫으려는 동작 표시(같은 이벤트 처리 안에서만 유효). 캡처 단계라 Bootstrap·bootbox 처리보다 먼저 붙는다
+	var userClose = null;
+	function mark(m) { userClose = m; setTimeout(function () { userClose = null; }, 0); }
+	function top() { return $('.modal.show').last()[0]; }
+	document.addEventListener('click', function (e) {
+		var $t = $(e.target), m = $t.closest('.modal')[0];
+		if (!m) return;
+		if (e.target === m || $t.closest('[data-dismiss="modal"],.close,.bootbox-close-button').length
+			|| /^(닫기|취소)$/.test($.trim($t.closest('.modal-footer .btn').text()))) mark(m);
+	}, true);
+	document.addEventListener('keydown', function (e) { if (e.key === 'Escape') mark(top()); }, true);
+	document.addEventListener('keyup', function (e) { if (e.key === 'Escape') mark(top()); }, true); // bootbox 는 keyup 으로 닫는다
+
+	// 주 버튼: 바닥글의 파란 버튼, 없으면 submit
+	function mainBtn(m) {
+		var $f = $(m).find('.modal-footer').first().find('.btn,button').filter(':visible:not(:disabled)');
+		var $b = $f.filter('.btn-primary').last();
+		return $b.length ? $b : $f.filter('[type=submit]').last();
+	}
+
+	var proto = $.fn.modal.Constructor.prototype, hide = proto.hide;
+	proto.hide = function () {
+		var m = this._element, $m = $(m);
+		if (userClose === m && !$m.is(SHORT) && !$m.data('boAsking') && dirty(m)) {
+			$m.data('boAsking', 1);
+			var save = mainBtn(m), buttons = {
+				discard: { label: '버리고 닫기', className: 'btn-danger', callback: function () { $m.removeData('boSnap'); $m.modal('hide'); } }
+			};
+			if (save.length) buttons.save = { label: '저장하고 닫기', className: 'btn-outline-primary', callback: function () { save.click(); } };
+			buttons.keep = { label: '계속 쓰기', className: 'btn-primary' };
+			bootbox.dialog({ title: '저장하지 않은 내용이 있어요', message: '바꾼 내용을 저장하지 않고 닫으면 사라져요.', buttons: buttons, className: 'bo-close-ask', onEscape: true })
+				.on('shown.bs.modal', function () { $(this).find('.modal-footer .btn-primary').focus(); })
+				.on('hidden.bs.modal', function () { $m.removeData('boAsking'); });
+			return;
+		}
+		return hide.apply(this, arguments);
+	};
+
+	// 저장 중 잠금 + 성공해 닫히면 알림. 누른 처리(submit 포함)가 끝난 뒤 요청이 나가 있으면 잠근다
+	var lastSave = null;
+	$(document).on('click', '.modal-footer .btn-primary, .modal-footer [type=submit]', function () {
+		var m = $(this).closest('.modal')[0], b = this;
+		if (!m || $(m).is(SHORT) || $(m).is('.bo-close-ask')) return;
+		lastSave = { m: m, t: Date.now() };
+		setTimeout(function () {
+			if (!$.active) return;
+			b.disabled = true;
+			var off = function () { b.disabled = false; $(document).off('ajaxStop', off); };
+			$(document).on('ajaxStop', off);
+			setTimeout(off, 20000);
+		}, 0);
+	});
+	$(document).on('hidden.bs.modal', '.modal', function (e) {
+		if (e.target !== this || !lastSave || lastSave.m !== this || Date.now() - lastSave.t > 15000) return;
+		lastSave = null;
+		// 화면이 자기 알림(bootbox.alert)을 띄우면 겹치지 않게 넘긴다
+		setTimeout(function () {
+			if ($('.bootbox-alert.show').length) return;
+			var $t = $('#boSavedToast');
+			if (!$t.length) $t = $('<div id="boSavedToast" role="status" aria-live="polite">').css({ position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 2050, padding: '8px 16px', borderRadius: 8, background: '#1f7a4d', color: '#fff', fontSize: 13, boxShadow: '0 4px 14px rgba(0,0,0,.2)', display: 'none' }).appendTo('body');
+			$t.text('저장했어요').stop(true, true).fadeIn(150).delay(1800).fadeOut(400);
+		}, 300);
+	});
+
+	// Ctrl+Enter = 주 버튼(맨 위 팝업). 메모 칸(.enter-send·.ctrl-send)은 그 칸이 처리
+	$(document).on('keydown', function (e) {
+		if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || (e.originalEvent && e.originalEvent.isComposing)) return;
+		var m = top();
+		if (!m || !$.contains(m, e.target) && e.target !== m || $(e.target).is('textarea.enter-send, textarea.bootbox-input-textarea')) return;
+		var b = mainBtn(m);
+		if (b.length) { e.preventDefault(); b.click(); }
+	});
+
+	if (!window.bootbox) return;
+	// bootbox 창: 바깥 클릭·Esc 로 닫히게(기본은 안 닫힘). 확인 여부는 위 hide 가 같이 본다
 	var dialog = bootbox.dialog;
 	bootbox.dialog = function (o) {
-		if (o && typeof o === 'object' && o.onEscape !== false) {
-			var own = o.onEscape;
-			if (o.backdrop === undefined) o.backdrop = true;
-			o.onEscape = function (e) {
-				var $m = this, run = function () { return typeof own === 'function' ? own.call($m, e) : true; };
-				if (!$m.data('dirty')) return run();
-				bootbox.confirm('입력한 내용이 사라집니다. 닫을까요?', function (ok) {
-					if (ok && run() !== false) $m.modal('hide');
-				});
-				return false;
-			};
+		if (o && typeof o === 'object') {
+			if (o.onEscape === undefined) o.onEscape = true;
+			if (o.backdrop === undefined && o.onEscape !== false) o.backdrop = true;
 		}
 		return dialog.apply(this, arguments);
 	};

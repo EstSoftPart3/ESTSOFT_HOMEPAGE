@@ -224,6 +224,9 @@
   	.modal:not(.bootbox-alert):not(.bootbox-confirm):not(.bootbox-prompt) .modal-header { order: -2; }
   	.modal:not(.bootbox-alert):not(.bootbox-confirm):not(.bootbox-prompt) .modal-footer { order: -1; border-top: 0; border-bottom: 1px solid #edf0f2; border-radius: 0; padding: .3rem .9rem; }
   	.modal:not(.bootbox-alert):not(.bootbox-confirm):not(.bootbox-prompt) .modal-footer > .btn.mr-auto { margin-right: 0 !important; }
+  	/* 위험 버튼(삭제·버리고 닫기)은 저장 줄 왼쪽 끝으로(피드백 8) */
+  	.modal:not(.bootbox-alert):not(.bootbox-confirm):not(.bootbox-prompt) .modal-footer > .btn.btn-outline-danger:first-of-type,
+  	.modal:not(.bootbox-alert):not(.bootbox-confirm):not(.bootbox-prompt) .modal-footer > .btn.btn-danger:first-of-type { order: -1; margin-right: auto !important; }
   	/* 머리+저장 줄은 팝업을 내려도 위에 붙는다(고치다 바로 저장). 머리 높이는 include_bottom 이 --bo-mh 로 넘긴다 */
   	.modal:not(.bootbox-alert):not(.bootbox-confirm):not(.bootbox-prompt) .modal-header { position: sticky; top: 0; z-index: 6; background: #fff; border-radius: 12px 12px 0 0; }
   	.modal:not(.bootbox-alert):not(.bootbox-confirm):not(.bootbox-prompt) .modal-footer { position: sticky; top: var(--bo-mh, 44px); z-index: 5; }
