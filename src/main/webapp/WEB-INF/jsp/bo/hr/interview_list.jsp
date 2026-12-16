@@ -1237,7 +1237,8 @@
 
 	function rowSub(r) {
 		if (r.RESULT_ST !== 'PASS') return ''; // 합격자만
-		return [noteOf(r).verdict, r.HIRE_CD === 'EXP' && r.CAREER && '이전경력 ' + r.CAREER, r.STATION, // 이전경력은 경력직만 hrCodeName('HR_LOCAL', r.LOCAL_YN) === '가능' && '지방가능'].filter(Boolean).join(' · ');
+		// 이전경력은 경력직만
+		return [noteOf(r).verdict, r.HIRE_CD === 'EXP' && r.CAREER && '이전경력 ' + r.CAREER, r.STATION, hrCodeName('HR_LOCAL', r.LOCAL_YN) === '가능' && '지방가능'].filter(Boolean).join(' · ');
 	}
 
 	// 목록 줄의 📋: 저장된 기록으로 같은 요약 글을 만든다(참석했거나 기록이 있을 때만 버튼이 보인다)
