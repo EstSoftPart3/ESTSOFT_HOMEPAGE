@@ -34,6 +34,7 @@
 	.ic-drop { position: absolute; z-index: 5; pointer-events: none; border: 2px dashed #28a745; background: rgba(40,167,69,.12); border-radius: 4px; color: #1e7e34; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 	#editForm .ic-auto { background: #e8f5e9; }
 	/* 면접결과 기록(칩): 모집관리 인터뷰 기록과 같은 모양 */
+	.in-rowsub { display: inline-block; max-width: 240px; margin-left: 6px; vertical-align: bottom; font-size: 11px; color: #868e96; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.in-kv { display: grid; grid-template-columns: 110px 1fr; gap: 8px 10px; align-items: start; }
 	.in-kv > label { margin: 0; padding-top: 3px; font-size: 13px; font-weight: 700; }
 	.in-help { grid-column: 1 / -1; font-size: 11.5px; color: #868e96; }
@@ -588,6 +589,8 @@
 					url: '/admin/hr/saveInterviewFieldData.do', key: { INTV_SQ: r.INTV_SQ }, field: c.field, type: c.type, label: r.APLY_NM + ' ' + c.t,
 					value: function() { return r[c.field]; },
 					show: function() { return (c.show || c.v)(r); },
+				// 이름 칸: 이름 뒤에 작은 회색 글씨로 추천도 · 이전경력 · 인근역 · 지방가능(한 줄 유지, 길면 …)
+				paint: c.field === 'APLY_NM' ? function($td, t) { var s = rowSub(r); $td.text(t || ''); if (s) $td.append($('<span class="in-rowsub">').text(s).attr('title', s)); } : undefined,
 					saved: function(val) {
 						r[c.field] = val;
 						if (c.field === 'APLY_ROUTE' && val !== 'REFERRAL') r.REFERRER = null;
@@ -1230,6 +1233,11 @@
 		$c.append($('<div class="nc">').append($('<div class="nc-head">').append('<b>📝 면접결과 요약</b>')
 			.append($('<button type="button" class="btn btn-sm btn-outline-primary py-0 ml-auto">').text('📋 요약 복사').on('click', function() { copyText(text, '면접결과 요약을 복사했어요. 메신저에 붙여 넣어 공유하세요.'); }))
 			.append($('<button type="button" class="btn btn-sm btn-link p-0 ml-2">').text('면접결과 탭에서 고치기').on('click', function() { showPane('note'); }))).append($g));
+	}
+
+	function rowSub(r) {
+		if (r.RESULT_ST !== 'PASS') return ''; // 합격자만
+		return [noteOf(r).verdict, r.HIRE_CD === 'EXP' && r.CAREER && '이전경력 ' + r.CAREER, r.STATION, // 이전경력은 경력직만 hrCodeName('HR_LOCAL', r.LOCAL_YN) === '가능' && '지방가능'].filter(Boolean).join(' · ');
 	}
 
 	// 목록 줄의 📋: 저장된 기록으로 같은 요약 글을 만든다(참석했거나 기록이 있을 때만 버튼이 보인다)
