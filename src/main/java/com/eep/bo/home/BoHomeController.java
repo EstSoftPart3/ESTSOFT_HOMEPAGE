@@ -6,6 +6,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import javax.servlet.http.Cookie;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,8 +76,28 @@ public class BoHomeController {
 	@Autowired
 	private com.eep.bo.my.MyTaskService tasks;
 
+	/** 로그인 전에 열려던 관리자 화면 주소 쿠키(boLoggerInterceptor 가 남김) */
+	public static final String RETURN = "BO_RET";
+
+	/** 쿠키에 남은 주소를 한 번만 꺼낸다. /admin/ 화면 주소만(다른 사이트·// 는 버림) */
+	static String takeReturn(HttpServletRequest request, HttpServletResponse response) throws Exception {
+		if (request.getCookies() == null) return null;
+		for (Cookie c : request.getCookies()) {
+			if (!RETURN.equals(c.getName())) continue;
+			Cookie del = new Cookie(RETURN, "");
+			del.setPath("/");
+			del.setMaxAge(0);
+			response.addCookie(del);
+			String u = java.net.URLDecoder.decode(c.getValue(), "UTF-8");
+			return u.matches("/admin/[A-Za-z0-9_./-]+(\\?[A-Za-z0-9_=&%.-]*)?") && !u.contains("//") && !u.startsWith(BoSystemService.HOME) ? u : null;
+		}
+		return null;
+	}
+
 	@RequestMapping(BoSystemService.HOME)
-	public ModelAndView home(HttpSession session) throws Exception {
+	public ModelAndView home(HttpSession session, HttpServletRequest request, HttpServletResponse response) throws Exception {
+		String ret = takeReturn(request, response);
+		if (ret != null) return new ModelAndView("redirect:" + ret);
 		String id = loginId(session);
 		Access access = systemService.access(id);
 		List<String> cards = new ArrayList<>();

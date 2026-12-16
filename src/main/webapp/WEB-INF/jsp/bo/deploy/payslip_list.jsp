@@ -36,6 +36,8 @@
 	/* 급여관리 화면의 탭 안(?embed=1): 제목·달·화면 탭은 급여관리 쪽 것을 쓴다 */
 	.ps-embed .bTitle, .ps-embed #prevYm, .ps-embed #ym, .ps-embed #nextYm, .ps-embed #pageTabs { display: none !important; }
 	@media (max-width: 992px) { .ps-two { grid-template-columns: 1fr; } .ps-form { grid-template-columns: 1fr; } }
+	.ps-err { color: #c92a2a; white-space: pre-line; font-size: 12px; line-height: 1.4; margin-top: 2px; min-width: 260px; max-width: 520px; }
+	td:has(> .ps-err), .res:has(> .ps-err) { white-space: normal !important; }
 	@media (max-width: 767px) { .ps-form[style] { grid-template-columns: 1fr !important; } } /* 62·147행 인라인 2열을 폰에서만 1열로 */
 </style>
 
@@ -256,6 +258,8 @@
 	<%@ include file="/WEB-INF/jsp/bo/boinclude/include_mail_sender.jspf"%>
 
 	<script>
+	// 실패 이유: 알약 옆에 붙여 잘리던 것을 아래 줄에 빨간 글씨로 다 보이게(서버가 「→ 어떻게 고치나」 줄을 붙인다)
+	function psErr(msg) { return msg ? $('<div class="ps-err">').text(msg) : ''; }
 	var TYPE_NM = { REGULAR: '정규', PROBATION: '수습', SPECIAL: '특고프리', FREE: '일반프리', FEE_FREE: '일반프리(수수료)',BIZ: '사업자프리', EMP_INS: '고용보험알바', ETC: '기타계약', ETC_P4H: 'P4H', EXTERNAL: '외부업체' };
 	// 체크 칩: 고용형태 [키, 이름, 형태들] + 발송 상태
 	var TYPES = [['REGULAR', '정규', ['REGULAR']], ['PROBATION', '수습', ['PROBATION']], ['SPECIAL', '특고프리', ['SPECIAL']], ['EMP_INS', '고용보험알바', ['EMP_INS']], ['FREE', '일반프리', ['FREE', 'FEE_FREE']], ['BIZ', '사업자프리', ['BIZ']], ['ETC_P4H', 'P4H', ['ETC_P4H']], ['ETC', '기타계약', ['ETC']], ['EXTERNAL', '외부업체', ['EXTERNAL']]];
@@ -423,7 +427,7 @@
 			var $l = $('#dmLogs').empty();
 			doc.logs.forEach(function(x) {
 				$l.append($('<tr>').append($('<td>').text(x.REG_DT)).append($('<td>').text(x.EMPLY_NM || '')).append($('<td>').text(dpYmLabel(x.PAY_YM))).append($('<td>').text(x.TO_ADDR || ''))
-					.append($('<td>').append($('<span class="dp-pill">').addClass(x.RESULT === 'OK' ? 'ok' : 'bad').text(x.RESULT === 'OK' ? '보냄' : '실패')).append(x.ERROR_MSG ? document.createTextNode(' ' + x.ERROR_MSG + ' ') : '')
+					.append($('<td>').append($('<span class="dp-pill">').addClass(x.RESULT === 'OK' ? 'ok' : 'bad').text(x.RESULT === 'OK' ? '보냄' : '실패')).append(psErr(x.ERROR_MSG))
 						.append(x.RESULT === 'OK' ? '' : $('<button type="button" class="btn btn-sm btn-outline-secondary py-0 dm-again">↻ 다시 보내기</button>').attr('data-ym', x.PAY_YM))));
 			});
 			if (!doc.logs.length) boEmpty($l, '보낸 적이 없습니다.');
@@ -692,7 +696,7 @@
 				var $t = $('<table class="table table-sm cal-table mb-0">').append('<thead><tr><th>일시</th><th>누가</th><th>받는 메일</th><th>결과</th></tr></thead>'), $b = $('<tbody>').appendTo($t);
 				res.result.forEach(function(x) {
 					$b.append($('<tr>').append($('<td>').text(x.REG_DT)).append($('<td>').text(x.EMPLY_NM || '')).append($('<td>').text(x.TO_ADDR || '—'))
-						.append($('<td>').append($('<span class="dp-pill">').addClass(x.RESULT === 'OK' ? 'ok' : 'bad').text(x.RESULT === 'OK' ? '보냄' : '실패')).append(x.ERROR_MSG ? document.createTextNode(' ' + x.ERROR_MSG) : '')));
+						.append($('<td>').append($('<span class="dp-pill">').addClass(x.RESULT === 'OK' ? 'ok' : 'bad').text(x.RESULT === 'OK' ? '보냄' : '실패')).append(psErr(x.ERROR_MSG))));
 				});
 				if (!res.result.length) boEmpty($b, '보낸 적이 없습니다.');
 				dpInfo(r.STAFF_NM + ' · ' + dpYmLabel(ym) + ' 명세서 발송 이력', $('<div class="table-responsive">').append($t));
@@ -753,7 +757,7 @@
 		$('#sendGo, #sendClose, #rsvGo').prop('disabled', true);
 		$('#rsvAt, #rsvGo').hide();
 		function result(r, good, msg) {
-			$('#sendList tr[data-sq=' + r.STAFF_SQ + '] .res').empty().append($('<span class="dp-pill">').addClass(good ? 'ok' : 'bad').text(good ? '보냄' : '실패')).append(msg ? document.createTextNode(' ' + msg) : '');
+			$('#sendList tr[data-sq=' + r.STAFF_SQ + '] .res').empty().append($('<span class="dp-pill">').addClass(good ? 'ok' : 'bad').text(good ? '보냄' : '실패')).append(good ? '' : psErr(msg));
 			if (good) ok++; else fail.push(r);
 		}
 		function next() {

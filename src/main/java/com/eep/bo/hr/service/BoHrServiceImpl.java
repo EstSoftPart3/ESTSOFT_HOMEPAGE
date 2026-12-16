@@ -274,6 +274,9 @@ public class BoHrServiceImpl implements BoHrService {
 		NOTE_CODES.put("COMMUTE", new String[] { "면접결과 출퇴근 최대", "30분", "1시간", "1시간 30분", "2시간 이상" });
 		NOTE_CODES.put("MILITARY", new String[] { "면접결과 병역", "군필", "미필", "면제", "해당 없음" });
 		NOTE_CODES.put("MARRIED", new String[] { "면접결과 결혼", "미혼", "기혼" });
+		// 업무 도메인 2단계 세부(피드백 11, 진행 승인): 「위 칩 > 세부」 이름. 화면 ＋ 로 늘린다
+		NOTE_CODES.put("DOMAIN2", new String[] { "면접결과 업무 도메인 세부", "금융 > 여신", "금융 > 수신", "금융 > 카드", "금융 > 보험", "금융 > 증권", "금융 > 차세대",
+				"공공 > 행정", "공공 > 국방", "이커머스 > 주문·결제", "이커머스 > 정산", "물류 > WMS", "물류 > TMS", "통신 > 빌링", "의료 > EMR", "제조 > MES" });
 	}
 	private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BoHrServiceImpl.class);

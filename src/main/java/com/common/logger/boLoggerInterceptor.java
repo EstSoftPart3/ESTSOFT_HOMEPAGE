@@ -89,7 +89,14 @@ public class boLoggerInterceptor extends HandlerInterceptorAdapter {
 		
 		
 		if(obj == null) {
-
+			// 공유 받은 화면 주소(GET)는 로그인 뒤 관리자 홈이 이어서 연다(BoHomeController.RETURN). 로그인 때 세션이 새로 생겨 쿠키에 둔다
+			if("GET".equals(request.getMethod()) && path != null && path.startsWith("/admin/") && !path.endsWith("Data.do") && !path.startsWith("/admin/login/")) {
+				javax.servlet.http.Cookie ret = new javax.servlet.http.Cookie(com.eep.bo.home.BoHomeController.RETURN, java.net.URLEncoder.encode(path + (query == null ? "" : "?" + query), "UTF-8"));
+				ret.setPath("/");
+				ret.setMaxAge(600);
+				ret.setHttpOnly(true);
+				response.addCookie(ret);
+			}
 			response.sendRedirect("/admin/login/loginPage.do");
 			
 			return false;

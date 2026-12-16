@@ -13,6 +13,7 @@ import java.util.regex.Pattern;
 import javax.mail.AuthenticationFailedException;
 import javax.mail.MessagingException;
 import javax.mail.Transport;
+import javax.mail.internet.AddressException;
 import javax.mail.internet.MimeMessage;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -85,15 +86,49 @@ public class MailConfService {
 		JavaMailSender s = sender(a);
 		MimeMessage message = s.createMimeMessage();
 		MimeMessageHelper h = new MimeMessageHelper(message, multipart, "UTF-8");
+		// 주소 형식 오류는 어느 칸인지 알려 준다(피드백 16: 「(AddressException)」만 보여 원인을 몰랐음)
+		String from = fromAddr(a);
 		try {
-			h.setFrom(fromAddr(a), str(a.get("FROM_NM")).isEmpty() ? DEFAULT_FROM_NM : str(a.get("FROM_NM")));
+			h.setFrom(from, str(a.get("FROM_NM")).isEmpty() ? DEFAULT_FROM_NM : str(a.get("FROM_NM")));
 		} catch (java.io.UnsupportedEncodingException e) {
-			h.setFrom(fromAddr(a));
+			h.setFrom(from);
+		} catch (AddressException e) {
+			throw badAddr("보내는 주소", from, SET_FIX);
 		}
-		if (!str(a.get("REPLY_TO")).isEmpty()) h.setReplyTo(str(a.get("REPLY_TO")));
-		if (!str(a.get("CC")).isEmpty()) h.setCc(str(a.get("CC")).split("\\s*,\\s*")); // 보내는 곳이 setCc 를 따로 부르면 그 값으로 바뀐다(세무서 메일)
-		if (!str(a.get("BCC")).isEmpty()) h.setBcc(str(a.get("BCC")));
+		String reply = str(a.get("REPLY_TO")), cc = str(a.get("CC")), bcc = str(a.get("BCC"));
+		try {
+			if (!reply.isEmpty()) h.setReplyTo(reply);
+		} catch (AddressException e) {
+			throw badAddr("답장 주소", reply, SET_FIX);
+		}
+		try {
+			if (!cc.isEmpty()) h.setCc(cc.split("\\s*,\\s*")); // 보내는 곳이 setCc 를 따로 부르면 그 값으로 바뀐다(세무서 메일)
+		} catch (AddressException e) {
+			throw badAddr("참조 주소", e.getRef() == null ? cc : e.getRef(), SET_FIX);
+		}
+		try {
+			if (!bcc.isEmpty()) h.setBcc(bcc);
+		} catch (AddressException e) {
+			throw badAddr("숨은참조 주소", bcc, SET_FIX);
+		}
 		return new Mail(h, s, a.get("ACC_SQ"));
+	}
+
+	public static final String SET_FIX = "시스템 › 메일 설정에서 이 메일의 주소 칸을 고쳐 주세요.";
+	public static final String CARD_FIX = "직원관리 › 인사카드의 개인 메일을 고쳐 주세요.";
+
+	/** 어느 칸의 어떤 주소가 잘못됐는지 + 어떻게 고치나 한 줄 */
+	public static IllegalArgumentException badAddr(String what, String addr, String fix) {
+		return new IllegalArgumentException(what + " 「" + addr + "」 형식이 잘못됐습니다.\n→ 어떻게 고치나: " + fix);
+	}
+
+	/** 받는 주소 넣기. 형식이 틀리면 어느 주소인지 알려 준다 */
+	public static void setTo(MimeMessageHelper h, String to, String what, String fix) throws MessagingException {
+		try {
+			h.setTo(to.split("\\s*,\\s*"));
+		} catch (AddressException e) {
+			throw badAddr(what, e.getRef() == null ? to : e.getRef(), fix);
+		}
 	}
 
 	/** Gmail 로그인이 거부되면 그 계정의 연결 상태를 '실패'로 바꿔 메일 설정 화면에 보이게 한다 */
@@ -184,12 +219,26 @@ public class MailConfService {
 				return "메일 서버에 연결할 수 없습니다. 잠시 뒤 다시 해 주세요.";
 			}
 			if (t instanceof javax.mail.SendFailedException) {
-				return "받는 주소로 보낼 수 없습니다. 주소를 확인해 주세요.";
+				javax.mail.Address[] bad = ((javax.mail.SendFailedException) t).getInvalidAddresses();
+				String list = bad == null || bad.length == 0 ? "" : " 「" + java.util.Arrays.toString(bad).replaceAll("^\\[|\\]$", "") + "」";
+				return "메일 서버가 받는 주소" + list + "를 거절했습니다(없는 주소이거나 오타).\n→ 어떻게 고치나: 받는 사람이면 " + CARD_FIX + " 참조 주소면 " + SET_FIX;
+			}
+			if (t instanceof AddressException) {
+				String ref = ((AddressException) t).getRef();
+				return "메일 주소" + (ref == null ? "" : " 「" + ref + "」") + " 형식이 잘못됐습니다.\n→ 어떻게 고치나: 받는 사람이면 " + CARD_FIX + " 보내는·참조 주소면 " + SET_FIX;
 			}
 			if (t instanceof IllegalArgumentException && t.getMessage() != null) return t.getMessage();
+			String msg = t.getMessage() == null ? "" : t.getMessage();
+			if (msg.contains("552") || msg.toLowerCase().contains("size")) {
+				return "첨부 파일이 너무 커서 메일 서버가 거절했습니다.\n→ 어떻게 고치나: 첨부를 줄이거나 나눠서 보내 주세요.";
+			}
+			java.util.regex.Matcher smtp = java.util.regex.Pattern.compile("\\b(5\\d\\d)[ -]([^\\r\\n]{0,120})").matcher(msg);
+			if (t instanceof javax.mail.MessagingException && smtp.find()) {
+				return "메일 서버가 보내기를 거절했습니다(" + smtp.group(1) + " " + smtp.group(2).trim() + ").\n→ 어떻게 고치나: 잠시 뒤 다시 보내고, 계속되면 메일 설정의 계정 연결을 다시 확인해 주세요.";
+			}
 		}
 		System.out.println("MAIL_ERROR " + e.getClass().getSimpleName());
-		return "보내지 못했습니다. (" + e.getClass().getSimpleName() + ")";
+		return "보내지 못했습니다. (" + e.getClass().getSimpleName() + ")\n→ 어떻게 고치나: 잠시 뒤 다시 보내고, 계속되면 시스템 › 메일 설정에서 계정 연결 확인을 눌러 보세요.";
 	}
 
 	private void markFailed(Object accSq, String msg) {

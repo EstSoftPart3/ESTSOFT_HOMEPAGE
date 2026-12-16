@@ -448,7 +448,8 @@ public class PayslipService {
 	private void mail(String use, Map<String, Object> conf, String to, Map<String, String> vars, String fileName, byte[] pdf, String baseUrl) throws Exception {
 		MailConfService.Mail m = mailConf.create(use, true);
 		MimeMessageHelper h = m.h;
-		h.setTo(to.split("\\s*,\\s*"));
+		boolean test = MailConfService.PAYSLIP_TEST.equals(use);
+		MailConfService.setTo(h, to, test ? "테스트 받는 주소" : "받는 주소(인사카드 개인 메일)", test ? "테스트 발송 창의 받는 주소를 고쳐 주세요." : MailConfService.CARD_FIX);
 		h.setSubject(fill(subject(conf), vars, false));
 		// 본문 이미지·링크의 사이트 안 주소는 받는 사람이 열 수 있게 전체 주소로 바꾼다
 		h.setText(fill(body(conf), vars, true).replaceAll("(?i)(src|href)=\"/(?!/)", "$1=\"" + Matcher.quoteReplacement(baseUrl) + "/"), true);
