@@ -596,7 +596,8 @@
 					}
 				});
 			});
-			$('<td>').append($('<button type="button" class="btn btn-xs btn-outline-secondary">상세</button>').on('click', function() { openEdit(r); })).appendTo($tr);
+			var $act = $('<td class="text-nowrap">').append($('<button type="button" class="btn btn-xs btn-outline-secondary">상세</button>').on('click', function() { openEdit(r); })).appendTo($tr);
+			if (r.ATTEND_ST === 'ATTEND' || !$.isEmptyObject(noteOf(r))) $act.append(' ', $('<button type="button" class="btn btn-xs btn-outline-primary" title="면접결과 요약 복사">📋</button>').attr('aria-label', r.APLY_NM + ' 면접결과 요약 복사').on('click', function() { copyRowSummary(r); }));
 			paintTones($tr, r);
 			$body.append($tr);
 		});
@@ -983,7 +984,7 @@
 	function curRow() { var r = $.extend({}, editing); hrFormData('#editForm').forEach(function(x) { r[x.name] = x.value; }); return r; }
 	function priceText(n) { return n.price || [n.priceMin, n.priceMax].filter(Boolean).join(' ~ '); }
 
-	function rangeText(n) { return n.payMin || n.payMax ? [n.payMin, n.payMax].map(function(x) { return x || ''; }).join(' ~ ') + '만원' : ''; }
+	function rangeText(n) { return n.payMin || n.payMax ? (n.payMin && n.payMax ? n.payMin + ' ~ ' + n.payMax : n.payMin || '~ ' + n.payMax) + '만원' : ''; }
 
 	// 보고 문구: 탭과 같은 ①~⑤ 묶음 순서로 「-이름 : 값」
 	function noteReport(row, n) {
@@ -1185,7 +1186,7 @@
 	}
 	// http 로 접속해도 되도록 clipboard API 대신 execCommand(팝업이 초점을 붙잡으므로 팝업 안에 임시 칸)
 	function copyText(text, okMsg) {
-		var $t = $('<textarea aria-hidden="true" style="position:fixed;top:0;left:-9999px;">').val(text).appendTo('#editModal .modal-body');
+		var $t = $('<textarea aria-hidden="true" style="position:fixed;top:0;left:-9999px;">').val(text).appendTo($('#editModal.show .modal-body')[0] || 'body'); // 목록 📋 는 창이 닫혀 있어 body 에
 		$t[0].select();
 		var ok = false;
 		try { ok = document.execCommand('copy'); } catch (e) {}
@@ -1222,18 +1223,29 @@
 	function paintNoteCard() {
 		var n = noteOut(), r = curRow(), $c = $('#noteCard').empty();
 		if ($.isEmptyObject(n)) return;
-		var skills = [n.fe, n.be, n.db, n.fw, n.sp].map(nv).filter(Boolean).join(' / ');
-		var items = [['추천도', n.verdict], ['등급 · 연차', [n.grade, n.years].filter(Boolean).join(' · ')], ['기술 이해도', n.score || n.tech],
-			['희망 계약', nv(n.contract)], ['직전 단가', n.pricePrev], ['희망 단가', rangeText(n) || priceText(n)], ['희망 지역', nv(n.area) + (n.areaNo && n.areaNo.length ? ' / 불가 ' + nv(n.areaNo) : '')],
-			['출퇴근 · 지방', [n.commute, hrCodeName('HR_LOCAL', r.LOCAL_YN)].filter(Boolean).join(' · ')], ['병역 · 결혼', [n.military, n.married].filter(Boolean).join(' · ')],
-			['스킬', skills], ['업무 도메인', [nv(n.domain), nv(n.pos)].filter(Boolean).join(' / ')],
-			['성격 · 소통', [nv(n.pers || n.atti), n.comm && '소통 ' + n.comm].filter(Boolean).join(' · ')], ['일정', n.sched]].filter(function(x) { return x[1]; });
+		var items = noteItems(r, n);
 		var $g = $('<div class="nc-grid">');
 		items.forEach(function(x) { $g.append($('<div>').append($('<span>').text(x[0])).append(document.createTextNode(x[1]))); });
 		var text = summaryText(r, n, items);
 		$c.append($('<div class="nc">').append($('<div class="nc-head">').append('<b>📝 면접결과 요약</b>')
 			.append($('<button type="button" class="btn btn-sm btn-outline-primary py-0 ml-auto">').text('📋 요약 복사').on('click', function() { copyText(text, '면접결과 요약을 복사했어요. 메신저에 붙여 넣어 공유하세요.'); }))
 			.append($('<button type="button" class="btn btn-sm btn-link p-0 ml-2">').text('면접결과 탭에서 고치기').on('click', function() { showPane('note'); }))).append($g));
+	}
+
+	// 목록 줄의 📋: 저장된 기록으로 같은 요약 글을 만든다(참석했거나 기록이 있을 때만 버튼이 보인다)
+	function copyRowSummary(r) {
+		var n = noteOf(r);
+		copyText(summaryText(r, n, noteItems(r, n)), r.APLY_NM + ' 면접결과 요약을 복사했어요. 메신저에 붙여 넣어 공유하세요.');
+	}
+
+	// 요약 카드·요약 복사의 줄 [이름, 값]. 값이 빈 줄은 뺀다
+	function noteItems(r, n) {
+		var skills = [n.fe, n.be, n.db, n.fw, n.sp].map(nv).filter(Boolean).join(' / ');
+		return [['추천도', n.verdict], ['등급 · 연차', [n.grade, n.years].filter(Boolean).join(' · ')], ['기술 이해도', n.score || n.tech],
+			['희망 계약', nv(n.contract)], ['직전 단가', n.pricePrev], ['희망 단가', rangeText(n) || priceText(n)], ['희망 지역', nv(n.area) + (n.areaNo && n.areaNo.length ? ' / 불가 ' + nv(n.areaNo) : '')],
+			['출퇴근 · 지방', [n.commute, hrCodeName('HR_LOCAL', r.LOCAL_YN)].filter(Boolean).join(' · ')], ['병역 · 결혼', [n.military, n.married].filter(Boolean).join(' · ')],
+			['스킬', skills], ['업무 도메인', [nv(n.domain), nv(n.pos)].filter(Boolean).join(' / ')],
+			['성격 · 소통', [nv(n.pers || n.atti), n.comm && '소통 ' + n.comm].filter(Boolean).join(' · ')], ['일정', n.sched]].filter(function(x) { return x[1]; });
 	}
 
 	// 면접결과 탭을 처음 열 때, 기록이 비어 있고 서류가 있으면 한 번 자동으로 채운다
