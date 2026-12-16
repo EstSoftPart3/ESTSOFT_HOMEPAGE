@@ -69,6 +69,15 @@ public class BoPayslipController {
 		});
 	}
 
+	/** 👁 암호 보기: 그 사람의 PDF 암호(생년월일 8자리)만. 목록에는 싣지 않는다 */
+	@RequestMapping(value = "/admin/pay/slip/pwData.do", method = RequestMethod.POST)
+	public ModelAndView pwData(@RequestParam("STAFF_SQ") int staffSq, HttpSession session) {
+		return run(() -> {
+			secret.view(loginId(session)).guard(staffSq);
+			return service.password(staffSq);
+		});
+	}
+
 	@RequestMapping(value = "/admin/pay/slip/openYmData.do", method = RequestMethod.POST)
 	public ModelAndView openYmData() {
 		return run(() -> service.firstOpenYm());

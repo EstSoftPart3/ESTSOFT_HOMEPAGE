@@ -243,6 +243,11 @@ public class PayslipService {
 		return m;
 	}
 
+	/** 👁 암호 보기(전화로 알려 줄 때): 그 사람의 PDF 암호. 없으면 빈 값 */
+	public String password(Object staffSq) {
+		return birth8(staffInfo().getOrDefault(str(staffSq), new HashMap<>()));
+	}
+
 	/** 주민번호에서 생년월일 8자리. 없거나 읽지 못하면 빈 값 */
 	private static String birth8(Map<String, Object> staff) {
 		String rrn = str(staff.get("RRN_ENC"));

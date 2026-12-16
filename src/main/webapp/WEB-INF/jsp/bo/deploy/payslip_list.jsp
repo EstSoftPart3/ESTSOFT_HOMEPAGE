@@ -651,7 +651,7 @@
 				.append($('<td>').append(r.SECRET ? $('<span title="시크릿">').text('🔒 ') : '').append($('<b>').text(r.STAFF_NM)))
 				.append($('<td>').text(typeText(r))).append($('<td class="text-nowrap">').text(r.JOIN_DT || '')).append($('<td class="ps-prj">').text(r.PRJ || '').attr('title', r.PRJ || ''))
 				.append($('<td class="dp-num">').text(dpWon(r.PAY_TOTAL))).append($('<td class="dp-num">').text(dpWon(r.DED_TOTAL))).append($('<td class="dp-num font-weight-bold">').text(dpWon(r.NET)))
-				.append($('<td>').append(r.HAS_BIRTH ? $('<span class="dp-pill ok">').text('●●●●●●●● 있음') : $('<span class="dp-pill bad" title="인사카드에 주민번호를 넣어야 암호를 걸 수 있습니다">').text('주민번호 없음')))
+				.append($('<td class="text-nowrap">').append(r.HAS_BIRTH ? [$('<span class="dp-pill ok ps-pw">').text('●●●●●●●● 있음'), $('<button type="button" class="btn btn-xs btn-outline-secondary py-0 ml-1">').attr({ 'aria-label': r.STAFF_NM + ' 암호 보기', title: '암호(생년월일 8자리)를 10초 보여 줍니다' }).text('👁').on('click', function() { showPw(r, $(this).closest('td')); })] : $('<span class="dp-pill bad" title="인사카드에 주민번호를 넣어야 암호를 걸 수 있습니다">').text('주민번호 없음')))
 				.append($('<td>').append(r.EMAIL ? document.createTextNode(r.EMAIL) : $('<span class="dp-pill bad" title="인사카드의 개인 메일">').text('없음')))
 				.append($('<td>').append(lastPill(r)).append(r.RSV ? $('<span class="dp-pill warn ml-1">').text('⏰ ' + r.RSV.substring(5)).attr('title', '예약 발송 ' + r.RSV) : ''))
 				.append($('<td>').append($('<a class="btn btn-sm btn-outline-secondary py-0" target="_blank" rel="noopener">').attr({ href: '/admin/pay/slip/preview.do?YM=' + ym + '&STAFF_SQ=' + r.STAFF_SQ, 'aria-label': r.STAFF_NM + ' 명세서 미리보기' }).text('👁 미리보기'))
@@ -673,6 +673,22 @@
 		$('#pickCount').text(n + '명 선택');
 		$('#btnMail').prop('disabled', !n || !monthClosed || !ready || slipClosed).attr('title', !monthClosed ? '마감된 달만 보낼 수 있습니다' : slipClosed ? '발송 마감한 달입니다(해제하면 보낼 수 있습니다)' : !ready ? '보내는 계정 연결 확인이 필요합니다(메일 설정)' : '');
 		$('#btnZip').prop('disabled', !n || !monthClosed).attr('title', monthClosed ? '' : '마감된 달만 내려받을 수 있습니다');
+	}
+
+	// 👁 암호 보기(피드백 18): 목록에 싣지 않고 누를 때 그 사람 것만 받아 10초 보여 준다. 전화로 알려 줄 때 📋 복사
+	function showPw(r, $td) {
+		hrPost('/admin/pay/slip/pwData.do', { STAFF_SQ: r.STAFF_SQ }, function(res) {
+			var pw = res.result || '', $pill = $td.find('.ps-pw');
+			if (!pw) { bootbox.alert('인사카드 주민번호에서 생년월일을 읽지 못했습니다.'); return; }
+			clearTimeout($td.data('pwT'));
+			$td.find('.ps-pw-copy').remove();
+			$pill.text(pw).after($('<button type="button" class="btn btn-xs btn-outline-secondary py-0 ml-1 ps-pw-copy">').attr('aria-label', r.STAFF_NM + ' 암호 복사').text('📋').on('click', function() {
+				var b = this, ok = function() { $(b).text('복사됨'); };
+				if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(pw).then(ok, function() { bootbox.alert('복사하지 못했습니다: ' + pw); });
+				else bootbox.alert('복사하지 못했습니다: ' + pw);
+			}));
+			$td.data('pwT', setTimeout(function() { $pill.text('●●●●●●●● 있음'); $td.find('.ps-pw-copy').remove(); }, 10000));
+		});
 	}
 
 	// 12/10 사용자: 그 사람에게 실제로 나갈 메일(받는 곳·제목·본문·첨부 이름)을 보내지 않고 본다. 본문은 sandbox 틀 안에(화면 스타일과 안 섞이게)
