@@ -21,6 +21,8 @@
 	#calView .fc-time-grid-event:hover { z-index: 10 !important; bottom: auto !important; min-height: 44px; min-width: 170px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
 	#calView .fc-time-grid-event:hover .fc-content, #calView .fc-time-grid-event:hover .ic-sub { white-space: normal; max-height: none; }
 	#calView .fc-day-grid-event { position: relative; }
+	/* 합격자 일정은 세 줄(이름 / 지원대상·경로·추천도·이전경력 / 인근역·지방가능)이라 1시간에 세 줄이 들어가게 30분 칸을 조금 키운다 */
+	#calView .fc-time-grid .fc-slats td { height: 26px; }
 	#calView .ic-copy { position: absolute; top: 1px; right: 2px; z-index: 2; display: none; padding: 0 3px; font-size: 11px; line-height: 15px; background: #fff; border: 1px solid #0d6efd; border-radius: 3px; cursor: pointer; }
 	#calView .fc-event:hover .ic-copy, #calView .ic-copy:focus { display: block; }
 	#calView .fc-event.ic-cancel { background: #f8f9fa !important; border: 1px dashed #adb5bd !important; border-left-width: 4px !important; }
@@ -738,13 +740,14 @@
 	// 일정 안: [신입/경력 배지] 이름 (참석)(결과) — 코드마다 색이 다르다. 그 아래 작은 한 줄
 	function eventHtml(r) {
 		function chip(cls, grp, cd) { return cd ? '<span class="' + cls + ' ic-' + esc(cd) + '">' + esc(hrCodeName(grp, cd)) + '</span>' : ''; }
-		var subs = eventSubs(r), extra = rowSub(r); // 합격자는 목록과 같은 작은 글씨(추천도 · 이전경력 · 인근역 · 지방가능)를 이어 붙인다
-		if (extra) subs.push(extra);
+		// 합격자: 둘째 줄 끝에 추천도 · 이전경력, 셋째 줄에 인근역 · 지방가능
+		var parts = rowSubParts(r), subs = eventSubs(r).concat(parts[0]);
 		// 합격이면 뒤에 통보 상태·입사 답변을 테두리 칩으로(목록 칸과 같은 색 기준 TONES)
 		function st(field, grp) { return r[field] ? '<span class="ic-chip ic-st t-' + (TONES[field][r[field]] || 'mute') + '">' + esc(hrCodeName(grp, r[field])) + '</span>' : ''; }
 		return chip('ic-badge', 'HR_HIRE', r.HIRE_CD) + '<span class="ic-name">' + esc(r.APLY_NM) + '</span>' + chip('ic-chip', 'HR_ATTEND', r.ATTEND_ST) + chip('ic-chip', 'HR_RESULT', r.RESULT_ST)
 			+ (r.RESULT_ST === 'PASS' ? st('NOTICE_ST', 'HR_NOTICE') + st('JOIN_ST', 'HR_JOIN') : '')
-			+ (subs.length ? '<span class="ic-sub">' + esc(subs.join(' · ')) + '</span>' : '');
+			+ (subs.length ? '<span class="ic-sub">' + esc(subs.join(' · ')) + '</span>' : '')
+			+ (parts[1].length ? '<span class="ic-sub">' + esc(parts[1].join(' · ')) + '</span>' : '');
 	}
 
 	// 연도·월·주차를 바꾸면 캘린더가 그 주(주별)나 그 달(월별)로 간다. 값이 그대로면 사용자가 넘긴 화면을 둔다
@@ -1245,10 +1248,11 @@
 			.append($('<button type="button" class="btn btn-sm btn-link p-0 ml-2">').text('면접결과 탭에서 고치기').on('click', function() { showPane('note'); }))).append($g));
 	}
 
-	function rowSub(r) {
-		if (r.RESULT_ST !== 'PASS') return ''; // 합격자만
-		// 이전경력은 경력직만
-		return [noteOf(r).verdict, r.HIRE_CD === 'EXP' && r.CAREER && '이전경력 ' + r.CAREER, r.STATION, hrCodeName('HR_LOCAL', r.LOCAL_YN) === '가능' && '지방가능'].filter(Boolean).join(' · ');
+	function rowSub(r) { var p = rowSubParts(r); return p[0].concat(p[1]).join(' · '); }
+	// 합격자만 [[추천도, 이전경력(경력직만)], [인근역, 지방가능]]. 캘린더는 두 묶음을 줄을 나눠 보인다
+	function rowSubParts(r) {
+		if (r.RESULT_ST !== 'PASS') return [[], []];
+		return [[noteOf(r).verdict, r.HIRE_CD === 'EXP' && r.CAREER && '이전경력 ' + r.CAREER].filter(Boolean), [r.STATION, hrCodeName('HR_LOCAL', r.LOCAL_YN) === '가능' && '지방가능'].filter(Boolean)];
 	}
 
 	// 목록 줄의 📋: 저장된 기록으로 같은 요약 글을 만든다(참석했거나 기록이 있을 때만 버튼이 보인다)
