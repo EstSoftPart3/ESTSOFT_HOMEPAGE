@@ -253,7 +253,7 @@ var FIELDS = [['CLIENT_NM', '고객사'], ['PRJ_NM', '사업명'], ['GRADE_TXT',
 // 상세 칸 묶음: 이 칸 앞에 섹션 제목을 넣는다
 var SECTION_AT = { CLIENT_NM: '사업 정보', START_DT: '기간·근무지', PRICE_TXT: '조건', SALE_PARTNER_SQ: '거래처·마감' };
 // 달력 기준 날짜(없으면 오늘), 보기(월·주·일, 기억), 오른쪽 목록에서 고른 날짜, 오른쪽 탭
-var calDay = null, calMode = localStorage.getItem('rc:calMode') || 'month', calPick = null, calSide = 'intv', calOpen = {}; // calOpen: 모집을 펼친 날짜
+var calDay = null, calMode = localStorage.getItem('rc:calMode') || 'month', calPick = null, calSide = 'intv', calOpen = {}; // calOpen: 모집을 접은 날짜(false)
 var CUR_SQ = null, PP_SORT = 'rel'; // 대기자 패널이 붙은 모집(관련도 기준), 정렬
 
 function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
@@ -660,9 +660,9 @@ function viewCal($m, list) {
 					$td.append($('<span class="ev intv">').addClass(is[0]).toggleClass('bad', !!(ck.absent || ck.late)).attr('title', tip).append($('<b>').text(v.a.INTV_DT.substring(11, 16))).append(document.createTextNode(' 🎤 ' + v.a.STAFF_NM + ' ')).append($('<i class="ist">').addClass(is[0]).text(is[1])).append(' ').append($('<small>').text(v.r.CLIENT_NM || '')).append(v.a.LINK_SUBMIT_DT ? $('<b class="rc-selfev">').text(' 📝 제출' + (selfNew(v.a) ? ' ●' : '')) : '')
 						.on('click', function() { noteDialog(v.a); })); // 달력 인터뷰는 바로 기록 창(본인 제출이면 보기)
 				});
-				// 모집은 「📋 모집 N건」 한 줄로 접고 누르면 그 날만 펼친다(일 보기는 늘 펼침). 인터뷰가 먼저 눈에 들어오게
-				var open = calMode === 'day' || calOpen[key];
-				if (x.order.length) (function(key) { $td.append($('<button type="button" class="ev fold">').attr('aria-expanded', !!open).text('📋 모집 ' + x.order.length + '건 ' + (open ? '▴' : '▾')).on('click', function() { calOpen[key] = !calOpen[key]; render(); })); })(key);
+				// 모집은 「📋 모집 N건」 아래 카드로 펼쳐 두고, 누르면 그 날만 접는다(일 보기는 늘 펼침). 인터뷰가 먼저 눈에 들어오게
+				var open = calMode === 'day' || calOpen[key] !== false; // 기본은 펼침, 접은 날짜만 false
+				if (x.order.length) (function(key) { $td.append($('<button type="button" class="ev fold">').attr('aria-expanded', !!open).text('📋 모집 ' + x.order.length + '건 ' + (open ? '▴' : '▾')).on('click', function() { calOpen[key] = !open; render(); })); })(key);
 				if (open) x.order.forEach(function(sq) {
 					// 회사 이름만으로는 헷갈려 사업명(앞 18자)·등급을 붙인다. 마우스를 올리면 전체·기간·근무지
 					var r = recruitOf(sq), pj = String(r.PRJ_NM || ''), txt = [r.CLIENT_NM || '모집', pj.length > 18 ? pj.substring(0, 18) + '…' : pj, gradeLine(r)].filter(Boolean).join(' · ');
