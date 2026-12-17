@@ -259,24 +259,31 @@ public class BoHrServiceImpl implements BoHrService {
 
 	/**
 	 * KIND: EXP_WAIT(경력 합격 → 대기자), NEW_TRN(신입 합격 → 교육생), TRN_WAIT(교육 완료 → 대기자). SQ 는 앞 둘은 면접자 번호, 셋째는 교육생 번호.
-	 * 교육 완료는 상태를 바꾼 때(UPDT_DT)로 3개월을 본다
+	 * from·to 는 'yyyy-MM'(그 달 포함), 비거나 틀리면 이번 달. 면접은 면접일, 교육 완료는 상태를 바꾼 때(UPDT_DT)로 본다(2026-12-17 사용자 결정)
 	 */
 	@Override
-	public List<Map<String, Object>> MissingList() {
+	public List<Map<String, Object>> MissingList(String from, String to) {
+		java.time.YearMonth now = java.time.YearMonth.now(), f = ym(from, now), t = ym(to, now);
+		if (t.isBefore(f)) { java.time.YearMonth x = f; f = t; t = x; }
+		String a = f.atDay(1).toString(), b = t.plusMonths(1).atDay(1).toString();
 		return jdbc.queryForList(
 				"SELECT 'EXP_WAIT' AS KIND, I.INTV_SQ AS SQ, I.APLY_NM AS NM, I.HIRE_CD," + MISSING_COLS + " FROM TB_EEP_HR_INTV_M I"
-				+ " WHERE I.RESULT_ST = 'PASS' AND I.HIRE_CD = 'EXP' AND I.INTV_DT >= CURDATE() - INTERVAL 3 MONTH" + NOT_DECLINED
+				+ " WHERE I.RESULT_ST = 'PASS' AND I.HIRE_CD = 'EXP' AND I.INTV_DT >= ? AND I.INTV_DT < ?" + NOT_DECLINED
 				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_STAFF_M S WHERE S.INTV_SQ = I.INTV_SQ)" + notStaff("I.APLY_NM", "I.PHONE")
 				+ " UNION ALL SELECT 'NEW_TRN', I.INTV_SQ, I.APLY_NM, I.HIRE_CD," + MISSING_COLS + " FROM TB_EEP_HR_INTV_M I"
-				+ " WHERE I.RESULT_ST = 'PASS' AND I.HIRE_CD = 'NEW' AND I.INTV_DT >= CURDATE() - INTERVAL 3 MONTH" + NOT_DECLINED
+				+ " WHERE I.RESULT_ST = 'PASS' AND I.HIRE_CD = 'NEW' AND I.INTV_DT >= ? AND I.INTV_DT < ?" + NOT_DECLINED
 				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_TRAINEE_M T WHERE T.INTV_SQ = I.INTV_SQ)" + notStaff("I.APLY_NM", "I.PHONE")
 				+ " UNION ALL SELECT 'TRN_WAIT', T.TRN_SQ, T.TRN_NM, 'NEW'," + MISSING_COLS + " FROM TB_EEP_HR_TRAINEE_M T LEFT JOIN TB_EEP_HR_INTV_M I ON I.INTV_SQ = T.INTV_SQ"
-				+ " WHERE T.STATUS_CD = 'END' AND T.UPDT_DT >= NOW() - INTERVAL 3 MONTH"
+				+ " WHERE T.STATUS_CD = 'END' AND T.UPDT_DT >= ? AND T.UPDT_DT < ?"
 				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_STAFF_M S WHERE S.TRN_SQ = T.TRN_SQ)"
 				// 교육생 표엔 휴대폰이 없어 연결된 면접, 없으면 이름·성별·나이가 같은 면접의 휴대폰을 쓴다
 				+ notStaff("T.TRN_NM", "COALESCE(NULLIF(I.PHONE, ''), (SELECT I2.PHONE FROM TB_EEP_HR_INTV_M I2 WHERE I2.APLY_NM = T.TRN_NM"
 						+ " AND I2.GENDER = T.GENDER AND I2.AGE = T.AGE AND I2.PHONE <> '' ORDER BY I2.INTV_DT DESC LIMIT 1))")
-				+ " ORDER BY INTV_DT DESC");
+				+ " ORDER BY INTV_DT DESC", a, b, a, b, a, b);
+	}
+
+	private static java.time.YearMonth ym(String s, java.time.YearMonth def) {
+		try { return s == null || s.isEmpty() ? def : java.time.YearMonth.parse(s); } catch (java.time.format.DateTimeParseException e) { return def; }
 	}
 
 	@Override

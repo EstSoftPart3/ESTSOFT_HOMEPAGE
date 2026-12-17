@@ -25,8 +25,8 @@ public class HrMissingController {
 	private BoHrService BoHrService;
 
 	@RequestMapping(value = { "/admin/staff/hrMissingData.do", "/admin/deploy/hrMissingData.do" }, method = RequestMethod.POST)
-	public ModelAndView missingData() {
-		return json("list", BoHrService.MissingList());
+	public ModelAndView missingData(@RequestParam(value = "FROM", required = false) String from, @RequestParam(value = "TO", required = false) String to) {
+		return json("list", BoHrService.MissingList(from, to));
 	}
 
 	@RequestMapping(value = { "/admin/staff/hrMissingRegData.do", "/admin/deploy/hrMissingRegData.do" }, method = RequestMethod.POST)

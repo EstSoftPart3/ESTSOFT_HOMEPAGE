@@ -23,7 +23,7 @@ public interface BoHrService {
 	List<Map<String, Object>> IntvCodeSave(String kind, String act, String name);	//면접결과 칩 예시 추가(ADD)·빼기(DEL). 바뀐 화면용 코드 전체를 돌려준다
 	boolean TraineeFromIntv(Map<String, Object> param);							//면접자를 교육생으로 등록. 이미 등록돼 있으면 false
 	boolean WaitFromIntv(Map<String, Object> param);							//경력직 면접자를 직원관리 대기자로 등록. 신입이거나 이미 등록돼 있으면 false
-	List<Map<String, Object>> MissingList();									//최근 3개월 합격자·교육 완료자 중 대기자(신입은 교육생)로 아직 등록 안 된 사람
+	List<Map<String, Object>> MissingList(String from, String to);									//from~to 달(yyyy-MM) 합격자·교육 완료자 중 대기자(신입은 교육생)로 아직 등록 안 된 사람
 	String MissingRegister(String kind, Object sq, String loginId);			//위 목록 한 명 등록. 안내 문구를 돌려준다
 
 	List<Map<String, Object>> TraineeList();									//교육생 전체 목록
