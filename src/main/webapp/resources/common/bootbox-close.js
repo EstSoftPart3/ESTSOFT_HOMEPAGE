@@ -9,6 +9,14 @@
 	// 팝업 위 팝업을 닫으면 Bootstrap 4 가 body.modal-open 을 지워 아래 팝업이 스크롤되지 않는다
 	$(document).on('hidden.bs.modal', function () { if ($('.modal.show').length) $('body').addClass('modal-open'); });
 
+	// 바깥 클릭은 누를 때와 뗄 때 모두 바깥일 때만(피드백 17). 팝업 안에서 끌다(글 고르기·칸 크기) 바깥에서 떼면
+	// click 이 바깥(.modal)에 떨어져 bootbox 가 닫던 것. 다른 처리보다 먼저 받도록 맨 앞에 건다
+	var downOn = null;
+	document.addEventListener('mousedown', function (e) { downOn = e.target; }, true);
+	document.addEventListener('click', function (e) {
+		if (e.isTrusted && $(e.target).is('.modal') && downOn !== e.target) { e.stopImmediatePropagation(); e.preventDefault(); }
+	}, true);
+
 	// 값 비교: 칸 하나하나의 이름·값·체크. 사용자가 처음 손대기 전(포커스·마우스 누름)과 화면이 값을 채운 뒤(ajax)마다 다시 찍는다
 	function snap(m) {
 		return $(m).find(':input').not(':button,[type=submit],[type=reset],[type=hidden],.custom-control-input,[data-flag]') /* 누르면 바로 저장되는 스위치는 뺀다 */.map(function (i) {
@@ -30,6 +38,21 @@
 	document.addEventListener('click', function (e) {
 		if (e.isTrusted && !$(e.target).closest('.nav-link,[data-toggle],a[href]').length) $(e.target).closest('.modal-body').closest('.modal').data('boTouched', 1);
 	}, true);
+
+	// 팝업 안 버튼(보내기·저장·등록 등)으로 서버 저장이 성공하면 그때 값을 새 기준으로(피드백 17: 보내기 뒤 × 는 묻지 않음).
+	// 읽기 요청(목록·상세 등)과 {error} 응답은 저장으로 보지 않는다. 화면 처리(입력칸 비우기·목록 다시 읽기)가 끝난 뒤 찍는다
+	// shortcut: jQuery ajax 만 본다(fetch 로 저장하는 팝업은 예전처럼 물음), 그런 팝업이 나오면 여기에 같이 건다
+	var saving = null, READ = /(list|detail|search|select|get|load|view|badge|presence|seen|preview|count|find|check)[A-Za-z]*\.do/i;
+	document.addEventListener('click', function (e) {
+		var $b = $(e.target).closest('button,.btn,[type=submit]'), m = $b.closest('.modal')[0];
+		if (e.isTrusted && m && !$(m).is(SHORT) && !$b.is('[data-dismiss],.close,.bootbox-close-button')) saving = { m: m, t: Date.now() };
+	}, true);
+	$(document).ajaxSuccess(function (ev, xhr, s, res) {
+		var sv = saving;
+		if (!sv || Date.now() - sv.t > 15000 || !/post/i.test(s.type || '') || READ.test(s.url || '') || res && res.error) return;
+		saving = null;
+		setTimeout(function () { if ($(sv.m).is('.show')) { $(sv.m).removeData('boTouched'); $(sv.m).data('boSnap', snap(sv.m)); } }, 0);
+	});
 
 	// 사람이 닫으려는 동작 표시(같은 이벤트 처리 안에서만 유효). 캡처 단계라 Bootstrap·bootbox 처리보다 먼저 붙는다
 	var userClose = null;

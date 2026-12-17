@@ -26,7 +26,12 @@
 	</select>
 
 	<update id="updatePartnerBank" parameterType="hashMap">
-		UPDATE TB_EEP_PARTNER_M SET BANK_NM = #{BANK_NM}, ACCOUNT_NO = #{ACCOUNT_NO} WHERE TRIM(PARTNER_NM) = #{PARTNER_NM}
+		UPDATE TB_EEP_PARTNER_M
+		<set>
+			<if test="ACCOUNT_NO != null">BANK_NM = #{BANK_NM}, ACCOUNT_NO = #{ACCOUNT_NO},</if>
+			<if test="ACCOUNT_HOLDER != null">ACCOUNT_HOLDER = #{ACCOUNT_HOLDER},</if>
+		</set>
+		WHERE TRIM(PARTNER_NM) = #{PARTNER_NM}
 	</update>
 
 </mapper>

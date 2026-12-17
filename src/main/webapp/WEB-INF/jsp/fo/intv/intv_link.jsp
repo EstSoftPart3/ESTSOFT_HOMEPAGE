@@ -151,7 +151,9 @@
 				.append($('<label class="sub" style="display:block;margin-top:10px">').text('사유 (담당자 화면에 같이 보여요)')).append($why)
 				.append($('<div class="calls">').append($('<button type="button" class="ok">').text('알리기').on('click', function() { check(kind, true, $.trim($why.val())); close(); }))
 					.append($('<button type="button" class="no">닫기</button>').on('click', close)));
-			$('body').append($ov.append($box).on('click', function(e) { if (e.target === this) close(); }));
+			// 바깥은 누를 때·뗄 때 모두 바깥이어야 닫힘(사유 칸에서 끌다 바깥에서 떼도 안 닫힘, 피드백 17)
+			var downOut = false;
+			$('body').append($ov.append($box).on('mousedown', function(e) { downOut = e.target === this; }).on('click', function(e) { if (e.target === this && downOut) close(); }));
 			$why.focus();
 		}
 		$app.append($info).append($chk);

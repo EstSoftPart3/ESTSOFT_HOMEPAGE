@@ -33,10 +33,12 @@ public class PayTransferCheck {
 			same(s.getSheetName(), "급여이체명세등록_사업소득_20261215", "시트 이름");
 			same(s.getRow(0).getCell(0).getStringCellValue(), "004", "은행코드는 글자");
 			same(s.getRow(0).getCell(2).getNumericCellValue(), 1100005.0, "금액 숫자");
+			same(s.getRow(0).getCell(3).getStringCellValue(), "가나상사 대표", "D 도 예금주(피드백 15)");
 			same(s.getRow(0).getCell(4).getStringCellValue(), "가나상사 대표", "E 예금주");
 		}
 		try (HSSFWorkbook wb = new HSSFWorkbook(new ByteArrayInputStream(PayTransferService.build("PAY", "x", Arrays.asList(r))))) {
 			same(wb.getSheetAt(0).getRow(0).getLastCellNum(), (short) 4, "급여는 4칸");
+			same(wb.getSheetAt(0).getRow(0).getCell(3).getStringCellValue(), "가나상사", "급여 D 는 이름");
 		}
 		// 비고: 출산휴가 내역 + 변동 꼬리표는 실지급 차이로, 다른 꼬리표는 L 또는 K
 		java.util.Map<String, Object> nr = new java.util.HashMap<>(), nl = new java.util.HashMap<>();

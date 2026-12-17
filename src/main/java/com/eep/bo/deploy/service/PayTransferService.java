@@ -94,13 +94,19 @@ public class PayTransferService {
 		}
 	}
 
-	/** 업체 줄(사업자프리 거래처·업체 몫)의 은행·계좌 → 거래처 관리에 저장 */
-	public void savePartnerAccount(String partnerNm, String bankNm, String account) {
-		String nm = str(partnerNm).trim(), b = str(bankNm).trim(), a = checkedAccount(b, account);
+	/** 업체 줄(사업자프리 거래처·업체 몫)의 은행·계좌·예금주 → 거래처 관리에 저장. holder 가 null 이면 예금주는 그대로, 예금주만 고칠 땐 계좌를 비워 은행·계좌는 그대로 */
+	public void savePartnerAccount(String partnerNm, String bankNm, String account, String holder) {
+		String nm = str(partnerNm).trim();
 		Map<String, Object> p = new HashMap<>();
 		p.put("PARTNER_NM", nm);
-		p.put("BANK_NM", b);
-		p.put("ACCOUNT_NO", a);
+		if (holder == null || !str(account).trim().isEmpty()) {
+			p.put("BANK_NM", str(bankNm).trim());
+			p.put("ACCOUNT_NO", checkedAccount(str(bankNm).trim(), account));
+		}
+		if (holder != null) {
+			if (holder.trim().length() > 200) throw new IllegalArgumentException("예금주는 200자까지 적어 주세요.");
+			p.put("ACCOUNT_HOLDER", holder.trim());
+		}
 		if (nm.isEmpty() || mapper.updatePartnerBank(p) == 0) throw new IllegalArgumentException("거래처 관리에 없는 업체입니다.");
 	}
 
@@ -325,7 +331,7 @@ public class PayTransferService {
 		return null;
 	}
 
-	/** 지금 쓰는 양식 그대로: 머리줄 없음, A 은행코드(글자) · B 계좌 · C 금액 · D 이름 (사업소득은 E 예금주, 금액 쉼표 서식) */
+	/** 지금 쓰는 양식 그대로: 머리줄 없음, A 은행코드(글자) · B 계좌 · C 금액 · D 이름 (사업소득은 D·E 모두 예금주(피드백 15), 금액 쉼표 서식) */
 	static byte[] build(String kind, String sheet, List<Map<String, Object>> rows) throws IOException {
 		boolean biz = BIZ.equals(kind);
 		try (HSSFWorkbook wb = new HSSFWorkbook(); ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
@@ -339,7 +345,7 @@ public class PayTransferService {
 				row.createCell(1).setCellValue(str(r.get("ACC_PLAIN")));
 				row.createCell(2).setCellValue(n(r.get("TOTAL")));
 				if (biz) row.getCell(2).setCellStyle(money);
-				row.createCell(3).setCellValue(str(r.get("NAME")));
+				row.createCell(3).setCellValue(str(r.get(biz ? "HOLDER" : "NAME")));
 				if (biz) row.createCell(4).setCellValue(str(r.get("HOLDER")));
 			}
 			int[] w = biz ? new int[] { 4, 18, 10, 19, 21 } : new int[] { 4, 18, 9, 7 };

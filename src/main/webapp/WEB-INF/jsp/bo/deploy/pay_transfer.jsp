@@ -12,6 +12,8 @@
 	.pl-scroll { max-height: 68vh; overflow: auto; }
 	.ps-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: #eef9fc; border: 1px solid #b9dbe6; border-radius: 8px; padding: 7px 10px; margin: 4px 0 8px; }
 	.tf-sum b { font-variant-numeric: tabular-nums; }
+	#tfBody td.tf-ed { cursor: pointer; }
+	#tfBody td.tf-ed:hover { background: #eef6ff; }
 	/* 급여관리 화면의 탭 안(?embed=1): 제목·달은 급여관리 쪽 것을 쓴다 */
 	.ps-embed .bTitle, .ps-embed #ymBox { display: none !important; }
 </style>
@@ -104,13 +106,14 @@
 		if (!list.length) $b.append($('<tr>').append($('<td class="cal-empty">').attr('colspan', biz2 ? 11 : 7).text('이 달에 이체할 줄이 없습니다')));
 		list.forEach(function(r) {
 			var bad = !!r.PROBLEM, on = !bad && !off[r.KEY], v = vatOf(r);
+			// ✎ 수정: 직원 줄·거래처가 있는 업체 줄만(거래처 관리에 없는 업체는 거래처 관리에서 먼저 등록). 은행·계좌·예금주 칸 어디를 눌러도 같은 팝업(피드백 15)
+			var edit = /^S\d+$/.test(r.KEY) || !!r.PARTNER, ed = function($td) { return edit ? $td.addClass('tf-ed').attr('title', '눌러서 은행·계좌' + (r.PARTNER ? '·예금주' : '') + ' 수정').on('click', function(e) { if (!$(e.target).is('button')) accPopup(r); }) : $td; };
 			var $tr = $('<tr>').toggleClass('ps-secret', !!r.SECRET).toggleClass('tf-bad', bad).toggleClass('tf-off', !bad && !on)
 				.append($('<td>').append($('<input type="checkbox" class="tf-pick pl-chk">').val(r.KEY).prop({ checked: on, disabled: bad }).attr('aria-label', r.NAME + ' 엑셀에 넣기')))
 				.append($('<td>').append(r.SECRET ? $('<span title="시크릿">').text('🔒 ') : '').append(document.createTextNode(r.NAME))).append($('<td>').text((TYPE_NM[r.TYPE] || TYPE_NM[typeOf(r)]) + (r.STATE ? ' · ' + TYPE_NM['_' + r.STATE] : '')))
-				.append($('<td>').text((r.BANK_CD ? r.BANK_CD + ' ' : '') + (r.BANK_NM || '—')))
-				// ✎ 수정: 직원 줄·거래처가 있는 업체 줄만(거래처 관리에 없는 업체는 거래처 관리에서 먼저 등록)
-				.append($('<td class="text-nowrap">').text(r.ACCOUNT || '—').append(/^S\d+$/.test(r.KEY) || r.PARTNER ? $('<button type="button" class="btn btn-xs btn-outline-secondary ml-2 py-0">').text('✎ 수정').attr('aria-label', r.NAME + ' 은행·계좌 수정').on('click', function() { accPopup(r); }) : ''));
-			if (biz2) $tr.append($('<td>').text(r.HOLDER || '')).append($('<td class="n">').text(dpWon(r.AMT)))
+				.append(ed($('<td>').text((r.BANK_CD ? r.BANK_CD + ' ' : '') + (r.BANK_NM || '—'))))
+				.append(ed($('<td class="text-nowrap">').text(r.ACCOUNT || '—').append(edit ? $('<button type="button" class="btn btn-xs btn-outline-secondary ml-2 py-0">').text('✎ 수정').attr('aria-label', r.NAME + ' 은행·계좌 수정').on('click', function() { accPopup(r); }) : '')));
+			if (biz2) $tr.append(ed($('<td>').text(r.HOLDER || ''))).append($('<td class="n">').text(dpWon(r.AMT)))
 				.append($('<td class="text-center">').append($('<input type="checkbox" class="tf-vat">').val(r.KEY).prop('checked', !noVat[r.KEY]).attr('aria-label', r.NAME + ' 부가세 10% 더하기')))
 				.append($('<td class="n">').text(v ? dpWon(v) : '')).append($('<td class="n font-weight-bold">').text(dpWon(Number(r.AMT) + v)));
 			else $tr.append($('<td class="n font-weight-bold">').text(dpWon(r.AMT)));
@@ -152,16 +155,20 @@
 		$i.on('input', fmt).on('blur', function() { this.value = accFmt(codeOf($s.val()), this.value); fmt(); });
 		$s.on('change', function() { $i.val(accFmt(codeOf($s.val()), $i.val().replace(/-/g, ''))); fmt(); }); // 은행을 바꾸면 - 자리도 다시
 		var where = r.PARTNER ? '거래처 관리(' + r.PARTNER + ')' : '인사카드';
-		bootbox.dialog({ title: r.NAME + ' 은행·계좌 수정', message: $('<div>')
-				.append($('<div class="small text-muted mb-2">').text('지금: ' + (r.BANK_NM || '은행 없음') + ' ' + (r.ACCOUNT || '계좌 없음') + ' · 저장하면 ' + where + '도 같이 바뀝니다.'))
-				.append($('<label class="small mb-1">').text('은행'), $s, $('<label class="small mb-1 mt-2">').text('새 계좌번호'), $i, $hint),
+		// 예금주는 업체 줄만(비우면 거래처 이름이 예금주로 나감). 엑셀 사업소득 D·E 칸에 들어가는 값
+		var $h = r.PARTNER ? $('<input type="text" class="form-control form-control-sm" maxlength="200" placeholder="비우면 거래처 이름(' + r.PARTNER + ')">').val(r.HOLDER === r.PARTNER ? '' : (r.HOLDER || '')) : null;
+		bootbox.dialog({ title: r.NAME + ' 은행·계좌' + (r.PARTNER ? '·예금주' : '') + ' 수정', message: $('<div>')
+				.append($('<div class="small text-muted mb-2">').text('지금: ' + (r.BANK_NM || '은행 없음') + ' ' + (r.ACCOUNT || '계좌 없음') + (r.PARTNER ? ' · 예금주 ' + (r.HOLDER || '') : '') + ' · 저장하면 ' + where + '도 같이 바뀝니다.'))
+				.append($('<label class="small mb-1">').text('은행'), $s, $('<label class="small mb-1 mt-2">').text(r.PARTNER ? '새 계좌번호 (비우면 은행·계좌는 그대로)' : '새 계좌번호'), $i, $hint)
+				.append($h ? [$('<label class="small mb-1 mt-2">').text('예금주'), $h] : []),
 			buttons: { cancel: { label: '취소', className: 'btn-outline-secondary' }, ok: { label: '저장', className: 'btn-primary', callback: function() {
 				var bank = $s.val(), acc = accFmt(codeOf(bank), $i.val());
-				if (!bank) { bootbox.alert('은행을 골라 주세요.'); return false; }
-				if (!acc) { bootbox.alert('계좌번호를 적어 주세요.'); return false; }
+				if (!bank && (acc || !$h)) { bootbox.alert('은행을 골라 주세요.'); return false; }
+				// 업체 줄은 계좌를 비우면 예금주만 바꿈(계좌는 가려져 있어 다시 채울 수 없음)
+				if (!acc && !$h) { bootbox.alert('계좌번호를 적어 주세요.'); return false; }
 				var p = { BANK_NM: bank, ACCOUNT: acc };
 				if (staffOf(r)) p.STAFF_SQ = staffOf(r);
-				if (r.PARTNER) p.PARTNER_NM = r.PARTNER;
+				if (r.PARTNER) { p.PARTNER_NM = r.PARTNER; p.HOLDER = $.trim($h.val()); }
 				hrPost('/admin/pay/transfer/saveAccountData.do', p, function() { hrToast(r.NAME + ' 계좌를 ' + where + '에 저장했습니다.'); load(); });
 			} } } });
 		setTimeout(function() { $i.trigger('focus'); }, 300);
