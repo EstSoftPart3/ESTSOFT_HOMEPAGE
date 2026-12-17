@@ -131,8 +131,10 @@
 	.rc-cal .ev.intv.x { border-left-color: #adb5bd; border-color: #dee2e6; color: #868e96; text-decoration: line-through; } .rc-cal .ev.intv.x .ist { text-decoration: none; }
 	.rc-cal .ev.due { background: #ffe3e3; color: #c92a2a; } .rc-cal .ev.start { background: #d3f9d8; color: #2b8a3e; } .rc-cal .ev.reg { background: #e7f5ff; color: #1864ab; }
 	/* 색은 뜻이 있을 때만: 모집은 회색 한 가지, 인터뷰는 왼쪽 선 색이 상태(예정 파랑·결과 대기 주황·결과 제출 보라·통과 초록·늦어요/못 가요 빨강) */
-	.rc-cal .ev.reg { border-left: 3px solid #adb5bd; font-weight: 600; background: #f1f3f5; color: #495057; }
-	.rc-cal .ev.fold { width: 100%; text-align: left; border: 1px dashed #ced4da; background: #f8f9fa; color: #495057; font-size: inherit; margin-top: 4px; }
+	.rc-cal .ev.reg { border-left: 3px solid #868e96; font-weight: 600; background: #fff; color: #212529; margin-top: 0; border-radius: 0; }
+	/* 펼친 모집은 한 건씩 흰색·파랑 번갈아(지원자 줄 포함) */
+	.rc-cal .ev.reg.alt, .rc-cal .ev-ap.alt { background: #e7f5ff; } .rc-cal .ev.reg.alt { border-left-color: #1c7ed6; }
+	.rc-cal .ev.fold { width: 100%; text-align: left; border: 1px solid #adb5bd; background: #f1f3f5; color: #212529; font-weight: 700; font-size: inherit; margin-top: 4px; }
 	.rc-cal .ev.intv { color: #343a40; border: 1px solid #e9ecef; border-left: 4px solid #e8590c; } .rc-cal .ev.intv.plan { border-left-color: #1c7ed6; } .rc-cal .ev.intv.wait { border-left-color: #f08c00; }
 	.rc-cal .ev.intv.sub { border-left-color: #7048e8; } .rc-cal .ev.intv.ok { border-left-color: #2b8a3e; } .rc-cal .ev.intv.bad { border-left-color: #c92a2a; background: #fff5f5; }
 	.rc-cal td.today { box-shadow: inset 0 3px 0 #1c7ed6; }
@@ -661,11 +663,11 @@ function viewCal($m, list) {
 				// 모집은 「📋 모집 N건」 한 줄로 접고 누르면 그 날만 펼친다(일 보기는 늘 펼침). 인터뷰가 먼저 눈에 들어오게
 				var open = calMode === 'day' || calOpen[key];
 				if (x.order.length) (function(key) { $td.append($('<button type="button" class="ev fold">').attr('aria-expanded', !!open).text('📋 모집 ' + x.order.length + '건 ' + (open ? '▴' : '▾')).on('click', function() { calOpen[key] = !calOpen[key]; render(); })); })(key);
-				if (open) x.order.forEach(function(sq) {
+				if (open) x.order.forEach(function(sq, i) {
 					// 회사 이름만으로는 헷갈려 사업명(앞 18자)·등급을 붙인다. 마우스를 올리면 전체·기간·근무지
 					var r = recruitOf(sq), pj = String(r.PRJ_NM || ''), txt = [r.CLIENT_NM || '모집', pj.length > 18 ? pj.substring(0, 18) + '…' : pj, gradeLine(r)].filter(Boolean).join(' · ');
-					$td.append($('<span class="ev reg">').text(txt).attr('title', ['모집 등록 · ' + (r.CLIENT_NM || '') + ' ' + pj, gradeLine(r), period(r) && '투입 ' + period(r), r.WORK_AREA && '근무지 ' + r.WORK_AREA].filter(Boolean).join('\n')).on('click', function() { detail(sq); }));
-					$td.append(apLine(sq));
+					$td.append($('<span class="ev reg">').toggleClass('alt', i % 2 === 1).text(txt).attr('title', ['모집 등록 · ' + (r.CLIENT_NM || '') + ' ' + pj, gradeLine(r), period(r) && '투입 ' + period(r), r.WORK_AREA && '근무지 ' + r.WORK_AREA].filter(Boolean).join('\n')).on('click', function() { detail(sq); }));
+					var $ap = apLine(sq); $td.append($ap && $ap.toggleClass('alt', i % 2 === 1)); // 지원자 줄도 그 모집과 같은 줄무늬
 				});
 			}
 			$tr.append($td);
