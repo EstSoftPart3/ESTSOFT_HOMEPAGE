@@ -251,6 +251,12 @@ public class BoHrServiceImpl implements BoHrService {
 	private static final String MISSING_COLS = " DATE_FORMAT(I.INTV_DT, '%Y-%m-%d') AS INTV_DT, I.INTV_TM, I.APLY_TARGET, " + ROUTE_NM + " AS ROUTE_NM, I.REFERRER, I.CAREER, I.STATION, I.PHONE, I.INTV_NOTE,"
 			+ " IF(I.RESUME_FILE_ID IS NOT NULL, 'Y', 'N') AS RESUME_YN, IF(I.PROFILE_FILE_ID IS NOT NULL, 'Y', 'N') AS PROFILE_YN";
 
+	/** 손으로 만든 직원·대기자 카드는 면접·교육생 연결이 비어 있어, 이름+휴대폰(숫자만)이 같으면 이미 등록된 것으로 본다(2026-12-17 사용자 결정) */
+	private static String notStaff(String nm, String phone) {
+		return " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_STAFF_M S2 WHERE S2.STAFF_NM = " + nm + " AND S2.PHONE <> ''"
+				+ " AND REGEXP_REPLACE(S2.PHONE, '[^0-9]', '') = REGEXP_REPLACE(" + phone + ", '[^0-9]', ''))";
+	}
+
 	/**
 	 * KIND: EXP_WAIT(경력 합격 → 대기자), NEW_TRN(신입 합격 → 교육생), TRN_WAIT(교육 완료 → 대기자). SQ 는 앞 둘은 면접자 번호, 셋째는 교육생 번호.
 	 * 교육 완료는 상태를 바꾼 때(UPDT_DT)로 3개월을 본다
@@ -260,13 +266,16 @@ public class BoHrServiceImpl implements BoHrService {
 		return jdbc.queryForList(
 				"SELECT 'EXP_WAIT' AS KIND, I.INTV_SQ AS SQ, I.APLY_NM AS NM, I.HIRE_CD," + MISSING_COLS + " FROM TB_EEP_HR_INTV_M I"
 				+ " WHERE I.RESULT_ST = 'PASS' AND I.HIRE_CD = 'EXP' AND I.INTV_DT >= CURDATE() - INTERVAL 3 MONTH" + NOT_DECLINED
-				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_STAFF_M S WHERE S.INTV_SQ = I.INTV_SQ)"
+				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_STAFF_M S WHERE S.INTV_SQ = I.INTV_SQ)" + notStaff("I.APLY_NM", "I.PHONE")
 				+ " UNION ALL SELECT 'NEW_TRN', I.INTV_SQ, I.APLY_NM, I.HIRE_CD," + MISSING_COLS + " FROM TB_EEP_HR_INTV_M I"
 				+ " WHERE I.RESULT_ST = 'PASS' AND I.HIRE_CD = 'NEW' AND I.INTV_DT >= CURDATE() - INTERVAL 3 MONTH" + NOT_DECLINED
-				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_TRAINEE_M T WHERE T.INTV_SQ = I.INTV_SQ)"
+				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_TRAINEE_M T WHERE T.INTV_SQ = I.INTV_SQ)" + notStaff("I.APLY_NM", "I.PHONE")
 				+ " UNION ALL SELECT 'TRN_WAIT', T.TRN_SQ, T.TRN_NM, 'NEW'," + MISSING_COLS + " FROM TB_EEP_HR_TRAINEE_M T LEFT JOIN TB_EEP_HR_INTV_M I ON I.INTV_SQ = T.INTV_SQ"
 				+ " WHERE T.STATUS_CD = 'END' AND T.UPDT_DT >= NOW() - INTERVAL 3 MONTH"
 				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_STAFF_M S WHERE S.TRN_SQ = T.TRN_SQ)"
+				// 교육생 표엔 휴대폰이 없어 연결된 면접, 없으면 이름·성별·나이가 같은 면접의 휴대폰을 쓴다
+				+ notStaff("T.TRN_NM", "COALESCE(NULLIF(I.PHONE, ''), (SELECT I2.PHONE FROM TB_EEP_HR_INTV_M I2 WHERE I2.APLY_NM = T.TRN_NM"
+						+ " AND I2.GENDER = T.GENDER AND I2.AGE = T.AGE AND I2.PHONE <> '' ORDER BY I2.INTV_DT DESC LIMIT 1))")
 				+ " ORDER BY INTV_DT DESC");
 	}
 
