@@ -25,6 +25,11 @@
 	#calView .fc-time-grid .fc-slats td { height: 26px; }
 	#calView .ic-copy { position: absolute; top: 1px; right: 2px; z-index: 2; display: none; padding: 0 3px; font-size: 11px; line-height: 15px; background: #fff; border: 1px solid #0d6efd; border-radius: 3px; cursor: pointer; }
 	#calView .fc-event:hover .ic-copy, #calView .ic-copy:focus { display: block; }
+	/* 스킬 줄은 마우스를 올려 일정이 펼쳐질 때만 */
+	#calView .ic-sub.ic-skill { display: none; }
+	#calView .fc-event:hover .ic-sub.ic-skill { display: block; white-space: normal; }
+	/* 상세 창 맨 위 진행 상태(참석·결과·채용 진행) 상자 */
+	.ed-top { background: #f1f6fb; border: 1px solid #dbe7f3; border-radius: 8px; padding: 6px 10px 0; margin: 0 0 10px; }
 	#calView .fc-event.ic-cancel { background: #f8f9fa !important; border: 1px dashed #adb5bd !important; border-left-width: 4px !important; }
 	#calView .fc-event.ic-cancel .ic-name { text-decoration: line-through; color: #6c757d; }
 	.ic-badge, .ic-chip { display: inline-block; font-size: 11px; font-weight: 700; line-height: 16px; padding: 0 5px; margin-right: 3px; border-radius: 3px; color: #fff; vertical-align: 1px; white-space: nowrap; }
@@ -160,7 +165,7 @@
 							<button type="button" class="ed-tab" role="tab" aria-selected="false" data-pane="PROFILE">프로필</button>
 							<button type="button" class="ed-tab" role="tab" aria-selected="false" data-pane="PORTFOLIO">포트폴리오</button>
 						</div>
-						<div class="ed-pane" data-pane="info"><div id="noteCard"></div><div class="form-row" id="editFields"></div></div>
+						<div class="ed-pane" data-pane="info"><div class="form-row ed-top" id="editTop"></div><div id="noteCard"></div><div class="form-row" id="editFields"></div></div>
 						<div class="ed-pane" data-pane="note" hidden><div id="notePane"></div></div>
 						<div class="ed-pane ed-doc" data-pane="RESUME" hidden></div>
 						<div class="ed-pane ed-doc" data-pane="PROFILE" hidden></div>
@@ -193,6 +198,11 @@
 		TIME_VALUES[hhmm] = hhmm;
 	}
 	var SECTIONS = [
+		// 자주 고치는 진행 상태(참석·결과·채용 진행)는 맨 위에 따로
+		['진행 상태', [
+			['ATTEND_ST', '참석', 2, { code: 'HR_ATTEND' }], ['RESULT_ST', '결과', 2, { code: 'HR_RESULT' }],
+			['NOTICE_ST', '합격통보', 3, { code: 'HR_NOTICE' }], ['JOIN_ST', '입사여부', 2, { code: 'HR_JOIN' }], ['JOIN_DT', '출근일자', 3, 'date']
+		]],
 		['기본정보', [
 			['APLY_NM', '이름 *', 3], ['HIRE_CD', '구분', 2, { code: 'HR_HIRE' }], ['GENDER', '성별', 2, { code: 'HR_GENDER' }], ['AGE', '나이', 2], ['PHONE', '연락처', 3],
 			['EDU', '최종학력', 4], ['HOBBY', '취미', 4], ['SPECIALTY', '특기', 4],
@@ -202,11 +212,8 @@
 		]],
 		['면접 정보', [
 			['INTV_DT', '면접일자', 4, 'date'], ['INTV_TM', '면접시간', 4, { values: TIME_VALUES }], ['APLY_TARGET', '지원대상', 4],
-			['APLY_ROUTE', '지원방법', 4, { code: 'HR_ROUTE' }], ['REFERRER', '추천자명', 4], ['ATTEND_ST', '참석', 4, { code: 'HR_ATTEND' }], ['RESULT_ST', '결과', 4, { code: 'HR_RESULT' }],
-			['LOCAL_YN', '지방 가능', 4, { code: 'HR_LOCAL' }], ['SALARY', '계약 예정 급여 (만원)', 8]
-		]],
-		['채용 진행', [
-			['NOTICE_ST', '합격통보', 4, { code: 'HR_NOTICE' }], ['JOIN_ST', '입사여부', 4, { code: 'HR_JOIN' }], ['JOIN_DT', '출근일자', 4, 'date']
+			['APLY_ROUTE', '지원방법', 4, { code: 'HR_ROUTE' }], ['REFERRER', '추천자명', 4], ['LOCAL_YN', '지방 가능', 4, { code: 'HR_LOCAL' }],
+			['SALARY', '계약 예정 급여 (만원)', 12]
 		]]
 	];
 	// 비고는 메모로 옮겼다. 목록 💬 버튼과 상세 창 아래 메모 칸에서 쌓는다
@@ -540,9 +547,11 @@
 			rows = res.list || [];
 			if (!HR_CODES) {
 				hrSetCodes(res.codes);
-				SECTIONS.forEach(function(s) {
-					$('<div class="col-12 hr-section">').text(s[0]).appendTo('#editFields');
-					hrBuildFields('#editFields', s[1]);
+				// 첫 묶음(진행 상태)은 요약 카드보다 위 #editTop 상자에
+				SECTIONS.forEach(function(s, i) {
+					var box = i === 0 ? '#editTop' : '#editFields';
+					$('<div class="col-12 hr-section">').text(s[0]).appendTo(box);
+					hrBuildFields(box, s[1]);
 				});
 				$('#f_APLY_ROUTE').on('change', toggleReferrer);
 				buildHead();
@@ -595,7 +604,12 @@
 					value: function() { return r[c.field]; },
 					show: function() { return (c.show || c.v)(r); },
 				// 이름 칸: 이름 뒤에 작은 회색 글씨로 추천도 · 이전경력 · 인근역 · 지방가능(한 줄 유지, 길면 …)
-				paint: c.field === 'APLY_NM' ? function($td, t) { var s = rowSub(r); $td.text(t || ''); if (s) $td.append($('<span class="in-rowsub">').text(s).attr('title', s)); } : undefined,
+				// 마우스를 올리면 작은 글씨 전체와 주요 스킬셋이 말풍선으로
+				paint: c.field === 'APLY_NM' ? function($td, t) {
+					var s = rowSub(r), tip = [s, skillText(r) && '스킬 : ' + skillText(r)].filter(Boolean).join('\n');
+					$td.text(t || '').attr('title', tip || null);
+					if (s) $td.append($('<span class="in-rowsub">').text(s));
+				} : undefined,
 					saved: function(val) {
 						r[c.field] = val;
 						if (c.field === 'APLY_ROUTE' && val !== 'REFERRAL') r.REFERRER = null;
@@ -748,7 +762,8 @@
 			+ (r.RESULT_ST === 'PASS' ? st('NOTICE_ST', 'HR_NOTICE') + st('JOIN_ST', 'HR_JOIN') : '')
 			+ parts[0].map(function(v) { return '<span class="ic-chip ic-st t-info">' + esc(v) + '</span>'; }).join('')
 			+ (subs.length ? '<span class="ic-sub">' + esc(subs.join(' · ')) + '</span>' : '')
-			+ (parts[1].length ? '<span class="ic-sub">' + esc(parts[1].join(' · ')) + '</span>' : '');
+			+ (parts[1].length ? '<span class="ic-sub">' + esc(parts[1].join(' · ')) + '</span>' : '')
+			+ (skillText(r) ? '<span class="ic-sub ic-skill">' + esc('스킬 : ' + skillText(r)) + '</span>' : '');
 	}
 
 	// 연도·월·주차를 바꾸면 캘린더가 그 주(주별)나 그 달(월별)로 간다. 값이 그대로면 사용자가 넘긴 화면을 둔다
@@ -830,7 +845,7 @@
 			dateClick: function(info) { openNew(moment(info.date).format('YYYY-MM-DD'), info.allDay ? '' : moment(info.date).format('HH:mm')); },
 			eventRender: function(info) {
 				var r = info.event.extendedProps.row; // 말줄임으로 잘린 글은 마우스를 올리면 다 보인다
-				$(info.el).attr('title', [(r.INTV_TM ? r.INTV_TM + ' ' : '') + info.event.title].concat(eventSubs(r), rowSub(r) ? [rowSub(r)] : []).join('\n')).find('.fc-title').html(eventHtml(r));
+				$(info.el).attr('title', [(r.INTV_TM ? r.INTV_TM + ' ' : '') + info.event.title].concat(eventSubs(r), rowSub(r) ? [rowSub(r)] : [], skillText(r) ? ['스킬 : ' + skillText(r)] : []).join('\n')).find('.fc-title').html(eventHtml(r));
 				// 📋 요약 복사: 목록과 같은 조건. 마우스를 올리면 오른쪽 위에 보이고, 눌러도 상세 창·끌기가 시작되지 않게 막는다
 				if (r.ATTEND_ST === 'ATTEND' || !$.isEmptyObject(noteOf(r))) {
 					$('<button type="button" class="ic-copy" title="면접결과 요약 복사">📋</button>').attr('aria-label', r.APLY_NM + ' 면접결과 요약 복사')
@@ -901,15 +916,20 @@
 	});
 
 	function saveEdit() {
-		var data = hrFormData('#editForm');
+		var data = hrFormData('#editForm'), f = {}, wasPass = editing.RESULT_ST === 'PASS';
+		data.forEach(function(x) { f[x.name] = x.value; });
 		if (editing.INTV_SQ) data.push({ name: 'INTV_SQ', value: editing.INTV_SQ });
 		var files = $.map(pending, function(f, kind) { return [[kind, f]]; });
 		hrPost('/admin/hr/saveInterviewData.do', data, function(res) {
 			var sq = res.INTV_SQ || editing.INTV_SQ;
+			// 경력직을 합격으로 바꿔 저장하면 대기자로 바로 등록할지 묻는다(이미 대기자면 묻지 않음)
+			var askWait = !wasPass && f.RESULT_ST === 'PASS' && f.HIRE_CD === 'EXP' && !editing.WAIT_STAFF_SQ && sq;
+			var waitRow = askWait && $.extend({}, editing, f, { INTV_SQ: sq, INTV_NOTE: noteJson() || editing.INTV_NOTE });
 			function done() {
 				$('#editModal').modal('hide');
 				if (files.length && sq) uploadDocs(sq, files);
 				load();
+				if (askWait) bootbox.confirm($('<div>').text(waitRow.APLY_NM).html() + ' 님을 합격으로 저장했습니다.<br><b>대기자로 바로 등록하시겠습니까?</b><br><small class="text-muted">' + waitDocs(waitRow) + '</small>', function(ok) { if (ok) waitPost(waitRow); });
 			}
 			// 면접결과 탭을 고쳤으면 같은 저장 버튼으로 함께 저장한다
 			if (noteDirty && sq) hrPost('/admin/hr/saveInterviewNoteData.do', { INTV_SQ: sq, INTV_NOTE: noteJson() }, done);
@@ -953,14 +973,19 @@
 	// 경력직: 교육생을 거치지 않고 직원관리 대기 탭에 소속 '경력직' 카드로 들어간다
 	// 면접결과 기록·이력서·프로필(워드 수행이력)로 대기 카드의 빈 칸을 서버가 채운다. 면접결과 보고 문구는 비고로 들어간다
 	function toWait() {
-		var row = editing, has = noteOf(row), docs = [row.PROFILE_YN === 'Y' && '프로필(수행이력)', row.RESUME_YN === 'Y' && '이력서', !$.isEmptyObject(has) && '면접결과'].filter(Boolean);
-		bootbox.confirm($('<div>').text(row.APLY_NM).html() + ' 님을 직원관리 대기자(소속: 경력직)로 등록할까요?'
-			+ '<br><small class="text-muted">' + (docs.length ? docs.join(' · ') + '에서 읽은 값으로 대기 카드의 빈 칸을 자동으로 채워요.' : '등록된 프로필·이력서·면접결과가 없어 이름·연락처만 들어가요.') + '</small>', function(ok) {
-			if (ok) hrPost('/admin/hr/waitFromInterviewData.do', { INTV_SQ: row.INTV_SQ, REPORT: $.isEmptyObject(has) ? '' : noteReport(row, has) }, function(res) {
-				$('#editModal').modal('hide');
-				load();
-				bootbox.alert('대기자로 등록했습니다. 직원관리의 대기 탭에서 확인해 주세요.' + (res.driveNote ? '<br><small class="text-muted">' + $('<div>').text(res.driveNote).html() + '</small>' : ''));
-			});
+		var row = editing;
+		bootbox.confirm($('<div>').text(row.APLY_NM).html() + ' 님을 직원관리 대기자(소속: 경력직)로 등록할까요?<br><small class="text-muted">' + waitDocs(row) + '</small>', function(ok) { if (ok) waitPost(row); });
+	}
+	function waitDocs(row) {
+		var docs = [row.PROFILE_YN === 'Y' && '프로필(수행이력)', row.RESUME_YN === 'Y' && '이력서', !$.isEmptyObject(noteOf(row)) && '면접결과'].filter(Boolean);
+		return docs.length ? docs.join(' · ') + '에서 읽은 값으로 대기 카드의 빈 칸을 자동으로 채워요.' : '등록된 프로필·이력서·면접결과가 없어 이름·연락처만 들어가요.';
+	}
+	function waitPost(row) {
+		var has = noteOf(row);
+		hrPost('/admin/hr/waitFromInterviewData.do', { INTV_SQ: row.INTV_SQ, REPORT: $.isEmptyObject(has) ? '' : noteReport(row, has) }, function(res) {
+			$('#editModal').modal('hide');
+			load();
+			bootbox.alert('대기자로 등록했습니다. 직원관리의 대기 탭에서 확인해 주세요.' + (res.driveNote ? '<br><small class="text-muted">' + $('<div>').text(res.driveNote).html() + '</small>' : ''));
 		});
 	}
 
@@ -1274,8 +1299,12 @@
 	}
 
 	// 요약 카드·요약 복사의 줄 [이름, 값]. 값이 빈 줄은 뺀다
+	// 주요 스킬셋: 프론트 / 백엔드 / DB / 프레임워크 / 특수(면접결과 기록)
+	function skillsOf(n) { return [n.fe, n.be, n.db, n.fw, n.sp].map(nv).filter(Boolean).join(' / '); }
+	function skillText(r) { return skillsOf(noteOf(r)); }
+
 	function noteItems(r, n) {
-		var skills = [n.fe, n.be, n.db, n.fw, n.sp].map(nv).filter(Boolean).join(' / ');
+		var skills = skillsOf(n);
 		return [['추천도', n.verdict], ['등급 · 연차', [n.grade, n.years].filter(Boolean).join(' · ')], ['기술 이해도', n.score || n.tech],
 			['희망 계약', nv(n.contract)], ['직전 단가', n.pricePrev], ['희망 단가', rangeText(n) || priceText(n)], ['희망 지역', nv(n.area) + (n.areaNo && n.areaNo.length ? ' / 불가 ' + nv(n.areaNo) : '')],
 			['출퇴근 · 지방', [n.commute, hrCodeName('HR_LOCAL', r.LOCAL_YN)].filter(Boolean).join(' · ')], ['병역 · 결혼', [n.military, n.married].filter(Boolean).join(' · ')],
