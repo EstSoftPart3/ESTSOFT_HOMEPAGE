@@ -1,0 +1,100 @@
+<%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
+<%-- 직원관리·투입현황 공통: 「⚠ 미등록 합격자 N」 알림과 바로 등록 팝업. 서버는 HrMissingController(각 화면 권한 주소) --%>
+<style>
+	.hmiss-btn { border: 1px solid #f2c94c; background: #fff5dc; color: #7a5600; border-radius: 999px; padding: 2px 11px; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; align-self: center; }
+	.hmiss-btn:hover, .hmiss-btn:focus { background: #ffe8a3; }
+	/* 투입현황은 보기 탭(.tab-main) 안에 붙으므로 탭 모양을 덮어쓴다 */
+	.tab-main > button.hmiss-btn { border: 1px solid #f2c94c; border-radius: 999px; background: #fff5dc; color: #7a5600; padding: 2px 11px; margin: 0 0 0 10px; font-size: 12px; font-weight: 700; }
+	.tab-main > button.hmiss-btn:hover { background: #ffe8a3; color: #7a5600; }
+	.hmiss-tbl td, .hmiss-tbl th { font-size: 12px; vertical-align: middle; white-space: nowrap; }
+	.hmiss-tbl .rec { color: #0a7ea4; font-weight: 700; }
+	.hmiss-kind { display: inline-block; border-radius: 3px; padding: 0 5px; font-size: 11px; font-weight: 700; color: #fff; }
+	.hmiss-kind.EXP_WAIT { background: #6f42c1; } .hmiss-kind.NEW_TRN { background: #0d6efd; } .hmiss-kind.TRN_WAIT { background: #198754; }
+</style>
+<script>
+// 최근 3개월 합격자·교육 완료자 중 대기자(신입은 교육생)로 아직 등록 안 된 사람. place($btn): 화면마다 알림 놓을 곳, reload(): 등록 뒤 화면 다시 그리기
+var HMISS = { prefix: '', list: [], place: null, reload: null };
+var HMISS_KIND = { EXP_WAIT: ['경력 → 대기자', '대기자로 등록'], NEW_TRN: ['신입 → 교육생', '교육생으로 등록'], TRN_WAIT: ['교육 완료 → 대기자', '대기자로 등록'] };
+function hrMissingInit(prefix, place, reload) {
+	HMISS.prefix = prefix; HMISS.place = place; HMISS.reload = reload;
+	hrMissingLoad();
+}
+function hrMissingLoad(then) {
+	$.ajax({ url: HMISS.prefix + 'hrMissingData.do', type: 'POST', global: false }).done(function(res) {
+		HMISS.list = (res && res.list) || [];
+		hrMissingPaint();
+		if (then) then();
+	});
+}
+// 화면이 그 자리를 다시 그린 뒤에도 불러 알림을 다시 붙인다. 0명이면 붙이지 않는다
+function hrMissingPaint() {
+	$('.hmiss-btn').remove();
+	var n = HMISS.list.length;
+	if (!n || !HMISS.place) return;
+	HMISS.place($('<button type="button" class="hmiss-btn">').text('⚠ 미등록 합격자 ' + n)
+		.attr('title', '최근 3개월 면접 합격자·교육 완료자 중 대기자(신입은 교육생)로 아직 등록 안 된 사람')
+		.on('click', function(e) { e.stopPropagation(); hrMissingDialog(); })); // 투입현황 보기 탭의 「누르면 탭 바꾸기」로 번지지 않게
+}
+// 이전경력 글의 기간을 더한다(면접관리 careerSum 과 같은 규칙)
+function hrMissingCareer(t) {
+	t = $.trim(t || '');
+	var m = 0, hit = false, re = /(\d+)\s*년(?:\s*(\d+)\s*개?월)?|(\d+)\s*개?월/g, x;
+	while ((x = re.exec(t))) { hit = true; m += x[1] ? +x[1] * 12 + +(x[2] || 0) : +x[3]; }
+	if (!hit) return t.length > 15 ? t.slice(0, 15) + '…' : t;
+	return m ? [Math.floor(m / 12) && Math.floor(m / 12) + '년', m % 12 && m % 12 + '개월'].filter(Boolean).join(' ') : '';
+}
+function hrMissingNote(r) { try { return JSON.parse(r.INTV_NOTE || '{}') || {}; } catch (e) { return {}; } }
+function hrMissingDialog() {
+	var $tb = $('<tbody>');
+	function day(d) { return d ? d.substr(5) + '(' + '일월화수목금토'.charAt(new Date(d + 'T00:00:00').getDay()) + ')' : ''; }
+	HMISS.list.forEach(function(r) {
+		var k = HMISS_KIND[r.KIND] || ['', '등록'], n = hrMissingNote(r);
+		var docs = r.KIND === 'EXP_WAIT' ? [!$.isEmptyObject(n) && '면접결과', r.RESUME_YN === 'Y' && '이력서', r.PROFILE_YN === 'Y' && '프로필(수행이력)'].filter(Boolean).join(' · ') : '';
+		var $reg = $('<button type="button" class="btn btn-xs btn-primary">').text(k[1]).on('click', function() { hrMissingRegister([r], $dlg); });
+		var $open = r.KIND !== 'TRN_WAIT' && r.SQ ? $('<a class="btn btn-xs btn-outline-secondary" target="_blank" rel="noopener">면접 상세</a>').attr('href', '/admin/hr/openInterviewList.do?INTV_SQ=' + r.SQ) : '';
+		$('<tr>').data('row', r).append(
+			$('<td>').append($('<input type="checkbox" class="hmiss-chk" checked>').attr('aria-label', r.NM + ' 선택')),
+			$('<td>').append($('<span class="hmiss-kind">').addClass(r.KIND).text(k[0])),
+			$('<td>').append($('<b>').text(r.NM)),
+			$('<td>').text(day(r.INTV_DT)),
+			$('<td>').text([r.APLY_TARGET, r.ROUTE_NM, r.REFERRER].filter(Boolean).join(' · ')),
+			$('<td class="rec">').text(n.verdict || ''),
+			$('<td>').text(r.HIRE_CD === 'EXP' ? hrMissingCareer(r.CAREER) : ''),
+			$('<td>').text(r.STATION || ''),
+			$('<td class="text-muted">').text(docs),
+			$('<td>').append($open, ' ', $reg)).appendTo($tb);
+	});
+	var $all = $('<input type="checkbox" checked aria-label="모두 선택">').on('change', function() { $tb.find('.hmiss-chk').prop('checked', this.checked); });
+	var $body = $('<div>').append($('<div class="table-responsive">').append($('<table class="table table-sm hmiss-tbl mb-2">').append(
+			$('<thead>').append($('<tr>').append($('<th>').append($all), '<th>구분</th><th>이름</th><th>면접일</th><th>지원대상 · 경로</th><th>추천도</th><th>이전경력</th><th>인근역</th><th>채워질 자료</th><th></th>')), $tb)),
+		$('<div class="small text-muted">').text('최근 3개월 면접 합격자(입사 거절·취소·무응답 제외)와 교육 완료자 중 아직 등록 안 된 사람이에요. 경력직은 면접결과·이력서·프로필에서 읽은 값으로 대기 카드 빈 칸·수행이력이 채워져요(면접 화면 「대기자로 등록」과 같아요).'));
+	var $dlg = bootbox.dialog({ title: '⚠ 면접 합격자 중 아직 등록 안 된 사람', message: $body, size: 'extra-large', onEscape: true, buttons: {
+		intv: { label: '면접관리 화면 열기', className: 'btn-sm btn-outline-secondary mr-auto', callback: function() { window.open('/admin/hr/openInterviewList.do', '_blank', 'noopener'); return false; } },
+		cancel: { label: '닫기', className: 'btn-sm btn-outline-secondary' },
+		ok: { label: '선택한 사람 등록', className: 'btn-sm btn-primary', callback: function() {
+			var rows = $tb.find('tr').filter(function() { return $(this).find('.hmiss-chk').prop('checked'); }).map(function() { return $(this).data('row'); }).get();
+			if (!rows.length) { bootbox.alert('등록할 사람을 골라 주세요.'); return false; }
+			bootbox.confirm(rows.length + '명을 등록할까요?<br><small class="text-muted">경력·교육 완료 → 직원관리 대기자, 신입 → 교육생</small>', function(ok) { if (ok) hrMissingRegister(rows, $dlg); });
+			return false;
+		} } } });
+}
+// 한 명씩 차례로 등록하고 결과를 모아 알린다. 끝나면 목록·화면을 다시 불러온다
+function hrMissingRegister(rows, $dlg) {
+	var done = [], fail = [];
+	(function next(i) {
+		if (i >= rows.length) {
+			if ($dlg) $dlg.modal('hide');
+			hrMissingLoad();
+			if (HMISS.reload) HMISS.reload();
+			var esc = function(s) { return $('<div>').text(s || '').html(); };
+			bootbox.alert((done.length ? '<b>' + done.length + '명 등록했습니다.</b><br>' + done.map(esc).join('<br>') : '') + (fail.length ? '<br><span class="text-danger">' + fail.map(esc).join('<br>') + '</span>' : ''));
+			return;
+		}
+		var r = rows[i], k = HMISS_KIND[r.KIND] || ['', ''];
+		$.ajax({ url: HMISS.prefix + 'hrMissingRegData.do', type: 'POST', data: { KIND: r.KIND, SQ: r.SQ }, global: false }).done(function(res) {
+			if (res.error) fail.push(r.NM + ': ' + res.error);
+			else done.push(r.NM + ' — ' + k[1].replace('으로 등록', '').replace('로 등록', '') + (res.driveNote ? ' (' + res.driveNote + ')' : ''));
+		}).fail(function() { fail.push(r.NM + ': 등록하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'); }).always(function() { next(i + 1); });
+	})(0);
+}
+</script>

@@ -419,6 +419,8 @@
 
 	<%@ include file="/WEB-INF/jsp/bo/boinclude/page_script.jspf"%>
 	<script>$(function() { hrDriveGear('STAFF'); }); // 드라이브 폴더·파일 이름 규칙 ⚙</script>
+	<%@ include file="/WEB-INF/jsp/bo/hr/hr_missing.jspf"%>
+	<script>$(function() { hrMissingInit('/admin/staff/', function($b) { $('#stChks').after($b); }, function() { load(); }); }); // ⚠ 미등록 합격자: 재직 상태 칩 옆</script>
 	<script src="/resources/common/staff-career.js?v=20261201a"></script>
 	<script src="/resources/common/staff-vacation.js?v=20261201a"></script>
 

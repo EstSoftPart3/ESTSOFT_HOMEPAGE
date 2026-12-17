@@ -393,6 +393,10 @@
 
 	<%@ include file="/WEB-INF/jsp/bo/boinclude/page_script.jspf"%>
 	<script src="/resources/common/staff-career.js?v=20261201a"></script>
+	<c:if test="${!payMode}">
+	<%@ include file="/WEB-INF/jsp/bo/hr/hr_missing.jspf"%>
+	<script>$(function() { hrMissingInit('/admin/deploy/', function($b) { $('#views').append($b); }, function() { load(); }); }); // ⚠ 미등록 합격자: 보기 탭 끝(renderViews 가 다시 그리면 다시 붙임)</script>
+	</c:if>
 	<script src="/resources/common/staff-vacation.js?v=20261201a"></script>
 
 	<script>
@@ -1928,6 +1932,7 @@
 		$('#views').empty().append([['ACTIVE', '투입 현황', active, ''], ['IDLE', '대기 현황', idle.length, 'warn'], ['ENDING', '철수 임박', ending.length, 'bad'], ['FUTURE', '투입 예정', futureList().length, ''], ['OFFICE', '내근직', office.length, ''], ['REST', '휴직', rest.length, ''], ['LEAVE', '퇴사자', leaversIn().length, ''], ['REF', '인재추천', refList().length, '']].concat(DUE.ready ? [['BONUS', '상여', DUE.list.length, DUE.list.length ? 'bad' : ''], ['DUE', '확인사항', oddList().length, oddList().length ? 'bad' : '']] : []).map(function(v) {
 			return $('<button type="button" role="tab">').addClass(v[3]).attr({ 'data-page': v[0], 'aria-selected': page === v[0] }).text(v[1]).append($('<b>').text(v[2]));
 		}));
+		if (window.hrMissingPaint) hrMissingPaint(); // 투입현황(급여관리 아님)이면 ⚠ 미등록 합격자 알림을 탭 끝에 다시 붙인다
 	}
 
 	// 월별 단가: 투입 건 단가(처음 단가)를 기준월에 걸린 단가 줄로 바꿔 보인다(서버 DeployPriceService.apply 와 같은 식)

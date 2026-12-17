@@ -244,6 +244,51 @@ public class BoHrServiceImpl implements BoHrService {
 		return true;
 	}
 
+	// ── 미등록 합격자(직원관리·투입현황 알림) ── 최근 3개월, 입사 거절·취소·무응답은 뺀다(2026-12-17 사용자 결정)
+	private static final String NOT_DECLINED = " AND IFNULL(I.JOIN_ST, '') NOT IN ('REJECT', 'JOIN_CANCEL', 'NO_REPLY')";
+	private static final String ROUTE_NM = "(SELECT D.COMN_DTL_CD_NM FROM TB_EEP_COMN_CD_M C JOIN TB_EEP_COMN_DTL_CD_S D ON D.COMN_CD_SQ = C.COMN_CD_SQ"
+			+ " WHERE C.COMN_CD = 'HR_ROUTE' AND D.COMN_DTL_CD = I.APLY_ROUTE AND D.DEL_YN = 'N' LIMIT 1)";
+	private static final String MISSING_COLS = " DATE_FORMAT(I.INTV_DT, '%Y-%m-%d') AS INTV_DT, I.INTV_TM, I.APLY_TARGET, " + ROUTE_NM + " AS ROUTE_NM, I.REFERRER, I.CAREER, I.STATION, I.PHONE, I.INTV_NOTE,"
+			+ " IF(I.RESUME_FILE_ID IS NOT NULL, 'Y', 'N') AS RESUME_YN, IF(I.PROFILE_FILE_ID IS NOT NULL, 'Y', 'N') AS PROFILE_YN";
+
+	/**
+	 * KIND: EXP_WAIT(경력 합격 → 대기자), NEW_TRN(신입 합격 → 교육생), TRN_WAIT(교육 완료 → 대기자). SQ 는 앞 둘은 면접자 번호, 셋째는 교육생 번호.
+	 * 교육 완료는 상태를 바꾼 때(UPDT_DT)로 3개월을 본다
+	 */
+	@Override
+	public List<Map<String, Object>> MissingList() {
+		return jdbc.queryForList(
+				"SELECT 'EXP_WAIT' AS KIND, I.INTV_SQ AS SQ, I.APLY_NM AS NM, I.HIRE_CD," + MISSING_COLS + " FROM TB_EEP_HR_INTV_M I"
+				+ " WHERE I.RESULT_ST = 'PASS' AND I.HIRE_CD = 'EXP' AND I.INTV_DT >= CURDATE() - INTERVAL 3 MONTH" + NOT_DECLINED
+				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_STAFF_M S WHERE S.INTV_SQ = I.INTV_SQ)"
+				+ " UNION ALL SELECT 'NEW_TRN', I.INTV_SQ, I.APLY_NM, I.HIRE_CD," + MISSING_COLS + " FROM TB_EEP_HR_INTV_M I"
+				+ " WHERE I.RESULT_ST = 'PASS' AND I.HIRE_CD = 'NEW' AND I.INTV_DT >= CURDATE() - INTERVAL 3 MONTH" + NOT_DECLINED
+				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_TRAINEE_M T WHERE T.INTV_SQ = I.INTV_SQ)"
+				+ " UNION ALL SELECT 'TRN_WAIT', T.TRN_SQ, T.TRN_NM, 'NEW'," + MISSING_COLS + " FROM TB_EEP_HR_TRAINEE_M T LEFT JOIN TB_EEP_HR_INTV_M I ON I.INTV_SQ = T.INTV_SQ"
+				+ " WHERE T.STATUS_CD = 'END' AND T.UPDT_DT >= NOW() - INTERVAL 3 MONTH"
+				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_STAFF_M S WHERE S.TRN_SQ = T.TRN_SQ)"
+				+ " ORDER BY INTV_DT DESC");
+	}
+
+	@Override
+	public String MissingRegister(String kind, Object sq, String loginId) {
+		Map<String, Object> p = new HashMap<>();
+		p.put("UPDT_EMPLY_ID", loginId);
+		if ("EXP_WAIT".equals(kind)) {
+			p.put("INTV_SQ", sq);
+			if (!WaitFromIntv(p)) throw new IllegalArgumentException("이미 대기자로 등록됐거나 경력직이 아닌 면접자입니다.");
+		} else if ("NEW_TRN".equals(kind)) {
+			p.put("INTV_SQ", sq);
+			if (!TraineeFromIntv(p)) throw new IllegalArgumentException("이미 교육생으로 등록됐거나 신입이 아닌 면접자입니다.");
+		} else if ("TRN_WAIT".equals(kind)) {
+			p.put("TRN_SQ", sq);
+			if (staffMapper.insertWaitFromTrainee(p) == 0) throw new IllegalArgumentException("이미 대기자로 등록된 교육생입니다.");
+		} else {
+			throw new IllegalArgumentException("알 수 없는 등록입니다.");
+		}
+		return (String) p.get("DRIVE_NOTE");
+	}
+
 	// ── 면접결과 기록(칩) ──
 	// 키 → [공통코드 그룹 이름, 기본 예시...]. 공통코드 HR_INTV_<키> 로 만들고, 그 뒤로는 화면의 ＋·✎ 나 공통코드관리에서 고친다(2026-11-20 사용자 승인)
 	static final Map<String, String[]> NOTE_CODES = new java.util.LinkedHashMap<>();
