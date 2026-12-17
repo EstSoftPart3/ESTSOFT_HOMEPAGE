@@ -1092,10 +1092,13 @@ function pasteDialog(day) {
 
 // ── 달력 빈 칸: 모집 등록 / 인터뷰 등록(모집중 모집 › 사람 › 일정) ──
 function addDialog(day) {
-	var next = null, dlg = bootbox.dialog({ title: md(day) + ' 등록', message: '모집 원문을 등록할지, 모집중인 모집에 인터뷰를 잡을지 골라 주세요.', onEscape: true, buttons: {
-		reg: { label: '📋 모집 등록', className: 'btn-sm btn-outline-primary', callback: function() { next = pasteDialog; } },
-		intv: { label: '🎤 인터뷰 등록', className: 'btn-sm btn-primary', callback: function() { next = pickRecruit; } } } });
-	dlg.one('hidden.bs.modal', function() { if (next) next(day); }); // 앞 창이 다 닫힌 뒤 열어야 스크롤이 안 깨진다
+	// 큰 버튼 두 개만. 앞 창이 다 닫힌 뒤 다음 창을 열어야 스크롤이 안 깨진다
+	var next = null, $m = $('<div class="d-flex" style="gap:10px">'), dlg = bootbox.dialog({ title: md(day) + ' 등록', message: $m, onEscape: true });
+	[['📋', '모집 등록', 'btn-outline-primary', pasteDialog], ['🎤', '인터뷰 등록', 'btn-primary', pickRecruit]].forEach(function(b) {
+		$m.append($('<button type="button" class="btn flex-fill py-4">').addClass(b[2]).append($('<div style="font-size:28px">').text(b[0])).append($('<b style="font-size:16px">').text(b[1]))
+			.on('click', function() { next = b[3]; dlg.modal('hide'); }));
+	});
+	dlg.one('hidden.bs.modal', function() { if (next) next(day); });
 }
 function pickRecruit(day) {
 	var $find = $('<input type="search" class="form-control form-control-sm mb-2" placeholder="고객사·사업명 찾기" aria-label="모집 찾기">'), $list = $('<div style="max-height:55vh;overflow:auto">');
