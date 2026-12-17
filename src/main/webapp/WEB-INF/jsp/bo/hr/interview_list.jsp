@@ -740,12 +740,13 @@
 	// 일정 안: [신입/경력 배지] 이름 (참석)(결과) — 코드마다 색이 다르다. 그 아래 작은 한 줄
 	function eventHtml(r) {
 		function chip(cls, grp, cd) { return cd ? '<span class="' + cls + ' ic-' + esc(cd) + '">' + esc(hrCodeName(grp, cd)) + '</span>' : ''; }
-		// 합격자: 둘째 줄 끝에 추천도 · 이전경력, 셋째 줄에 인근역 · 지방가능
-		var parts = rowSubParts(r), subs = eventSubs(r).concat(parts[0]);
+		// 합격자: 첫 줄 끝에 추천도 칩, 셋째 줄에 이전경력 합산 · 인근역 · 지방가능
+		var parts = rowSubParts(r), subs = eventSubs(r);
 		// 합격이면 뒤에 통보 상태·입사 답변을 테두리 칩으로(목록 칸과 같은 색 기준 TONES)
 		function st(field, grp) { return r[field] ? '<span class="ic-chip ic-st t-' + (TONES[field][r[field]] || 'mute') + '">' + esc(hrCodeName(grp, r[field])) + '</span>' : ''; }
 		return chip('ic-badge', 'HR_HIRE', r.HIRE_CD) + '<span class="ic-name">' + esc(r.APLY_NM) + '</span>' + chip('ic-chip', 'HR_ATTEND', r.ATTEND_ST) + chip('ic-chip', 'HR_RESULT', r.RESULT_ST)
 			+ (r.RESULT_ST === 'PASS' ? st('NOTICE_ST', 'HR_NOTICE') + st('JOIN_ST', 'HR_JOIN') : '')
+			+ parts[0].map(function(v) { return '<span class="ic-chip ic-st t-info">' + esc(v) + '</span>'; }).join('')
 			+ (subs.length ? '<span class="ic-sub">' + esc(subs.join(' · ')) + '</span>' : '')
 			+ (parts[1].length ? '<span class="ic-sub">' + esc(parts[1].join(' · ')) + '</span>' : '');
 	}
@@ -1249,10 +1250,21 @@
 	}
 
 	function rowSub(r) { var p = rowSubParts(r); return p[0].concat(p[1]).join(' · '); }
-	// 합격자만 [[추천도, 이전경력(경력직만)], [인근역, 지방가능]]. 캘린더는 두 묶음을 줄을 나눠 보인다
+	// 합격자만 [[추천도], [이전경력 합산(경력직만), 인근역, 지방가능]]. 캘린더는 추천도를 첫 줄 칩으로, 나머지를 셋째 줄로
 	function rowSubParts(r) {
 		if (r.RESULT_ST !== 'PASS') return [[], []];
-		return [[noteOf(r).verdict, r.HIRE_CD === 'EXP' && r.CAREER && '이전경력 ' + r.CAREER].filter(Boolean), [r.STATION, hrCodeName('HR_LOCAL', r.LOCAL_YN) === '가능' && '지방가능'].filter(Boolean)];
+		var cs = r.HIRE_CD === 'EXP' && careerSum(r.CAREER);
+		return [[noteOf(r).verdict].filter(Boolean), [cs && '이전경력 ' + cs, r.STATION, hrCodeName('HR_LOCAL', r.LOCAL_YN) === '가능' && '지방가능'].filter(Boolean)];
+	}
+
+	// 이전경력 글의 기간을 회사별로 더한다: 「뉴제이플러스 6개월, 컨넥트밸류 3개월」 → 9개월, 「A 2년 6개월, B 1년」 → 3년 6개월.
+	// 기간 숫자가 없으면 글 앞부분(15자)을 그대로
+	function careerSum(t) {
+		t = $.trim(t || '');
+		var m = 0, hit = false, re = /(\d+)\s*년(?:\s*(\d+)\s*개?월)?|(\d+)\s*개?월/g, x;
+		while ((x = re.exec(t))) { hit = true; m += x[1] ? +x[1] * 12 + +(x[2] || 0) : +x[3]; }
+		if (!hit) return t.length > 15 ? t.slice(0, 15) + '…' : t;
+		return m ? [Math.floor(m / 12) && Math.floor(m / 12) + '년', m % 12 && m % 12 + '개월'].filter(Boolean).join(' ') : '';
 	}
 
 	// 목록 줄의 📋: 저장된 기록으로 같은 요약 글을 만든다(참석했거나 기록이 있을 때만 버튼이 보인다)
