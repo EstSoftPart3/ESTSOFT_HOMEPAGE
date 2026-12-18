@@ -297,8 +297,8 @@
 		hrPost(BASE + 'listData.do', { YM: ymNow() }, function(res) {
 			lines = res.result.lines;
 			dropped = res.result.dropped || [];
-			htbByKey = {};
-			(res.result.issues || []).forEach(function(h) { h.KEYS_TXT.split(',').forEach(function(k) { htbByKey[k] = h; }); }); // 보낸 순서대로라 뒤의 것이 최신
+			htbByKey = { PROD: {}, TEST: {} };
+			(res.result.issues || []).forEach(function(h) { h.KEYS_TXT.split(',').forEach(function(k) { (htbByKey[h.ENV_CD] || {})[k] = h; }); }); // 보낸 순서대로라 뒤의 것이 최신
 			tabOrder = (res.result.tabOrder || '').split('|').filter(Boolean);
 			partners = res.result.partners;
 			$('#typeList').empty().append(res.result.types.map(function(t) { return $('<option>').val(t); }));
@@ -689,8 +689,10 @@
 			copyText(g.map(function(l) { return l.ITEM_NM + '\t' + period(l) + '\t' + l.AMT; }).join('\n'), '품목·기간·공급가액을 복사했습니다');
 		}));
 		// 홈택스빌: 보낸 장은 상태 꼬리표, 결과 대기·발급완료면 손 발급 취소를 숨긴다(국세청과 어긋나지 않게)
-		var hb = SALE ? htbOf(g) : null, sent = hb && !htbFailed(hb);
+		// 운영 결과만 잠금과 엮고, 테스트 결과는 흐린 🧪 꼬리표로만
+		var hb = SALE ? htbOf(g) : null, ht = SALE ? htbOf(g, 'TEST') : null, sent = hb && !htbFailed(hb);
 		if (hb) $h.append(htbPill(hb));
+		if (ht) $h.append(htbPill(ht));
 		if (SALE && !lock) $h.append($('<button type="button" class="btn btn-sm btn-success py-0">👁 미리보기·발급</button>').attr('aria-label', pnm[p] + ' 계산서 ' + (i + 1) + ' 미리보기 후 홈택스빌 발급').click(function() {
 			if (g.some(function(l) { return !has(l); })) savePartner(p, null, function() { draw(); htbPreview(p, g); }); else htbPreview(p, g);
 		}));
@@ -789,12 +791,12 @@
 	// ── 홈택스빌: 장마다 미리보기 → 발급. 결과는 5분마다 서버가 조회하고, 화면은 불러올 때 꼬리표로 ──
 	var HTB_ST = { SENT: ['wait', '보냄'], '01': ['wait', '수기작성'], '10': ['wait', '전송대기'], '03': ['wait', '국세청 전송 중'], '04': ['wait', '결과 대기'], '05': ['wait', '재전송 예정'], '06': ['wait', '재전송 예정'],
 		'08': ['ok', '발급완료'], '09': ['warn', '발급실패'], '99': ['warn', '인증서 오류'] };
-	var htbByKey = {};
-	function htbOf(g) { return htbByKey[g[0].KEY]; }
+	var htbByKey = { PROD: {}, TEST: {} };
+	function htbOf(g, env) { return htbByKey[env || 'PROD'][g[0].KEY]; }
 	function htbFailed(h) { return h && (h.STATUS_CD === '09' || h.STATUS_CD === '99'); }
 	function htbPill(h) {
 		var st = HTB_ST[h.STATUS_CD] || ['wait', h.STATUS_CD];
-		return $('<span class="dp-pill">').addClass(st[0]).attr('title', (h.MSG || '') + ' · ' + h.REQ_DT + ' 보냄').text((h.ENV_CD === 'TEST' ? '[테스트] ' : '') + st[1] + (h.ISSUE_ID ? ' · 승인번호 ' + h.ISSUE_ID : '') + (htbFailed(h) && h.MSG ? ' · ' + h.MSG : ''));
+		return $('<span class="dp-pill">').addClass(h.ENV_CD === 'TEST' ? 'off' : st[0]).attr('title', (h.MSG || '') + ' · ' + h.REQ_DT + ' 보냄').text((h.ENV_CD === 'TEST' ? '🧪 테스트 ' : '') + st[1] + (h.ISSUE_ID ? ' · 승인번호 ' + h.ISSUE_ID : '') + (htbFailed(h) && h.MSG ? ' · ' + h.MSG : ''));
 	}
 
 	function htbPreview(p, g) {
@@ -830,11 +832,12 @@
 	}
 
 	// ── 홈택스빌 발급 내역: 작성일자 기간으로 보낸 기록 전체. 상태 칩(발급완료·진행 중·실패)으로 거른다 ──
-	var IL_GROUP = { DONE: '발급완료', WAIT: '진행 중', FAIL: '실패' }, ilShown = { DONE: true, WAIT: true, FAIL: true }, ilRows = [];
+	var IL_GROUP = { DONE: '발급완료', WAIT: '진행 중', FAIL: '실패' }, ilShown = { DONE: true, WAIT: true, FAIL: true }, ilRows = [], ilEnv = null;
 	function ilGroup(h) { return h.STATUS_CD === '08' ? 'DONE' : htbFailed(h) ? 'FAIL' : 'WAIT'; }
 	function openIssueList() {
 		var to = ymNow(), d = new Date(+to.slice(0, 4), +to.slice(5, 7) - 3, 1);
 		var from = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2);
+		ilEnv = null;
 		var dlg = bootbox.dialog({ title: '🧾 홈택스빌 발급 내역', size: 'xl', message:
 			'<div class="d-flex flex-wrap align-items-center mb-2" style="gap:6px">'
 			+ '<label class="mb-0 small">작성일자 <input type="month" id="ilFrom" class="form-control form-control-sm d-inline-block" style="width:auto" value="' + from + '"></label> ~ '
@@ -842,7 +845,7 @@
 			+ '<button type="button" class="btn btn-sm btn-primary" id="ilLoad">조회</button>'
 			+ '<button type="button" class="btn btn-sm btn-outline-secondary" id="ilRefresh" title="5분마다 자동으로 확인해요. 바로 확인하려면 누르세요">↻ 지금 결과 확인</button>'
 			+ '<span class="small text-muted ml-auto" id="ilSum"></span></div>'
-			+ '<div id="ilChips" class="mb-2"></div><div class="table-responsive" style="max-height:60vh"><table class="table table-sm table-hover mb-0 text-nowrap"><thead class="table-light"><tr>'
+			+ '<ul class="nav nav-tabs mb-2" id="ilTabs" role="tablist"></ul><div id="ilChips" class="mb-2"></div><div class="table-responsive" style="max-height:60vh"><table class="table table-sm table-hover mb-0 text-nowrap"><thead class="table-light"><tr>'
 			+ '<th>보낸 때</th><th>작성일자</th><th>거래처</th><th class="text-right">품목</th><th class="text-right">공급가액</th><th class="text-right">세액</th><th class="text-right">합계</th><th>상태 · 승인번호</th><th>보낸 사람</th></tr></thead><tbody id="ilBody"></tbody></table></div>',
 			buttons: { close: { label: '닫기', className: 'btn-outline-secondary' } } });
 		var load2 = function() {
@@ -859,10 +862,19 @@
 		});
 	}
 	function drawIssueList() {
-		var n = {};
-		ilRows.forEach(function(h) { var g = ilGroup(h); n[g] = (n[g] || 0) + 1; });
+		// 운영·테스트 탭: 처음엔 운영 건이 있으면 운영, 없으면 테스트
+		var envN = { PROD: 0, TEST: 0 };
+		ilRows.forEach(function(h) { envN[h.ENV_CD] = (envN[h.ENV_CD] || 0) + 1; });
+		if (!ilEnv) ilEnv = envN.PROD || !envN.TEST ? 'PROD' : 'TEST';
+		var $tabs = $('#ilTabs').empty();
+		[['PROD', '운영'], ['TEST', '🧪 테스트']].forEach(function(t) {
+			$tabs.append($('<li class="nav-item">').append($('<a href="#" class="nav-link" role="tab">').toggleClass('active', ilEnv === t[0]).attr('aria-selected', ilEnv === t[0])
+				.append(t[1] + ' ', $('<span class="badge badge-light">').text(envN[t[0]] || 0)).on('click', function(e) { e.preventDefault(); ilEnv = t[0]; drawIssueList(); })));
+		});
+		var rows = ilRows.filter(function(h) { return h.ENV_CD === ilEnv; }), n = {};
+		rows.forEach(function(h) { var g = ilGroup(h); n[g] = (n[g] || 0) + 1; });
 		boChips('#ilChips', Object.keys(IL_GROUP).map(function(k) { return { k: k, name: IL_GROUP[k], n: n[k] || 0 }; }), ilShown, drawIssueList);
-		var list = ilRows.filter(function(h) { return ilShown[ilGroup(h)]; }), $b = $('#ilBody').empty(), sup = 0, tax = 0;
+		var list = rows.filter(function(h) { return ilShown[ilGroup(h)]; }), $b = $('#ilBody').empty(), sup = 0, tax = 0;
 		if (!list.length) $b.append('<tr><td colspan="9" class="text-center text-muted py-4">보낸 계산서가 없습니다.</td></tr>');
 		list.forEach(function(h) {
 			sup += +h.SUPPLY_AMT; tax += +h.TAX_AMT;

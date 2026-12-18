@@ -213,8 +213,8 @@ public class HometaxBillService {
 		h.put("MSG", s(r.get("msg")));
 		h.put("REQ_EMPLY_ID", loginId);
 		mapper.insertIssueH(h);
-		// 보낸 장은 잠근다(묶음·금액 못 고침). 발급 실패로 돌아오면 refresh 가 푼다
-		trade.issue("SALE", ym, keys, true, new HashSet<>(Arrays.asList(keys)));
+		// 운영으로 보낸 장만 잠근다(묶음·금액 못 고침). 발급 실패로 돌아오면 refresh 가 푼다. 테스트는 미발급 그대로
+		if ("PROD".equals(a.get("ENV"))) trade.issue("SALE", ym, keys, true, new HashSet<>(Arrays.asList(keys)));
 		if (saveEmail && !mail.isEmpty() && p != null) {
 			Map<String, Object> q = new HashMap<>();
 			q.put("PARTNER_SQ", p.get("PARTNER_SQ"));
@@ -351,7 +351,7 @@ public class HometaxBillService {
 			String msg = (s(r.get("msg2")) + " " + s(r.get("msg"))).trim();
 			u.put("MSG", msg.length() > 500 ? msg.substring(0, 500) : msg);
 			mapper.updateIssueH(u);
-			if ("09".equals(st) || "99".equals(st)) {
+			if (("09".equals(st) || "99".equals(st)) && "PROD".equals(s(h.get("ENV_CD")))) {
 				String[] keys = s(h.get("KEYS_TXT")).split(",");
 				trade.issue("SALE", s(h.get("YM")), keys, false, new HashSet<>(Arrays.asList(keys)));
 			}
