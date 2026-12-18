@@ -305,7 +305,10 @@
 			$b.append($('<tr>').toggleClass('text-muted', r.USE_YN !== 'Y')
 				.append($('<td class="chk">').append($('<input type="checkbox" class="pick">').attr({ 'data-sq': sq, 'aria-label': r.PARTNER_NM + ' 선택' }).prop('checked', !!picked[sq])))
 				.append(edCell(r, 'PARTNER_NM', '상호')).append(edCell(r, 'BIZ_NO', '사업자등록번호')).append(edCell(r, 'CEO_NM', '대표자'))
-				.append($('<td class="text-nowrap">').append(typePill(r, 'SALE_YN', '매출', 'rent'), ' ', typePill(r, 'BUY_YN', '매입', 'warn')))
+				.append($('<td class="text-nowrap">').append(typePill(r, 'SALE_YN', '매출', 'rent'), ' ', typePill(r, 'BUY_YN', '매입', 'warn'), function() {
+					var miss = taxMiss(r);
+					return miss.length ? [' ', $('<button type="button" class="dp-pill warn border-0">').text('⚠ 계산서 정보 부족').attr({ title: '비어 있음: ' + miss.join(', '), 'aria-label': r.PARTNER_NM + ' 세금계산서 정보 부족(' + miss.join(', ') + '), 수정 열기' }).on('click', function() { openForm(r); })] : [];
+				}()))
 				.append(edCell(r, 'MGR_NM', '담당자')).append(edCell(r, tel, tel === 'MGR_TEL' ? '전화' : '휴대폰')).append(edCell(r, 'MGR_EMAIL', '이메일'))
 				.append($('<td class="dp-num">').append(Number(r.USE_CNT) ? $('<button type="button" class="pt-num">').text(r.USE_CNT).attr('aria-label', r.PARTNER_NM + ' 투입 기록 ' + r.USE_CNT + '건 보기').on('click', function() { openDeploys(r); }) : '0'))
 				.append($('<td>').append($('<div class="custom-control custom-switch">')
@@ -342,6 +345,16 @@
 				saveRow(r, ch);
 			});
 		});
+	}
+
+	// 세금계산서(홈택스빌) 발급에 필요한데 빈 칸. 매출처로 쓰는 거래처만 본다
+	function taxMiss(r) {
+		if (r.SALE_YN !== 'Y' || r.USE_YN === 'D') return [];
+		var miss = [];
+		if (String(r.BIZ_NO || '').replace(/\D/g, '').length !== 10) miss.push('사업자번호');
+		[['CEO_NM', '대표자'], ['ADDR', '주소'], ['BIZ_TYPE', '업태'], ['BIZ_ITEM', '종목']].forEach(function(f) { if (!$.trim(r[f[0]] || '')) miss.push(f[1]); });
+		if (!$.trim(r.TAX_EMAIL || r.MGR_EMAIL || '')) miss.push('세금계산서 메일');
+		return miss;
 	}
 
 	function typePill(r, key, text, cls) {
@@ -440,6 +453,10 @@
 			if (res.error) { bootbox.alert(res.error); return; }
 			$('#formModal').modal('hide');
 			load();
+			var v = { SALE_YN: $('#f_SALE_YN').prop('checked') ? 'Y' : 'N' };
+			$('#partnerForm').serializeArray().forEach(function(x) { if (x.name !== 'SALE_YN') v[x.name] = x.value; });
+			var miss = taxMiss(v);
+			if (miss.length) bootbox.alert('저장했어요. 세금계산서 발급에 필요한 정보가 비어 있어요: ' + miss.join(', ') + '\n목록의 「⚠ 계산서 정보 부족」을 눌러 채울 수 있어요.');
 		});
 	}
 

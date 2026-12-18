@@ -315,6 +315,16 @@ public class HometaxBillService {
 		return mapper.selectIssueH(ym);
 	}
 
+	/** 발급 내역 화면: 작성일자 기간(yyyy-MM-dd) */
+	public List<Map<String, Object>> issueList(String from, String to) {
+		LocalDate f = PayCalc.date(from), t = PayCalc.date(to);
+		if (f == null || t == null || f.isAfter(t)) throw new IllegalArgumentException("조회 기간을 확인해 주세요.");
+		Map<String, Object> q = new HashMap<>();
+		q.put("FROM", f.toString());
+		q.put("TO", t.toString());
+		return mapper.selectIssueList(q);
+	}
+
 	@Scheduled(cron = "0 */5 * * * *")
 	public void poll() {
 		try {

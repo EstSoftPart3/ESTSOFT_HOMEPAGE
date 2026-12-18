@@ -58,6 +58,7 @@
 						<button type="button" class="btn btn-sm btn-outline-secondary" id="btnExcel" style="display:none;"><i class="fas fa-file-excel"></i> 엑셀 다운로드</button>
 						<button type="button" class="btn btn-sm btn-outline-secondary" id="btnXlDrive" title="그 달 계산서 엑셀을 구글 드라이브에 올리기 · 설정">☁ 드라이브</button>
 						<button type="button" class="btn btn-sm btn-success only-inv" id="btnHometax" style="display:none;" onclick="hometax();"><i class="fas fa-file-excel"></i> 홈택스 일괄발급 엑셀</button>
+						<button type="button" class="btn btn-sm btn-outline-secondary only-inv" id="btnIssueList" style="display:none;" onclick="openIssueList();" aria-label="홈택스빌 발급 내역 조회">🧾 발급 내역</button>
 						<button type="button" class="btn btn-sm btn-outline-secondary only-inv" id="btnInvConf" style="display:none;" onclick="openInvConf();" aria-label="발급 설정(공급자 정보·양식)"><i class="fas fa-cog"></i> 발급 설정</button>
 						<button type="button" class="btn btn-sm btn-primary" id="btnAdd" onclick="openForm(null);"><i class="fas fa-plus"></i> <span id="btnAddText">일반 건 등록</span></button>
 					</span>
@@ -826,6 +827,51 @@
 					return false;
 				} } } });
 		});
+	}
+
+	// ── 홈택스빌 발급 내역: 작성일자 기간으로 보낸 기록 전체. 상태 칩(발급완료·진행 중·실패)으로 거른다 ──
+	var IL_GROUP = { DONE: '발급완료', WAIT: '진행 중', FAIL: '실패' }, ilShown = { DONE: true, WAIT: true, FAIL: true }, ilRows = [];
+	function ilGroup(h) { return h.STATUS_CD === '08' ? 'DONE' : htbFailed(h) ? 'FAIL' : 'WAIT'; }
+	function openIssueList() {
+		var to = ymNow(), d = new Date(+to.slice(0, 4), +to.slice(5, 7) - 3, 1);
+		var from = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2);
+		var dlg = bootbox.dialog({ title: '🧾 홈택스빌 발급 내역', size: 'xl', message:
+			'<div class="d-flex flex-wrap align-items-center mb-2" style="gap:6px">'
+			+ '<label class="mb-0 small">작성일자 <input type="month" id="ilFrom" class="form-control form-control-sm d-inline-block" style="width:auto" value="' + from + '"></label> ~ '
+			+ '<input type="month" id="ilTo" class="form-control form-control-sm" style="width:auto" aria-label="조회 끝 달" value="' + to + '">'
+			+ '<button type="button" class="btn btn-sm btn-primary" id="ilLoad">조회</button>'
+			+ '<button type="button" class="btn btn-sm btn-outline-secondary" id="ilRefresh" title="5분마다 자동으로 확인해요. 바로 확인하려면 누르세요">↻ 지금 결과 확인</button>'
+			+ '<span class="small text-muted ml-auto" id="ilSum"></span></div>'
+			+ '<div id="ilChips" class="mb-2"></div><div class="table-responsive" style="max-height:60vh"><table class="table table-sm table-hover mb-0 text-nowrap"><thead class="table-light"><tr>'
+			+ '<th>보낸 때</th><th>작성일자</th><th>거래처</th><th class="text-right">품목</th><th class="text-right">공급가액</th><th class="text-right">세액</th><th class="text-right">합계</th><th>상태 · 승인번호</th><th>보낸 사람</th></tr></thead><tbody id="ilBody"></tbody></table></div>',
+			buttons: { close: { label: '닫기', className: 'btn-outline-secondary' } } });
+		var load2 = function() {
+			var f = $('#ilFrom').val(), t = $('#ilTo').val();
+			if (!f || !t) return;
+			var last = new Date(+t.slice(0, 4), +t.slice(5, 7), 0).getDate();
+			hrPost('/admin/trade/sale/htbIssueListData.do', { FROM: f + '-01', TO: t + '-' + last }, function(res) { ilRows = res.result; drawIssueList(); });
+		};
+		dlg.on('shown.bs.modal', load2);
+		dlg.on('click', '#ilLoad', load2);
+		dlg.on('click', '#ilRefresh', function() {
+			var $b = $(this).prop('disabled', true);
+			hrPost('/admin/trade/sale/htbRefreshData.do', {}, function() { $b.prop('disabled', false); toast('홈택스빌 결과를 확인했습니다'); load2(); load(); }, function() { $b.prop('disabled', false); });
+		});
+	}
+	function drawIssueList() {
+		var n = {};
+		ilRows.forEach(function(h) { var g = ilGroup(h); n[g] = (n[g] || 0) + 1; });
+		boChips('#ilChips', Object.keys(IL_GROUP).map(function(k) { return { k: k, name: IL_GROUP[k], n: n[k] || 0 }; }), ilShown, drawIssueList);
+		var list = ilRows.filter(function(h) { return ilShown[ilGroup(h)]; }), $b = $('#ilBody').empty(), sup = 0, tax = 0;
+		if (!list.length) $b.append('<tr><td colspan="9" class="text-center text-muted py-4">보낸 계산서가 없습니다.</td></tr>');
+		list.forEach(function(h) {
+			sup += +h.SUPPLY_AMT; tax += +h.TAX_AMT;
+			$b.append($('<tr>').append($('<td>').text(h.REQ_DT), $('<td>').text(h.WRITE_DT),
+				$('<td>').text((h.PARTNER_NM || '(삭제된 거래처)') + ' · 계산서 ' + h.INV_NO).attr('title', h.YM + ' 계산서'),
+				$('<td class="text-right">').text(h.ITEM_CNT + '줄'), $('<td class="text-right">').text(dpWon(h.SUPPLY_AMT)), $('<td class="text-right">').text(dpWon(h.TAX_AMT)),
+				$('<td class="text-right font-weight-bold">').text(dpWon(+h.SUPPLY_AMT + +h.TAX_AMT)), $('<td>').append(htbPill(h)), $('<td>').text(h.REQ_NM || '')));
+		});
+		$('#ilSum').text(list.length + '건 · 공급가액 ' + dpWon(sup) + ' · 세액 ' + dpWon(tax) + ' · 합계 ' + dpWon(sup + tax));
 	}
 
 	var SUP_KEYS = ['BIZ_NO', 'NM', 'CEO', 'ADDR', 'TYPE', 'ITEM', 'EMAIL'];

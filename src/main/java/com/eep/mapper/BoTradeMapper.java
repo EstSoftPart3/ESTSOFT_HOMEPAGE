@@ -48,6 +48,8 @@ public interface BoTradeMapper {
 	public int updateIssueH(Map<String, Object> param);
 	public List<Map<String, Object>> selectPendingIssueH();
 	public List<Map<String, Object>> selectIssueH(String ym);
+
+	public List<Map<String, Object>> selectIssueList(Map<String, Object> q);
 	public int updatePartnerTaxEmail(Map<String, Object> param);
 	public List<Map<String, Object>> selectPrevLines(Map<String, Object> param);
 	public List<Map<String, Object>> selectPrevDeployAmt(Map<String, Object> param);

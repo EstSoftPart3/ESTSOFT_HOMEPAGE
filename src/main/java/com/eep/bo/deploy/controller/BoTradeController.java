@@ -64,6 +64,11 @@ public class BoTradeController {
 		return run(() -> htb.issue(ym, keys, writeDt, purpose, email, "Y".equals(saveEmail), loginId(session), visible("SALE", ym, session)));
 	}
 
+	@RequestMapping(value = "/admin/trade/sale/htbIssueListData.do", method = RequestMethod.POST)
+	public ModelAndView htbIssueListData(@RequestParam("FROM") String from, @RequestParam("TO") String to) {
+		return run(() -> htb.issueList(from, to));
+	}
+
 	/** 결과를 지금 바로 조회(5분 배치를 기다리지 않고) */
 	@RequestMapping(value = "/admin/trade/sale/htbRefreshData.do", method = RequestMethod.POST)
 	public ModelAndView htbRefreshData() {
