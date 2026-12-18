@@ -42,6 +42,13 @@ public interface BoTradeMapper {
 	public int upsertSupplier(Map<String, Object> param);
 	public List<Map<String, Object>> selectPartnerTax();
 	public String selectTabOrder();
+	public List<Map<String, Object>> selectHtbConf();
+	public int upsertHtbConf(Map<String, Object> param);
+	public int insertIssueH(Map<String, Object> param);
+	public int updateIssueH(Map<String, Object> param);
+	public List<Map<String, Object>> selectPendingIssueH();
+	public List<Map<String, Object>> selectIssueH(String ym);
+	public int updatePartnerTaxEmail(Map<String, Object> param);
 	public List<Map<String, Object>> selectPrevLines(Map<String, Object> param);
 	public List<Map<String, Object>> selectPrevDeployAmt(Map<String, Object> param);
 	public List<Map<String, Object>> selectPrevTradeAmt(Map<String, Object> param);

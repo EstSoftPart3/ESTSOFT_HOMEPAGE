@@ -164,6 +164,20 @@
 					</div>
 					<div class="text-right"><button type="submit" class="btn btn-sm btn-primary">공급자 정보 저장</button></div>
 					<hr>
+					<h6 class="font-weight-bold">홈택스빌 연동 <small class="text-muted">미리보기 후 국세청 발급(건당 30원)</small></h6>
+					<div class="form-row">
+						<div class="form-group col-6"><label for="HTB_ID">회사 ID</label><input id="HTB_ID" class="form-control form-control-sm" maxlength="50" autocomplete="off"></div>
+						<div class="form-group col-6"><label for="HTB_ENV">환경</label><select id="HTB_ENV" class="form-control form-control-sm"><option value="TEST">테스트(국세청 전송 없음)</option><option value="PROD">운영(실제 국세청 발급)</option></select></div>
+						<div class="form-group col-6"><label for="HTB_PASS">비밀번호</label><input type="password" id="HTB_PASS" class="form-control form-control-sm" autocomplete="new-password" placeholder=""></div>
+						<div class="form-group col-6"><label for="HTB_KEY">인증키</label><input type="password" id="HTB_KEY" class="form-control form-control-sm" autocomplete="new-password" placeholder=""></div>
+					</div>
+					<div class="d-flex flex-wrap align-items-center" style="gap:6px;">
+						<button type="button" class="btn btn-sm btn-primary" onclick="saveHtb();">연동 정보 저장</button>
+						<button type="button" class="btn btn-sm btn-outline-secondary" onclick="testHtb();">연결 확인</button>
+						<span class="small text-muted" id="htbMsg"></span>
+					</div>
+					<p class="small text-muted mt-1 mb-0">비밀번호·인증키는 암호화해 저장하고 다시 보여 주지 않습니다. 바꿀 때만 새로 넣으세요.</p>
+					<hr>
 					<h6 class="font-weight-bold">홈택스 양식</h6>
 					<div class="small mb-1"><b id="formNm"></b> <span class="text-muted" id="formDt"></span></div>
 					<div class="small text-muted mb-2" id="formSummary"></div>
@@ -282,6 +296,8 @@
 		hrPost(BASE + 'listData.do', { YM: ymNow() }, function(res) {
 			lines = res.result.lines;
 			dropped = res.result.dropped || [];
+			htbByKey = {};
+			(res.result.issues || []).forEach(function(h) { h.KEYS_TXT.split(',').forEach(function(k) { htbByKey[k] = h; }); }); // 보낸 순서대로라 뒤의 것이 최신
 			tabOrder = (res.result.tabOrder || '').split('|').filter(Boolean);
 			partners = res.result.partners;
 			$('#typeList').empty().append(res.result.types.map(function(t) { return $('<option>').val(t); }));
@@ -671,7 +687,13 @@
 		$h.append($('<button type="button" class="btn btn-sm btn-outline-secondary py-0">복사</button>').attr('aria-label', '계산서 ' + (i + 1) + ' 품목 복사').click(function() {
 			copyText(g.map(function(l) { return l.ITEM_NM + '\t' + period(l) + '\t' + l.AMT; }).join('\n'), '품목·기간·공급가액을 복사했습니다');
 		}));
-		$h.append($('<button type="button" class="btn btn-sm py-0">').addClass(lock ? 'btn-outline-secondary' : 'btn-primary').text(lock ? '발급 취소' : '발급 완료').click(function() { setIssue(p, g, !lock); }));
+		// 홈택스빌: 보낸 장은 상태 꼬리표, 결과 대기·발급완료면 손 발급 취소를 숨긴다(국세청과 어긋나지 않게)
+		var hb = SALE ? htbOf(g) : null, sent = hb && !htbFailed(hb);
+		if (hb) $h.append(htbPill(hb));
+		if (SALE && !lock) $h.append($('<button type="button" class="btn btn-sm btn-success py-0">👁 미리보기·발급</button>').attr('aria-label', pnm[p] + ' 계산서 ' + (i + 1) + ' 미리보기 후 홈택스빌 발급').click(function() {
+			if (g.some(function(l) { return !has(l); })) savePartner(p, null, function() { draw(); htbPreview(p, g); }); else htbPreview(p, g);
+		}));
+		if (!sent) $h.append($('<button type="button" class="btn btn-sm py-0">').addClass(lock ? 'btn-outline-secondary' : 'btn-primary').text(lock ? '발급 취소' : '발급 완료').click(function() { setIssue(p, g, !lock); }));
 		var $t = $('<tbody>');
 		g.forEach(function(l, j) {
 			var $r = $('<tr>').attr('data-key', l.KEY).toggleClass('tr-part', marked(l)), $mv = $('<td class="tr-move">');
@@ -739,6 +761,67 @@
 		}).catch(function() { bootbox.alert('엑셀을 만들지 못했습니다. 화면을 새로 고친 뒤 다시 해 주세요.'); });
 	}
 
+	// ── 홈택스빌: 설정·연결 확인 ──
+	function saveHtb() {
+		var go = function() {
+			hrPost('/admin/trade/sale/htbSaveData.do', { ID: $('#HTB_ID').val(), PASS: $('#HTB_PASS').val(), KEY: $('#HTB_KEY').val(), ENV: $('#HTB_ENV').val() }, function() {
+				$('#HTB_PASS, #HTB_KEY').val('');
+				toast('홈택스빌 연동 정보를 저장했습니다');
+				$('#invConfModal').modal('hide');
+				openInvConf();
+			});
+		};
+		if ($('#HTB_ENV').val() === 'PROD') bootbox.confirm('운영으로 바꾸면 이제부터 실제 국세청에 발급됩니다(건당 30원). 바꿀까요?', function(ok) { if (ok) go(); });
+		else go();
+	}
+	function testHtb() {
+		$('#htbMsg').text('확인 중…');
+		hrPost('/admin/trade/sale/htbTestData.do', {}, function(res) { $('#htbMsg').text(res.result); }, function() { $('#htbMsg').text(''); });
+	}
+
+	// ── 홈택스빌: 장마다 미리보기 → 발급. 결과는 5분마다 서버가 조회하고, 화면은 불러올 때 꼬리표로 ──
+	var HTB_ST = { SENT: ['wait', '보냄'], '01': ['wait', '수기작성'], '10': ['wait', '전송대기'], '03': ['wait', '국세청 전송 중'], '04': ['wait', '결과 대기'], '05': ['wait', '재전송 예정'], '06': ['wait', '재전송 예정'],
+		'08': ['ok', '발급완료'], '09': ['warn', '발급실패'], '99': ['warn', '인증서 오류'] };
+	var htbByKey = {};
+	function htbOf(g) { return htbByKey[g[0].KEY]; }
+	function htbFailed(h) { return h && (h.STATUS_CD === '09' || h.STATUS_CD === '99'); }
+	function htbPill(h) {
+		var st = HTB_ST[h.STATUS_CD] || ['wait', h.STATUS_CD];
+		return $('<span class="dp-pill">').addClass(st[0]).attr('title', (h.MSG || '') + ' · ' + h.REQ_DT + ' 보냄').text((h.ENV_CD === 'TEST' ? '[테스트] ' : '') + st[1] + (h.ISSUE_ID ? ' · 승인번호 ' + h.ISSUE_ID : '') + (htbFailed(h) && h.MSG ? ' · ' + h.MSG : ''));
+	}
+
+	function htbPreview(p, g) {
+		var keys = g.map(function(l) { return l.KEY; });
+		hrPost('/admin/trade/sale/htbPreviewData.do', $.param({ YM: ymNow(), KEY: keys }, true), function(res) {
+			var r = res.result, S = r.SUPPLIER, P = r.PARTNER || {}, prod = r.ENV === 'PROD';
+			var esc = function(v) { return $('<div>').text(v == null ? '' : String(v)).html(); };
+			var block = r.CHECKS.some(function(c) { return c.BLOCK && !c.OK; });
+			var mailEmpty = !P.TAX_EMAIL;
+			var h = '<div class="small">'
+				+ '<table class="table table-sm table-bordered mb-2"><tr><th class="table-light" style="width:70px">공급자</th><td>' + esc(S.NM) + ' · ' + esc(S.CEO) + '<br>' + esc(S.BIZ_NO) + ' · ' + esc(S.TYPE) + '/' + esc(S.ITEM) + '<br>' + esc(S.ADDR) + ' · ' + esc(S.EMAIL) + '</td>'
+				+ '<th class="table-light" style="width:70px">공급받는자</th><td>' + esc(P.PARTNER_NM || r.PARTNER_NM) + ' · ' + esc(P.CEO_NM) + '<br>' + esc(P.BIZ_NO) + ' · ' + esc(P.BIZ_TYPE) + '/' + esc(P.BIZ_ITEM) + '<br>' + esc(P.ADDR)
+				+ '<br><input id="htbMail" class="form-control form-control-sm mt-1" maxlength="100" placeholder="세금계산서 이메일" value="' + esc(P.TAX_EMAIL) + '"' + (mailEmpty ? ' style="border-color:#c62828"' : '') + '>'
+				+ '<label class="mb-0"><input type="checkbox" id="htbSaveMail" checked> 거래처에도 저장</label></td></tr></table>'
+				+ '<table class="table table-sm table-bordered mb-2"><tr class="table-light"><th>품목</th><th>기간</th><th class="text-right">공급가액</th><th class="text-right">세액</th></tr>'
+				+ r.ITEMS.map(function(it) { return '<tr><td>' + esc(it.ITEM_NM) + '</td><td>' + esc(it.PERIOD) + '</td><td class="text-right">' + dpWon(it.AMT) + '</td><td class="text-right">' + dpWon(it.TAX) + '</td></tr>'; }).join('')
+				+ '<tr class="font-weight-bold"><td colspan="2">합계 ' + dpWon(r.SUPPLY + r.TAX) + '</td><td class="text-right">' + dpWon(r.SUPPLY) + '</td><td class="text-right">' + dpWon(r.TAX) + '</td></tr></table>'
+				+ '<div class="d-flex flex-wrap align-items-center mb-2" style="gap:8px"><label class="mb-0">작성일자 <input type="date" id="htbWd" class="form-control form-control-sm d-inline-block" style="width:auto" value="' + r.WRITE_DT + '"></label>'
+				+ '<label class="mb-0">영수/청구 <select id="htbPurpose" class="form-control form-control-sm d-inline-block" style="width:auto"><option value="02">청구</option><option value="01">영수</option></select></label></div>'
+				+ '<ul class="mb-0 pl-3">' + r.CHECKS.map(function(c) { return '<li class="' + (c.OK ? 'text-success' : c.BLOCK ? 'text-danger font-weight-bold' : 'text-warning') + '">' + (c.OK ? '✅ ' : c.BLOCK ? '❌ ' : '⚠ ') + esc(c.TEXT) + '</li>'; }).join('') + '</ul></div>';
+			var d = bootbox.dialog({ title: esc(pnm[p]) + ' · 계산서 ' + r.INV_NO + ' 미리보기' + (prod ? '' : ' <span class="badge badge-secondary">테스트</span>'), message: h, size: 'large', buttons: {
+				cancel: { label: '취소', className: 'btn-outline-secondary' },
+				ok: { label: prod ? '실제 국세청 발급' : '테스트 발급', className: prod ? 'btn-danger' : 'btn-success', callback: function() {
+					if (block) { bootbox.alert('❌ 항목을 먼저 해결해 주세요.'); return false; }
+					var data = { YM: ymNow(), KEY: keys, WRITE_DT: $('#htbWd').val(), PURPOSE: $('#htbPurpose').val(), EMAIL: $('#htbMail').val(), SAVE_EMAIL: $('#htbSaveMail').prop('checked') ? 'Y' : 'N' };
+					bootbox.confirm((prod ? '국세청에 실제로 발급합니다. 발급한 계산서는 지울 수 없습니다(고치려면 수정발행). ' : '테스트로 보냅니다. ') + '보낼까요?', function(ok) {
+						if (!ok) return;
+						hrPost('/admin/trade/sale/htbIssueData.do', $.param(data, true), function() { d.modal('hide'); toast('보냈습니다. 결과는 몇 분 안에 꼬리표로 보입니다'); load(); });
+					});
+					return false;
+				} } } });
+		});
+	}
+
 	var SUP_KEYS = ['BIZ_NO', 'NM', 'CEO', 'ADDR', 'TYPE', 'ITEM', 'EMAIL'];
 	function openInvConf() {
 		hrPost('/admin/trade/sale/invoiceConfData.do', {}, function(res) {
@@ -749,6 +832,14 @@
 			$('#formSummary').text(r.formSummary);
 			$('#btnFormReset').toggle(!!r.formCustom);
 			$('#invConfModal').modal('show');
+			hrPost('/admin/trade/sale/htbConfData.do', {}, function(h) {
+				var c = h.result;
+				$('#HTB_ID').val(c.ID); $('#HTB_ENV').val(c.ENV); $('#HTB_PASS, #HTB_KEY').val('');
+				$('#HTB_PASS').attr('placeholder', c.HAS_PASS ? '저장됨(바꿀 때만 입력)' : '홈택스빌 비밀번호');
+				$('#HTB_KEY').attr('placeholder', c.HAS_KEY ? '저장됨(바꿀 때만 입력)' : '홈택스빌 인증키');
+				$('#HTB_ENV option[value=PROD]').prop('disabled', !c.PROD_READY).text(c.PROD_READY ? '운영(실제 국세청 발급)' : '운영(주소 받기 전이라 선택 불가)');
+				$('#htbMsg').text('');
+			});
 		});
 	}
 

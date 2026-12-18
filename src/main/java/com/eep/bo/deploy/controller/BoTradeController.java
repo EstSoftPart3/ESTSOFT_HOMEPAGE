@@ -34,6 +34,41 @@ public class BoTradeController {
 	private SecretFilter secret;
 	@Autowired
 	private com.eep.bo.deploy.service.BoDeployService deployService;
+	@Autowired
+	private com.eep.bo.deploy.service.HometaxBillService htb;
+
+	// ── 홈택스빌 미리보기·발급(매출만, 세금계산서 권한 /admin/trade/sale/**) ──
+	@RequestMapping(value = "/admin/trade/sale/htbConfData.do", method = RequestMethod.POST)
+	public ModelAndView htbConfData() {
+		return run(htb::confView);
+	}
+
+	@RequestMapping(value = "/admin/trade/sale/htbSaveData.do", method = RequestMethod.POST)
+	public ModelAndView htbSaveData(@RequestParam("ID") String id, @RequestParam(value = "PASS", defaultValue = "") String pass, @RequestParam(value = "KEY", defaultValue = "") String key, @RequestParam("ENV") String env) {
+		return run(() -> { htb.saveConf(id, pass, key, env); return "OK"; });
+	}
+
+	@RequestMapping(value = "/admin/trade/sale/htbTestData.do", method = RequestMethod.POST)
+	public ModelAndView htbTestData() {
+		return run(htb::test);
+	}
+
+	@RequestMapping(value = "/admin/trade/sale/htbPreviewData.do", method = RequestMethod.POST)
+	public ModelAndView htbPreviewData(@RequestParam("YM") String ym, @RequestParam("KEY") String[] keys, HttpSession session) {
+		return run(() -> htb.preview(ym, keys, visible("SALE", ym, session)));
+	}
+
+	@RequestMapping(value = "/admin/trade/sale/htbIssueData.do", method = RequestMethod.POST)
+	public ModelAndView htbIssueData(@RequestParam("YM") String ym, @RequestParam("KEY") String[] keys, @RequestParam("WRITE_DT") String writeDt, @RequestParam("PURPOSE") String purpose,
+			@RequestParam(value = "EMAIL", defaultValue = "") String email, @RequestParam(value = "SAVE_EMAIL", defaultValue = "N") String saveEmail, HttpSession session) {
+		return run(() -> htb.issue(ym, keys, writeDt, purpose, email, "Y".equals(saveEmail), loginId(session), visible("SALE", ym, session)));
+	}
+
+	/** 결과를 지금 바로 조회(5분 배치를 기다리지 않고) */
+	@RequestMapping(value = "/admin/trade/sale/htbRefreshData.do", method = RequestMethod.POST)
+	public ModelAndView htbRefreshData() {
+		return run(() -> { htb.refresh(); return "OK"; });
+	}
 
 	@RequestMapping("/admin/trade/openSaleList.do")
 	public ModelAndView openSaleList() {
@@ -74,6 +109,7 @@ public class BoTradeController {
 			out.put("dropped", v.filter(service.dropped(k, ym, all)));
 			out.put("lines", v.filter(all));
 			out.put("tabOrder", service.tabOrder());
+			if ("SALE".equals(k)) out.put("issues", htb.issues(ym)); // 홈택스빌 발급 기록(장 꼬리표)
 			return out;
 		});
 	}

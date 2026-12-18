@@ -88,6 +88,53 @@
 			, UPDT_DT       datetime NULL
 			, PRIMARY KEY (FORM_CD)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='세금계산서 엑셀 양식(올린 것)';
+
+		<!-- 2026-12-18 홈택스빌 발급 기록(장 하나 = 한 줄, 문서번호는 홈택스빌 중복 방지 번호). 되돌리기: DROP TABLE TB_EEP_TRADE_ISSUE_H; DELETE FROM TB_EEP_CAL_CONF_M WHERE CONF_KEY LIKE 'INVOICE.HTB.%'; -->
+		CREATE TABLE IF NOT EXISTS TB_EEP_TRADE_ISSUE_H (
+			  MUNSEO_ID     varchar(40) NOT NULL COMMENT '홈택스빌 homemunseo_id'
+			, YM            char(7) NOT NULL
+			, PARTNER_SQ    int NOT NULL
+			, INV_NO        int NOT NULL
+			, KEYS_TXT      varchar(2000) NOT NULL COMMENT '장에 든 건 키(D:투입, M:일반) 쉼표'
+			, ENV_CD        varchar(4) NOT NULL COMMENT 'TEST 테스트, PROD 운영'
+			, WRITE_DT      char(10) NOT NULL
+			, SUPPLY_AMT    bigint NOT NULL
+			, TAX_AMT       bigint NOT NULL
+			, STATUS_CD     varchar(4) NOT NULL COMMENT 'SENT 보냄, 그 뒤 홈택스빌 declarestatus(10·03·04·05·06·08·09·99)'
+			, ISSUE_ID      varchar(100) NULL COMMENT '국세청 승인번호'
+			, MSG           varchar(500) NULL
+			, REQ_EMPLY_ID  varchar(50) NULL
+			, REQ_DT        datetime NULL
+			, CHK_DT        datetime NULL
+			, PRIMARY KEY (MUNSEO_ID)
+			, KEY IX_TRADE_ISSUE_YM (YM)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='세금계산서 홈택스빌 발급 기록';
+	</update>
+
+	<select id="selectHtbConf" resultType="hashMap">
+		SELECT SUBSTRING(CONF_KEY, 13) AS K, CONF_VAL AS V FROM TB_EEP_CAL_CONF_M WHERE CONF_KEY LIKE 'INVOICE.HTB.%'
+	</select>
+	<insert id="upsertHtbConf" parameterType="hashMap">
+		INSERT INTO TB_EEP_CAL_CONF_M (CONF_KEY, CONF_VAL, UPDT_DT) VALUES (CONCAT('INVOICE.HTB.', #{K}), #{V}, NOW())
+		ON DUPLICATE KEY UPDATE CONF_VAL = VALUES(CONF_VAL), UPDT_DT = NOW()
+	</insert>
+	<insert id="insertIssueH" parameterType="hashMap">
+		INSERT INTO TB_EEP_TRADE_ISSUE_H (MUNSEO_ID, YM, PARTNER_SQ, INV_NO, KEYS_TXT, ENV_CD, WRITE_DT, SUPPLY_AMT, TAX_AMT, STATUS_CD, MSG, REQ_EMPLY_ID, REQ_DT)
+		VALUES (#{MUNSEO_ID}, #{YM}, #{PARTNER_SQ}, #{INV_NO}, #{KEYS_TXT}, #{ENV_CD}, #{WRITE_DT}, #{SUPPLY_AMT}, #{TAX_AMT}, 'SENT', #{MSG}, #{REQ_EMPLY_ID}, NOW())
+	</insert>
+	<update id="updateIssueH" parameterType="hashMap">
+		UPDATE TB_EEP_TRADE_ISSUE_H SET STATUS_CD = #{STATUS_CD}, ISSUE_ID = #{ISSUE_ID,jdbcType=VARCHAR}, MSG = #{MSG,jdbcType=VARCHAR}, CHK_DT = NOW() WHERE MUNSEO_ID = #{MUNSEO_ID}
+	</update>
+	<!-- 결과를 아직 모르는 것(보냄·전송대기·전송 중·재전송 예정) -->
+	<select id="selectPendingIssueH" resultType="hashMap">
+		SELECT MUNSEO_ID, YM, ENV_CD, KEYS_TXT, WRITE_DT FROM TB_EEP_TRADE_ISSUE_H WHERE STATUS_CD IN ('SENT', '10', '03', '04', '05', '06') AND REQ_DT &gt; NOW() - INTERVAL 7 DAY
+	</select>
+	<select id="selectIssueH" parameterType="string" resultType="hashMap">
+		SELECT MUNSEO_ID, PARTNER_SQ, INV_NO, KEYS_TXT, ENV_CD, WRITE_DT, SUPPLY_AMT, TAX_AMT, STATUS_CD, ISSUE_ID, MSG, DATE_FORMAT(REQ_DT, '%m/%d %H:%i') AS REQ_DT
+		FROM TB_EEP_TRADE_ISSUE_H WHERE YM = #{ym} ORDER BY REQ_DT
+	</select>
+	<update id="updatePartnerTaxEmail" parameterType="hashMap">
+		UPDATE TB_EEP_PARTNER_M SET TAX_EMAIL = #{TAX_EMAIL} WHERE PARTNER_SQ = #{PARTNER_SQ}
 	</update>
 
 	<select id="selectForm" resultType="hashMap">
