@@ -137,4 +137,29 @@
 		}
 		return dialog.apply(this, arguments);
 	};
+
+	// 알림 창(bootbox.alert) 공통 모양(12/18): 아이콘 + 굵은 한 줄 요점 + 회색 상자 안 사유, 문장마다 줄바꿈.
+	// 「A: B」면 A 가 요점·B 가 사유, 아니면 첫 문장이 요점. 오류 낱말이 있으면 빨간 ❌, 아니면 파란 ℹ. HTML 을 넘기는 알림은 그대로 둔다
+	var BAD = /오류|실패|않았|않습니다|없습니다|없어요|못했|못합|할 수 없|error|ERR|먼저|확인해|다시 /i;
+	function esc(s) { return $('<div>').text(s).html(); }
+	function pretty(msg) {
+		var t = $.trim(msg), head = t, body = '', i = t.indexOf(': '), j = t.search(/[.?!。](\s|$)/);
+		if (i > 0 && i <= 60) { head = t.slice(0, i); body = t.slice(i + 2); }
+		else if (j > 0 && j < t.length - 1) { head = t.slice(0, j + 1); body = $.trim(t.slice(j + 1)); }
+		body = body.replace(/([.?!])\s+(?=\S)/g, '$1\n');
+		var bad = BAD.test(t);
+		return '<div class="bo-alert ' + (bad ? 'bad' : 'info') + '"><div class="bo-alert-ic" aria-hidden="true">' + (bad ? '!' : 'i') + '</div><div class="bo-alert-tx">'
+			+ '<div class="bo-alert-hd">' + esc(head) + '</div>' + (body ? '<div class="bo-alert-bd">' + esc(body) + '</div>' : '') + '</div></div>';
+	}
+	$('<style>').text('.bo-alert-modal .modal-content{border:0;border-radius:12px;box-shadow:0 12px 36px rgba(0,0,0,.18)}.bo-alert-modal .modal-body{padding:22px 22px 8px}.bo-alert-modal .modal-footer{border-top:0;padding:8px 22px 18px}'
+		+ '.bo-alert{display:flex;gap:14px;align-items:flex-start}.bo-alert-ic{flex:0 0 34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;color:#fff;font-family:Georgia,serif}'
+		+ '.bo-alert.bad .bo-alert-ic{background:#d93025}.bo-alert.info .bo-alert-ic{background:#1a73e8}.bo-alert-tx{flex:1;min-width:0}'
+		+ '.bo-alert-hd{font-size:15px;font-weight:700;line-height:1.45;color:#202124;word-break:keep-all;overflow-wrap:anywhere;padding-top:5px}'
+		+ '.bo-alert-bd{margin-top:10px;padding:10px 12px;border-radius:8px;background:#f5f6f8;color:#3c4043;font-size:13px;line-height:1.6;white-space:pre-line;word-break:keep-all;overflow-wrap:anywhere}'
+		+ '.bo-alert.bad .bo-alert-bd{background:#fdf1f0;color:#8a1c14}').appendTo('head');
+	var alert0 = bootbox.alert;
+	bootbox.alert = function (a, cb) {
+		if (typeof a !== 'string' || /<[a-z][^>]*>/i.test(a)) return alert0.apply(this, arguments);
+		return alert0.call(this, { message: pretty(a), callback: cb, className: 'bo-alert-modal', centerVertical: true, buttons: { ok: { label: '확인', className: 'btn-primary px-4' } } });
+	};
 })();
