@@ -106,7 +106,10 @@ public class HometaxBillService {
 	public String test() throws Exception {
 		Map<String, String> a = auth();
 		JSONObject r = call(a.get("ENV"), "getpkey", req(a, "EST-PING"));
-		return (a.get("ENV").equals("PROD") ? "운영" : "테스트") + " · 응답 " + s(r.get("code")) + " " + s(r.get("msg"));
+		String env = a.get("ENV").equals("PROD") ? "운영" : "테스트";
+		// RERR03(없는 문서번호)은 회사 ID·비밀번호·인증키 검증을 지난 뒤에 나오는 응답
+		if ("RERR03".equals(s(r.get("code")))) return "✅ " + env + " 연결·인증 정상";
+		return "❌ " + env + " · 응답 " + s(r.get("code")) + " " + s(r.get("msg"));
 	}
 
 	// ── 미리보기·발급 ──

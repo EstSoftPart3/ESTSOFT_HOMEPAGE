@@ -774,9 +774,15 @@
 		if ($('#HTB_ENV').val() === 'PROD') bootbox.confirm('운영으로 바꾸면 이제부터 실제 국세청에 발급됩니다(건당 30원). 바꿀까요?', function(ok) { if (ok) go(); });
 		else go();
 	}
+	// 입력한 값을 먼저 저장하고 그 값으로 확인(저장 안 하고 누르면 헷갈림)
 	function testHtb() {
-		$('#htbMsg').text('확인 중…');
-		hrPost('/admin/trade/sale/htbTestData.do', {}, function(res) { $('#htbMsg').text(res.result); }, function() { $('#htbMsg').text(''); });
+		$('#htbMsg').text('저장하고 확인 중…');
+		var fail = function() { $('#htbMsg').text(''); };
+		hrPost('/admin/trade/sale/htbSaveData.do', { ID: $('#HTB_ID').val(), PASS: $('#HTB_PASS').val(), KEY: $('#HTB_KEY').val(), ENV: $('#HTB_ENV').val() }, function() {
+			if ($('#HTB_PASS').val()) $('#HTB_PASS').val('').attr('placeholder', '저장됨(바꿀 때만 입력)');
+			if ($('#HTB_KEY').val()) $('#HTB_KEY').val('').attr('placeholder', '저장됨(바꿀 때만 입력)');
+			hrPost('/admin/trade/sale/htbTestData.do', {}, function(res) { $('#htbMsg').text(res.result); }, fail);
+		}, fail);
 	}
 
 	// ── 홈택스빌: 장마다 미리보기 → 발급. 결과는 5분마다 서버가 조회하고, 화면은 불러올 때 꼬리표로 ──
