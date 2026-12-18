@@ -269,7 +269,7 @@ public class HometaxBillService {
 			o.put("subject", s(it.get("ITEM_NM")));
 			o.put("gyymmdd", ymd);
 			o.put("tax", s(it.get("TAX")));
-			o.put("unitprice", "");
+			o.put("unitprice", "0"); // 빈 값이면 홈택스빌이 「-1 품목별 단가」로 거절, 예제도 0. 수량은 안 넣던 대로 빈 칸
 			list.add(o);
 		}
 		d.put("taxdetailList", list);
