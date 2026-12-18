@@ -167,7 +167,7 @@
 					<h6 class="font-weight-bold">홈택스빌 연동 <small class="text-muted">미리보기 후 국세청 발급(건당 30원)</small></h6>
 					<div class="form-row">
 						<div class="form-group col-6"><label for="HTB_ID">회사 ID</label><input id="HTB_ID" class="form-control form-control-sm" maxlength="50" autocomplete="off"></div>
-						<div class="form-group col-6"><label for="HTB_ENV">환경</label><select id="HTB_ENV" class="form-control form-control-sm"><option value="TEST">테스트(국세청 전송 없음)</option><option value="PROD">운영(실제 국세청 발급)</option></select></div>
+						<div class="form-group col-6"><label for="HTB_ENV">환경</label><select id="HTB_ENV" class="form-control form-control-sm"><option value="TEST">테스트 서버(국세청 전송 여부 홈택스빌 확인 중)</option><option value="PROD">운영(실제 국세청 발급)</option></select></div>
 						<div class="form-group col-6"><label for="HTB_PASS">비밀번호</label><input type="password" id="HTB_PASS" class="form-control form-control-sm" autocomplete="new-password" placeholder=""></div>
 						<div class="form-group col-6"><label for="HTB_KEY">인증키</label><input type="password" id="HTB_KEY" class="form-control form-control-sm" autocomplete="new-password" placeholder=""></div>
 					</div>
@@ -811,7 +811,7 @@
 				+ '<table class="table table-sm table-bordered mb-2"><tr class="table-light"><th>품목</th><th>기간</th><th class="text-right">공급가액</th><th class="text-right">세액</th></tr>'
 				+ r.ITEMS.map(function(it) { return '<tr><td>' + esc(it.ITEM_NM) + '</td><td>' + esc(it.PERIOD) + '</td><td class="text-right">' + dpWon(it.AMT) + '</td><td class="text-right">' + dpWon(it.TAX) + '</td></tr>'; }).join('')
 				+ '<tr class="font-weight-bold"><td colspan="2">합계 ' + dpWon(r.SUPPLY + r.TAX) + '</td><td class="text-right">' + dpWon(r.SUPPLY) + '</td><td class="text-right">' + dpWon(r.TAX) + '</td></tr></table>'
-				+ '<div class="d-flex flex-wrap align-items-center mb-2" style="gap:8px"><label class="mb-0">작성일자 <input type="date" id="htbWd" class="form-control form-control-sm d-inline-block" style="width:auto" value="' + r.WRITE_DT + '"></label>'
+				+ '<div class="d-flex flex-wrap align-items-center mb-2" style="gap:8px"><label class="mb-0">작성일자 <input type="date" id="htbWd" class="form-control form-control-sm d-inline-block" style="width:auto" value="' + r.WRITE_DT + '" max="' + r.TODAY + '"></label>'
 				+ '<label class="mb-0">영수/청구 <select id="htbPurpose" class="form-control form-control-sm d-inline-block" style="width:auto"><option value="02">청구</option><option value="01">영수</option></select></label></div>'
 				+ '<ul class="mb-0 pl-3">' + r.CHECKS.map(function(c) { return '<li class="' + (c.OK ? 'text-success' : c.BLOCK ? 'text-danger font-weight-bold' : 'text-warning') + '">' + (c.OK ? '✅ ' : c.BLOCK ? '❌ ' : '⚠ ') + esc(c.TEXT) + '</li>'; }).join('') + '</ul></div>';
 			var d = bootbox.dialog({ title: esc(pnm[p]) + ' · 계산서 ' + r.INV_NO + ' 미리보기' + (prod ? '' : ' <span class="badge badge-secondary">테스트</span>'), message: h, size: 'large', buttons: {

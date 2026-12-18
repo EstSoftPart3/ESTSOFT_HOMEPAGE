@@ -160,7 +160,9 @@ public class HometaxBillService {
 		out.put("ITEMS", items);
 		out.put("SUPPLY", supply);
 		out.put("TAX", taxSum);
-		out.put("WRITE_DT", HometaxExcel.lastWeekday(m).toString());
+		LocalDate end = HometaxExcel.lastWeekday(m), today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+		out.put("WRITE_DT", (end.isAfter(today) ? today : end).toString()); // 미래 작성일자는 발급 안 됨
+		out.put("TODAY", today.toString());
 		out.put("CHECKS", checks);
 		out.put("ENV", env(conf()));
 		return out;
@@ -190,6 +192,7 @@ public class HometaxBillService {
 		LocalDate wd = PayCalc.date(writeDt);
 		YearMonth m = BoTradeService.month(ym);
 		if (wd == null || !YearMonth.from(wd).equals(m)) throw new IllegalArgumentException("작성일자는 " + ym + " 안의 날짜여야 합니다.");
+		if (wd.isAfter(LocalDate.now(ZoneId.of("Asia/Seoul")))) throw new IllegalArgumentException("작성일자는 오늘 이후로 할 수 없습니다: 오늘이나 그 전 날짜를 골라 주세요.");
 		if (!"01".equals(purpose) && !"02".equals(purpose)) throw new IllegalArgumentException("영수/청구를 골라 주세요.");
 		Map<String, String> a = auth();
 		String munseo = "EST" + LocalDateTime.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.ofPattern("yyMMddHHmmssSSS")) + ThreadLocalRandom.current().nextInt(100, 1000);

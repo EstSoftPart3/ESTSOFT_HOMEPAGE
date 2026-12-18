@@ -160,6 +160,6 @@
 	var alert0 = bootbox.alert;
 	bootbox.alert = function (a, cb) {
 		if (typeof a !== 'string' || /<[a-z][^>]*>/i.test(a)) return alert0.apply(this, arguments);
-		return alert0.call(this, { message: pretty(a), callback: cb, className: 'bo-alert-modal', centerVertical: true, buttons: { ok: { label: '확인', className: 'btn-primary px-4' } } });
+		return alert0.call(this, { message: pretty(a), callback: cb, className: 'bootbox-alert bo-alert-modal' /* bootbox-alert 표식이 있어야 공통 CSS 가 바닥글을 위로 올리지 않는다 */, centerVertical: true, buttons: { ok: { label: '확인', className: 'btn-primary px-4' } } });
 	};
 })();
