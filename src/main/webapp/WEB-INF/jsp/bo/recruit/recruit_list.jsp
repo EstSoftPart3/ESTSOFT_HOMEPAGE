@@ -170,6 +170,8 @@
 	.rc-opt { flex-wrap: wrap; } .rc-psum { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: center; font-size: 11.5px; color: #5f6b75; }
 	.rc-note { font-size: 11.5px; color: #868e96; }
 	.rc-chips .pl-chip { margin-bottom: 0; }
+	.rc-fld { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #495057; white-space: nowrap; font-weight: 400 !important; }
+	.rc-fld .form-control { width: 120px; } .rc-fld input[type=date] { width: 128px; }
 	.rc-drop-hint { border: 1px dashed #c9ced6; border-radius: 8px; padding: 10px; text-align: center; color: #868e96; font-size: 12px; margin-top: 6px; }
 	.rc-wayb { border: 1px solid #ced4da; background: #fff; border-radius: 999px; padding: 2px 12px; font-size: 12.5px; margin-right: 4px; }
 	.rc-wayb[aria-pressed=true] { background: #0b6e8a; border-color: #0b6e8a; color: #fff; font-weight: 700; }
@@ -206,6 +208,25 @@
 					<button type="button" data-view="cal" aria-pressed="true">📅 달력</button><button type="button" data-view="card" aria-pressed="false">▦ 카드</button><button type="button" data-view="table" aria-pressed="false">☰ 표</button><button type="button" data-view="board" aria-pressed="false">▥ 상태 보드</button><button type="button" data-view="tl" aria-pressed="false">▬ 타임라인</button>
 				</div>
 			</div>
+		</div>
+		<%-- 항목별 찾기: 접기·요약·건수는 공통(ui-table.js 필터 더보기)이 한다 --%>
+		<div class="flt-row rc-det">
+			<span class="rc-fld">등급 <span id="grChips" class="rc-chips d-inline-flex" style="gap:4px" role="group" aria-label="등급"></span></span>
+			<label class="rc-fld">근무지 <input type="search" id="fArea" class="form-control form-control-sm" placeholder="강남, 판교" aria-label="근무지"></label>
+			<label class="rc-fld">요구 기술 <input type="search" id="fSkill" class="form-control form-control-sm" placeholder="Java, React" aria-label="요구 기술"></label>
+			<label class="rc-fld">우대 <input type="search" id="fPrefer" class="form-control form-control-sm" aria-label="우대"></label>
+			<label class="rc-fld">매출처 <select id="fSale" class="form-control form-control-sm" aria-label="매출처"><option value="">전체</option></select></label>
+			<label class="rc-fld">담당 <input type="search" id="fMgr" class="form-control form-control-sm" aria-label="담당"></label>
+			<label class="rc-fld" id="fPriceBox" hidden>단가 <input type="search" id="fPrice" class="form-control form-control-sm" aria-label="단가"></label>
+			<label class="rc-fld">메모 <input type="search" id="fMemo" class="form-control form-control-sm" aria-label="메모"></label>
+		</div>
+		<div class="flt-row rc-det">
+			<span class="rc-fld">투입 시작 <input type="date" id="fStart1" class="form-control form-control-sm" aria-label="투입 시작 부터"> ~ <input type="date" id="fStart2" class="form-control form-control-sm" aria-label="투입 시작 까지"></span>
+			<span class="rc-fld">지원 마감 <input type="date" id="fClose1" class="form-control form-control-sm" aria-label="지원 마감 부터"> ~ <input type="date" id="fClose2" class="form-control form-control-sm" aria-label="지원 마감 까지"></span>
+			<span class="rc-fld">등록일 <input type="date" id="fReg1" class="form-control form-control-sm" aria-label="등록일 부터"> ~ <input type="date" id="fReg2" class="form-control form-control-sm" aria-label="등록일 까지"></span>
+			<label class="rc-fld">지원자 <input type="search" id="fStaff" class="form-control form-control-sm" placeholder="이름" aria-label="지원자"></label>
+			<label class="rc-fld">인터뷰 <select id="fIntv" class="form-control form-control-sm" aria-label="인터뷰 상태"><option value="">전체</option><option>예정</option><option>결과 대기</option><option>결과 제출</option><option>결과 확인중</option><option>통과</option><option>탈락</option></select></label>
+			<button type="button" class="btn btn-sm btn-outline-secondary" id="fReset">초기화</button>
 		</div>
 	</div>
 	<div class="rc-main" id="rcMain"><div class="text-muted p-3">불러오는 중…</div></div>
@@ -254,6 +275,9 @@ var FIELDS = [['CLIENT_NM', '고객사'], ['PRJ_NM', '사업명'], ['GRADE_TXT',
 var SECTION_AT = { CLIENT_NM: '사업 정보', START_DT: '기간·근무지', PRICE_TXT: '조건', SALE_PARTNER_SQ: '거래처·마감' };
 // 달력 기준 날짜(없으면 오늘), 보기(월·주·일, 기억), 오른쪽 목록에서 고른 날짜, 오른쪽 탭
 var calDay = null, calMode = localStorage.getItem('rc:calMode') || 'month', calPick = null, calSide = 'intv', calOpen = {}; // calOpen: 모집을 접은 날짜(false)
+// 등급 칩(끄면 그 등급만 있는 모집을 뺀다), 달력에 보일 것(기억)
+var GRADES = { '초': '초급', '중': '중급', '고': '고급', '특': '특급', NONE: '등급 없음' }, GR_CHK = { '초': true, '중': true, '고': true, '특': true, NONE: true };
+var CAL_CHK = { reg: localStorage.getItem('rc:calReg') !== 'N', intv: localStorage.getItem('rc:calIntv') !== 'N' };
 var CUR_SQ = null, PP_SORT = 'rel'; // 대기자 패널이 붙은 모집(관련도 기준), 정렬
 
 function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
@@ -266,6 +290,12 @@ $(function() {
 	// 열 때는 늘 달력부터(보기 버튼으로 바꾼 것은 이번 화면에서만)
 	$('.rc-views').on('click', 'button', function() { VIEW = $(this).data('view'); render(); });
 	$('#rcFind').on('input', render);
+	$('.rc-det').on('input change', 'input:not(.pl-chk), select', render);
+	$('#fReset').on('click', function() {
+		$('#rcFind, .rc-det input:not(.pl-chk), .rc-det select').val('');
+		Object.keys(GR_CHK).forEach(function(k) { GR_CHK[k] = true; });
+		render();
+	});
 	$('#addBtn').on('click', function() { pasteDialog(); });
 	$('#calBtn').on('click', calDialog);
 	$('#pfLoc, #pfTech').on('input', people);
@@ -281,6 +311,11 @@ function load(after) {
 	hrPost('/admin/recruit/listData.do', {}, function(res) {
 		D = res.result;
 		hrSetCodes(D.codes);
+		$('#fPriceBox').prop('hidden', !D.canPay);
+		var names = {}, $sale = $('#fSale'), cur = $sale.val();
+		D.recruits.forEach(function(r) { if (saleNm(r)) names[saleNm(r)] = 1; });
+		$sale.children().slice(1).remove();
+		$sale.append(Object.keys(names).sort().map(function(n) { return $('<option>').val(n).text(n); })).val(names[cur] ? cur : '');
 		people();
 		render();
 		if (after) after();
@@ -483,11 +518,32 @@ function findBox() {
 }
 
 // ── 모집 목록 ──
+function saleNm(r) { return r.SALE_PARTNER_NM || r.SALE_PARTNER_TXT || ''; }
+// 등급 글자 → 칩 값. 「초급~고급」은 사이(중급)도 든 것으로 본다
+function gradesOf(t) {
+	var order = '초중고특', has = Object.keys(lv(t)).map(function(c) { return order.indexOf(c); }).sort();
+	if (!has.length) return ['NONE'];
+	return order.split('').filter(function(c, i) { return has.indexOf(i) >= 0 || (/[~∼～]/.test(t) && i > has[0] && i < has[has.length - 1]); });
+}
+// 띄어쓰기·대소문자 없이 찾고, 쉼표로 나누면 하나라도 들어 있으면 된다
+function hit(v, sel) {
+	var ws = String($(sel).val() || '').split(',').map(techKey).filter(Boolean), k = techKey(v);
+	return !ws.length || ws.some(function(w) { return k.indexOf(w) >= 0; });
+}
+function between(d, a, b) { a = $(a).val(); b = $(b).val(); return !(a || b) || (!!d && (!a || d >= a) && (!b || d <= b)); }
+// 지원자 이름·인터뷰 상태에 맞는 지원인가(달력의 인터뷰도 이걸로 거른다)
+function apOn() { return !!($.trim($('#fStaff').val()) || $('#fIntv').val()); }
+function apHit(a) { var st = $('#fIntv').val(); return hit(a.STAFF_NM, '#fStaff') && (!st || (!!a.INTV_DT && intvState(a)[1] === st)); }
+function detHit(r) {
+	return gradesOf(r.GRADE_TXT).some(function(g) { return GR_CHK[g]; }) && hit(r.WORK_AREA, '#fArea') && hit(r.SKILLS, '#fSkill') && hit(r.PREFER, '#fPrefer') && hit(r.MGR_NM, '#fMgr') && hit(r.PRICE_TXT, '#fPrice') && hit(r.MEMO, '#fMemo')
+		&& (!$('#fSale').val() || saleNm(r) === $('#fSale').val()) && between(r.START_DT, '#fStart1', '#fStart2') && between(r.CLOSE_DT, '#fClose1', '#fClose2') && between(r.REG_D, '#fReg1', '#fReg2')
+		&& (!apOn() || appsOf(r.RECRUIT_SQ).some(apHit));
+}
 function filtered() {
 	var q = $.trim($('#rcFind').val()).toLowerCase();
 	return D.recruits.filter(function(r) {
 		if (ST_CHK.MISS && !missing(r).length) return false;
-		if (!ST_CHK[r.STATUS_CD]) return false;
+		if (!ST_CHK[r.STATUS_CD] || !detHit(r)) return false;
 		return !q || [r.CLIENT_NM, r.PRJ_NM, r.SKILLS, r.WORK_AREA, r.SALE_PARTNER_NM].join(' ').toLowerCase().indexOf(q) >= 0;
 	}).sort(function(a, b) { return boChipRank('#stChips', a.STATUS_CD) - boChipRank('#stChips', b.STATUS_CD); }); // 상태 칩 순서대로(끌어 바꾼 순서, 안 바꿨으면 기본 칩 순서)
 }
@@ -496,6 +552,7 @@ function render() {
 	var cnt = { MISS: 0 };
 	D.recruits.forEach(function(r) { cnt[r.STATUS_CD] = (cnt[r.STATUS_CD] || 0) + 1; if (missing(r).length) cnt.MISS++; });
 	boChips('#stChips', Object.keys(STATUS).map(function(k) { return { k: k, name: STATUS[k], n: cnt[k] || 0 }; }).concat(['<span class="mx-1 text-muted">|</span>', { k: 'MISS', name: '⚠ 확인 필요만', n: cnt.MISS, cls: 'alert' }]), ST_CHK, render);
+	boChips('#grChips', Object.keys(GRADES).map(function(k) { return { k: k, name: GRADES[k] }; }), GR_CHK, render);
 	$('.rc-views button').each(function() { $(this).attr('aria-pressed', $(this).data('view') === VIEW); });
 	var list = filtered(), $m = $('#rcMain').empty();
 	$m.append($('<h3>').text('모집 ' + list.length));
@@ -615,12 +672,20 @@ function viewCal($m, list) {
 	}
 	list.forEach(function(r) {
 		if (r.REG_D) day(r.REG_D).order.push(r.RECRUIT_SQ);
-		appsOf(r.RECRUIT_SQ).forEach(function(a) { if (a.INTV_DT) day(a.INTV_DT).intv.push({ a: a, r: r }); }); // 탈락한 인터뷰도 「탈락」으로 남긴다
+		appsOf(r.RECRUIT_SQ).forEach(function(a) { if (a.INTV_DT && apHit(a)) day(a.INTV_DT).intv.push({ a: a, r: r }); }); // 탈락한 인터뷰도 「탈락」으로 남긴다
 	});
 	// ‹ › 는 보기 단위만큼 이동
 	function move(n) { var d = new Date(bd); if (calMode === 'month') { d = new Date(y, mo - 1 + n, 1); } else d.setDate(d.getDate() + n * (calMode === 'week' ? 7 : 1)); calDay = ymdOf(d); calPick = null; render(); }
 	var title = calMode === 'month' ? y + '년 ' + mo + '월' : calMode === 'week' ? from.substring(5).replace('-', '/') + ' ~ ' + to.substring(5).replace('-', '/') : y + '년 ' + mo + '월 ' + bd.getDate() + '일 (' + WD[bd.getDay()] + ')';
-	var $modes = $('<div class="btn-group btn-group-sm ml-auto" role="group" aria-label="달력 보기">');
+	// 달력에 보일 것: 건수는 보이는 기간 것(꺼도 그대로 센다)
+	var n = { reg: 0, intv: 0 }, $show = $('<div class="rc-chips d-flex ml-auto" id="calShow" style="gap:4px" role="group" aria-label="달력에 보일 것">');
+	Object.keys(ev).forEach(function(k) { if (k >= from && k <= to) { n.reg += ev[k].order.length; n.intv += ev[k].intv.length; } });
+	boChips($show, [{ k: 'reg', name: '📋 모집', n: n.reg }, { k: 'intv', name: '🎤 인터뷰', n: n.intv }], CAL_CHK, function() {
+		localStorage.setItem('rc:calReg', CAL_CHK.reg ? 'Y' : 'N'); localStorage.setItem('rc:calIntv', CAL_CHK.intv ? 'Y' : 'N');
+		render();
+	}).find('.pl-all').remove(); // 칩이 둘뿐이라 전체 선택은 뺀다
+	Object.keys(ev).forEach(function(k) { if (!CAL_CHK.reg) ev[k].order = []; if (!CAL_CHK.intv) ev[k].intv = []; });
+	var $modes = $('<div class="btn-group btn-group-sm" role="group" aria-label="달력 보기">');
 	[['month', '월'], ['week', '주'], ['day', '일']].forEach(function(x) {
 		$modes.append($('<button type="button" class="btn">').addClass(calMode === x[0] ? 'btn-primary' : 'btn-outline-secondary').attr('aria-pressed', calMode === x[0]).text(x[1]).on('click', function() {
 			calMode = x[0]; localStorage.setItem('rc:calMode', calMode);
@@ -629,12 +694,12 @@ function viewCal($m, list) {
 		}));
 	});
 	var unit = { month: '달', week: '주', day: '날' }[calMode];
-	var $nav = $('<div class="d-flex align-items-center mb-2" style="gap:6px">')
+	var $nav = $('<div class="d-flex flex-wrap align-items-center mb-2" style="gap:6px">')
 		.append($('<button type="button" class="btn btn-sm btn-outline-secondary">‹</button>').attr('aria-label', '이전 ' + unit).on('click', function() { move(-1); }))
 		.append($('<b>').text(title))
 		.append($('<button type="button" class="btn btn-sm btn-outline-secondary">›</button>').attr('aria-label', '다음 ' + unit).on('click', function() { move(1); }))
 		.append($('<button type="button" class="btn btn-sm btn-link">').text(calMode === 'month' ? '이번 달' : calMode === 'week' ? '이번 주' : '오늘').on('click', function() { calDay = null; calPick = null; render(); }))
-		.append($modes);
+		.append($show).append($modes);
 	var cols = calMode === 'day' ? 1 : 7, rows = calMode === 'month' ? 6 : 1;
 	var $hr = $('<tr>');
 	for (var h = 0; h < cols; h++) { var hd = new Date(start); hd.setDate(start.getDate() + h); $hr.append($('<th>').text(calMode === 'month' ? WD[hd.getDay()] : (hd.getMonth() + 1) + '/' + hd.getDate() + ' (' + WD[hd.getDay()] + ')')); }
@@ -688,11 +753,14 @@ function calSideList(ev, rg) {
 	});
 	var $p = $('<aside class="rc-calside">'), $tabs = $('<div class="rc-ntabs" role="tablist">'), $list = $('<div class="rc-sidelist">');
 	$p.append($('<div class="rc-sidehd">').text(rg[0] === rg[1] ? md(rg[0]) + ' 하루' : md(rg[0]) + ' ~ ' + md(rg[1])).append(calPick ? $('<button type="button" class="btn btn-sm btn-link p-0 ml-2">날짜 풀기</button>').on('click', function() { calPick = null; render(); }) : ''));
+	var side = CAL_CHK[calSide] ? calSide : calSide === 'intv' ? 'reg' : 'intv'; // 달력에서 끈 쪽 탭은 숨긴다
 	[['intv', '인터뷰', ints.length], ['reg', '모집', regs.length]].forEach(function(x) {
-		$tabs.append($('<button type="button" role="tab">').attr('aria-selected', calSide === x[0]).append($('<span>').text(x[1])).append($('<b class="rc-ncnt">').text(x[2] || '')).on('click', function() { calSide = x[0]; render(); }));
+		if (!CAL_CHK[x[0]]) return;
+		$tabs.append($('<button type="button" role="tab">').attr('aria-selected', side === x[0]).append($('<span>').text(x[1])).append($('<b class="rc-ncnt">').text(x[2] || '')).on('click', function() { calSide = x[0]; render(); }));
 	});
 	$p.append($tabs).append($list);
-	if (calSide === 'intv') {
+	if (!CAL_CHK[side]) $list.append('<div class="rc-note p-2">위에서 「모집」이나 「인터뷰」를 켜 주세요.</div>');
+	else if (side === 'intv') {
 		if (!ints.length) $list.append('<div class="rc-note p-2">이 기간에 인터뷰가 없어요.</div>');
 		var lastDay = '';
 		ints.forEach(function(v) {
