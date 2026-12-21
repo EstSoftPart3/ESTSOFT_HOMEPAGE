@@ -205,7 +205,8 @@
 		]],
 		['기본정보', [
 			['APLY_NM', '이름 *', 3], ['HIRE_CD', '구분', 2, { code: 'HR_HIRE' }], ['GENDER', '성별', 2, { code: 'HR_GENDER' }], ['AGE', '나이', 2], ['PHONE', '연락처', 3],
-			['EDU', '최종학력', 4], ['HOBBY', '취미', 4], ['SPECIALTY', '특기', 4],
+			['EDU', '최종학력', 3], ['EDU_MAJOR', '학과(전공)', 5], ['EDU_ENTR_YR', '입학년도', 2], ['EDU_GRAD_YR', '졸업년도', 2],
+			['HOBBY', '취미', 6], ['SPECIALTY', '특기', 6],
 			['LANG', '외국어', 12, { multi: 'HR_LANG' }], ['LANG_NOTE', '외국어 수준', 12],
 			['ADDR', '주소지', 6], ['STATION', '인근 지하철역', 6],
 			['CAREER', '이전경력', 12]

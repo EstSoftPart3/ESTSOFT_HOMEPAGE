@@ -349,6 +349,9 @@ public class BoHrServiceImpl implements BoHrService {
 		try {
 			jdbc.execute("ALTER TABLE TB_EEP_HR_INTV_M ADD COLUMN IF NOT EXISTS PROFILE_FILE_ID VARCHAR(100) NULL COMMENT '프로필 워드 드라이브 파일 ID'");
 			jdbc.execute("ALTER TABLE TB_EEP_HR_INTV_M ADD COLUMN IF NOT EXISTS INTV_NOTE TEXT NULL COMMENT '면접결과 기록 JSON'");
+			// 학력 칸(피드백 19, 2026-12-21 사용자 승인)
+			jdbc.execute("ALTER TABLE TB_EEP_HR_INTV_M ADD COLUMN IF NOT EXISTS EDU_MAJOR VARCHAR(200) NULL COMMENT '학과(전공)',"
+					+ " ADD COLUMN IF NOT EXISTS EDU_ENTR_YR VARCHAR(20) NULL COMMENT '입학년도', ADD COLUMN IF NOT EXISTS EDU_GRAD_YR VARCHAR(20) NULL COMMENT '졸업년도'");
 			for (String k : NOTE_CODES.keySet()) noteGroup(k);
 			// 「종합」 → 「추천도」(2026-12-16 사용자 요청): 이미 있는 그룹에 강력추천을 맨 앞으로 한 번만 넣는다(나중에 빼면 다시 넣지 않음)
 			int v = noteGroup("VERDICT");
@@ -419,7 +422,7 @@ public class BoHrServiceImpl implements BoHrService {
 		List<Object> staff = jdbc.queryForList("SELECT STAFF_SQ FROM TB_EEP_HR_STAFF_M WHERE INTV_SQ = ?", Object.class, param.get("INTV_SQ"));
 		if (staff.isEmpty()) return "";
 		Object staffSq = staff.get(0);
-		Map<String, Object> i = jdbc.queryForMap("SELECT DATE_FORMAT(INTV_DT, '%Y-%m-%d') AS INTV_DT, APLY_NM, ADDR, STATION, EDU, CAREER, HOBBY, SPECIALTY, LANG_NOTE, RESUME_FILE_ID, PROFILE_FILE_ID, INTV_NOTE FROM TB_EEP_HR_INTV_M WHERE INTV_SQ = ?", param.get("INTV_SQ"));
+		Map<String, Object> i = jdbc.queryForMap("SELECT DATE_FORMAT(INTV_DT, '%Y-%m-%d') AS INTV_DT, APLY_NM, ADDR, STATION, EDU, EDU_MAJOR, EDU_GRAD_YR, CAREER, HOBBY, SPECIALTY, LANG_NOTE, RESUME_FILE_ID, PROFILE_FILE_ID, INTV_NOTE FROM TB_EEP_HR_INTV_M WHERE INTV_SQ = ?", param.get("INTV_SQ"));
 		Map<String, Object> n = hasText(i.get("INTV_NOTE")) ? readNote((String) i.get("INTV_NOTE")) : new HashMap<>();
 		List<String> notes = new java.util.ArrayList<>();
 		Map<String, Object> cv = new HashMap<>();
@@ -433,6 +436,8 @@ public class BoHrServiceImpl implements BoHrService {
 		} catch (Exception e) {
 			notes.add("이력서는 읽지 못했습니다.");
 		}
+		// 고졸이면 대학 칸이 아니라 고교 전공·졸업 칸에 넣는다
+		String school = first(i.get("EDU"), cv.get("EDU")).matches("(?s).*(고졸|고등).*") ? "HS" : "UNIV";
 		String[][] cols = { // 직원 칸, 값, 칸 길이
 				{ "ADDR", first(i.get("ADDR"), n.get("addr"), cv.get("ADDR")), "500" }, // 12/11 부터 주소·역은 면접 칸 하나만 쓴다(예전 기록은 addr·station)
 				{ "STATION", first(i.get("STATION"), n.get("station")), "200" },
@@ -440,6 +445,8 @@ public class BoHrServiceImpl implements BoHrService {
 				{ "WORK_DOMAIN", join(n.get("domain"), n.get("work"), n.get("pos")), "500" },
 				{ "HS_NM", first(n.get("hs")), "200" },
 				{ "UNIV_NM", first(n.get("univ")), "200" },
+				{ school + "_MAJOR", first(i.get("EDU_MAJOR")), "200" },
+				{ school + "_GRAD", first(i.get("EDU_GRAD_YR")), "50" },
 				{ "FINAL_EDU", first(i.get("EDU"), cv.get("EDU")), "50" },
 				{ "SCORE", first(n.get("score")), "50" },
 				{ "GRADE_NM", first(n.get("grade")), "50" },
