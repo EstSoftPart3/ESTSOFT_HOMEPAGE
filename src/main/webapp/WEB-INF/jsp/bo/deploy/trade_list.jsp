@@ -29,7 +29,7 @@
 	.iv .c { text-align: center; } .iv .r { text-align: right; font-variant-numeric: tabular-nums; }
 	.iv-title { text-align: center; font-size: 22px; font-weight: 700; background: #f6f6f6; }
 	.iv-two { display: flex; } .iv-two > .iv { width: 50%; height: auto; }
-	.iv-test { width: max-content; margin: 0 0 8px auto; padding: 2px 22px; border: 4px solid #d32f2f; border-radius: 8px; color: #d32f2f; font-size: 34px; font-weight: 800; letter-spacing: 8px; line-height: 1.25; }	.tr-inv-h .sum b { font-size: 14px; }
+	.tr-inv-h .sum b { font-size: 14px; }
 	.tr-inv table { margin: 0; }
 	.tr-inv td { padding: 3px 8px; vertical-align: middle; white-space: nowrap; border-top: 1px solid #eef1f4; }
 	.tr-inv td.item { white-space: normal; width: 100%; }
@@ -834,7 +834,7 @@
 				return '<tr><td class="c iv-m"></td><td class="c iv-d"></td><td>' + esc(it.ITEM_NM) + '</td><td></td><td class="r">' + esc(r.QTY) + '</td><td class="r">' + esc(r.PRICE) + '</td><td class="r">' + dpWon(it.AMT) + '</td><td class="r">' + dpWon(it.TAX) + '</td><td>' + esc(it.PERIOD) + '</td></tr>';
 			});
 			while (rows.length < 4) rows.push('<tr>' + '<td>&nbsp;</td>'.repeat(9) + '</tr>');
-			var h = (prod ? '' : '<div class="iv-test">테스트</div>') + '<div class="table-responsive"><div class="iv-doc">'
+			var h = '<div class="table-responsive" style="max-height:none"><div class="iv-doc">'
 				+ '<table class="iv red"><colgroup><col><col style="width:110px"><col style="width:36%"></colgroup><tr><td class="iv-title">전 자 세 금 계 산 서</td><th>승인번호</th><td class="c text-muted">발급 후 표시</td></tr></table>'
 				+ '<div class="iv-two">' + party('red', '공급자', S.BIZ_NO, S.NM, S.CEO, S.ADDR, S.TYPE, S.ITEM, esc(S.EMAIL))
 				+ party('blue', '공급받는자', P.BIZ_NO, P.PARTNER_NM || r.PARTNER_NM, P.CEO_NM, P.ADDR, P.BIZ_TYPE, P.BIZ_ITEM,
