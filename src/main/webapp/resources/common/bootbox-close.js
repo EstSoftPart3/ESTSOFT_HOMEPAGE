@@ -18,8 +18,12 @@
 	}, true);
 
 	// 값 비교: 칸 하나하나의 이름·값·체크. 사용자가 처음 손대기 전(포커스·마우스 누름)과 화면이 값을 채운 뒤(ajax)마다 다시 찍는다
+	// 고른 채로 들고 있다가 저장할 때 보내는 칩도 비교한다(누르면 바로 저장되는 칩은 넣지 않는다)
+	// shortcut: 칩은 아래 이름만 본다, 저장 전까지 화면에만 있는 새 칩을 만들면 여기에 더한다
+	var CHIP = '.in-chip[aria-pressed=true],.rc-wayb[aria-pressed=true],.sc-chip[aria-pressed=true],.sc-pin[aria-pressed=true],.rc-opt[aria-checked=true],.pk-it[aria-checked=true]';
 	function snap(m) {
-		return $(m).find(':input').not(':button,[type=submit],[type=reset],[type=hidden],.custom-control-input,[data-flag]') /* 누르면 바로 저장되는 스위치는 뺀다 */.map(function (i) {
+		return $(m).find(':input,' + CHIP).not($(m).find(':button,[type=submit],[type=reset],[type=hidden],.custom-control-input,[data-flag]').not(CHIP)) /* 누르면 바로 저장되는 스위치는 뺀다 */.map(function (i) {
+			if ($(this).is(CHIP)) return $(this).closest('[role=group]').attr('aria-label') + ':' + ($(this).attr('aria-label') || $(this).text());
 			return (this.name || this.id || i) + '=' + (this.type === 'checkbox' || this.type === 'radio' ? this.checked : $(this).val());
 		}).get().join('\u0001');
 	}
@@ -35,8 +39,14 @@
 	document.addEventListener('input', function (e) { if (e.isTrusted) $(e.target).closest('.modal').data('boTouched', 1); }, true);
 	document.addEventListener('change', function (e) { if (e.isTrusted) $(e.target).closest('.modal').data('boTouched', 1); }, true);
 	// 칩·달력처럼 코드로 값을 바꾸는 칸도 있어 본문 클릭도 손댄 것으로 본다(탭·링크는 화면 이동이라 빼고)
+	// 탭·접기 버튼은 보는 곳만 바꾼다: 그때까지 바꾼 것이 없으면 이어서 화면이 만들거나 채우는 칸은 새 기준으로(빈 곳을 먼저 눌렀어도)
 	document.addEventListener('click', function (e) {
-		if (e.isTrusted && !$(e.target).closest('.nav-link,[data-toggle],a[href]').length) $(e.target).closest('.modal-body').closest('.modal').data('boTouched', 1);
+		var $t = $(e.target), m = $t.closest('.modal')[0];
+		if (!e.isTrusted || !m) return;
+		if ($t.closest('.nav-link,[role=tab],button[aria-expanded],summary').length) {
+			if (!dirty(m)) $(m).removeData('boTouched');
+			setTimeout(function () { reSnap(m); }, 0);
+		} else if (!$t.closest('[data-toggle],a[href]').length && $t.closest('.modal-body').length) $(m).data('boTouched', 1);
 	}, true);
 
 	// 팝업 안 버튼(보내기·저장·등록 등)으로 서버 저장이 성공하면 그때 값을 새 기준으로(피드백 17: 보내기 뒤 × 는 묻지 않음).
