@@ -1064,7 +1064,7 @@
 	// 자격증은 이름 목록(note.cert)과 취득일(note.certDts { 이름: '2020.05.15' })로 저장한다
 	// SCHOOL: 학교명·학과·입학년월·졸업년월(note.hs·hsMajor·hsEntr·hsGrad, univ…). PREV: 직전 단가 연봉·월급여(만원, note.prevYear·prevMonth). PROJECTS: 프로젝트 여러 개(＋ 로 추가), 프로젝트마다 PRJ_KEYS 항목을 따로 고른다. [{ nm, score, domain: [], fe: [], … }] 로 저장(예전 글 한 칸은 첫 프로젝트 이름으로)
 	var SCHOOL = 'SCHOOL', PROJECTS = 'PROJECTS';
-	// ③의 세 묶음. 전체 항목과 프로젝트 카드가 같이 쓴다
+	// 프로젝트 카드의 세 묶음
 	var GROUPS = [['업무', 'g-work', ['workLv', 'domain', 'work']], ['포지션', 'g-pos', ['pos']], ['기술', 'g-tech', ['score', 'tech', 'fe', 'be', 'db', 'fw', 'sp']]];
 	var PRJ_KEYS = [].concat.apply([], GROUPS.map(function(g) { return g[2]; }));
 	var EDU_GROUPS = [['학력', 'g-edu', ['hs', 'univ']], ['자격증', 'g-cert', ['cert']]];
@@ -1076,8 +1076,7 @@
 			['commute', COMMUTE, '출퇴근 최대'], ['LOCAL_YN', 'F:LOCAL_YN', '지방 가능'], ['military', MILITARY, '병역'], ['married', MARRIED, '결혼']
 			].concat(EDU_CATS, [['etc', null, '기타']])],
 		['② 인상 · 말투 · 성격', [['pers', 'PERS', '성격 · 말투', true], ['comm', 'COMM', '소통'], ['verdict', 'VERDICT', '추천도']]],
-		['③ 도메인 · 스킬셋 · 프로젝트', [['workLv', 'WORKLV', '업무 이해도'], ['domain', 'DOMAIN', '업무 도메인', true], ['work', 'WORK', '업무 형태', true], ['pos', 'POS', '포지션', true], ['score', 'SCORE', '기술 이해도'], ['fe', 'FE', '프론트', true], ['be', 'BE', '백엔드', true],
-			['db', 'DB', 'DB', true], ['fw', 'FW', '프레임워크', true], ['sp', 'SP', '특수', true], ['grade', 'GRADE', '지원등급'], ['years', null, '연차'], ['project', PROJECTS, '주요 프로젝트', true]]],
+		['③ 프로젝트 · 등급', [['project', PROJECTS, '주요 프로젝트', true], ['grade', 'GRADE', '지원등급'], ['years', null, '연차']]],
 		PRICE,
 		['', [['auto', 'AUTO', '자동지원']]]]; // 제목 없는 묶음 = 메모 바로 위
 	var NOTE_NEW = [
@@ -1085,8 +1084,13 @@
 			['commute', COMMUTE, '출퇴근 최대'], ['LOCAL_YN', 'F:LOCAL_YN', '지방 가능'], ['military', MILITARY, '병역'], ['married', MARRIED, '결혼']
 			].concat(EDU_CATS, [['major', 'MAJOR', '전공'], ['train', 'TRAIN', '교육 이수', true], ['etc', null, '기타']])],
 		['② 인상 · 말투 · 성격', [['atti', 'ATTI', '태도', true], ['comm', 'COMM', '소통'], ['will', 'WILL', '입사 의지'], ['verdict', 'VERDICT', '추천도']]],
-		['③ 도메인 · 스킬셋 · 프로젝트', [['workLv', 'WORKLV', '업무 이해도'], ['tech', 'TECH', '기술 이해도'], ['fe', 'FE', '프론트', true], ['be', 'BE', '백엔드', true], ['project', PROJECTS, '교육 · 개인 프로젝트', true]]],
+		['③ 프로젝트', [['project', PROJECTS, '교육 · 개인 프로젝트', true]]],
 		PRICE];
+	// 프로젝트마다 고르는 항목. 전체 값(note.domain·fe·score…)은 따로 고르지 않고 프로젝트에서 모은다(syncTop): 요약 복사·캘린더·대기자 카드가 읽는다
+	var PRJ_EXP = [['workLv', 'WORKLV', '업무 이해도'], ['domain', 'DOMAIN', '업무 도메인', true], ['work', 'WORK', '업무 형태', true], ['pos', 'POS', '포지션', true], ['score', 'SCORE', '기술 이해도'],
+		['fe', 'FE', '프론트', true], ['be', 'BE', '백엔드', true], ['db', 'DB', 'DB', true], ['fw', 'FW', '프레임워크', true], ['sp', 'SP', '특수', true]];
+	var PRJ_NEW = [['workLv', 'WORKLV', '업무 이해도'], ['tech', 'TECH', '기술 이해도'], ['fe', 'FE', '프론트', true], ['be', 'BE', '백엔드', true]];
+	function prjCats(row) { return row.HIRE_CD === 'EXP' ? PRJ_EXP : PRJ_NEW; }
 	// 첨부 서류 글에서 1차로 채우는 칩 항목(사실 확인용). 성격·점수·종합처럼 판단하는 항목은 채우지 않는다
 	var AUTO_KEYS = ['fe', 'be', 'db', 'fw', 'sp', 'domain', 'pos', 'grade', 'cert', 'military', 'married'];
 	var note = {}, noteAuto = {}, noteDirty = false, noteDrafted = false, noteEditCodes = false;
@@ -1110,6 +1114,30 @@
 		return [n[k], n[k + 'Major'], a ? a + ' ~ ' + (b || '') : b].filter(Boolean).join(' · ');
 	}
 	function projectList(v) { return ($.isArray(v) ? v : v ? [v] : []).map(function(x) { return typeof x === 'string' ? { nm: x } : $.extend(true, {}, x); }); }
+	function asList(v) { return $.isArray(v) ? v : v ? [v] : []; }
+	// 「금융」 은 「금융 > 여신」 이 있으면 이미 든 것으로 본다
+	function covers(vs, x) { return vs.some(function(v) { return v === x || v.indexOf(x + ' > ') === 0; }); }
+	// 전체 값에는 있는데 어느 프로젝트에도 없는 것(예전 기록, 이력서에만 적힌 기술)은 「프로젝트 외 경험」 카드로 모아 보이고 고치게 한다
+	function foldTop(n) {
+		var prjs = projectList(n.project), extra = {};
+		prjCats(editing).forEach(function(c) {
+			var k = c[0], mine = [].concat.apply([], prjs.map(function(p) { return asList(p[k]); }));
+			var left = c[3] ? asList(n[k]).filter(function(x) { return !covers(mine, x); }) : mine.length ? [] : asList(n[k]);
+			if (left.length) extra[k] = c[3] ? left : left[0];
+		});
+		if ($.isEmptyObject(extra)) return;
+		n.project = prjs.concat($.extend({ nm: '프로젝트 외 경험' }, extra));
+	}
+	// 프로젝트에서 고른 값을 전체 값으로 모은다. 이해도는 가장 높은 것(칩 순서가 앞인 것)
+	function syncTop(n) {
+		var prjs = projectList(n.project);
+		prjCats(editing).forEach(function(c) {
+			var k = c[0], all = [];
+			prjs.forEach(function(p) { asList(p[k]).forEach(function(x) { if (all.indexOf(x) < 0) all.push(x); }); });
+			if (c[3]) n[k] = all.filter(function(x) { return !all.some(function(y) { return y.indexOf(x + ' > ') === 0; }); });
+			else { var order = chipList(c), rank = function(x) { var i = order.indexOf(x); return i < 0 ? 99 : i; }; n[k] = all.sort(function(a, b) { return rank(a) - rank(b); })[0] || ''; }
+		});
+	}
 	function projectVals(p) { return PRJ_KEYS.map(function(k) { return nv(p[k]) && (k === 'workLv' ? '업무 이해도 ' : k === 'score' || k === 'tech' ? '기술 이해도 ' : '') + nv(p[k]); }).filter(Boolean).join(' / '); }
 	// 여러 개면 한 줄에 하나씩: 「· 이름 [업무 이해도 상 / 금융 / 개발 / Java, Spring]」
 	function projectText(v) {
@@ -1172,6 +1200,8 @@
 		delete note._auto;
 		noteDirty = false; noteDrafted = false; noteEditCodes = false;
 		upgradeNote(note);
+		foldTop(note);
+		syncTop(note);
 		var cats = noteCats(row), $k = $('<div class="in-kv">');
 		var $edit = $('<button type="button" class="btn btn-sm btn-link p-0">✎ 예시 빼기</button>').on('click', function() { noteEditCodes = !noteEditCodes; $k.toggleClass('editing', noteEditCodes); $(this).text(noteEditCodes ? '✓ 다 뺐어요' : '✎ 예시 빼기'); });
 		var $draft = $('<button type="button" class="btn btn-sm btn-link p-0 ml-2">📎 첨부에서 채우기</button>').on('click', function() { draftNote(true); });
@@ -1183,7 +1213,7 @@
 			var $box, last;
 			s[1].forEach(function(c) {
 				var g = groupOf(c[0]), $to = $k;
-				if (g) { // 학력·자격증·업무·포지션·기술은 색 띠 묶음 안에
+				if (g) { // 학력·자격증은 색 띠 묶음 안에
 					if (g !== last) $box = $('<div class="in-kv">').appendTo($('<div class="in-wide in-grp">').addClass(g[1]).append($('<div class="in-grp-t">').text(g[0])).appendTo($k));
 					$to = $box;
 				}
@@ -1239,7 +1269,6 @@
 		if (c[1] === PREV) return prevInput(c);
 		if (c[1] === SCHOOL) return schoolInput(c);
 		if (c[1] === PROJECTS) return projectInput(c);
-		if (key === 'domain') return domainInput(c);
 		if (key === 'cert') return certInput(c);
 		if (!c[1]) {
 			return $('<input type="text" class="form-control form-control-sm" maxlength="300">').attr('data-key', key).toggleClass('in-auto', !!noteAuto[key]).val(note[key] || '')
@@ -1320,31 +1349,14 @@
 	}
 
 	function projectInput(c) {
-		var key = c[0], items = [], via = {}, $w = $('<div>'), $l = $('<div>').attr('data-key', key).toggleClass('in-auto', !!noteAuto[key]).appendTo($w);
-		var cats = noteCats(editing).filter(function(x) { return PRJ_KEYS.indexOf(x[0]) >= 0; });
+		var key = c[0], items = [], $w = $('<div>'), $l = $('<div>').attr('data-key', key).toggleClass('in-auto', !!noteAuto[key]).appendTo($w);
+		var cats = prjCats(editing);
 		function sync() {
 			note[key] = items.map(function(p) { var o = {}; $.each(p, function(k, v) { if ($.isArray(v) ? v.length : v) o[k] = $.isArray(v) ? v.slice() : v; }); return o; }).filter(function(o) { return !$.isEmptyObject(o); });
+			syncTop(note);
 			touched(key);
 		}
-		// 프로젝트에서 고른 것은 위 전체 항목에도 넣는다(요약·말풍선·대기자 카드가 전체 항목을 읽음). 풀면 여기서 넣은 것만 도로 뺀다
-		function toTop(k, before, after) {
-			if (!$.isArray(note[k])) note[k] = note[k] ? [note[k]] : [];
-			var t = note[k];
-			before.forEach(function(x) {
-				if (after.indexOf(x) >= 0 || !via[k + x] || items.some(function(p) { return (p[k] || []).indexOf(x) >= 0; })) return;
-				if (t.indexOf(x) >= 0) t.splice(t.indexOf(x), 1);
-				delete via[k + x];
-			});
-			after.forEach(function(x) {
-				if (t.indexOf(x) >= 0 || t.some(function(y) { return y.indexOf(x + ' > ') === 0; })) return;
-				var bare = x.indexOf(' > ') > 0 ? t.indexOf(x.split(' > ')[0]) : -1;
-				if (bare >= 0) t.splice(bare, 1); // 세부가 들어오면 「금융」 단독은 뺀다
-				t.push(x); via[k + x] = true;
-			});
-			var paint = $('#notePane [data-top=' + k + ']').data('paint');
-			if (paint) paint();
-		}
-		// 한 번에 하나만 펼친다. 접은 카드는 고른 값을 요약으로 보여 준다
+				// 한 번에 하나만 펼친다. 접은 카드는 고른 값을 요약으로 보여 준다
 		function show($row) { $l.children().each(function() { $(this).data('open')($row && this === $row[0]); }); }
 		function add(p, open) {
 			items.push(p);
@@ -1352,7 +1364,6 @@
 			var $i = $('<input type="text" class="form-control form-control-sm" maxlength="300" placeholder="프로젝트명 · 맡은 일">').attr('aria-label', c[2]).val(p.nm || '').on('input', function() { p.nm = $.trim(this.value); sync(); });
 			var $del = $('<button type="button" class="btn btn-sm btn-link text-danger p-0 px-1" title="이 프로젝트 빼기" aria-label="이 프로젝트 빼기">✕</button>').on('click', function() {
 				items.splice(items.indexOf(p), 1); $row.remove();
-				cats.forEach(function(x) { if (x[3]) toTop(x[0], p[x[0]] || [], []); });
 				if (!items.length) add({});
 				number(); sync();
 			});
@@ -1375,17 +1386,15 @@
 				lastG = grp;
 				if (k === 'domain') {
 					if (!p.domain) p.domain = [];
-					var was = p.domain.slice();
-					$g = domainInput(x, p, function() { toTop(k, was, p.domain); was = p.domain.slice(); sync(); });
+					$g = domainInput(x, p, sync);
 				} else $g = chipGroup(x, function() { return chipList(x); }, function() { return p[k] || (x[3] ? [] : ''); }, function(v, on) {
 					if (x[3]) {
 						var old = p[k] || [];
 						p[k] = on ? old.filter(function(y) { return y !== v; }) : old.concat(v);
-						toTop(k, old, p[k]);
 					} else p[k] = on ? '' : v;
 					sync();
 				});
-				$g.add($g.find('[data-key]')).removeClass('in-auto').removeAttr('data-key'); // 초록(자동 값) 표시는 위 전체 항목에만
+				$g.add($g.find('[data-key]')).removeClass('in-auto').removeAttr('data-key'); // 초록(자동 값) 표시는 카드 묶음 바깥에만
 				$in.append($('<label>').text(x[2]), $('<div style="min-width:0">').append($g));
 			});
 			$row.append($('<div class="in-prj-head">').append('<span class="in-prj-no"></span>', $i, $open, $del), $sum, $all);
@@ -1405,7 +1414,6 @@
 
 	// 업무 도메인 2단계: 위 칩(HR_INTV_DOMAIN)을 고르면 그 아래 세부 칩(HR_INTV_DOMAIN2 의 「금융 > 여신」)이 펼쳐진다. 값은 「금융」 또는 「금융 > 여신」
 	function domainInput(c, o, done) {
-		o = o || note; done = done || function() { touched('domain'); };
 		if (!$.isArray(o.domain)) o.domain = o.domain ? [o.domain] : [];
 		var SEP = ' > ', $sub = $('<div class="w-100 d-flex flex-column" style="gap:4px;margin-top:4px">');
 		function top(v) { return v.split(SEP)[0]; }
@@ -1434,7 +1442,7 @@
 			});
 		}
 		paintSub();
-		return $('<div class="d-flex flex-wrap">').append($g).append($sub).data('paint', function() { $g.data('paint')(); paintSub(); });
+		return $('<div class="d-flex flex-wrap">').append($g).append($sub);
 	}
 
 	// 칩 묶음. list(): 예시, cur(): 지금 값(문자 또는 배열), pick(x, 눌려 있었나), codeKind: 기본 정보 칸 칩의 ＋ 대상(LOCAL = 지방 가능). c[4]: 예시 이름 앞말(업무 도메인 세부 「금융 > 」)
@@ -1647,17 +1655,21 @@
 			if (names.length) { set('cert', names); note.certDts = dts; }
 		}
 		if (editing.HIRE_CD === 'EXP' && !note.prevYear && !note.prevMonth && by(['RESUME'], 'PREV_YEAR')[0]) { set('prevYear', by(['RESUME'], 'PREV_YEAR')[0]); prevCalc(note, 'prevYear'); }
-		var prjs = by(['PROFILE', 'RESUME', 'PORTFOLIO'], 'PRJS')[0];
-		if (prjs && !projectList(note.project).length) {
-			set('project', prjs.map(function(x) {
+		if (!projectList(note.project).length) {
+			var prjs = by(['PROFILE', 'RESUME', 'PORTFOLIO'], 'PRJS')[0] || [], pc = prjCats(editing);
+			note.project = prjs.map(function(x) {
 				var p = { nm: x.NM };
-				cats.forEach(function(c) {
-					if (PRJ_KEYS.indexOf(c[0]) < 0 || AUTO_KEYS.indexOf(c[0]) < 0) return;
+				pc.forEach(function(c) {
+					if (AUTO_KEYS.indexOf(c[0]) < 0) return;
 					var hit = chipsIn(c, x.TEXT || '');
 					if (hit.length) p[c[0]] = hit;
 				});
 				return p;
-			}));
+			});
+			// 서류 전체 글에만 있는 기술은 「프로젝트 외 경험」 카드로
+			pc.forEach(function(c) { if (AUTO_KEYS.indexOf(c[0]) >= 0) note[c[0]] = chipsIn(c, text); });
+			foldTop(note); syncTop(note);
+			if (note.project.length) { noteAuto.project = true; filled++; }
 		}
 		if (filled) { noteDirty = true; buildNoteKeep(); }
 		return filled;
