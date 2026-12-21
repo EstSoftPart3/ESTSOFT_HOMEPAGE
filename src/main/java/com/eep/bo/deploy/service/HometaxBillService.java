@@ -267,9 +267,8 @@ public class HometaxBillService {
 			JSONObject o = new JSONObject();
 			o.put("description", HometaxExcel.cut(s(it.get("PERIOD")), 100)); // 품목 비고: 기간
 			o.put("supplyprice", s(it.get("AMT")));
-			// 홈택스에서 하던 대로 수량은 비움. 단가는 빈 값이면 「-1 품목별 단가」 거절이라 0(예제와 같음)
-			// shortcut: 12/18 시험 중, 거절되거나 계산서에 0으로 찍히면 수량 1·단가=공급가액으로 되돌릴 것
-			o.put("quantity", "");
+			// 모든 줄 수량 1·단가 0 고정(사용자 결정): 비우면 홈택스빌이 1~4줄은 빈칸, 5줄부터 0으로 갈라 찍는다
+			o.put("quantity", "1");
 			o.put("unit", "");
 			o.put("subject", s(it.get("ITEM_NM")));
 			o.put("gyymmdd", ymd);

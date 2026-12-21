@@ -44,7 +44,7 @@ public class HometaxBillCheck {
 		check("13200000".equals(d.get("uncollected")) && "0".equals(d.get("cash")), "청구면 외상미수금");
 		check(((JSONArray) d.get("taxdetailList")).size() == 12, "품목 12줄 그대로");
 		JSONObject first = (JSONObject) ((JSONArray) d.get("taxdetailList")).get(0);
-		check("1000000".equals(first.get("supplyprice")) && "20261130".equals(first.get("gyymmdd")) && "11/1~11/30".equals(first.get("description")) && "0".equals(first.get("unitprice")) && "".equals(first.get("quantity")), "품목 칸(수량 빈칸, 단가 0)");
+		check("1000000".equals(first.get("supplyprice")) && "20261130".equals(first.get("gyymmdd")) && "11/1~11/30".equals(first.get("description")) && "0".equals(first.get("unitprice")) && "1".equals(first.get("quantity")), "품목 칸(수량 1, 단가 0)");
 		JSONObject r = HometaxBillService.request(a, "EST2", sup, p, items, LocalDate.of(2026, 11, 30), "01", 12000000L, 1200000L);
 		check("13200000".equals(r.get("cash")) && "0".equals(r.get("uncollected")), "영수면 현금");
 		System.out.println("ALL OK");
