@@ -60,8 +60,8 @@ public class BoTradeController {
 
 	@RequestMapping(value = "/admin/trade/sale/htbIssueData.do", method = RequestMethod.POST)
 	public ModelAndView htbIssueData(@RequestParam("YM") String ym, @RequestParam("KEY") String[] keys, @RequestParam("WRITE_DT") String writeDt, @RequestParam("PURPOSE") String purpose,
-			@RequestParam(value = "EMAIL", defaultValue = "") String email, @RequestParam(value = "SAVE_EMAIL", defaultValue = "N") String saveEmail, HttpSession session) {
-		return run(() -> htb.issue(ym, keys, writeDt, purpose, email, "Y".equals(saveEmail), loginId(session), visible("SALE", ym, session)));
+			@RequestParam(value = "EMAIL", defaultValue = "") String email, @RequestParam(value = "SAVE_EMAIL", defaultValue = "N") String saveEmail, @RequestParam(value = "ENV", defaultValue = "") String env, HttpSession session) {
+		return run(() -> htb.issue(ym, keys, writeDt, purpose, email, "Y".equals(saveEmail), env, loginId(session), visible("SALE", ym, session)));
 	}
 
 	@RequestMapping(value = "/admin/trade/sale/htbIssueListData.do", method = RequestMethod.POST)

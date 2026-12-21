@@ -43,6 +43,8 @@ public class HometaxBillService {
 	static final String TEST_URL = "http://115.68.1.5:8084/homtax/";
 	// shortcut: 운영 발행 주소를 아직 모른다(홈택스빌 문의 중), 받으면 여기에 넣어야 운영 전환이 된다
 	static final String PROD_URL = "";
+	/** 모든 줄 수량·단가 고정(사용자 결정): 비우면 홈택스빌이 1~4줄은 빈칸, 5줄부터 0으로 갈라 찍는다. 미리보기도 이 값을 쓴다 */
+	static final String QTY = "1", PRICE = "0";
 
 	@Autowired
 	private BoTradeMapper mapper;
@@ -158,6 +160,8 @@ public class HometaxBillService {
 		out.put("PARTNER_NM", g.get(0).get("PARTNER_NM"));
 		out.put("INV_NO", inv);
 		out.put("ITEMS", items);
+		out.put("QTY", QTY);
+		out.put("PRICE", PRICE);
 		out.put("SUPPLY", supply);
 		out.put("TAX", taxSum);
 		LocalDate end = HometaxExcel.lastWeekday(m), today = LocalDate.now(ZoneId.of("Asia/Seoul"));
@@ -177,8 +181,10 @@ public class HometaxBillService {
 	}
 
 	/** 미리보기를 다시 만들어 막는 점검이 없을 때만 보낸다. 성공하면 장을 발급 완료로 잠그고 기록을 남긴다 */
-	public Map<String, Object> issue(String ym, String[] keys, String writeDt, String purpose, String email, boolean saveEmail, String loginId, List<Map<String, Object>> visible) throws Exception {
+	public Map<String, Object> issue(String ym, String[] keys, String writeDt, String purpose, String email, boolean saveEmail, String env, String loginId, List<Map<String, Object>> visible) throws Exception {
 		Map<String, Object> pv = preview(ym, keys, visible);
+		// 테스트로 알고 누른 창이 열려 있는 사이 설정이 운영으로 바뀌면 실제로 나가지 않게
+		if (!pv.get("ENV").equals(env)) throw new IllegalArgumentException("발급 환경(테스트·운영)이 바뀌었습니다: 화면을 새로 고친 뒤 다시 해 주세요.");
 		@SuppressWarnings("unchecked")
 		Map<String, Object> p = (Map<String, Object>) pv.get("PARTNER");
 		String mail = s(email).trim();
@@ -267,13 +273,12 @@ public class HometaxBillService {
 			JSONObject o = new JSONObject();
 			o.put("description", HometaxExcel.cut(s(it.get("PERIOD")), 100)); // 품목 비고: 기간
 			o.put("supplyprice", s(it.get("AMT")));
-			// 모든 줄 수량 1·단가 0 고정(사용자 결정): 비우면 홈택스빌이 1~4줄은 빈칸, 5줄부터 0으로 갈라 찍는다
-			o.put("quantity", "1");
+			o.put("quantity", QTY);
 			o.put("unit", "");
 			o.put("subject", s(it.get("ITEM_NM")));
 			o.put("gyymmdd", ymd);
 			o.put("tax", s(it.get("TAX")));
-			o.put("unitprice", "0");
+			o.put("unitprice", PRICE);
 			list.add(o);
 		}
 		d.put("taxdetailList", list);

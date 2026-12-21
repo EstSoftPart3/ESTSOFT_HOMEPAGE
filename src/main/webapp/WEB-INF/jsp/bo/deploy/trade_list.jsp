@@ -14,8 +14,22 @@
 	.tr-inv.over, .tr-new.over { outline: 2px dashed #0b6e8a; outline-offset: -2px; background: #e3f6fb; }
 	.tr-inv-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: #f3f6f8; font-size: 13px; }
 	.tr-inv.issued .tr-inv-h { background: #e6f6ea; }
-	.tr-inv-h .sum { margin-left: auto; font-variant-numeric: tabular-nums; }
-	.tr-inv-h .sum b { font-size: 14px; }
+	.tr-inv-h .act { margin-left: auto; white-space: nowrap; }
+	.tr-inv-h .act > * { margin-left: 4px; }
+	.tr-inv-h .sum { flex: 0 0 100%; text-align: right; font-variant-numeric: tabular-nums; }
+	/* 미리보기: 홈택스 전자세금계산서 모양(공급자 빨강, 공급받는자 파랑) */
+	.iv-doc { min-width: 860px; font-size: 13px; color: #222; }
+	.iv { width: 100%; table-layout: fixed; border-collapse: collapse; background: #fff; }
+	.iv th, .iv td { border: 1px solid var(--iv); padding: 5px 7px; vertical-align: middle; word-break: break-all; }
+	.iv th { background: var(--ivb); color: var(--ivt); font-weight: 500; text-align: center; word-break: keep-all; padding: 5px 2px; }
+	.iv.red { --iv: #f08080; --ivb: #fff3f3; --ivt: #c62828; border: 2px solid #f08080; }
+	.iv.blue { --iv: #7aa7dc; --ivb: #f3f7fd; --ivt: #1f55b5; border: 2px solid #5b93d3; }
+	.iv .side { font-weight: 700; background: var(--ivs); }
+	.iv.red .side { --ivs: #ffdcdc; } .iv.blue .side { --ivs: #cfe0f7; }
+	.iv .c { text-align: center; } .iv .r { text-align: right; font-variant-numeric: tabular-nums; }
+	.iv-title { text-align: center; font-size: 22px; font-weight: 700; background: #f6f6f6; }
+	.iv-two { display: flex; } .iv-two > .iv { width: 50%; height: auto; }
+	.iv-test { width: max-content; margin: 0 0 8px auto; padding: 2px 22px; border: 4px solid #d32f2f; border-radius: 8px; color: #d32f2f; font-size: 34px; font-weight: 800; letter-spacing: 8px; line-height: 1.25; }	.tr-inv-h .sum b { font-size: 14px; }
 	.tr-inv table { margin: 0; }
 	.tr-inv td { padding: 3px 8px; vertical-align: middle; white-space: nowrap; border-top: 1px solid #eef1f4; }
 	.tr-inv td.item { white-space: normal; width: 100%; }
@@ -519,15 +533,12 @@
 		else fallback();
 	}
 
-	function setIssue(p, g, on) {
-		var go = function() {
-			hrPost(BASE + 'issueData.do', $.param({ YM: ymNow(), KEY: g.map(function(l) { return l.KEY; }), ON: on ? 'Y' : 'N' }, true), function() { toast(on ? '발급 완료로 표시했습니다' : '발급을 취소했습니다'); load(); });
-		};
-		// 묶음이 저장돼 있어야 발급 표시가 된다
-		if (on && g.some(function(l) { return l.INV_NO === null || l.INV_NO === undefined; })) savePartner(p, null, go); else go();
-	}
-
-	// 지금 탭에 보이는 거래처(거래처 필터 적용), 화면과 같은 순서
+	// 홈택스에서 직접 끊은 장의 「발급 완료」 표시를 되돌린다(표시는 홈택스 엑셀을 내려받은 뒤 묻는 창에서)
+	function undoIssue(g) {
+		bootbox.confirm('발급 완료 표시를 취소할까요? 화면의 표시만 풀리고, 홈택스에 발급된 계산서는 그대로입니다.', function(ok) {
+			if (ok) hrPost(BASE + 'issueData.do', $.param({ YM: ymNow(), KEY: g.map(function(l) { return l.KEY; }), ON: 'N' }, true), function() { toast('발급 완료 표시를 취소했습니다'); load(); });
+		});
+	}	// 지금 탭에 보이는 거래처(거래처 필터 적용), 화면과 같은 순서
 	function invKeys() {
 		var f = $('#fPartner').val();
 		return Object.keys(inv).filter(function(p) { return !f || p === f; }).sort(pOrder);
@@ -678,26 +689,29 @@
 		$h.prepend($('<button type="button" class="btn btn-sm btn-link p-0 tr-fold">').text(folded[fk] ? '▸' : '▾').attr({ 'aria-expanded': folded[fk] ? 'false' : 'true', 'aria-label': pnm[p] + ' 계산서 ' + (i + 1) + (folded[fk] ? ' 펼치기' : ' 접기') })
 			.click(function() { folded[fk] = !folded[fk]; drawInv(); }));
 		$h.append($('<span class="dp-pill tr-ptag">').text(pnm[p]), $('<b>').text('계산서 ' + (i + 1)), $('<span class="dp-mute">').text(g.length + '행'));
-		if (lock) $h.append($('<span class="dp-pill ok">').text('발급 완료 ' + g[0].ISSUE_DT));
-		$h.append($('<span class="sum">').append('공급가액 ', $('<b>').text(dpWon(s)), cp(s, '공급가액'), ' · 세액 ' + dpWon(vat(s)), cp(vat(s), '세액'), ' · 합계 ', $('<b>').text(dpWon(s + vat(s))), cp(s + vat(s), '합계금액')));
-		if (!lock && prev && !issued(prev)) $h.append($('<button type="button" class="btn btn-sm btn-outline-secondary py-0">위와 합치기</button>').click(function() {
+		// 상태는 보낸 뒤에만 하나: 운영 결과(전송대기 → 발급완료·승인번호 / 실패) 또는 직접 끊은 장. 테스트 결과는 흐린 🧪 로만
+		var hb = SALE ? htbOf(g) : null, ht = SALE ? htbOf(g, 'TEST') : null, sent = hb && !htbFailed(hb);
+		if (hb && (sent || !lock)) $h.append(htbPill(hb));
+		else if (lock) $h.append($('<span class="dp-pill ok">').text('발급 완료 ' + g[0].ISSUE_DT));
+		if (ht) $h.append(htbPill(ht));
+		var $act = $('<span class="act">').appendTo($h);
+		if (SALE && !lock) $act.append($('<button type="button" class="btn btn-sm btn-success py-0">👁 미리보기·발급</button>').attr('aria-label', pnm[p] + ' 계산서 ' + (i + 1) + ' 미리보기 후 홈택스빌 발급').click(function() {
+			if (g.some(function(l) { return !has(l); })) savePartner(p, null, function() { draw(); htbPreview(p, g); }); else htbPreview(p, g);
+		}));
+		var $menu = $('<div class="dropdown-menu dropdown-menu-right">');
+		var menu = function(name, fn) { $menu.append($('<button type="button" class="dropdown-item small">').text(name).click(fn)); };
+		menu('품목 복사', function() { copyText(g.map(function(l) { return l.ITEM_NM + '\t' + period(l) + '\t' + l.AMT; }).join('\n'), '품목·기간·공급가액을 복사했습니다'); });
+		if (!lock && prev && !issued(prev)) menu('위 계산서와 합치기', function() {
 			inv[p][i - 1] = prev.concat(g);
 			inv[p].splice(i, 1);
 			savePartner(p, '두 장을 합쳤습니다');
-		}));
-		$h.append($('<button type="button" class="btn btn-sm btn-outline-secondary py-0">복사</button>').attr('aria-label', '계산서 ' + (i + 1) + ' 품목 복사').click(function() {
-			copyText(g.map(function(l) { return l.ITEM_NM + '\t' + period(l) + '\t' + l.AMT; }).join('\n'), '품목·기간·공급가액을 복사했습니다');
-		}));
-		// 홈택스빌: 보낸 장은 상태 꼬리표, 결과 대기·발급완료면 손 발급 취소를 숨긴다(국세청과 어긋나지 않게)
-		// 운영 결과만 잠금과 엮고, 테스트 결과는 흐린 🧪 꼬리표로만
-		var hb = SALE ? htbOf(g) : null, ht = SALE ? htbOf(g, 'TEST') : null, sent = hb && !htbFailed(hb);
-		if (hb) $h.append(htbPill(hb));
-		if (ht) $h.append(htbPill(ht));
-		if (SALE && !lock) $h.append($('<button type="button" class="btn btn-sm btn-success py-0">👁 미리보기·발급</button>').attr('aria-label', pnm[p] + ' 계산서 ' + (i + 1) + ' 미리보기 후 홈택스빌 발급').click(function() {
-			if (g.some(function(l) { return !has(l); })) savePartner(p, null, function() { draw(); htbPreview(p, g); }); else htbPreview(p, g);
-		}));
-		if (!sent) $h.append($('<button type="button" class="btn btn-sm py-0">').addClass(lock ? 'btn-outline-secondary' : 'btn-primary').text(lock ? '발급 취소' : '발급 완료').click(function() { setIssue(p, g, !lock); }));
-		var $t = $('<tbody>');
+		});
+		// 홈택스빌로 보낸 장은 국세청과 어긋나지 않게 취소를 두지 않는다
+		if (lock && !sent) menu('발급 완료 표시 취소', function() { undoIssue(g); });
+		var $more = $('<button type="button" class="btn btn-sm btn-outline-secondary py-0" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">⋯</button>').attr('aria-label', pnm[p] + ' 계산서 ' + (i + 1) + ' 더 보기');
+		$act.append($('<span class="dropdown">').append($more, $menu));
+		$more.dropdown({ boundary: 'window', popperConfig: { positionFixed: true } }); // 카드·스크롤 영역에 잘리지 않게
+		$h.append($('<span class="sum">').append('공급가액 ', $('<b>').text(dpWon(s)), cp(s, '공급가액'), ' · 세액 ' + dpWon(vat(s)), cp(vat(s), '세액'), ' · 합계 ', $('<b>').text(dpWon(s + vat(s))), cp(s + vat(s), '합계금액')));		var $t = $('<tbody>');
 		g.forEach(function(l, j) {
 			var $r = $('<tr>').attr('data-key', l.KEY).toggleClass('tr-part', marked(l)), $mv = $('<td class="tr-move">');
 			if (!lock) {
@@ -758,7 +772,7 @@
 			document.body.appendChild(a);
 			a.click();
 			setTimeout(function() { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-			bootbox.confirm('홈택스에 올려 발급했으면, 방금 내려받은 ' + r.count + '장을 발급 완료로 표시할까요? (나중에 장마다 「발급 완료」를 눌러도 됩니다)', function(ok) {
+			bootbox.confirm('홈택스에 올려 발급했으면, 방금 내려받은 ' + r.count + '장을 발급 완료로 표시할까요? (잘못 표시하면 계산서의 ⋯ 에서 취소할 수 있습니다)', function(ok) {
 				if (ok) hrPost(BASE + 'issueData.do', $.param({ YM: ymNow(), KEY: r.keys, ON: 'Y' }, true), function() { toast(r.count + '장을 발급 완료로 표시했습니다'); load(); });
 			});
 		}).catch(function() { bootbox.alert('엑셀을 만들지 못했습니다. 화면을 새로 고친 뒤 다시 해 주세요.'); });
@@ -805,33 +819,60 @@
 			var r = res.result, S = r.SUPPLIER, P = r.PARTNER || {}, prod = r.ENV === 'PROD';
 			var esc = function(v) { return $('<div>').text(v == null ? '' : String(v)).html(); };
 			var block = r.CHECKS.some(function(c) { return c.BLOCK && !c.OK; });
-			var mailEmpty = !P.TAX_EMAIL;
-			var h = '<div class="small">'
-				+ '<table class="table table-sm table-bordered mb-2"><tr><th class="table-light" style="width:70px">공급자</th><td>' + esc(S.NM) + ' · ' + esc(S.CEO) + '<br>' + esc(S.BIZ_NO) + ' · ' + esc(S.TYPE) + '/' + esc(S.ITEM) + '<br>' + esc(S.ADDR) + ' · ' + esc(S.EMAIL) + '</td>'
-				+ '<th class="table-light" style="width:70px">공급받는자</th><td>' + esc(P.PARTNER_NM || r.PARTNER_NM) + ' · ' + esc(P.CEO_NM) + '<br>' + esc(P.BIZ_NO) + ' · ' + esc(P.BIZ_TYPE) + '/' + esc(P.BIZ_ITEM) + '<br>' + esc(P.ADDR)
-				+ '<br><input id="htbMail" class="form-control form-control-sm mt-1" maxlength="100" placeholder="세금계산서 이메일" value="' + esc(P.TAX_EMAIL) + '"' + (mailEmpty ? ' style="border-color:#c62828"' : '') + '>'
-				+ '<label class="mb-0"><input type="checkbox" id="htbSaveMail" checked> 거래처에도 저장</label></td></tr></table>'
-				+ '<table class="table table-sm table-bordered mb-2"><tr class="table-light"><th>품목</th><th>기간</th><th class="text-right">공급가액</th><th class="text-right">세액</th></tr>'
-				+ r.ITEMS.map(function(it) { return '<tr><td>' + esc(it.ITEM_NM) + '</td><td>' + esc(it.PERIOD) + '</td><td class="text-right">' + dpWon(it.AMT) + '</td><td class="text-right">' + dpWon(it.TAX) + '</td></tr>'; }).join('')
-				+ '<tr class="font-weight-bold"><td colspan="2">합계 ' + dpWon(r.SUPPLY + r.TAX) + '</td><td class="text-right">' + dpWon(r.SUPPLY) + '</td><td class="text-right">' + dpWon(r.TAX) + '</td></tr></table>'
-				+ '<div class="d-flex flex-wrap align-items-center mb-2" style="gap:8px"><label class="mb-0">작성일자 <input type="date" id="htbWd" class="form-control form-control-sm d-inline-block" style="width:auto" value="' + r.WRITE_DT + '" max="' + r.TODAY + '"></label>'
-				+ '<label class="mb-0">영수/청구 <select id="htbPurpose" class="form-control form-control-sm d-inline-block" style="width:auto"><option value="02">청구</option><option value="01">영수</option></select></label></div>'
-				+ '<ul class="mb-0 pl-3">' + r.CHECKS.map(function(c) { return '<li class="' + (c.OK ? 'text-success' : c.BLOCK ? 'text-danger font-weight-bold' : 'text-warning') + '">' + (c.OK ? '✅ ' : c.BLOCK ? '❌ ' : '⚠ ') + esc(c.TEXT) + '</li>'; }).join('') + '</ul></div>';
-			var d = bootbox.dialog({ title: esc(pnm[p]) + ' · 계산서 ' + r.INV_NO + ' 미리보기' + (prod ? '' : ' <span class="badge badge-secondary">테스트</span>'), message: h, size: 'large', buttons: {
+			var bad = r.CHECKS.filter(function(c) { return !c.OK; });
+			var biz = function(v) { return esc(v).replace(/^(\d{3})(\d{2})(\d{5})$/, '$1-$2-$3'); };
+			// 홈택스 계산서와 같은 표. 보내는 값 그대로 보이고, 이메일·작성일자·영수/청구만 그 자리에서 고친다
+			var party = function(cls, name, no, nm, ceo, addr, type, item, mail) {
+				return '<table class="iv ' + cls + '"><colgroup><col style="width:26px"><col style="width:74px"><col><col style="width:58px"><col style="width:32%"></colgroup>'
+					+ '<tr><th rowspan="5" class="side">' + name.split('').join('<br>') + '</th><th>등록번호</th><td>' + biz(no) + '</td><th>종사업장</th><td></td></tr>'
+					+ '<tr><th>상호<br>(법인명)</th><td>' + esc(nm) + '</td><th>성명</th><td>' + esc(ceo) + '</td></tr>'
+					+ '<tr><th>주소</th><td colspan="3">' + esc(addr) + '</td></tr>'
+					+ '<tr><th>업태</th><td>' + esc(type) + '</td><th>종목</th><td>' + esc(item) + '</td></tr>'
+					+ '<tr><th>이메일</th><td colspan="3">' + mail + '</td></tr></table>';
+			};
+			var rows = r.ITEMS.map(function(it) {
+				return '<tr><td class="c iv-m"></td><td class="c iv-d"></td><td>' + esc(it.ITEM_NM) + '</td><td></td><td class="r">' + esc(r.QTY) + '</td><td class="r">' + esc(r.PRICE) + '</td><td class="r">' + dpWon(it.AMT) + '</td><td class="r">' + dpWon(it.TAX) + '</td><td>' + esc(it.PERIOD) + '</td></tr>';
+			});
+			while (rows.length < 4) rows.push('<tr>' + '<td>&nbsp;</td>'.repeat(9) + '</tr>');
+			var h = (prod ? '' : '<div class="iv-test">테스트</div>') + '<div class="table-responsive"><div class="iv-doc">'
+				+ '<table class="iv red"><colgroup><col><col style="width:110px"><col style="width:36%"></colgroup><tr><td class="iv-title">전 자 세 금 계 산 서</td><th>승인번호</th><td class="c text-muted">발급 후 표시</td></tr></table>'
+				+ '<div class="iv-two">' + party('red', '공급자', S.BIZ_NO, S.NM, S.CEO, S.ADDR, S.TYPE, S.ITEM, esc(S.EMAIL))
+				+ party('blue', '공급받는자', P.BIZ_NO, P.PARTNER_NM || r.PARTNER_NM, P.CEO_NM, P.ADDR, P.BIZ_TYPE, P.BIZ_ITEM,
+					'<input id="htbMail" class="form-control form-control-sm" maxlength="100" aria-label="세금계산서 이메일" placeholder="세금계산서 이메일" value="' + esc(P.TAX_EMAIL).replace(/"/g, '&quot;') + '"' + (P.TAX_EMAIL ? '' : ' style="border-color:#c62828"') + '>'
+					+ '<label class="mb-0 small"><input type="checkbox" id="htbSaveMail" checked> 거래처에도 저장</label>') + '</div>'
+				+ '<table class="iv blue"><colgroup><col style="width:150px"><col style="width:19%"><col style="width:19%"><col><col></colgroup><tr><th>작성일자</th><th>공급가액</th><th>세액</th><th>수정사유</th><th>비고</th></tr>'
+				+ '<tr><td class="c"><input type="date" id="htbWd" class="form-control form-control-sm" aria-label="작성일자" value="' + r.WRITE_DT + '" max="' + r.TODAY + '"></td><td class="r">' + dpWon(r.SUPPLY) + '</td><td class="r">' + dpWon(r.TAX) + '</td><td></td><td></td></tr></table>'
+				+ '<table class="iv blue"><colgroup><col style="width:34px"><col style="width:34px"><col><col style="width:44px"><col style="width:44px"><col style="width:70px"><col style="width:110px"><col style="width:100px"><col style="width:110px"></colgroup>'
+				+ '<tr><th>월</th><th>일</th><th>품목</th><th>규격</th><th>수량</th><th>단가</th><th>공급가액</th><th>세액</th><th>비고</th></tr>' + rows.join('') + '</table>'
+				+ '<table class="iv blue"><colgroup><col span="5" style="width:15%"><col></colgroup><tr><th>합계금액</th><th>현금</th><th>수표</th><th>어음</th><th>외상미수금</th>'
+				+ '<td rowspan="2" class="c">이 금액을 <select id="htbPurpose" class="form-control form-control-sm d-inline-block" style="width:auto" aria-label="영수/청구"><option value="02">청구</option><option value="01">영수</option></select> 함</td></tr>'
+				+ '<tr><td class="r"><b>' + dpWon(r.SUPPLY + r.TAX) + '</b></td><td class="r" id="ivCash">&nbsp;</td><td></td><td></td><td class="r" id="ivDue"></td></tr></table></div></div>'
+				+ (bad.length ? '<ul class="list-unstyled mt-2 mb-0">' + bad.map(function(c) { return '<li class="' + (c.BLOCK ? 'text-danger font-weight-bold' : 'text-warning') + '">' + (c.BLOCK ? '❌ ' : '⚠ ') + esc(c.TEXT) + '</li>'; }).join('') + '</ul>'
+					: '<div class="text-success small mt-2">✅ 발급 전 점검 ' + r.CHECKS.length + '가지를 모두 통과했습니다</div>')
+				+ (prod ? '' : '<div class="small text-muted">지금은 테스트 환경이라 「발급」은 꺼져 있어요. 홈택스빌 운영 연결이 끝나고 ⚙ 발급 설정을 운영으로 바꾸면 켜져요.</div>');
+			var send = function() {
+				if (block) { bootbox.alert('❌ 항목을 먼저 해결해 주세요.'); return false; }
+				var data = { YM: ymNow(), KEY: keys, WRITE_DT: $('#htbWd').val(), PURPOSE: $('#htbPurpose').val(), EMAIL: $('#htbMail').val(), SAVE_EMAIL: $('#htbSaveMail').prop('checked') ? 'Y' : 'N', ENV: r.ENV };
+				bootbox.confirm((prod ? '국세청에 실제로 발급합니다. 발급한 계산서는 지울 수 없습니다(고치려면 수정발행). ' : '테스트로 보냅니다. ') + '보낼까요?', function(ok) {
+					if (!ok) return;
+					hrPost('/admin/trade/sale/htbIssueData.do', $.param(data, true), function() { d.modal('hide'); toast('보냈습니다. 결과는 몇 분 안에 꼬리표로 보입니다'); load(); });
+				});
+				return false;
+			};
+			var d = bootbox.dialog({ title: esc(pnm[p]) + ' · 계산서 ' + r.INV_NO + ' 미리보기', message: h, size: 'xl', buttons: {
 				cancel: { label: '취소', className: 'btn-outline-secondary' },
-				ok: { label: prod ? '실제 국세청 발급' : '테스트 발급', className: prod ? 'btn-danger' : 'btn-success', callback: function() {
-					if (block) { bootbox.alert('❌ 항목을 먼저 해결해 주세요.'); return false; }
-					var data = { YM: ymNow(), KEY: keys, WRITE_DT: $('#htbWd').val(), PURPOSE: $('#htbPurpose').val(), EMAIL: $('#htbMail').val(), SAVE_EMAIL: $('#htbSaveMail').prop('checked') ? 'Y' : 'N' };
-					bootbox.confirm((prod ? '국세청에 실제로 발급합니다. 발급한 계산서는 지울 수 없습니다(고치려면 수정발행). ' : '테스트로 보냅니다. ') + '보낼까요?', function(ok) {
-						if (!ok) return;
-						hrPost('/admin/trade/sale/htbIssueData.do', $.param(data, true), function() { d.modal('hide'); toast('보냈습니다. 결과는 몇 분 안에 꼬리표로 보입니다'); load(); });
-					});
-					return false;
-				} } } });
+				test: { label: '테스트 발급', className: 'btn-success', callback: send },
+				ok: { label: '발급', className: 'btn-danger', callback: send } } });
+			d.find(prod ? '.modal-footer .btn-success' : '.modal-footer .btn-danger').prop('disabled', true);
+			var sync = function() {
+				var dt = ($('#htbWd').val() || '').split('-'), due = $('#htbPurpose').val() === '02', t = dpWon(r.SUPPLY + r.TAX);
+				d.find('.iv-m').text(dt[1] || ''); d.find('.iv-d').text(dt[2] || '');
+				$('#ivDue').text(due ? t : ''); $('#ivCash').text(due ? '' : t);
+			};
+			d.on('change', '#htbWd, #htbPurpose', sync);
+			sync();
 		});
-	}
-
-	// ── 홈택스빌 발급 내역: 작성일자 기간으로 보낸 기록 전체. 상태 칩(발급완료·진행 중·실패)으로 거른다 ──
+	}	// ── 홈택스빌 발급 내역: 작성일자 기간으로 보낸 기록 전체. 상태 칩(발급완료·진행 중·실패)으로 거른다 ──
 	var IL_GROUP = { DONE: '발급완료', WAIT: '진행 중', FAIL: '실패' }, ilShown = { DONE: true, WAIT: true, FAIL: true }, ilRows = [], ilEnv = null;
 	function ilGroup(h) { return h.STATUS_CD === '08' ? 'DONE' : htbFailed(h) ? 'FAIL' : 'WAIT'; }
 	function openIssueList() {
