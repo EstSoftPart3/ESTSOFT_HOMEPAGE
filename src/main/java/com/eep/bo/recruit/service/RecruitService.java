@@ -38,7 +38,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 /**
  * 모집 관리(plans/deploy-recruit-split-spec.html). 모집은 우리 시스템에 등록한 것이 주 데이터다(구글 캘린더와 연동하지 않는다, 2026-11-18 사용자 결정).
  * 원문 붙여넣기 등록 → 대기자 지원(프로필 워드를 모집 드라이브 폴더에) → 진행 단계(서류검토 → 인터뷰대기 → 인터뷰확정 → 투입대기 → 투입확정, 탈락·취소)
- * → 인터뷰 알림 메일(본인 회사 메일) → 투입확정이면 투입현황에 투입 예정.
+ * → 인터뷰 알림 메일(본인 회사 메일, 없으면 개인 메일) → 투입확정이면 투입현황에 투입 예정.
  * 표가 이 기능 전용이고 칸이 많아 매퍼 XML 대신 JdbcTemplate 으로 둔다(StaffCareerService 와 같음).
  */
 @Service
@@ -818,7 +818,7 @@ public class RecruitService {
 	public Map<String, Object> apply(Object applySq) {
 		List<Map<String, Object>> a = jdbc.queryForList("SELECT A.APPLY_SQ, A.RECRUIT_SQ, A.STAFF_SQ, A.STEP_CD, A.VER_NO, A.VER_LABEL, A.DEPLOY_SQ, A.DRAFT,"
 				+ " DATE_FORMAT(A.INTV_DT, '%Y-%m-%d %H:%i') AS INTV_DT, DATE_FORMAT(A.INTV_END_DT, '%Y-%m-%d %H:%i') AS INTV_END_DT, A.INTV_WAY, A.INTV_PLACE, A.INTV_WITH, A.INTV_MGR_NM, A.INTV_MGR_TEL, A.INTV_GUIDE,"
-				+ " S.STAFF_NM, S.COMPANY_EMAIL, R.CLIENT_NM, R.PRJ_NM, R.WORK_AREA FROM TB_EEP_RECRUIT_APPLY_R A"
+				+ " S.STAFF_NM, COALESCE(NULLIF(TRIM(S.COMPANY_EMAIL), ''), NULLIF(TRIM(S.EMAIL), '')) AS MAIL_TO, R.CLIENT_NM, R.PRJ_NM, R.WORK_AREA FROM TB_EEP_RECRUIT_APPLY_R A"
 				+ " JOIN TB_EEP_HR_STAFF_M S ON S.STAFF_SQ = A.STAFF_SQ JOIN TB_EEP_RECRUIT_M R ON R.RECRUIT_SQ = A.RECRUIT_SQ AND R.DEL_YN = 'N' WHERE A.APPLY_SQ = ?", applySq);
 		require(!a.isEmpty(), "지원을 찾지 못했습니다. 새로 고쳐 주세요.");
 		return a.get(0);
@@ -1077,7 +1077,7 @@ public class RecruitService {
 		return out;
 	}
 
-	/** 인터뷰 일정 저장 → 단계 인터뷰확정, 본인 회사 메일(항상, 변경 때도). @return notes */
+	/** 인터뷰 일정 저장 → 단계 인터뷰확정, 본인 메일(항상, 변경 때도). @return notes */
 	public List<String> interview(Object applySq, Map<String, Object> p, String loginId) {
 		Map<String, Object> a = apply(applySq);
 		LocalDateTime start = dateTime(p.get("INTV_DT")), end = dateTime(p.get("INTV_END_DT"));
@@ -1096,17 +1096,17 @@ public class RecruitService {
 		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET STEP_CD = ?, INTV_DT = ?, INTV_END_DT = ?, INTV_WAY = ?, INTV_PLACE = ?, INTV_WITH = ?, INTV_MGR_NM = ?, INTV_MGR_TEL = ?, INTV_GUIDE = ?, UPDT_EMPLY_ID = ?, UPDT_DT = NOW() WHERE APPLY_SQ = ?",
 				step, start.format(DT), end.format(DT), way, place, with, mgr.isEmpty() ? null : mgr, tel.isEmpty() ? null : tel, guide.isEmpty() ? null : guide, loginId, applySq);
 		log(a.get("RECRUIT_SQ"), applySq, "INTV", a.get("STAFF_NM") + " 인터뷰 " + (same ? "담당자 변경 " : changed ? "변경 " : "확정 ") + start.format(DT) + " · " + wayName(way) + (place.isEmpty() ? "" : " · " + place) + (mgr.isEmpty() ? "" : " · 인터뷰 담당 " + mgr), loginId);
-		if (same) return new ArrayList<>();
+		if (same || !start.isAfter(LocalDateTime.now(SEOUL))) return new ArrayList<>(); // 지난 인터뷰의 기록을 고칠 때는 본인에게 메일하지 않는다
 		a.put("INTV_MGR_NM", mgr); a.put("INTV_MGR_TEL", tel); a.put("INTV_GUIDE", guide);
 		return mailInterview(a, changed ? "변경" : "안내", start, end, way, place, with);
 	}
 
-	/** 안내·변경·취소 메일을 본인 회사 메일로. 실패는 notes 로 알린다(저장은 그대로) */
+	/** 안내·변경·취소 메일을 본인에게(회사 메일, 없으면 개인 메일). 실패는 notes 로 알린다(저장은 그대로) */
 	private List<String> mailInterview(Map<String, Object> a, String kind, LocalDateTime start, LocalDateTime end, String way, String place, String with) {
 		List<String> notes = new ArrayList<>();
-		String to = s(a.get("COMPANY_EMAIL")).trim();
+		String to = s(a.get("MAIL_TO"));
 		if (to.isEmpty()) {
-			notes.add(a.get("STAFF_NM") + " 님의 회사 메일이 인사카드에 없어 알림 메일을 보내지 못했습니다.");
+			notes.add(a.get("STAFF_NM") + " 님의 메일(회사·개인)이 인사카드에 없어 알림 메일을 보내지 못했습니다.");
 			return notes;
 		}
 		String target = (s(a.get("CLIENT_NM")) + " " + s(a.get("PRJ_NM"))).trim();

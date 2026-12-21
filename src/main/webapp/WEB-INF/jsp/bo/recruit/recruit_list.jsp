@@ -1514,7 +1514,7 @@ function intvForm(a) {
 		.append('<label>방식</label>').append($w).append('<label for="ivP">장소</label>').append($p)
 		.append('<label for="ivMn">인터뷰 담당자</label>').append($('<div class="d-flex" style="gap:4px">').append($mn).append($mt))
 		.append('<label for="ivG">안내</label>').append($g)
-		.append('<label>알림</label>').append('<span class="small">✉ 저장하면 본인 회사 메일로 자동 발송 · 바꾸거나 취소해도 다시 보내요(인터뷰 담당자·안내만 바꾸면 안 보냄)</span>');
+		.append('<label>알림</label>').append('<span class="small">✉ 저장하면 본인 회사 메일(없으면 개인 메일)로 자동 발송 · 바꾸거나 취소해도 다시 보내요(인터뷰 담당자·안내만 바꾸거나 지난 일정이면 안 보냄)</span>');
 	return { $k: $k, save: function(done) {
 		if (!$d.val() || !$s.val()) return bootbox.alert('날짜와 시작 시각을 넣어 주세요.');
 		var sent = { APPLY_SQ: a.APPLY_SQ, INTV_DT: $d.val() + ' ' + $s.val(), INTV_END_DT: $e.val() ? $d.val() + ' ' + $e.val() : '', INTV_WAY: way, INTV_PLACE: $p.val(), INTV_MGR_NM: $mn.val(), INTV_MGR_TEL: $mt.val(), INTV_GUIDE: $g.val() };
