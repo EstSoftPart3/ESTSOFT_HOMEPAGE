@@ -79,7 +79,7 @@ public class ResumeParserCheck {
 		same(d, "HS", null, "{NM=다라고등학교, MAJOR=인문계, ENTR=2007.03, GRAD=2010.02}");
 		same(d, "CERTS", null, "[{NM=정보처리기사, DT=2020.05.15}, {NM=SQLD, DT=2022.06}]");
 		same(d, "PREV_YEAR", null, "4200");
-		same(d, "PRJS", null, "[{NM=○○은행 여신 고도화, TEXT=프로젝트명 : ○○은행 여신 고도화\nJava, Spring, Oracle}, {NM=△△몰 주문 시스템 구축, TEXT=2023.01 ~ 2023.08 △△몰 주문 시스템 구축\nVue.js, MySQL}]");
+		same(d, "PRJS", null, "[{NM=○○은행 여신 고도화, TEXT=프로젝트명 : ○○은행 여신 고도화\nJava, Spring, Oracle}, {NM=△△몰 주문 시스템 구축, TEXT=2023.01 ~ 2023.08 △△몰 주문 시스템 구축\nVue.js, MySQL, FROM=2023-01, TO=2023-08}]");
 		d = ResumeParser.details(String.join("\n", "학력 대학교(4년) 휴학", "마바대학교 2003.03~2005.02", "컴퓨터공학과", "스킬"));
 		same(d, "UNIV", null, "{NM=마바대학교, MAJOR=컴퓨터공학과, ENTR=2003.03, GRAD=2005.02}");
 		// 프로필 표(칸은 탭)

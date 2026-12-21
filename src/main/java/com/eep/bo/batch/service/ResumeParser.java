@@ -252,6 +252,7 @@ public final class ResumeParser {
 	private static final Pattern KNOWN_CERT = Pattern.compile("정보처리산업기사|정보처리기사|정보처리기능사|정보보안산업기사|정보보안기사|리눅스마스터\\s*\\d급|네트워크관리사\\s*\\d급|컴퓨터활용능력\\s*\\d급|빅데이터분석기사|전자계산기조직응용기사|(?<![A-Za-z])(?:SQLD|SQLP|ADsP|ADP|OCJP|OCP|OCA|CCNA|PMP|CISSP|CISA)(?![A-Za-z])");
 	private static final Pattern NOT_CERT = Pattern.compile("(?i)필기|예정|준비|응시|불합격|수상|대회|장려|우수|최우수|대상|JLPT|OPIC|오픽|TOEIC|토익|토플|TOEFL|TEPS|HSK|IELTS|JPT");
 	private static final Pattern CERT_SECTION = Pattern.compile("^(?:자격/어학/수상|자격증?|자격\\s*사항|보유\\s*자격증?|취득\\s*자격증?)$");
+	private static final Pattern PRJ_PERIOD = Pattern.compile("(?<!\\d)" + RANGE);
 	private static final Pattern PRJ_LABEL = Pattern.compile("^[^가-힣A-Za-z]{0,6}(?:프로젝트\\s*명|프로젝트|과제명|사업명)\\s*[:：\\]]\\s*(\\S.*)$");
 	private static final Pattern PRJ_FRONT = Pattern.compile("^[^가-힣A-Za-z\\d]{0,4}" + RANGE + "[)\\]\\s:|]*(\\S.*)$"), PRJ_BACK = Pattern.compile("^(.*[가-힣A-Za-z)].*?)[\\s(\\[|:]*" + RANGE + "[)\\]\\s]*$");
 	private static final Pattern PRJ_WORD = Pattern.compile("프로젝트|구축|고도화|차세대|시스템|플랫폼|서비스|개발|운영|유지보수|쇼핑몰|홈페이지|사이트"), NOT_PRJ = Pattern.compile(" · |과정|교육|학원|아카데미|부트캠프|캠퍼스|대학|고등학교|(?:사원|대리|과장|차장|부장|주임|인턴|선임|책임|수석|팀장)$");
@@ -259,7 +260,7 @@ public final class ResumeParser {
 
 	/**
 	 * 면접결과 칸을 채울 값. 못 찾은 것은 넣지 않는다.
-	 * HS·UNIV {NM, MAJOR, ENTR, GRAD}, CERTS [{NM, DT}], PRJS [{NM, TEXT}] 앞 5건, PREV_YEAR 직전 연봉(만원)
+	 * HS·UNIV {NM, MAJOR, ENTR, GRAD}, CERTS [{NM, DT}], PRJS [{NM, FROM, TO, TEXT}] 앞 5건(FROM·TO 는 yyyy-MM, 기간을 못 찾으면 없고 TO 가 비면 진행중), PREV_YEAR 직전 연봉(만원)
 	 */
 	public static Map<String, Object> details(String text) {
 		List<String> lines = new ArrayList<>();
@@ -425,7 +426,15 @@ public final class ResumeParser {
 				prjs.add(p);
 			} else if (body != null && body.length() < 3000) body.append('\n').append(line);
 		}
-		for (Map<String, Object> p : prjs) p.put("TEXT", p.get("TEXT").toString());
+		for (Map<String, Object> p : prjs) {
+			String text = p.get("TEXT").toString();
+			Matcher m = PRJ_PERIOD.matcher(text);
+			if (m.find()) {
+				p.put("FROM", m.group(1) + "-" + pad(m.group(2)));
+				p.put("TO", m.group(4) == null ? "" : m.group(4) + "-" + pad(m.group(5)));
+			}
+			p.put("TEXT", text);
+		}
 		if (!prjs.isEmpty()) out.put("PRJS", prjs);
 	}
 

@@ -72,6 +72,7 @@
 	.in-prj-head { display: flex; align-items: center; gap: 6px; padding: 7px 8px; }
 	.in-prj-no { flex: none; min-width: 22px; height: 22px; line-height: 22px; border-radius: 11px; text-align: center; font-size: 12px; font-weight: 700; background: #e9ecef; color: #495057; }
 	.in-prj.open .in-prj-no { background: #0b6e8a; color: #fff; }
+	.in-prj-per { display: flex; align-items: center; gap: 4px; flex: none; } .in-prj-per input[type=month] { width: 138px; }
 	.in-prj-sum { padding: 0 8px 7px 36px; font-size: 12px; line-height: 1.6; }
 	.in-prj-body { border-top: 1px dashed #ced4da; padding: 8px; }
 	/* 업무·포지션·기술 묶음: 왼쪽 색 띠 + 이름 */
@@ -90,6 +91,7 @@
 	.doc-need { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; border: 1px solid #ffc9c9; background: #fff5f5; color: #c92a2a; border-radius: 6px; padding: 7px 12px; margin-bottom: 12px; font-size: 13px; }
 	.ed-tab .dot.need { color: #fff; background: #e03131; border-radius: 3px; padding: 0 5px; }
 	.in-prj-sum .in-tag { flex: none; color: var(--g); font-weight: 700; margin-right: 6px; }
+	@media (max-width: 767px) { .in-prj-head { flex-wrap: wrap; } .in-prj-head > input { flex: 1 1 70%; } }
 	@media (max-width: 575px) { .in-grp, .in-grp > .in-kv { grid-template-columns: 1fr; } .in-grp-t { justify-content: flex-start; padding: 4px 10px; } .in-prj-sum { padding-left: 8px; } }
 	.in-same { font-size: 11px; color: #868e96; font-weight: 400; display: block; }
 	/* 기본 정보 탭 위 면접결과 요약 카드 */
@@ -1040,12 +1042,18 @@
 	// 경력직: 교육생을 거치지 않고 직원관리 대기 탭에 소속 '경력직' 카드로 들어간다
 	// 면접결과 기록·이력서·프로필(워드 수행이력)로 대기 카드의 빈 칸을 서버가 채운다. 면접결과 보고 문구는 비고로 들어간다
 	function toWait() {
-		var row = editing;
-		bootbox.confirm($('<div>').text(row.APLY_NM).html() + ' 님을 직원관리 대기자(소속: 경력직)로 등록할까요?<br><small class="text-muted">' + waitDocs(row) + '</small>', function(ok) { if (ok) waitPost(row); });
+		var row = editing, unsaved = noteDirty && noteJson(); // 면접결과를 고치고 저장하지 않았으면 먼저 저장해 그 내용으로 등록한다
+		if (unsaved) row = $.extend({}, editing, { INTV_NOTE: unsaved });
+		bootbox.confirm($('<div>').text(row.APLY_NM).html() + ' 님을 직원관리 대기자(소속: 경력직)로 등록할까요?<br><small class="text-muted">' + waitDocs(row) + '</small>', function(ok) {
+			if (!ok) return;
+			if (unsaved) hrPost('/admin/hr/saveInterviewNoteData.do', { INTV_SQ: row.INTV_SQ, INTV_NOTE: unsaved }, function() { waitPost(row); });
+			else waitPost(row);
+		});
 	}
 	function waitDocs(row) {
-		var docs = [row.PROFILE_YN === 'Y' && '프로필(수행이력)', row.RESUME_YN === 'Y' && '이력서', !$.isEmptyObject(noteOf(row)) && '면접결과'].filter(Boolean);
-		return docs.length ? docs.join(' · ') + '에서 읽은 값으로 대기 카드의 빈 칸을 자동으로 채워요.' : '등록된 프로필·이력서·면접결과가 없어 이름·연락처만 들어가요.';
+		var docs = [row.PROFILE_YN === 'Y' && '프로필', row.RESUME_YN === 'Y' && '이력서', !$.isEmptyObject(noteOf(row)) && '면접결과'].filter(Boolean), miss = noPeriod(noteOf(row));
+		return docs.length ? docs.join(' · ') + '에서 읽은 값으로 대기 카드의 빈 칸과 수행이력(v1)을 자동으로 채워요.'
+			+ (miss.length ? '<br><span class="text-danger">기간이 없어 수행이력에서 빠지는 프로젝트: ' + $('<div>').text(miss.join(', ')).html() + '</span>' : '') : '등록된 프로필·이력서·면접결과가 없어 이름·연락처만 들어가요.';
 	}
 	function waitPost(row) {
 		var has = noteOf(row);
@@ -1113,7 +1121,17 @@
 		var a = n[k + 'Entr'], b = n[k + 'Grad'];
 		return [n[k], n[k + 'Major'], a ? a + ' ~ ' + (b || '') : b].filter(Boolean).join(' · ');
 	}
-	function projectList(v) { return ($.isArray(v) ? v : v ? [v] : []).map(function(x) { return typeof x === 'string' ? { nm: x } : $.extend(true, {}, x); }); }
+	// 프로젝트 기간은 from·to(yyyy-MM)·now('Y' 진행중). 예전 기록의 이름 뒤 「(2024.03 ~ 2025.02)」 도 기간 칸으로 옮겨 읽는다
+	function projectList(v) {
+		return ($.isArray(v) ? v : v ? [v] : []).map(function(x) {
+			var p = typeof x === 'string' ? { nm: x } : $.extend(true, {}, x), m = !p.from && /^(.*\S)\s*\((\d{4})[.-](\d{2})\s*~\s*(?:(\d{4})[.-](\d{2})|[^()]*)\)$/.exec(p.nm || '');
+			if (m) { p.nm = m[1]; p.from = m[2] + '-' + m[3]; if (m[4]) p.to = m[4] + '-' + m[5]; else p.now = 'Y'; }
+			return p;
+		});
+	}
+	function periodText(p) { return p.from || p.to ? '(' + (p.from || '').replace('-', '.') + ' ~ ' + (p.now ? '진행중' : (p.to || '').replace('-', '.')) + ')' : ''; }
+	// 대기자로 등록할 때 수행이력에 못 들어가는(기간이 비거나 거꾸로인) 프로젝트 이름. 서버 IntvNoteCard.careers 와 같은 규칙
+	function noPeriod(n) { return projectList(n.project).filter(function(p) { return p.nm && !(p.nm === '프로젝트 외 경험' && !p.from) && !(p.from && (p.now || p.to && p.to >= p.from)); }).map(function(p) { return p.nm; }); }
 	function asList(v) { return $.isArray(v) ? v : v ? [v] : []; }
 	// 「금융」 은 「금융 > 여신」 이 있으면 이미 든 것으로 본다
 	function covers(vs, x) { return vs.some(function(v) { return v === x || v.indexOf(x + ' > ') === 0; }); }
@@ -1141,7 +1159,7 @@
 	function projectVals(p) { return PRJ_KEYS.map(function(k) { return nv(p[k]) && (k === 'workLv' ? '업무 이해도 ' : k === 'score' || k === 'tech' ? '기술 이해도 ' : '') + nv(p[k]); }).filter(Boolean).join(' / '); }
 	// 여러 개면 한 줄에 하나씩: 「· 이름 [업무 이해도 상 / 금융 / 개발 / Java, Spring]」
 	function projectText(v) {
-		var L = projectList(v).map(function(p) { var x = projectVals(p); return [p.nm, x && '[' + x + ']'].filter(Boolean).join(' '); });
+		var L = projectList(v).map(function(p) { var x = projectVals(p); return [p.nm, periodText(p), x && '[' + x + ']'].filter(Boolean).join(' '); });
 		return L.length > 1 ? L.map(function(x) { return '\n  · ' + x; }).join('') : L.join('');
 	}
 
@@ -1367,6 +1385,13 @@
 				if (!items.length) add({});
 				number(); sync();
 			});
+			function month(k, label) { return $('<input type="month" class="form-control form-control-sm">').attr('aria-label', label).val(p[k] || '').on('input change', function() { p[k] = this.value; sync(); }); }
+			var $to = month('to', '종료월').prop('disabled', p.now === 'Y'), $now = $('<input type="checkbox" class="mr-1">').prop('checked', p.now === 'Y').on('change', function() {
+				p.now = this.checked ? 'Y' : '';
+				if (this.checked) { p.to = ''; $to.val(''); }
+				$to.prop('disabled', this.checked); sync();
+			});
+			var $per = $('<div class="in-prj-per">').append(month('from', '시작월'), '~', $to, $('<label class="mb-0 small text-nowrap">').append($now, '진행중'));
 			var $open = $('<button type="button" class="in-chip" style="flex:none">').on('click', function() { show($row.hasClass('open') ? null : $row); });
 			function paintSum() {
 				$sum.empty();
@@ -1397,7 +1422,7 @@
 				$g.add($g.find('[data-key]')).removeClass('in-auto').removeAttr('data-key'); // 초록(자동 값) 표시는 카드 묶음 바깥에만
 				$in.append($('<label>').text(x[2]), $('<div style="min-width:0">').append($g));
 			});
-			$row.append($('<div class="in-prj-head">').append('<span class="in-prj-no"></span>', $i, $open, $del), $sum, $all);
+			$row.append($('<div class="in-prj-head">').append('<span class="in-prj-no"></span>', $i, $per, $open, $del), $sum, $all);
 			number();
 			if (open) show($row); else $row.data('open')(false);
 			return $i;
@@ -1664,7 +1689,7 @@
 		if (!projectList(note.project).length) {
 			var prjs = by(['PROFILE', 'RESUME', 'PORTFOLIO'], 'PRJS')[0] || [], pc = prjCats(editing);
 			note.project = prjs.map(function(x) {
-				var p = { nm: x.NM };
+				var p = $.extend({ nm: x.NM }, x.FROM && { from: x.FROM }, x.TO ? { to: x.TO } : x.FROM && { now: 'Y' });
 				pc.forEach(function(c) {
 					if (AUTO_KEYS.indexOf(c[0]) < 0) return;
 					var hit = chipsIn(c, x.TEXT || '');

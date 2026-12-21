@@ -233,14 +233,15 @@ public class BoHrServiceImpl implements BoHrService {
 		return ResumeParser.isPdf(b) ? StaffCareerPdf.parse(b) : StaffCareerWord.parse(new java.io.ByteArrayInputStream(b));
 	}
 
-	/** 면접결과 「주요 프로젝트」 에 넣을 최근 5건 {NM, TEXT}. TEXT 는 화면이 칩 낱말을 찾는 글 */
+	/** 면접결과 「주요 프로젝트」 에 넣을 최근 5건 {NM, FROM, TO, TEXT}. TEXT 는 화면이 칩 낱말을 찾는 글 */
 	static List<Map<String, Object>> profilePrjs(List<Map<String, Object>> rows) {
 		List<Map<String, Object>> sorted = new java.util.ArrayList<>(rows), out = new java.util.ArrayList<>();
 		sorted.sort((a, b) -> String.valueOf(b.get("START_YM")).compareTo(String.valueOf(a.get("START_YM"))));
 		for (Map<String, Object> r : sorted.subList(0, Math.min(ResumeParser.MAX_PRJS, sorted.size()))) {
-			String from = String.valueOf(r.get("START_YM")).replace('-', '.'), to = String.valueOf(r.get("END_YM")).replace('-', '.');
 			Map<String, Object> p = new HashMap<>();
-			p.put("NM", r.get("PRJ_NM") + " (" + from + " ~ " + to + ")");
+			p.put("NM", r.get("PRJ_NM"));
+			p.put("FROM", r.get("START_YM"));
+			p.put("TO", r.get("END_YM")); // 비면 진행중
 			p.put("TEXT", join(r.values()));
 			out.add(p);
 		}
@@ -471,7 +472,7 @@ public class BoHrServiceImpl implements BoHrService {
 
 	/**
 	 * 대기 카드를 면접 정보로 채운다(비어 있는 칸만). 우선순위: 면접결과 기록 → 면접 칸 → 이력서 PDF.
-	 * 프로필(워드·PDF)이 있으면 SKILL INVENTORY 표를 수행이력으로 넣는다. 실패해도 등록은 그대로, 안내 문구만 돌려준다
+	 * 수행이력은 프로필(워드·PDF)의 SKILL INVENTORY 표와 면접결과의 주요 프로젝트를 합쳐 v1 로 넣는다. 실패해도 등록은 그대로, 안내 문구만 돌려준다
 	 */
 	private String fillWaitCard(Map<String, Object> param) {
 		List<Object> staff = jdbc.queryForList("SELECT STAFF_SQ FROM TB_EEP_HR_STAFF_M WHERE INTV_SQ = ?", Object.class, param.get("INTV_SQ"));
@@ -514,12 +515,12 @@ public class BoHrServiceImpl implements BoHrService {
 				{ "SK_FW", join(n.get("fw")), "500" },
 				{ "EXPERTISE", join(n.get("sp")), "500" },
 				{ "AUTO_APLY_YN", first(n.get("auto")), "20" },
-				{ "CERT_DT", certText(n.get("cert"), n.get("certDts"), 50), "50" },
+				{ "CERT_DT", IntvNoteCard.engineerCert(n.get("cert"), n.get("certDts")), "50" },
 				{ "PREV_CAREER", first(i.get("CAREER"), cv.get("CAREER")), "500" },
 				{ "HOBBY", first(i.get("HOBBY")), "200" },
 				{ "SPECIALTY", first(i.get("SPECIALTY")), "200" },
 				{ "LANG_SKILL", first(i.get("LANG_NOTE"), cv.get("LANG_NOTE")), "200" },
-				{ "MEMO", first(param.get("REPORT")), "20000" } };
+				{ "MEMO", first(param.get("REPORT"), IntvNoteCard.report((String) i.get("APLY_NM"), n)), "20000" } };
 		int filled = 0;
 		for (String[] c : cols) {
 			if (c[1].isEmpty()) continue;
@@ -527,26 +528,38 @@ public class BoHrServiceImpl implements BoHrService {
 			filled += jdbc.update("UPDATE TB_EEP_HR_STAFF_M SET " + c[0] + " = ? WHERE STAFF_SQ = ? AND (" + c[0] + " IS NULL OR " + c[0] + " = '')", v, staffSq);
 		}
 		if (filled > 0) notes.add("면접 정보로 " + filled + "칸을 채웠습니다.");
+		List<String[]> certs = IntvNoteCard.otherCerts(n.get("cert"), n.get("certDts"));
+		for (String[] c : certs) {
+			Map<String, Object> p = new HashMap<>();
+			p.put("STAFF_SQ", staffSq);
+			p.put("ITEM_CD", "TRAIN");
+			p.put("C1", c[0]);
+			p.put("C4", c[1]);
+			p.put("UPDT_EMPLY_ID", param.get("UPDT_EMPLY_ID"));
+			staffService.itemSave(p);
+		}
+		if (!certs.isEmpty()) notes.add("자격증 " + certs.size() + "건을 교육·자격에 넣었습니다.");
+		List<Map<String, Object>> profile = new java.util.ArrayList<>();
 		if (hasText(i.get("PROFILE_FILE_ID"))) {
 			try {
-				List<Map<String, Object>> rows = profileRows(batchService.resumeFile((String) i.get("PROFILE_FILE_ID"), null, null));
-				notes.add(rows.isEmpty() ? "프로필에서 수행이력 표를 찾지 못했습니다." : "프로필에서 수행이력 " + careerService.importApply(staffSq, rows, "면접 프로필", (String) param.get("UPDT_EMPLY_ID")) + "건을 넣었습니다.");
+				profile = profileRows(batchService.resumeFile((String) i.get("PROFILE_FILE_ID"), null, null));
+				if (profile.isEmpty()) notes.add("프로필에서 수행이력 표를 찾지 못했습니다.");
 			} catch (Exception e) {
-				notes.add("프로필 수행이력은 넣지 못했습니다. 직원관리 수행이력에서 워드를 직접 가져와 주세요.");
+				notes.add("프로필은 읽지 못했습니다. 직원관리 수행이력에서 워드를 직접 가져와 주세요.");
 			}
 		}
-		return String.join(" ", notes);
-	}
-
-	/** 「정보처리기사(2020.05.15), SQLD(2022.06)」. max 를 넘으면 잘리지 않게 이름만 */
-	static String certText(Object certs, Object dates, int max) {
-		Map<?, ?> d = dates instanceof Map ? (Map<?, ?>) dates : new HashMap<>();
-		List<String> out = new java.util.ArrayList<>();
-		for (Object c : certs instanceof java.util.Collection ? (java.util.Collection<?>) certs : java.util.Collections.singletonList(certs)) {
-			if (hasText(c)) out.add(c + (hasText(d.get(c)) ? "(" + d.get(c) + ")" : ""));
+		List<String> skipped = new java.util.ArrayList<>();
+		List<Map<String, Object>> rows = IntvNoteCard.careers(profile, n.get("project"), skipped);
+		if (!rows.isEmpty()) {
+			try {
+				notes.add("수행이력 " + careerService.importApply(staffSq, rows, profile.isEmpty() ? "면접결과" : "면접 프로필·면접결과", (String) param.get("UPDT_EMPLY_ID")) + "건을 v1 로 만들었습니다.");
+			} catch (Exception e) {
+				log.warn("대기자 수행이력을 넣지 못함: {}", e.getClass().getSimpleName());
+				notes.add("수행이력은 넣지 못했습니다. 직원관리 수행이력에서 직접 넣어 주세요.");
+			}
 		}
-		String full = String.join(", ", out);
-		return full.length() > max ? join(certs) : full;
+		if (!skipped.isEmpty()) notes.add("기간이 없어 수행이력에서 뺀 프로젝트: " + String.join(", ", skipped));
+		return String.join(" ", notes);
 	}
 
 	/** 「최소 ~ 최대」 + 단위. 둘 다 비면 빈 글 */

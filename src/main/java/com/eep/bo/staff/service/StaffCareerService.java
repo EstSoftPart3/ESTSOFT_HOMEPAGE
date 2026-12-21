@@ -776,7 +776,7 @@ public class StaffCareerService {
 				}
 				saveQuiet(p, loginId);
 			}
-			log(staffSq, "IMPORT", null, "워드에서 " + rows.size() + "건 반영" + (fileName == null || fileName.isEmpty() ? "" : " (" + cut(fileName, 100) + ")"), loginId);
+			log(staffSq, "IMPORT", null, "가져오기 " + rows.size() + "건 반영" + (fileName == null || fileName.isEmpty() ? "" : " (" + cut(fileName, 100) + ")"), loginId);
 			if (first) saveVersion(staffSq, loginId);
 			return rows.size();
 		});
