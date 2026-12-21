@@ -810,7 +810,7 @@
 		var parts = rowSubParts(r), subs = eventSubs(r);
 		// 합격이면 뒤에 통보 상태·입사 답변을 테두리 칩으로(목록 칸과 같은 색 기준 TONES)
 		function st(field, grp) { return r[field] ? '<span class="ic-chip ic-st t-' + (TONES[field][r[field]] || 'mute') + '">' + esc(hrCodeName(grp, r[field])) + '</span>' : ''; }
-		return chip('ic-badge', 'HR_HIRE', r.HIRE_CD) + '<span class="ic-name">' + esc(r.APLY_NM) + '</span>' + chip('ic-chip', 'HR_ATTEND', r.ATTEND_ST) + chip('ic-chip', 'HR_RESULT', r.RESULT_ST)
+		return chip('ic-badge', 'HR_HIRE', r.HIRE_CD) + '<span class="ic-name">' + esc(r.APLY_NM + yearsText(r)) + '</span>' + chip('ic-chip', 'HR_ATTEND', r.ATTEND_ST) + chip('ic-chip', 'HR_RESULT', r.RESULT_ST)
 			+ (r.RESULT_ST === 'PASS' ? st('NOTICE_ST', 'HR_NOTICE') + st('JOIN_ST', 'HR_JOIN') : '')
 			+ parts[0].map(function(v) { return '<span class="ic-chip ic-st t-info">' + esc(v) + '</span>'; }).join('')
 			+ (subs.length ? '<span class="ic-sub">' + esc(subs.join(' · ')) + '</span>' : '')
@@ -871,7 +871,7 @@
 			calendar.getEvents().forEach(function(e) { e.remove(); });
 			list.forEach(function(r) {
 				// [구분] 이름 · 참석 · 결과. 정해지지 않은 값은 뺀다
-			var title = (r.HIRE_CD ? '[' + hrCodeName('HR_HIRE', r.HIRE_CD) + '] ' : '') + [r.APLY_NM, hrCodeName('HR_ATTEND', r.ATTEND_ST), hrCodeName('HR_RESULT', r.RESULT_ST)].filter(Boolean).join(' · ');
+			var title = (r.HIRE_CD ? '[' + hrCodeName('HR_HIRE', r.HIRE_CD) + '] ' : '') + [r.APLY_NM + yearsText(r), hrCodeName('HR_ATTEND', r.ATTEND_ST), hrCodeName('HR_RESULT', r.RESULT_ST)].filter(Boolean).join(' · ');
 			var color = eventColor(r);
 			calendar.addEvent({ id: String(r.INTV_SQ), title: title, start: r.INTV_DT + (r.INTV_TM ? 'T' + r.INTV_TM : ''),
 					allDay: !r.INTV_TM, backgroundColor: color[0], borderColor: color[1], textColor: '#212529', classNames: [eventClass(r)], extendedProps: { row: r } });
@@ -1565,6 +1565,12 @@
 		while ((x = re.exec(t))) { hit = true; m += x[1] ? +x[1] * 12 + +(x[2] || 0) : +x[3]; }
 		if (!hit) return t.length > 15 ? t.slice(0, 15) + '…' : t;
 		return m ? [Math.floor(m / 12) && Math.floor(m / 12) + '년', m % 12 && m % 12 + '개월'].filter(Boolean).join(' ') : '';
+	}
+
+	// 캘린더 이름 옆 「 (7년 10개월)」: 경력직만. 면접결과 연차가 먼저, 없으면 이전경력 기간의 합. 둘 다 없으면 빈 글
+	function yearsText(r) {
+		var v = r.HIRE_CD !== 'EXP' ? '' : $.trim(noteOf(r).years) || (/\d\s*(년|개?월)/.test(r.CAREER) ? careerSum(r.CAREER) : '');
+		return v ? ' (' + v + ')' : '';
 	}
 
 	// 목록 줄의 📋: 저장된 기록으로 같은 요약 글을 만든다(참석했거나 기록이 있을 때만 버튼이 보인다)

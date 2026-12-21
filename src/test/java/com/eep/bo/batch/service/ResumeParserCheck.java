@@ -86,6 +86,19 @@ public class ResumeParserCheck {
 		d = ResumeParser.details("학력\t가나대학교\t전산학과\t2009년 2월\t\n정보처리기사\t2008.11.20\t\n");
 		same(d, "UNIV", null, "{NM=가나대학교, MAJOR=전산학과, GRAD=2009.02}");
 		same(d, "CERTS", null, "[{NM=정보처리기사, DT=2008.11.20}]");
+		// 이력카드: 학력과 자격증이 한 줄에 나란히(PDF 는 빈칸, 워드는 탭). 띄어 쓴 학교·학과, 줄인 대학 이름
+		for (String gap : new String[] { "  ", " ", "\t" }) {
+			d = ResumeParser.details(String.join("\n", "학력" + gap + "자격증명 취득일", "가나 고등학교 졸업 2011 년 2월" + gap + "컬러리스트기사 2016.12.26", "다라대 실내디자인 학과 졸업 2016년 2 월" + gap + "CAD Certified User 2014.11.07",
+					"자동차운전면허 2012.07.17", "근무 회사명 기 간 직 위", "○○소프트 2025.12.01 - 2026.12.31 (13개월) 대리", "교육기관 시작일 종료일", "○○협회 2018.02.26 2018.06.27"));
+			same(d, "HS", null, "{NM=가나고등학교, GRAD=2011.02}");
+			same(d, "UNIV", null, "{NM=다라대, MAJOR=실내디자인학과, GRAD=2016.02}");
+			same(d, "CERTS", null, "[{NM=컬러리스트기사, DT=2016.12.26}, {NM=CAD Certified User, DT=2014.11.07}, {NM=자동차운전면허, DT=2012.07.17}]");
+		}
+		// 자격증 칸이 빈 줄, 기간으로 적은 학력
+		d = ResumeParser.details("학력 자격증 취득일\n가나고등학교 인문계 2005.03 ~ 2008.02\n다라대학교 컴퓨터공학과 졸업 2008.03 ~ 2012.02 정보처리기사 2011.05\n근무 회사명");
+		same(d, "HS", null, "{NM=가나고등학교, MAJOR=인문계, ENTR=2005.03, GRAD=2008.02}");
+		same(d, "UNIV", null, "{NM=다라대학교, MAJOR=컴퓨터공학과, ENTR=2008.03, GRAD=2012.02}");
+		same(d, "CERTS", null, "[{NM=정보처리기사, DT=2011.05}]");
 		check(ResumeParser.details("서비스 소개 글만 있는 포트폴리오").isEmpty(), "항목이 없으면 빈 결과(자세히)");
 
 		check(ResumeParser.isProfile("홍길동_중급.pdf") && ResumeParser.isProfile("프로필_홍길동.pdf") && ResumeParser.isProfile("홍길동 고급 (1).pdf"), "프로필 이름");

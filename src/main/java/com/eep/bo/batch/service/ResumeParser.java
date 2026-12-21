@@ -245,7 +245,7 @@ public final class ResumeParser {
 	private static final String YM = "((?:19|20)\\d{2})\\s*[./년-]\\s*(\\d{1,2})(?:\\s*[./월-]\\s*(\\d{1,2})(?!\\d))?\\s*[월일.]?";
 	private static final Pattern DATE = Pattern.compile("(?<!\\d)" + YM);
 	private static final String RANGE = YM + "\\s*[~～–-]\\s*(?:" + YM + "|현재|진행\\s*중|재직\\s*중)?";
-	private static final Pattern SCHOOL = Pattern.compile("([가-힣A-Za-z]{2,20}?(?:고등학교|대학교|대학원|대학|고교|여고))(?![가-힣])((?:\\s*\\([^)]*\\))*)");
+	private static final Pattern SCHOOL = Pattern.compile("([가-힣A-Za-z]{2,20}?(?:고등학교|대학교|대학원|대학|고교|여고|대(?=\\s+\\S+(?:학과|학부|전공)\\s)))(?![가-힣])((?:\\s*\\([^)]*\\))*)");
 	private static final Pattern STATE = Pattern.compile("졸업\\s*예정|재학\\s*중?|중퇴|휴학|수료|졸업");
 	private static final Pattern MAJOR = Pattern.compile("([가-힣A-Za-z·]{2,20}(?:학과|학부|전공|계열|공학|과))(?![가-힣])");
 	private static final Pattern NOT_SCHOOL = Pattern.compile("산학협력|병원|연구|행사|사업|시스템|구축|프로젝트|개발");
@@ -267,6 +267,7 @@ public final class ResumeParser {
 			String line = raw.trim();
 			if (!line.isEmpty() && !NOISE.matcher(line).find()) lines.add(line);
 		}
+		lines = splitCard(lines);
 		Map<String, Object> out = new LinkedHashMap<>();
 		schools(lines, out);
 		certs(lines, out);
@@ -278,6 +279,50 @@ public final class ResumeParser {
 				break;
 			}
 		}
+		return out;
+	}
+
+	private static final Pattern CARD_HEAD = Pattern.compile("^학\\s*력(?:\\s*사항)?\\s+자\\s*격\\s*증?\\s*명?(?:\\s+취\\s*득\\s*(?:년\\s*월\\s*)?일?)?$");
+	private static final Pattern CARD_END = Pattern.compile("회\\s*사\\s*명|교\\s*육\\s*기\\s*관|^근\\s*무|^경\\s*력|^구\\s*분");
+
+	/**
+	 * 이력카드의 「학력 | 자격증명 | 취득일」 표는 학교와 자격증이 한 줄에 나란히 나온다.
+	 * 그 줄을 학력 구역과 자격증 구역으로 나눠, 아래 schools·certs 가 다른 양식과 같이 읽게 한다
+	 */
+	private static List<String> splitCard(List<String> lines) {
+		int head = -1;
+		for (int i = 0; i < lines.size() && head < 0; i++) if (CARD_HEAD.matcher(lines.get(i)).matches()) head = i;
+		if (head < 0) return lines;
+		List<String> edu = new ArrayList<>(), cert = new ArrayList<>();
+		int i = head + 1;
+		for (; i < lines.size() && !CARD_END.matcher(lines.get(i)).find(); i++) {
+			String line = lines.get(i), left = line;
+			int from = -1, end = 0, prev = 0; // 마지막 날짜의 시작·끝, 그 앞 날짜의 끝
+			Matcher d = DATE.matcher(line);
+			while (d.find()) {
+				prev = end;
+				from = d.start();
+				end = d.end();
+			}
+			if (from >= 0 && line.substring(end).trim().isEmpty()) { // 줄 끝 날짜 = 취득일
+				Matcher st = STATE.matcher(line.substring(prev, from));
+				int cut = prev;
+				while (st.find()) cut = prev + st.end();
+				String nm = line.substring(cut, from).replaceAll("^[\\s)~～–-]+", "").trim();
+				if (nm.length() >= 2 && !nm.matches(".*(?:학교|대학|학과|학부).*")) {
+					cert.add(line.substring(from).trim() + " " + nm);
+					left = line.substring(0, cut);
+				}
+			}
+			if (!left.trim().isEmpty()) edu.add(left.trim().replaceAll("(?<=[가-힣])\\s+(?=(?:고등학교|대학교|대학원|학과|학부|전공)(?:\\s|$))", ""));
+		}
+		List<String> out = new ArrayList<>(lines.subList(0, head));
+		out.add("학력");
+		out.addAll(edu);
+		out.add("자격증");
+		out.addAll(cert);
+		out.add("경력기술서"); // 자격증 구역을 닫는다
+		out.addAll(lines.subList(i, lines.size()));
 		return out;
 	}
 
