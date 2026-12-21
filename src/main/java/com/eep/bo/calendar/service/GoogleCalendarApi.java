@@ -1,5 +1,6 @@
 package com.eep.bo.calendar.service;
 
+import com.eep.bo.batch.service.ResumeParser;
 import java.io.UnsupportedEncodingException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -131,19 +132,22 @@ public class GoogleCalendarApi {
 		for (Map<String, Object> a : attachments == null ? Collections.<Map<String, Object>> emptyList() : attachments) {
 			if (a.get("fileId") == null || !"application/pdf".equals(a.get("mimeType"))) continue;
 			if (String.valueOf(a.get("title")).contains("이력서")) return (String) a.get("fileId");
-			if (first == null) first = (String) a.get("fileId");
+			if (first == null && !ResumeParser.isProfile(String.valueOf(a.get("title")))) first = (String) a.get("fileId");
 		}
 		return first;
 	}
 
-	/** 면접 일정 첨부: portfolio=false 면 첫 워드(.docx, 「이름_고급.docx」 프로필), true 면 이름에 '포트폴리오' 가 든 PDF. 드라이브 파일 ID, 없으면 null */
+	/** 면접 일정 첨부: portfolio=false 면 프로필(워드가 먼저, 없으면 이름이 「이름_중급.pdf」·「프로필」 인 PDF), true 면 이름에 '포트폴리오' 가 든 PDF. 드라이브 파일 ID, 없으면 null */
 	public static String docAttachment(List<Map<String, Object>> attachments, boolean portfolio) {
+		String pdf = null;
 		for (Map<String, Object> a : attachments == null ? Collections.<Map<String, Object>> emptyList() : attachments) {
 			String title = String.valueOf(a.get("title")).toLowerCase();
 			if (a.get("fileId") == null) continue;
-			if (portfolio ? "application/pdf".equals(a.get("mimeType")) && title.contains("포트폴리오") : title.endsWith(".docx")) return (String) a.get("fileId");
+			boolean isPdf = "application/pdf".equals(a.get("mimeType"));
+			if (portfolio ? isPdf && title.contains("포트폴리오") : title.endsWith(".docx")) return (String) a.get("fileId");
+			if (!portfolio && pdf == null && isPdf && ResumeParser.isProfile(title)) pdf = (String) a.get("fileId");
 		}
-		return null;
+		return pdf;
 	}
 
 	/** 종일 일정의 구글 종료일은 다음날(미포함)이라 하루 빼서 그날 23:59:59 로 둔다 */

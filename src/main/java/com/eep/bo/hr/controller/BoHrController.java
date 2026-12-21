@@ -16,6 +16,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.ModelAndView;
 
 import com.common.upload.Upload;
+import com.eep.bo.batch.service.ResumeParser;
 import com.eep.bo.hr.service.BoHrService;
 
 @Controller
@@ -61,12 +62,16 @@ public class BoHrController {
 		}
 	}
 
-	// 캘린더에 끌어 놓은 이력서 PDF 를 읽기만 한다. 주소는 면접관리 권한 패턴(/admin/hr/*nterview*)에 맞춘다
+	// 캘린더에 끌어 놓은 이력서·프로필을 읽기만 한다. kind 는 서류 종류(RESUME·PROFILE·PORTFOLIO). 주소는 면접관리 권한 패턴(/admin/hr/*nterview*)에 맞춘다
 	@RequestMapping(value = "/admin/hr/readInterviewResumeData.do", method = RequestMethod.POST)
 	public ModelAndView readInterviewResumeData(@RequestParam("file") MultipartFile file) {
 		try {
-			Upload.check(file, "pdf");
-			return json("fields", BoHrService.ReadResume(file.getBytes(), file.getOriginalFilename()));
+			Upload.check(file, "pdf", "docx");
+			Map<String, Object> fields = BoHrService.ReadResume(file.getBytes(), file.getOriginalFilename());
+			Object kind = fields.remove("KIND");
+			ModelAndView mv = json("fields", fields);
+			mv.addObject("kind", kind);
+			return mv;
 		} catch (IllegalArgumentException e) {
 			return json("error", e.getMessage());
 		} catch (java.io.IOException e) {
@@ -79,7 +84,7 @@ public class BoHrController {
 	public ModelAndView uploadInterviewResumeData(@RequestParam("INTV_SQ") int intvSq, @RequestParam(value = "KIND", required = false) String kind, @RequestParam("file") MultipartFile file) {
 		try {
 			String k = docKind(kind);
-			Upload u = Upload.of(file, "PROFILE".equals(k) ? "docx" : "pdf"); // 프로필은 수행이력을 읽는 워드(SKILL INVENTORY 표)
+			Upload u = "PROFILE".equals(k) ? Upload.of(file, "docx", "pdf") : Upload.of(file, "pdf"); // 프로필은 수행이력(SKILL INVENTORY 표)을 읽는 워드나 PDF
 			BoHrService.IntvResumeSave(intvSq, k, u.name, u.data);
 			return Upload.noted(json("result", "OK"), u);
 		} catch (IllegalArgumentException e) {
@@ -118,12 +123,12 @@ public class BoHrController {
 			response.getWriter().write(fail);
 			return;
 		}
-		if (profile) { // 워드는 브라우저가 못 보여 주므로 내려받기
+		if (profile && !ResumeParser.isPdf(pdf)) { // 워드는 브라우저가 못 보여 주므로 내려받기
 			response.setContentType("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
 			response.setHeader("Content-Disposition", "attachment; filename=\"profile.docx\"");
 		} else {
 			response.setContentType("application/pdf");
-			response.setHeader("Content-Disposition", "inline; filename=\"" + (portfolio ? "portfolio" : "resume") + ".pdf\"");
+			response.setHeader("Content-Disposition", "inline; filename=\"" + (portfolio ? "portfolio" : profile ? "profile" : "resume") + ".pdf\"");
 		}
 		response.setContentLength(pdf.length);
 		response.getOutputStream().write(pdf);

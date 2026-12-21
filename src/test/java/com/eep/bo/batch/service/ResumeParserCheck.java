@@ -65,6 +65,37 @@ public class ResumeParserCheck {
 		same(r, "EDU", "마바대학교 휴학");
 		same(r, "CAREER", "(주)원회사 1년 3개월, （주）이회사 1년 7개월");
 
+		// 면접결과 자동 입력: 학력(고등·대학, 편입이면 늦게 마친 학교)·자격증(취득일)·직전 연봉·프로젝트
+		Map<String, Object> d = ResumeParser.details(saramin);
+		same(d, "UNIV", null, "{NM=가나대학교, MAJOR=컴퓨터, ENTR=2014.07, GRAD=2015.03 중퇴}");
+		same(d, "CERTS", null, "[{NM=컴퓨터활용능력 2급, DT=2021.05}]");
+		same(d, "PRJS", null, "null");
+		same(d, "PREV_YEAR", null, "null");
+		d = ResumeParser.details(String.join("\n", "희망연봉 4,500만원", "학력 대학교(4년) 졸업", "2010.03 ~ 2017.02 가나대학교(4년제) 컴퓨터공학과", "졸업 학점 3.8/4.5", "2007.03 ~ 2010.02 다라고등학교 인문계", "졸업",
+				"경력 총 3년", "2022.01 ~ 2024.12 시스템회사 개발팀 · 대리", "3년", "연봉 4,200만원", "2019.01 ~ 2020.02 가나대학교 산학협력단 연구실 · 연구원", "1년 2개월",
+				"경력기술서", "프로젝트명 : ○○은행 여신 고도화", "Java, Spring, Oracle", "2023.01 ~ 2023.08 △△몰 주문 시스템 구축", "Vue.js, MySQL",
+				"자격/어학/수상", "2020.05.15 정보처리기사 최종합격 한국산업인력공단", "2022.06 SQLD 최종합격 한국데이터산업진흥원", "2019.01 TOEIC 900 영어", "2018.11 교내 경진대회 장려상", "포트폴리오"));
+		same(d, "UNIV", null, "{NM=가나대학교, MAJOR=컴퓨터공학과, ENTR=2010.03, GRAD=2017.02}");
+		same(d, "HS", null, "{NM=다라고등학교, MAJOR=인문계, ENTR=2007.03, GRAD=2010.02}");
+		same(d, "CERTS", null, "[{NM=정보처리기사, DT=2020.05.15}, {NM=SQLD, DT=2022.06}]");
+		same(d, "PREV_YEAR", null, "4200");
+		same(d, "PRJS", null, "[{NM=○○은행 여신 고도화, TEXT=프로젝트명 : ○○은행 여신 고도화\nJava, Spring, Oracle}, {NM=△△몰 주문 시스템 구축, TEXT=2023.01 ~ 2023.08 △△몰 주문 시스템 구축\nVue.js, MySQL}]");
+		d = ResumeParser.details(String.join("\n", "학력 대학교(4년) 휴학", "마바대학교 2003.03~2005.02", "컴퓨터공학과", "스킬"));
+		same(d, "UNIV", null, "{NM=마바대학교, MAJOR=컴퓨터공학과, ENTR=2003.03, GRAD=2005.02}");
+		// 프로필 표(칸은 탭)
+		d = ResumeParser.details("학력\t가나대학교\t전산학과\t2009년 2월\t\n정보처리기사\t2008.11.20\t\n");
+		same(d, "UNIV", null, "{NM=가나대학교, MAJOR=전산학과, GRAD=2009.02}");
+		same(d, "CERTS", null, "[{NM=정보처리기사, DT=2008.11.20}]");
+		check(ResumeParser.details("서비스 소개 글만 있는 포트폴리오").isEmpty(), "항목이 없으면 빈 결과(자세히)");
+
+		check(ResumeParser.isProfile("홍길동_중급.pdf") && ResumeParser.isProfile("프로필_홍길동.pdf") && ResumeParser.isProfile("홍길동 고급 (1).pdf"), "프로필 이름");
+		check(!ResumeParser.isProfile("홍길동_이력서_경력.pdf") && !ResumeParser.isProfile("포트폴리오_고급.pdf") && !ResumeParser.isProfile("홍길동.pdf") && !ResumeParser.isProfile("고급스러운.pdf"), "프로필 아닌 이름");
+		check("PROFILE".equals(ResumeParser.kindOf("홍길동.pdf", "개 인 이 력 카 드")) && "RESUME".equals(ResumeParser.kindOf("홍길동.pdf", "학력")), "내용으로 가리기");
+		r = ResumeParser.parseProfile("개인이력카드\n성 명\t홍길동\t주민번호\t900101-1******\t\n병 역\t군필\t주 소\t서울 강남구 어딘가\t\n", "아무개_중급.pdf");
+		same(r, "APLY_NM", "홍길동");
+		same(r, "ADDR", "서울 강남구 어딘가");
+		same(r, "HIRE_CD", "EXP");
+		same(ResumeParser.parseProfile("글 없음", "프로필_홍길동_중급.pdf"), "APLY_NM", "홍길동");
 		check(ResumeParser.parse("아무 내용 없는 포트폴리오").isEmpty(), "항목이 없으면 빈 결과");
 		System.out.println("OK");
 	}
@@ -72,6 +103,10 @@ public class ResumeParserCheck {
 	private static void same(Map<String, Object> r, String key, String want) {
 		Object got = r.get(key);
 		check(want == null ? got == null : want.equals(got), key + ": " + got + " != " + want);
+	}
+
+	private static void same(Map<String, Object> r, String key, Object unused, String want) {
+		check(want.equals(String.valueOf(r.get(key))), key + ": " + r.get(key) + " != " + want);
 	}
 
 	private static void check(boolean ok, String label) {

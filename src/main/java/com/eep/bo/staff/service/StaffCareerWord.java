@@ -28,7 +28,7 @@ import org.apache.poi.xwpf.usermodel.XWPFTableRow;
  */
 public final class StaffCareerWord {
 
-	private static final Pattern PERIOD = Pattern.compile("((?:19|20)\\d{2})\\s*[.\\-/년]\\s*(\\d{1,2})[^~\\d]*~\\s*(?:((?:19|20)\\d{2})\\s*[.\\-/년]\\s*(\\d{1,2}))?");
+	static final Pattern PERIOD = Pattern.compile("((?:19|20)\\d{2})\\s*[.\\-/년]\\s*(\\d{1,2})[^~\\d]*~\\s*(?:((?:19|20)\\d{2})\\s*[.\\-/년]\\s*(\\d{1,2}))?");
 	/** 머리글이 없을 때 SKILL INVENTORY 한 줄의 칸 순서(회사 양식: 4번째는 담당업무) */
 	private static final String[] CELLS = { "PRJ_NM", "PERIOD", "CLIENT_NM", "WORK_NM", "IND_NM", "APP_NM", "ROLE_NM", "MACHINE_NM", "OS_NM", "LANG_NM", "DBMS_NM", "TOOL_NM", "FRAMEWORK_NM", "ETC_NM" };
 	/** 머리글 글자 → 칸. 앞에 있는 것부터 본다(「근무회사」를 「업무」보다, 「응용」을 「개발분야」보다 먼저) */

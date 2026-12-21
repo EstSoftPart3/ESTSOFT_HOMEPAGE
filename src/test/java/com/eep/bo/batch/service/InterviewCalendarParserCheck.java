@@ -139,6 +139,14 @@ public class InterviewCalendarParserCheck {
 		same(com.eep.bo.calendar.service.GoogleCalendarApi.resumeAttachment(attach.subList(1, 2)), null, "PDF 가 없으면 없음");
 		same(com.eep.bo.calendar.service.GoogleCalendarApi.resumeAttachment(null), null, "첨부 없음");
 
+		// 프로필: 워드가 먼저, 없으면 「이름_중급.pdf」. 프로필 PDF 는 이력서로 잡지 않는다
+		attach.add(attachment("a4", "홍길동_중급.pdf", "application/pdf"));
+		same(com.eep.bo.calendar.service.GoogleCalendarApi.docAttachment(attach, false), "a4", "프로필 PDF");
+		same(com.eep.bo.calendar.service.GoogleCalendarApi.docAttachment(attach, true), "a1", "포트폴리오");
+		same(com.eep.bo.calendar.service.GoogleCalendarApi.resumeAttachment(attach.subList(3, 4)), null, "프로필 PDF 는 이력서가 아님");
+		attach.add(attachment("a5", "홍길동_고급.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"));
+		same(com.eep.bo.calendar.service.GoogleCalendarApi.docAttachment(attach, false), "a5", "프로필은 워드가 먼저");
+
 		check(GoogleDriveApi.namedFor("홍길동_이력서_신입.pdf", "홍길동"), "이름으로 시작하는 이력서");
 		check(GoogleDriveApi.namedFor("홍길동 이력서.pdf", "홍길동"), "이름 뒤 공백");
 		check(!GoogleDriveApi.namedFor("홍길동_이력서.pdf", "홍길"), "다른 사람 이름의 앞부분이면 아님");

@@ -429,7 +429,7 @@ public class BoBatchServiceImpl implements BoBatchService {
 	}
 
 	/**
-	 * 일정에 붙은 프로필(워드)·포트폴리오(PDF)를 면접자 이름 폴더에 복사하고 면접 행에 연결한다(이미 연결돼 있으면 그대로).
+	 * 일정에 붙은 프로필(워드·PDF)·포트폴리오(PDF)를 면접자 이름 폴더에 복사하고 면접 행에 연결한다(이미 연결돼 있으면 그대로).
 	 * 올린 사람이 지우거나 공유를 끊으면 사라지므로 복사해 둔다. 이름은 화면에서 올릴 때(BoHrServiceImpl.IntvResumeSave)와 같은 규칙. @return 「… · 」 또는 ""
 	 */
 	private String copyDocs(Map<String, Object> d, Map<String, Object> current) {

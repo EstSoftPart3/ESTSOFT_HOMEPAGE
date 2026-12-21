@@ -302,8 +302,8 @@ public class GoogleDriveApi {
 			if (person != null && !namedFor(String.valueOf(file.get("name")), person)) {
 				continue;
 			}
-			if (String.valueOf(file.get("name")).startsWith(PORTFOLIO_PREFIX)) {
-				continue; // 면접관리에서 같은 폴더에 올린 포트폴리오
+			if (String.valueOf(file.get("name")).startsWith(PORTFOLIO_PREFIX) || ResumeParser.isProfile(String.valueOf(file.get("name")))) {
+				continue; // 면접관리에서 같은 폴더에 올린 포트폴리오·프로필 PDF
 			}
 			if (String.valueOf(file.get("name")).contains("이력서")) {
 				return file;

@@ -22,6 +22,8 @@ import org.springframework.web.util.HtmlUtils;
 
 import com.eep.bo.batch.service.GoogleDriveApi;
 import com.eep.bo.batch.service.ResumeParser;
+import com.eep.bo.staff.service.StaffCareerPdf;
+import com.eep.bo.staff.service.StaffCareerWord;
 import com.eep.bo.hr.dao.BoHrDao;
 import com.eep.bo.staff.service.BoStaffService;
 import com.eep.mapper.BoEquipmentMapper;
@@ -104,10 +106,20 @@ public class BoHrServiceImpl implements BoHrService {
 	@Override
 	public Map<String, Object> ReadResume(byte[] pdf, String fileName) {
 		// 원문과 파일은 남기지 않고 칸 값만 돌려준다
+		if (!ResumeParser.isPdf(pdf)) {
+			try {
+				return ResumeParser.parseProfile(wordText(pdf, new StringBuilder()), fileName);
+			} catch (Exception e) {
+				throw new IllegalArgumentException("워드 파일을 읽지 못했습니다. .docx 형식인지 확인해 주세요.");
+			}
+		}
 		try (PDDocument doc = PDDocument.load(pdf)) {
 			PDFTextStripper stripper = new PDFTextStripper();
 			stripper.setSortByPosition(true);
-			return ResumeParser.parseAny(stripper.getText(doc), fileName);
+			String text = stripper.getText(doc), kind = ResumeParser.kindOf(fileName, text);
+			Map<String, Object> row = "PROFILE".equals(kind) ? ResumeParser.parseProfile(text, fileName) : ResumeParser.parseAny(text, fileName);
+			row.put("KIND", kind);
+			return row;
 		} catch (InvalidPasswordException e) {
 			throw new IllegalArgumentException("암호가 걸린 PDF입니다. 암호를 해제한 뒤 다시 끌어 놓아 주세요.");
 		} catch (java.io.IOException e) {
@@ -122,7 +134,7 @@ public class BoHrServiceImpl implements BoHrService {
 			throw new IllegalArgumentException("면접일자가 없어 파일을 올릴 폴더를 정할 수 없습니다.");
 		}
 		row.put("INTV_SQ", intvSq);
-		if ("PROFILE".equals(kind)) { // 워드라 이력서 찾기(PDF)와 섞이지 않는다
+		if ("PROFILE".equals(kind)) { // 이력서 찾기(GoogleDriveApi.resumePdf)가 「프로필」 이 든 이름을 건너뛴다
 			String id = batchService.saveResume((String) row.get("INTV_DT"), (String) row.get("APLY_NM"), fileName.startsWith("프로필") ? fileName : "프로필_" + fileName, pdf);
 			jdbc.update("UPDATE TB_EEP_HR_INTV_M SET PROFILE_FILE_ID = ? WHERE INTV_SQ = ?", id, intvSq);
 			return;
@@ -154,42 +166,84 @@ public class BoHrServiceImpl implements BoHrService {
 		byte[] b = IntvResumeFile(intvSq, kind);
 		Map<String, Object> out = new HashMap<>();
 		if (b == null) return out;
-		StringBuilder t = new StringBuilder(), h = new StringBuilder();
+		boolean pdf = ResumeParser.isPdf(b), profile = "PROFILE".equals(kind);
+		String text;
 		try {
-			if ("PROFILE".equals(kind)) { // 워드는 브라우저가 못 보여 주므로 문단·표만 간단한 html 로
-				try (org.apache.poi.xwpf.usermodel.XWPFDocument doc = new org.apache.poi.xwpf.usermodel.XWPFDocument(new java.io.ByteArrayInputStream(b))) {
-					for (org.apache.poi.xwpf.usermodel.IBodyElement e : doc.getBodyElements()) {
-						if (e instanceof org.apache.poi.xwpf.usermodel.XWPFParagraph) {
-							String s = ((org.apache.poi.xwpf.usermodel.XWPFParagraph) e).getText();
-							if (hasText(s)) { t.append(s).append('\n'); h.append("<p>").append(HtmlUtils.htmlEscape(s)).append("</p>"); }
-						} else if (e instanceof org.apache.poi.xwpf.usermodel.XWPFTable) {
-							h.append("<table>");
-							for (org.apache.poi.xwpf.usermodel.XWPFTableRow r : ((org.apache.poi.xwpf.usermodel.XWPFTable) e).getRows()) {
-								h.append("<tr>");
-								for (org.apache.poi.xwpf.usermodel.XWPFTableCell c : r.getTableCells()) {
-									t.append(c.getText()).append('\t');
-									h.append("<td>").append(HtmlUtils.htmlEscape(c.getText())).append("</td>");
-								}
-								t.append('\n');
-								h.append("</tr>");
-							}
-							h.append("</table>");
-						}
-					}
-				}
+			if (pdf) {
+				text = pdfText(b);
+			} else { // 워드는 브라우저가 못 보여 주므로 문단·표만 간단한 html 로
+				StringBuilder h = new StringBuilder();
+				text = wordText(b, h);
 				out.put("html", h.toString());
-			} else {
-				try (PDDocument doc = PDDocument.load(b)) {
-					PDFTextStripper st = new PDFTextStripper();
-					st.setSortByPosition(true);
-					t.append(st.getText(doc));
-				}
-				if ("RESUME".equals(kind)) out.put("cv", ResumeParser.parse(t.toString()));
 			}
 		} catch (Exception e) {
 			throw new IllegalArgumentException("파일 내용을 읽지 못했습니다.");
 		}
-		out.put("text", t.length() > 200000 ? t.substring(0, 200000) : t.toString());
+		Map<String, Object> cv = ResumeParser.details(text);
+		if (profile) {
+			try {
+				List<Map<String, Object>> prjs = profilePrjs(profileRows(b));
+				if (!prjs.isEmpty()) cv.put("PRJS", prjs);
+			} catch (Exception e) {
+				log.warn("프로필 수행이력 표를 읽지 못함: {}", e.getClass().getSimpleName()); // 글에서 찾은 것만 쓴다
+			}
+		} else if ("RESUME".equals(kind)) cv.putAll(ResumeParser.parse(text));
+		out.put("cv", cv);
+		out.put("pdf", pdf);
+		out.put("text", text.length() > 200000 ? text.substring(0, 200000) : text);
+		return out;
+	}
+
+	private static String pdfText(byte[] b) throws java.io.IOException {
+		try (PDDocument doc = PDDocument.load(b)) {
+			PDFTextStripper st = new PDFTextStripper();
+			st.setSortByPosition(true);
+			return st.getText(doc);
+		}
+	}
+
+	/** 워드의 문단·표를 글(칸은 탭)로 돌려주고, 같은 내용을 h 에 이스케이프한 html 로 담는다 */
+	private static String wordText(byte[] b, StringBuilder h) throws java.io.IOException {
+		StringBuilder t = new StringBuilder();
+		try (org.apache.poi.xwpf.usermodel.XWPFDocument doc = new org.apache.poi.xwpf.usermodel.XWPFDocument(new java.io.ByteArrayInputStream(b))) {
+			for (org.apache.poi.xwpf.usermodel.IBodyElement e : doc.getBodyElements()) {
+				if (e instanceof org.apache.poi.xwpf.usermodel.XWPFParagraph) {
+					String s = ((org.apache.poi.xwpf.usermodel.XWPFParagraph) e).getText();
+					if (hasText(s)) { t.append(s).append('\n'); h.append("<p>").append(HtmlUtils.htmlEscape(s)).append("</p>"); }
+				} else if (e instanceof org.apache.poi.xwpf.usermodel.XWPFTable) {
+					h.append("<table>");
+					for (org.apache.poi.xwpf.usermodel.XWPFTableRow r : ((org.apache.poi.xwpf.usermodel.XWPFTable) e).getRows()) {
+						h.append("<tr>");
+						for (org.apache.poi.xwpf.usermodel.XWPFTableCell c : r.getTableCells()) {
+							t.append(c.getText()).append('\t');
+							h.append("<td>").append(HtmlUtils.htmlEscape(c.getText())).append("</td>");
+						}
+						t.append('\n');
+						h.append("</tr>");
+					}
+					h.append("</table>");
+				}
+			}
+		}
+		return t.toString();
+	}
+
+	/** 프로필(워드·PDF)의 SKILL INVENTORY 표 */
+	private static List<Map<String, Object>> profileRows(byte[] b) throws java.io.IOException {
+		return ResumeParser.isPdf(b) ? StaffCareerPdf.parse(b) : StaffCareerWord.parse(new java.io.ByteArrayInputStream(b));
+	}
+
+	/** 면접결과 「주요 프로젝트」 에 넣을 최근 5건 {NM, TEXT}. TEXT 는 화면이 칩 낱말을 찾는 글 */
+	static List<Map<String, Object>> profilePrjs(List<Map<String, Object>> rows) {
+		List<Map<String, Object>> sorted = new java.util.ArrayList<>(rows), out = new java.util.ArrayList<>();
+		sorted.sort((a, b) -> String.valueOf(b.get("START_YM")).compareTo(String.valueOf(a.get("START_YM"))));
+		for (Map<String, Object> r : sorted.subList(0, Math.min(ResumeParser.MAX_PRJS, sorted.size()))) {
+			String from = String.valueOf(r.get("START_YM")).replace('-', '.'), to = String.valueOf(r.get("END_YM")).replace('-', '.');
+			Map<String, Object> p = new HashMap<>();
+			p.put("NM", r.get("PRJ_NM") + " (" + from + " ~ " + to + ")");
+			p.put("TEXT", join(r.values()));
+			out.add(p);
+		}
 		return out;
 	}
 
@@ -329,6 +383,7 @@ public class BoHrServiceImpl implements BoHrService {
 		NOTE_CODES.put("MAJOR", new String[] { "면접결과 전공", "전공", "유사 전공", "비전공" });
 		NOTE_CODES.put("TRAIN", new String[] { "면접결과 교육 이수", "국비교육", "부트캠프", "학원", "독학", "없음" });
 		NOTE_CODES.put("TECH", new String[] { "면접결과 기술 이해도", "상", "중상", "중", "중하", "하" });
+		NOTE_CODES.put("WORKLV", new String[] { "면접결과 업무 이해도", "상", "중상", "중", "중하", "하" }); // 2026-12-21 사용자 요청
 		NOTE_CODES.put("ATTI", new String[] { "면접결과 태도", "성실함", "적극적", "밝음", "차분함", "소극적", "산만함" });
 		NOTE_CODES.put("WILL", new String[] { "면접결과 입사 의지", "높음", "보통", "낮음" });
 		// 화면에 고정돼 있던 칩도 ＋·✎ 로 고치게 공통코드로(2026-12-14 사용자 승인)
@@ -416,7 +471,7 @@ public class BoHrServiceImpl implements BoHrService {
 
 	/**
 	 * 대기 카드를 면접 정보로 채운다(비어 있는 칸만). 우선순위: 면접결과 기록 → 면접 칸 → 이력서 PDF.
-	 * 프로필 워드가 있으면 SKILL INVENTORY 표를 수행이력으로 넣는다. 실패해도 등록은 그대로, 안내 문구만 돌려준다
+	 * 프로필(워드·PDF)이 있으면 SKILL INVENTORY 표를 수행이력으로 넣는다. 실패해도 등록은 그대로, 안내 문구만 돌려준다
 	 */
 	private String fillWaitCard(Map<String, Object> param) {
 		List<Object> staff = jdbc.queryForList("SELECT STAFF_SQ FROM TB_EEP_HR_STAFF_M WHERE INTV_SQ = ?", Object.class, param.get("INTV_SQ"));
@@ -428,11 +483,7 @@ public class BoHrServiceImpl implements BoHrService {
 		Map<String, Object> cv = new HashMap<>();
 		try { // 이력서는 면접 칸이 빈 것을 채우는 데만 쓴다
 			byte[] pdf = batchService.resumeFile((String) i.get("RESUME_FILE_ID"), (String) i.get("INTV_DT"), (String) i.get("APLY_NM"));
-			if (pdf != null) try (PDDocument doc = PDDocument.load(pdf)) {
-				PDFTextStripper st = new PDFTextStripper();
-				st.setSortByPosition(true);
-				cv = ResumeParser.parse(st.getText(doc));
-			}
+			if (pdf != null) cv = ResumeParser.parse(pdfText(pdf));
 		} catch (Exception e) {
 			notes.add("이력서는 읽지 못했습니다.");
 		}
@@ -444,7 +495,11 @@ public class BoHrServiceImpl implements BoHrService {
 				{ "WISH_LOC", join(n.get("area")), "500" },
 				{ "WORK_DOMAIN", join(n.get("domain"), n.get("work"), n.get("pos")), "500" },
 				{ "HS_NM", first(n.get("hs")), "200" },
+				{ "HS_MAJOR", first(n.get("hsMajor")), "200" },
+				{ "HS_GRAD", first(n.get("hsGrad")), "50" },
 				{ "UNIV_NM", first(n.get("univ")), "200" },
+				{ "UNIV_MAJOR", first(n.get("univMajor")), "200" },
+				{ "UNIV_GRAD", first(n.get("univGrad")), "50" }, // 면접결과에 적은 것이 먼저, 아래 기본 정보 값은 남은 빈 칸에
 				{ school + "_MAJOR", first(i.get("EDU_MAJOR")), "200" },
 				{ school + "_GRAD", first(i.get("EDU_GRAD_YR")), "50" },
 				{ "FINAL_EDU", first(i.get("EDU"), cv.get("EDU")), "50" },
@@ -459,7 +514,7 @@ public class BoHrServiceImpl implements BoHrService {
 				{ "SK_FW", join(n.get("fw")), "500" },
 				{ "EXPERTISE", join(n.get("sp")), "500" },
 				{ "AUTO_APLY_YN", first(n.get("auto")), "20" },
-				{ "CERT_DT", join(n.get("cert"), n.get("certDt")), "50" },
+				{ "CERT_DT", certText(n.get("cert"), n.get("certDts"), 50), "50" },
 				{ "PREV_CAREER", first(i.get("CAREER"), cv.get("CAREER")), "500" },
 				{ "HOBBY", first(i.get("HOBBY")), "200" },
 				{ "SPECIALTY", first(i.get("SPECIALTY")), "200" },
@@ -474,14 +529,24 @@ public class BoHrServiceImpl implements BoHrService {
 		if (filled > 0) notes.add("면접 정보로 " + filled + "칸을 채웠습니다.");
 		if (hasText(i.get("PROFILE_FILE_ID"))) {
 			try {
-				byte[] docx = batchService.resumeFile((String) i.get("PROFILE_FILE_ID"), null, null);
-				List<Map<String, Object>> rows = com.eep.bo.staff.service.StaffCareerWord.parse(new java.io.ByteArrayInputStream(docx));
+				List<Map<String, Object>> rows = profileRows(batchService.resumeFile((String) i.get("PROFILE_FILE_ID"), null, null));
 				notes.add(rows.isEmpty() ? "프로필에서 수행이력 표를 찾지 못했습니다." : "프로필에서 수행이력 " + careerService.importApply(staffSq, rows, "면접 프로필", (String) param.get("UPDT_EMPLY_ID")) + "건을 넣었습니다.");
 			} catch (Exception e) {
 				notes.add("프로필 수행이력은 넣지 못했습니다. 직원관리 수행이력에서 워드를 직접 가져와 주세요.");
 			}
 		}
 		return String.join(" ", notes);
+	}
+
+	/** 「정보처리기사(2020.05.15), SQLD(2022.06)」. max 를 넘으면 잘리지 않게 이름만 */
+	static String certText(Object certs, Object dates, int max) {
+		Map<?, ?> d = dates instanceof Map ? (Map<?, ?>) dates : new HashMap<>();
+		List<String> out = new java.util.ArrayList<>();
+		for (Object c : certs instanceof java.util.Collection ? (java.util.Collection<?>) certs : java.util.Collections.singletonList(certs)) {
+			if (hasText(c)) out.add(c + (hasText(d.get(c)) ? "(" + d.get(c) + ")" : ""));
+		}
+		String full = String.join(", ", out);
+		return full.length() > max ? join(certs) : full;
 	}
 
 	/** 「최소 ~ 최대」 + 단위. 둘 다 비면 빈 글 */
