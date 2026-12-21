@@ -59,7 +59,7 @@ public class HometaxExcelCheck {
 			Sheet sh = wb.getSheetAt(0);
 			Row r = sh.getRow(6);
 			DataFormatter f = new DataFormatter();
-			String[] cols = { "A", "B", "C", "E", "F", "K", "M", "N", "R", "T", "U", "W", "X", "AB", "AC", "AD", "AJ", "AK", "AR", "AS", "BG" };
+			String[] cols = { "A", "B", "C", "E", "F", "K", "M", "N", "R", "T", "U", "W", "X", "Y", "AB", "AC", "AD", "AJ", "AK", "AR", "AS", "BG" };
 			StringBuilder s = new StringBuilder();
 			for (String c : cols) s.append(c).append('=').append(f.formatCellValue(r.getCell(org.apache.poi.ss.util.CellReference.convertColStringToIndex(c)))).append(' ');
 			System.out.println(s);
@@ -67,7 +67,7 @@ public class HometaxExcelCheck {
 			check(v.contains("A=01 ") && v.contains("B=20261030 ") && v.contains("C=0000000000 ") && v.contains("K=1111111111 "), "종류·작성일자·등록번호");
 			check(v.contains("T=10000000 ") && v.contains("U=1000000 "), "합계 공급가액·세액(합계의 10%)");
 			check(v.contains("AC=333333 ") && v.contains("AK=333333 ") && v.contains("AS=333334 "), "품목 세액 합이 합계 세액과 같게 마지막 줄 조정");
-			check(v.contains("W=30 ") && v.contains("AD=10/1~10/31 ") && v.contains("BG=02"), "일자·품목비고 기간·청구");
+			check(v.contains("W=30 ") && v.contains("Y=10/1~10/31 ") && v.contains("AD= ") && v.contains("BG=02"), "일자·규격 기간·품목비고 빈칸·청구");
 			check(sh.getRow(7) == null || f.formatCellValue(sh.getRow(7).getCell(0)).isEmpty(), "8행은 비어 있음");
 		}
 		try {

@@ -271,10 +271,10 @@ public class HometaxBillService {
 		JSONArray list = new JSONArray();
 		for (Map<String, Object> it : items) {
 			JSONObject o = new JSONObject();
-			o.put("description", HometaxExcel.cut(s(it.get("PERIOD")), 100)); // 품목 비고: 기간
+			o.put("description", ""); // 품목 비고
 			o.put("supplyprice", s(it.get("AMT")));
 			o.put("quantity", QTY);
-			o.put("unit", "");
+			o.put("unit", HometaxExcel.cut(s(it.get("PERIOD")), 60)); // 규격: 기간
 			o.put("subject", s(it.get("ITEM_NM")));
 			o.put("gyymmdd", ymd);
 			o.put("tax", s(it.get("TAX")));

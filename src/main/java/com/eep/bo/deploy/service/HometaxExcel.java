@@ -157,7 +157,7 @@ public final class HometaxExcel {
 					put(fm, row, "품목" + n, cut(s(l.get("ITEM_NM")), 100));
 					put(fm, row, "공급가액" + n, String.valueOf(amt[i]));
 					put(fm, row, "세액" + n, String.valueOf(tax[i]));
-					put(fm, row, "품목비고" + n, cut(period(l), 100));
+					put(fm, row, "규격" + n, cut(period(l), 60));
 					sum += amt[i];
 					taxSum += tax[i];
 				}

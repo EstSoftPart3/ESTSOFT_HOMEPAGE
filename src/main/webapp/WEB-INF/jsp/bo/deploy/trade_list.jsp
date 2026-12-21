@@ -831,7 +831,7 @@
 					+ '<tr><th>이메일</th><td colspan="3">' + mail + '</td></tr></table>';
 			};
 			var rows = r.ITEMS.map(function(it) {
-				return '<tr><td class="c iv-m"></td><td class="c iv-d"></td><td>' + esc(it.ITEM_NM) + '</td><td></td><td class="r">' + esc(r.QTY) + '</td><td class="r">' + esc(r.PRICE) + '</td><td class="r">' + dpWon(it.AMT) + '</td><td class="r">' + dpWon(it.TAX) + '</td><td>' + esc(it.PERIOD) + '</td></tr>';
+				return '<tr><td class="c iv-m"></td><td class="c iv-d"></td><td>' + esc(it.ITEM_NM) + '</td><td class="c">' + esc(it.PERIOD) + '</td><td class="r">' + esc(r.QTY) + '</td><td class="r">' + esc(r.PRICE) + '</td><td class="r">' + dpWon(it.AMT) + '</td><td class="r">' + dpWon(it.TAX) + '</td><td></td></tr>';
 			});
 			while (rows.length < 4) rows.push('<tr>' + '<td>&nbsp;</td>'.repeat(9) + '</tr>');
 			var h = '<div class="table-responsive" style="max-height:none"><div class="iv-doc">'
@@ -842,7 +842,7 @@
 					+ '<label class="mb-0 small"><input type="checkbox" id="htbSaveMail" checked> 거래처에도 저장</label>') + '</div>'
 				+ '<table class="iv blue"><colgroup><col style="width:150px"><col style="width:19%"><col style="width:19%"><col><col></colgroup><tr><th>작성일자</th><th>공급가액</th><th>세액</th><th>수정사유</th><th>비고</th></tr>'
 				+ '<tr><td class="c"><input type="date" id="htbWd" class="form-control form-control-sm" aria-label="작성일자" value="' + r.WRITE_DT + '" max="' + r.TODAY + '"></td><td class="r">' + dpWon(r.SUPPLY) + '</td><td class="r">' + dpWon(r.TAX) + '</td><td></td><td></td></tr></table>'
-				+ '<table class="iv blue"><colgroup><col style="width:34px"><col style="width:34px"><col><col style="width:44px"><col style="width:44px"><col style="width:70px"><col style="width:110px"><col style="width:100px"><col style="width:110px"></colgroup>'
+				+ '<table class="iv blue"><colgroup><col style="width:34px"><col style="width:34px"><col><col style="width:100px"><col style="width:44px"><col style="width:70px"><col style="width:110px"><col style="width:100px"><col style="width:70px"></colgroup>'
 				+ '<tr><th>월</th><th>일</th><th>품목</th><th>규격</th><th>수량</th><th>단가</th><th>공급가액</th><th>세액</th><th>비고</th></tr>' + rows.join('') + '</table>'
 				+ '<table class="iv blue"><colgroup><col span="5" style="width:15%"><col></colgroup><tr><th>합계금액</th><th>현금</th><th>수표</th><th>어음</th><th>외상미수금</th>'
 				+ '<td rowspan="2" class="c">이 금액을 <select id="htbPurpose" class="form-control form-control-sm d-inline-block" style="width:auto" aria-label="영수/청구"><option value="02">청구</option><option value="01">영수</option></select> 함</td></tr>'
