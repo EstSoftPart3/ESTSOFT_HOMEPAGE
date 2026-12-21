@@ -654,8 +654,10 @@
 				.append($('<td class="text-nowrap">').append(r.HAS_BIRTH ? [$('<span class="dp-pill ok ps-pw">').text('●●●●●●●● 있음'), $('<button type="button" class="btn btn-xs btn-outline-secondary py-0 ml-1">').attr({ 'aria-label': r.STAFF_NM + ' 암호 보기', title: '암호(생년월일 8자리)를 10초 보여 줍니다' }).text('👁').on('click', function() { showPw(r, $(this).closest('td')); })] : $('<span class="dp-pill bad" title="인사카드에 주민번호를 넣어야 암호를 걸 수 있습니다">').text('주민번호 없음')))
 				.append($('<td>').append(r.EMAIL ? document.createTextNode(r.EMAIL) : $('<span class="dp-pill bad" title="인사카드의 개인 메일">').text('없음')))
 				.append($('<td>').append(lastPill(r)).append(r.RSV ? $('<span class="dp-pill warn ml-1">').text('⏰ ' + r.RSV.substring(5)).attr('title', '예약 발송 ' + r.RSV) : ''))
-				.append($('<td>').append($('<a class="btn btn-sm btn-outline-secondary py-0" target="_blank" rel="noopener">').attr({ href: '/admin/pay/slip/preview.do?YM=' + ym + '&STAFF_SQ=' + r.STAFF_SQ, 'aria-label': r.STAFF_NM + ' 명세서 미리보기' }).text('👁 미리보기'))
-					.append(' ').append($('<button type="button" class="btn btn-sm btn-outline-secondary py-0">').attr('aria-label', r.STAFF_NM + ' 메일 미리보기').text('✉ 메일').on('click', function() { mailPreview(r); }))));
+				.append($('<td class="text-nowrap">').append($('<a class="btn btn-sm btn-outline-secondary py-0" target="_blank" rel="noopener">').attr({ href: '/admin/pay/slip/preview.do?YM=' + ym + '&STAFF_SQ=' + r.STAFF_SQ, 'aria-label': r.STAFF_NM + ' 명세서 미리보기' }).text('👁 미리보기'))
+					.append(' ').append($('<button type="button" class="btn btn-sm btn-outline-secondary py-0">').attr('aria-label', r.STAFF_NM + ' 메일 미리보기').text('✉ 메일').on('click', function() { mailPreview(r); }))
+					// 12/21 사용자: 암호 없는 PDF 를 바로 저장(미리보기와 같은 파일, 이름은 서버가 준 것)
+					.append(' ').append($('<a class="btn btn-sm btn-outline-secondary py-0" download title="비밀번호 없는 PDF 로 저장합니다">').attr({ href: '/admin/pay/slip/preview.do?YM=' + ym + '&STAFF_SQ=' + r.STAFF_SQ, 'aria-label': r.STAFF_NM + ' 명세서 비밀번호 없이 다운로드' }).text('⬇ 다운로드'))));
 		});
 		paintBar();
 		paintRsv();
