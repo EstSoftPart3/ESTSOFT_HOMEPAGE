@@ -118,7 +118,7 @@
 				<div class="card-header d-flex align-items-center">
 					<h3 class="card-title bTitle"><b>면접 관리</b></h3>
 					<%-- 대시보드는 팝업으로 연다 --%>
-					<div class="bo-actions"><button type="button" class="btn btn-sm btn-outline-primary" id="btnDash"><i class="fas fa-chart-bar" aria-hidden="true"></i> 대시보드</button></div>
+					<div class="bo-actions"><button type="button" class="btn btn-sm btn-outline-secondary mr-1" id="btnFillAll" title="서류가 있는 면접자 전부의 면접결과 빈 칸을 채워 저장해요">📎 서류에서 전체 채우기</button><button type="button" class="btn btn-sm btn-outline-primary" id="btnDash"><i class="fas fa-chart-bar" aria-hidden="true"></i> 대시보드</button></div>
 				</div>
 
 				<div class="card-body">
@@ -1632,24 +1632,69 @@
 		if (empty) draftNote(false);
 	}
 
-	// 첨부(이력서·프로필·포트폴리오) 글에서 비어 있는 사실 항목만 채운다(초록). 고치면 확정
+	// 서류가 있는 면접자 전부를 한 명씩 읽어 빈 칸만 채워 저장한다. 서류를 하나라도 불러오지 못한 사람은 저장하지 않는다
+	$('#btnFillAll').on('click', function() {
+		var hasDoc = function(r) { return Object.keys(DOCS).some(function(k) { return r[DOCS[k][1]] === 'Y'; }); };
+		bootbox.confirm('서류가 있는 면접자 <b>' + rows.filter(hasDoc).length + '명</b>(모든 연도)의 면접결과 빈 칸을 서류에서 읽어 채우고 <b>바로 저장</b>할까요?<br><small class="text-muted">직접 적은 값은 그대로 둬요. 몇 분 걸리니 끝날 때까지 이 화면을 열어 두세요. 양식이 달라 못 읽은 서류는 피드백에 등록돼요.</small>', function(ok) {
+			if (ok) $.post('/admin/hr/interviewListData.do', function(res) { fillAll((res.list || []).filter(hasDoc)); }); // 그사이 바뀐 기록이 있을 수 있어 새로 받는다
+		});
+	});
+	function fillAll(list) {
+		var stop = false, running = true, R = { ok: [], none: 0, unread: [], fail: [] }, $msg = $('<div role="status" aria-live="polite">');
+		var $dlg = bootbox.dialog({ title: '📎 서류에서 전체 채우기', message: $msg, closeButton: false, buttons: { stop: { label: '멈추기', className: 'btn-sm btn-outline-secondary fill-stop', callback: function() { if (running) { stop = true; return false; } } } } });
+		function names(t, a) { return a.length ? $('<div class="mt-2">').append($('<b>').text(t + ' ' + a.length + '명'), $('<div class="small" style="max-height:180px;overflow:auto;white-space:pre-line">').text(a.join('\n'))) : ''; }
+		function end(why) {
+			running = false; editing = null; noteDirty = false;
+			$msg.empty().append($('<div>').text((why || '끝났어요.') + ' 채워서 저장 ' + R.ok.length + '명 · 채울 빈 칸 없음 ' + R.none + '명'), names('채운 사람', R.ok), names('⚠ 저장하지 못한 사람', R.fail), names('⚠ 양식이 달라 못 읽은 것이 있는 사람', R.unread));
+			$dlg.find('.fill-stop').text('닫기');
+			load();
+		}
+		(function next(i) {
+			if (stop || i >= list.length) return end(stop && i < list.length ? '멈췄어요(' + i + '/' + list.length + ').' : '');
+			var row = editing = list[i], old = noteOf(row), who = row.APLY_NM + ' (' + row.INTV_DT + ')';
+			$msg.text((i + 1) + ' / ' + list.length + ' · ' + row.APLY_NM + ' 님 서류를 읽는 중…');
+			$.Deferred().resolve().then(function() {
+				hrFillForm('#editForm', FIELDS, row);
+				buildNote(row);
+				return draftNote(false);
+			}).then(function(n) {
+				if (row.needLink) return;
+				if (row.docFail) { R.fail.push(who + ' : ' + row.unread.join(' ')); return; }
+				if (row.unread.length) R.unread.push(who + ' : ' + row.unread.join(' '));
+				if (!n) { R.none++; return; }
+				// 예전 기록의 주소·역은 창에서 저장할 때 기본 정보로 옮겨진다. 여기서는 기본 정보를 저장하지 않으니 기록에 그대로 남긴다
+				if (old.addr && !$.trim(row.ADDR)) note.addr = old.addr;
+				if (old.station && !$.trim(row.STATION)) note.station = old.station;
+				return $.post('/admin/hr/saveInterviewNoteData.do', { INTV_SQ: row.INTV_SQ, INTV_NOTE: noteJson(), PREV: row.INTV_NOTE || '' }).then(function(res) {
+					if (res && res.result) R.ok.push(who + ' : ' + n + '칸'); else R.fail.push(who + ' : ' + (res && res.error || '저장 실패'));
+				});
+			}).then(null, function() { R.fail.push(who + ' : 처리하지 못했어요'); return $.Deferred().resolve(); })
+				.then(function() { if (row.needLink) end('구글 연동이 필요해 멈췄어요.'); else next(i + 1); });
+		})(0);
+	}
+
+	// 첨부(이력서·프로필·포트폴리오) 글에서 비어 있는 사실 항목만 채운다(초록). 고치면 확정. 채운 칸 수를 돌려준다(그사이 다른 면접자를 열었으면 없음)
 	function draftNote(manual) {
 		noteDrafted = true;
 		var kinds = Object.keys(DOCS).filter(function(k) { return editing[DOCS[k][1]] === 'Y'; });
-		if (!kinds.length) { if (manual) bootbox.alert('첨부된 이력서·프로필·포트폴리오가 없어요. 서류 탭에서 먼저 올려 주세요.'); return; }
+		if (!kinds.length) { if (manual) bootbox.alert('첨부된 이력서·프로필·포트폴리오가 없어요. 서류 탭에서 먼저 올려 주세요.'); return $.Deferred().resolve(0); }
 		var texts = [], cvs = {}, row = editing, unread = [];
-		$.when.apply($, kinds.map(function(k) {
+		row.docFail = row.needLink = false;
+		return $.when.apply($, kinds.map(function(k) {
 			return $.post('/admin/hr/interviewDocTextData.do', { INTV_SQ: row.INTV_SQ, KIND: k }).then(function(res) {
 				if (res && res.result) { texts.push(res.result.text || ''); cvs[k] = res.result.cv || {}; }
+				if (!res || !res.result) row.docFail = true;
+				if (res && res.error && res.error.indexOf('[연동 필요:') === 0) row.needLink = true;
 				if (res && (res.error && res.error.indexOf('[연동 필요:') !== 0 || res.result && res.result.unread)) unread.push(res.error ? DOCS[k][0] + ': ' + res.error : res.result.unread);
-			}, function() { unread.push(DOCS[k][0] + '을(를) 불러오지 못했어요. 잠시 뒤 「첨부에서 채우기」를 눌러 주세요.'); return $.Deferred().resolve(); });
-		})).always(function() {
+			}, function() { row.docFail = true; unread.push(DOCS[k][0] + '을(를) 불러오지 못했어요. 잠시 뒤 「첨부에서 채우기」를 눌러 주세요.'); return $.Deferred().resolve(); });
+		})).then(function() {
 			if (editing !== row) return; // 그사이 다른 면접자를 열었으면 버린다
 			row.unread = unread;
 			$('#notePane > .alert').remove();
 			$('#notePane').prepend(unreadBox(unread));
-			var n = fillFromText(texts.join('\n'), cvs);
+			var n = fillFromText(texts.join('\n'), cvs, manual);
 			if (manual) hrToast(n ? '첨부 서류에서 ' + n + '칸을 채웠어요(초록 테두리).' : '첨부 서류에서 채울 수 있는 빈 칸이 없어요.');
+			return n;
 		});
 	}
 
@@ -1666,7 +1711,7 @@
 	}
 
 	// cvs: 서류마다 서버가 읽은 값 { RESUME, PROFILE, PORTFOLIO }. 학력·자격증은 이력서가, 프로젝트는 프로필(수행이력 표)이 먼저다
-	function fillFromText(text, cvs) {
+	function fillFromText(text, cvs, add) {
 		var filled = 0, cats = noteCats(editing);
 		var by = function(order, k) { return order.map(function(d) { return (cvs[d] || {})[k]; }).filter(function(v) { return v && (!$.isArray(v) || v.length); }); };
 		function set(key, v) { note[key] = v; noteAuto[key] = true; filled++; }
@@ -1697,9 +1742,11 @@
 			if (names.length) { set('cert', names); note.certDts = dts; }
 		}
 		if (editing.HIRE_CD === 'EXP' && !note.prevYear && !note.prevMonth && by(['RESUME'], 'PREV_YEAR')[0]) { set('prevYear', by(['RESUME'], 'PREV_YEAR')[0]); prevCalc(note, 'prevYear'); }
-		if (projectList(note.project).every(function(p) { return noteAuto.project && p.nm === '프로젝트 외 경험'; })) { // 자동으로 모은 기술 카드뿐이면 다시 읽는다
-			var prjs = by(['PROFILE', 'RESUME', 'PORTFOLIO'], 'PRJS')[0] || [], pc = prjCats(editing);
-			note.project = prjs.map(function(x) {
+		var had = projectList(note.project), prjs = by(['PROFILE', 'RESUME', 'PORTFOLIO'], 'PRJS')[0] || [], pc = prjCats(editing);
+		var out = function(p) { return p.nm === '프로젝트 외 경험'; }, fresh = had.every(function(p) { return noteAuto.project && out(p); }); // 자동으로 모은 기술 카드뿐이면 다시 읽는다
+		// 직접 적은 프로젝트가 있으면 버튼을 직접 누를 때(add)만 그 뒤에 더한다. 이름이 하나라도 겹치면 이미 가져온 것이라 더하지 않는다(지운 것을 되살리지 않게)
+		if (fresh || prjs.length && (add || had.every(out)) && !had.some(function(p) { return prjs.some(function(x) { return x.NM === p.nm; }); })) {
+			var read = prjs.map(function(x) {
 				var p = $.extend({ nm: x.NM }, x.FROM && { from: x.FROM }, x.TO ? { to: x.TO } : x.FROM && { now: 'Y' });
 				pc.forEach(function(c) {
 					if (AUTO_KEYS.indexOf(c[0]) < 0) return;
@@ -1708,8 +1755,9 @@
 				});
 				return p;
 			});
+			note.project = fresh ? read : had.filter(function(p) { return !out(p); }).concat(read, had.filter(out));
 			// 서류 전체 글에만 있는 기술은 「프로젝트 외 경험」 카드로
-			pc.forEach(function(c) { if (AUTO_KEYS.indexOf(c[0]) >= 0) note[c[0]] = chipsIn(c, text); });
+			if (fresh) pc.forEach(function(c) { if (AUTO_KEYS.indexOf(c[0]) >= 0) note[c[0]] = chipsIn(c, text); });
 			foldTop(note); syncTop(note);
 			if (note.project.length) { noteAuto.project = true; filled++; }
 		}

@@ -157,9 +157,10 @@ public class BoHrController {
 
 	// 면접결과 기록(칩). 주소는 면접관리 권한 패턴(/admin/hr/*nterview*)에 맞춘다
 	@RequestMapping(value = "/admin/hr/saveInterviewNoteData.do", method = RequestMethod.POST)
-	public ModelAndView saveInterviewNoteData(@RequestParam("INTV_SQ") int intvSq, @RequestParam(value = "INTV_NOTE", required = false) String note, HttpSession session) {
+	public ModelAndView saveInterviewNoteData(@RequestParam("INTV_SQ") int intvSq, @RequestParam(value = "INTV_NOTE", required = false) String note,
+			@RequestParam(value = "PREV", required = false) String prev, HttpSession session) {
 		try {
-			BoHrService.IntvNoteSave(intvSq, note, loginId(session));
+			BoHrService.IntvNoteSave(intvSq, note, prev, loginId(session));
 			return json("result", "OK");
 		} catch (IllegalArgumentException e) {
 			return json("error", e.getMessage());

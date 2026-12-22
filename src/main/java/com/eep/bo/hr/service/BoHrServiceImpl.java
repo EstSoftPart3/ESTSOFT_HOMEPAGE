@@ -493,11 +493,14 @@ public class BoHrServiceImpl implements BoHrService {
 	}
 
 	@Override
-	public void IntvNoteSave(Object intvSq, String note, String loginId) {
+	public void IntvNoteSave(Object intvSq, String note, String prev, String loginId) {
 		String v = note == null || note.trim().isEmpty() || "{}".equals(note.trim()) ? null : note;
 		if (v != null) {
 			if (v.length() > 20000) throw new IllegalArgumentException("기록이 너무 깁니다. 메모를 줄여 주세요.");
 			readNote(v); // JSON 이 아니면 저장하지 않는다
+		}
+		if (prev != null && jdbc.queryForList("SELECT 1 FROM TB_EEP_HR_INTV_M WHERE INTV_SQ = ? AND BINARY COALESCE(INTV_NOTE, '') = BINARY ?", intvSq, prev).isEmpty()) {
+			throw new IllegalArgumentException("그사이 다른 사람이 면접결과를 고쳤습니다. 그 내용은 그대로 두었습니다.");
 		}
 		if (jdbc.update("UPDATE TB_EEP_HR_INTV_M SET INTV_NOTE = ?, UPDT_EMPLY_ID = ?, UPDT_DT = NOW() WHERE INTV_SQ = ?", v, loginId, intvSq) == 0) {
 			throw new IllegalArgumentException("면접자를 찾을 수 없습니다.");
