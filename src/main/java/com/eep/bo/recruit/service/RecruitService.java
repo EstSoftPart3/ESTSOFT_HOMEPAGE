@@ -106,6 +106,8 @@ public class RecruitService {
 	private MailConfService mailConf;
 	@Autowired
 	private com.eep.bo.calendar.service.GoogleCalendarApi calendarApi;
+	@Autowired
+	private com.eep.bo.my.TelegramService telegram;
 
 	@Autowired
 	public void setDataSource(@Qualifier("dataSource") DataSource ds) {
@@ -147,6 +149,8 @@ public class RecruitService {
 			jdbc.execute("ALTER TABLE TB_EEP_RECRUIT_APPLY_R ADD COLUMN IF NOT EXISTS LINK_CHK TEXT NULL COMMENT '인터뷰 링크 진행 체크 JSON' AFTER LINK_SUBMIT_DT");
 			// 인터뷰 안내(캘린더 설명의 나머지 줄, 당사자 링크·메일에 보임). 2026-12-14 사용자 승인
 			jdbc.execute("ALTER TABLE TB_EEP_RECRUIT_APPLY_R ADD COLUMN IF NOT EXISTS INTV_GUIDE VARCHAR(500) NULL COMMENT '인터뷰 안내' AFTER INTV_MGR_TEL");
+			// 인터뷰 가능 시간 묻기(물은 날짜·기한·토큰·답 JSON). 2026-12-22 사용자 승인(plans/recruit-intv-ask-spec.html)
+			jdbc.execute("ALTER TABLE TB_EEP_RECRUIT_APPLY_R ADD COLUMN IF NOT EXISTS ASK_INFO TEXT NULL COMMENT '인터뷰 가능 시간 묻기·답 JSON' AFTER LINK_CHK");
 			jdbc.update("INSERT IGNORE INTO TB_EEP_MAIL_USE_M (USE_CD, ACC_SQ, TO_LIST) VALUES (?, 1, NULL)", MAIL_INTV);
 			seedMenu();
 		} catch (RuntimeException e) {
@@ -241,7 +245,7 @@ public class RecruitService {
 	public List<Map<String, Object>> applies() {
 		return jdbc.queryForList("SELECT A.APPLY_SQ, A.RECRUIT_SQ, A.STAFF_SQ, A.STEP_CD, A.VER_NO, A.VER_LABEL, A.FILE_ID, A.FILE_NM, A.DEPLOY_SQ, A.DROP_REASON, A.DRAFT,"
 				+ " DATE_FORMAT(A.INTV_DT, '%Y-%m-%d %H:%i') AS INTV_DT, DATE_FORMAT(A.INTV_END_DT, '%Y-%m-%d %H:%i') AS INTV_END_DT, A.INTV_WAY, A.INTV_PLACE, A.INTV_WITH, A.INTV_MGR_NM, A.INTV_MGR_TEL, A.INTV_GUIDE, A.INTV_NOTE, A.LINK_TOKEN, IF(A.CAL_UID IS NULL, 'N', 'Y') AS FROM_CAL,"
-				+ " DATE_FORMAT(A.LINK_EXP_DT, '%Y-%m-%d %H:%i') AS LINK_EXP_DT, DATE_FORMAT(A.LINK_SUBMIT_DT, '%Y-%m-%d %H:%i') AS LINK_SUBMIT_DT, A.LINK_CHK,"
+				+ " DATE_FORMAT(A.LINK_EXP_DT, '%Y-%m-%d %H:%i') AS LINK_EXP_DT, DATE_FORMAT(A.LINK_SUBMIT_DT, '%Y-%m-%d %H:%i') AS LINK_SUBMIT_DT, A.LINK_CHK, A.ASK_INFO,"
 				+ " DATE_FORMAT(A.UPDT_DT, '%Y-%m-%d %H:%i') AS UPDT_DT, A.UPDT_EMPLY_ID, S.STAFF_NM, S.POSITION_NM, S.DEPT_NM"
 				+ " FROM TB_EEP_RECRUIT_APPLY_R A JOIN TB_EEP_HR_STAFF_M S ON S.STAFF_SQ = A.STAFF_SQ JOIN TB_EEP_RECRUIT_M R ON R.RECRUIT_SQ = A.RECRUIT_SQ AND R.DEL_YN = 'N' ORDER BY A.APPLY_SQ");
 	}
@@ -917,16 +921,11 @@ public class RecruitService {
 		LocalDateTime now = LocalDateTime.now(SEOUL), oldExp = dateTime(cur.get("LINK_EXP_DT")), intv = dateTime(a.get("INTV_DT"));
 		String token = s(cur.get("LINK_TOKEN"));
 		boolean fresh = !keep || token.isEmpty() || oldExp == null || !oldExp.isAfter(now);
-		if (fresh) {
-			byte[] b = new byte[24];
-			new java.security.SecureRandom().nextBytes(b);
-			token = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(b);
-		}
+		if (fresh) token = newToken();
 		LocalDateTime exp = now.plusDays(LINK_DAYS);
 		if (intv != null && intv.toLocalDate().plusDays(4).atStartOfDay().isAfter(exp)) exp = intv.toLocalDate().plusDays(4).atStartOfDay();
 		if (!fresh && oldExp.isAfter(exp)) exp = oldExp;
-		List<Map<String, Object>> meL = jdbc.queryForList("SELECT EMPLY_NM, IFNULL(EMPLY_PH_NUM, '') AS TEL FROM TB_EEP_EMPLY_M WHERE EMPLY_ID = ? LIMIT 1", loginId);
-		Map<String, Object> me = meL.isEmpty() ? new HashMap<>() : meL.get(0);
+		Map<String, Object> me = admin(loginId);
 		String myNm = s(me.get("EMPLY_NM")), myTel = s(me.get("TEL"));
 		Map<String, Object> chk = parseNote(s(cur.get("LINK_CHK")));
 		if (fresh) chk.keySet().removeIf(k -> CHK_KEYS.contains(k) || "open".equals(k) || "why".equals(k)); // 새 링크는 체크를 처음부터
@@ -939,6 +938,150 @@ public class RecruitService {
 		out.put("LINK_EXP_DT", exp.format(DT));
 		out.put("LINK_CHK", json(chk));
 		return out;
+	}
+
+	private static String newToken() {
+		byte[] b = new byte[24];
+		new java.security.SecureRandom().nextBytes(b);
+		return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(b);
+	}
+
+	/** 링크를 보낸 관리자 이름·연락처(EMPLY_NM, TEL) */
+	private Map<String, Object> admin(String loginId) {
+		List<Map<String, Object>> l = jdbc.queryForList("SELECT EMPLY_NM, IFNULL(EMPLY_PH_NUM, '') AS TEL FROM TB_EEP_EMPLY_M WHERE EMPLY_ID = ? LIMIT 1", loginId);
+		return l.isEmpty() ? new HashMap<>() : l.get(0);
+	}
+
+	// ── 인터뷰 가능 시간 묻기(일정 잡기 전 조율, plans/recruit-intv-ask-spec.html). 확정·탈락하면 단계가 바뀌어 링크가 닫힌다 ──
+
+	private static final List<String> ASK_STEPS = Arrays.asList("DOC", "INTV_WAIT");
+	static final Map<String, String> ASK_PART = new LinkedHashMap<>();
+	static {
+		ASK_PART.put("AM", "오전");
+		ASK_PART.put("PM", "오후");
+		ASK_PART.put("ALL", "종일");
+		ASK_PART.put("NO", "안 돼요");
+	}
+
+	/** 묻기: 날짜(쉼표)와 회신 기한. 새로 물으면 옛 링크와 답은 지워진다. @return 저장한 JSON */
+	public String ask(Object applySq, String days, String due, String loginId) {
+		Map<String, Object> a = apply(applySq);
+		require(ASK_STEPS.contains(s(a.get("STEP_CD"))), "인터뷰를 잡기 전(서류검토·인터뷰대기)에만 물어볼 수 있습니다.");
+		LocalDateTime now = LocalDateTime.now(SEOUL);
+		List<String> ds = new ArrayList<>();
+		for (String d : s(days).split(",")) if (!d.trim().isEmpty() && !ds.contains(d.trim())) ds.add(askDay(d.trim(), now.toLocalDate()));
+		require(!ds.isEmpty() && ds.size() <= 15, "물어볼 날짜를 골라 주세요.");
+		Collections.sort(ds);
+		require(s(due).matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}"), "회신 기한을 확인해 주세요.");
+		LocalDateTime dueAt = dateTime(due);
+		require(dueAt.isAfter(now), "회신 기한이 이미 지났습니다.");
+		require(!dueAt.toLocalDate().isAfter(LocalDate.parse(ds.get(ds.size() - 1))), "회신 기한이 물어볼 날짜보다 늦습니다.");
+		Map<String, Object> me = admin(loginId), k = new LinkedHashMap<>();
+		k.put("token", newToken());
+		k.put("days", ds);
+		k.put("due", due);
+		k.put("by", loginId);
+		k.put("nm", s(me.get("EMPLY_NM")));
+		k.put("tel", s(me.get("TEL")));
+		k.put("at", now.format(DT));
+		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET ASK_INFO = ? WHERE APPLY_SQ = ?", json(k), applySq);
+		log(a.get("RECRUIT_SQ"), applySq, "ASK", a.get("STAFF_NM") + " 인터뷰 가능 시간 물음 · " + String.join(", ", ds) + " (" + due + "까지)", loginId);
+		return json(k);
+	}
+
+	private static String askDay(String d, LocalDate today) {
+		LocalDate x;
+		try {
+			x = LocalDate.parse(d);
+		} catch (java.time.format.DateTimeParseException e) {
+			throw new IllegalArgumentException("날짜를 확인해 주세요.");
+		}
+		require(!x.isBefore(today) && !x.isAfter(today.plusDays(35)), "날짜를 확인해 주세요. (" + d + ")");
+		return d;
+	}
+
+	/** 관리자가 답을 열어 봄 → 새 답 표시(●)를 끈다 */
+	public void askSeen(Object applySq) {
+		Map<String, Object> k = parseNote(s(jdbc.queryForObject("SELECT IFNULL(ASK_INFO, '') FROM TB_EEP_RECRUIT_APPLY_R WHERE APPLY_SQ = ?", String.class, applySq)));
+		if (k.get("ansAt") == null) return;
+		k.put("seen", k.get("ansAt"));
+		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET ASK_INFO = ? WHERE APPLY_SQ = ?", json(k), applySq);
+	}
+
+	/** 묻기 링크 주인 지원 1건(k = 묻기 JSON). 답한 뒤에는 기한까지 고칠 수 있고, 아직 답이 없으면 기한이 지나도 물은 마지막 날까지는 받는다 */
+	@SuppressWarnings("unchecked")
+	private Map<String, Object> askApply(String token) {
+		require(s(token).matches("[A-Za-z0-9_-]{20,64}"), "링크가 올바르지 않아요.");
+		List<Map<String, Object>> l = jdbc.queryForList("SELECT A.APPLY_SQ, A.RECRUIT_SQ, A.STEP_CD, A.ASK_INFO, S.STAFF_NM, R.CLIENT_NM FROM TB_EEP_RECRUIT_APPLY_R A"
+				+ " JOIN TB_EEP_HR_STAFF_M S ON S.STAFF_SQ = A.STAFF_SQ JOIN TB_EEP_RECRUIT_M R ON R.RECRUIT_SQ = A.RECRUIT_SQ AND R.DEL_YN = 'N'"
+				+ " WHERE A.ASK_INFO IS NOT NULL AND INSTR(A.ASK_INFO, ?) > 0", token);
+		for (Map<String, Object> a : l) {
+			Map<String, Object> k = parseNote(s(a.get("ASK_INFO")));
+			if (!token.equals(k.get("token"))) continue;
+			List<String> ds = (List<String>) k.get("days");
+			LocalDateTime now = LocalDateTime.now(SEOUL);
+			require(ASK_STEPS.contains(s(a.get("STEP_CD"))) && !now.toLocalDate().isAfter(LocalDate.parse(ds.get(ds.size() - 1))), "인터뷰 일정 조율이 끝났어요.");
+			require(k.get("ansAt") == null || dateTime(k.get("due")).isAfter(now), "이미 답해 주셨고 회신 기한이 지났어요. 바꾸려면 담당자에게 연락해 주세요.");
+			a.put("k", k);
+			return a;
+		}
+		throw new IllegalArgumentException("링크가 없거나 새 링크로 바뀌었어요. 담당자에게 새 링크를 요청해 주세요.");
+	}
+
+	@SuppressWarnings("unchecked")
+	public Map<String, Object> askView(String token) {
+		Map<String, Object> a = askApply(token), k = (Map<String, Object>) a.get("k"), out = new HashMap<>();
+		out.put("STAFF_NM", a.get("STAFF_NM"));
+		out.put("CLIENT_NM", a.get("CLIENT_NM"));
+		for (String c : new String[] { "days", "due", "ans", "nm", "tel" }) out.put(c, k.get(c));
+		return out;
+	}
+
+	/** 답 저장: [{d, p, t}]. 물은 날마다 하나씩, 모두 안 되면 다른 날 하나 이상 */
+	@SuppressWarnings("unchecked")
+	public void askSave(String token, String ans) {
+		Map<String, Object> a = askApply(token), k = (Map<String, Object>) a.get("k");
+		linkHit(token);
+		List<Map<String, Object>> list = cleanAsk((List<String>) k.get("days"), ans, LocalDate.now(SEOUL));
+		LocalDateTime now = LocalDateTime.now(SEOUL);
+		k.put("ans", list);
+		k.put("ansAt", now.format(DT));
+		k.remove("seen");
+		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET ASK_INFO = ? WHERE APPLY_SQ = ?", json(k), a.get("APPLY_SQ"));
+		StringBuilder t = new StringBuilder();
+		for (Map<String, Object> x : list) t.append("\n- ").append(x.get("d")).append(" ").append(ASK_PART.get(x.get("p"))).append(s(x.get("t")).isEmpty() ? "" : " (" + x.get("t") + " 선호)");
+		log(a.get("RECRUIT_SQ"), a.get("APPLY_SQ"), "ASK", a.get("STAFF_NM") + " 인터뷰 가능 시간 답함" + t.toString().replace("\n-", " ·"), "(링크)");
+		try { // 물어본 관리자에게만. 알림이 실패해도 답은 저장된다
+			telegram.notice("RC_ASK", a.get("APPLY_SQ") + ":" + now.format(DateTimeFormatter.ofPattern("yyMMddHHmm")),
+					id -> id.equals(k.get("by")) ? "🗓 " + a.get("STAFF_NM") + " 님이 인터뷰 가능 시간을 답했습니다 · " + s(a.get("CLIENT_NM")) + t : null, PAGE + "?open=" + a.get("RECRUIT_SQ"));
+		} catch (RuntimeException e) {
+			log.warn("인터뷰 가능 시간 알림 실패: {}", e.getClass().getSimpleName());
+		}
+	}
+
+	/** 공개 링크로 들어온 답 검사: 아는 값만 남기고 날짜순 */
+	@SuppressWarnings("unchecked")
+	static List<Map<String, Object>> cleanAsk(List<String> days, String raw, LocalDate today) {
+		require(s(raw).length() <= 5000, "답을 확인해 주세요.");
+		Object in = parseNote("{\"l\":" + (s(raw).trim().isEmpty() ? "[]" : raw) + "}").get("l");
+		require(in instanceof List, "답을 확인해 주세요.");
+		Map<String, Map<String, Object>> by = new java.util.TreeMap<>();
+		boolean ok = false;
+		for (Object o : (List<Object>) in) {
+			require(o instanceof Map, "답을 확인해 주세요.");
+			Map<String, Object> x = (Map<String, Object>) o, y = new LinkedHashMap<>();
+			String d = s(x.get("d")), p = s(x.get("p")), t = s(x.get("t"));
+			if (!days.contains(d)) askDay(d, today);
+			require(ASK_PART.containsKey(p) && (t.isEmpty() || t.matches("(0[89]|1\\d):[03]0")), "답을 확인해 주세요.");
+			y.put("d", d);
+			y.put("p", p);
+			if (!t.isEmpty() && ("AM".equals(p) || "PM".equals(p))) y.put("t", t);
+			by.put(d, y);
+			ok |= !"NO".equals(p);
+		}
+		require(by.keySet().containsAll(days), "날짜마다 하나씩 눌러 주세요.");
+		require(ok, "대신 되는 날을 하나 이상 눌러 주세요.");
+		return new ArrayList<>(by.values());
 	}
 
 	/** 링크 주인 지원 1건. 없거나 만료면 막는다 */

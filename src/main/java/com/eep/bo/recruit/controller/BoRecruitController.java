@@ -182,6 +182,18 @@ public class BoRecruitController {
 		return run(() -> { guardApply(applySq, session); return recruit.linkIssue(applySq, loginId(session), "Y".equals(keep)); });
 	}
 
+	/** 인터뷰 가능 시간 묻기: ACT=ASK(날짜·기한 → 링크 새로 만듦) / SEEN(답 열어 봄) */
+	@RequestMapping(value = "/admin/recruit/askData.do", method = RequestMethod.POST)
+	public ModelAndView askData(@RequestParam("APPLY_SQ") int applySq, @RequestParam("ACT") String act, @RequestParam(value = "DAYS", defaultValue = "") String days,
+			@RequestParam(value = "DUE", defaultValue = "") String due, HttpSession session) {
+		return run(() -> {
+			guardApply(applySq, session);
+			if ("ASK".equals(act)) return recruit.ask(applySq, days, due, loginId(session));
+			recruit.askSeen(applySq);
+			return "OK";
+		});
+	}
+
 	@RequestMapping(value = "/admin/recruit/noteSeenData.do", method = RequestMethod.POST)
 	public ModelAndView noteSeenData(@RequestParam("APPLY_SQ") int applySq, HttpSession session) {
 		return run(() -> { guardApply(applySq, session); recruit.noteSeen(applySq); return "OK"; });
@@ -225,6 +237,21 @@ public class BoRecruitController {
 	@RequestMapping(value = "/intvSave.do", method = RequestMethod.POST)
 	public ModelAndView intvSave(@RequestParam(value = "t", defaultValue = "") String token, @RequestParam(value = "INTV_NOTE", defaultValue = "") String note) {
 		return run(() -> { recruit.linkSave(token, note); return "OK"; });
+	}
+
+	@RequestMapping(value = "/intvAsk.do", method = RequestMethod.GET)
+	public ModelAndView askPage() {
+		return new ModelAndView("fo/intv/intv_ask");
+	}
+
+	@RequestMapping(value = "/intvAskData.do", method = RequestMethod.POST)
+	public ModelAndView askView(@RequestParam(value = "t", defaultValue = "") String token) {
+		return run(() -> recruit.askView(token));
+	}
+
+	@RequestMapping(value = "/intvAskSave.do", method = RequestMethod.POST)
+	public ModelAndView askSave(@RequestParam(value = "t", defaultValue = "") String token, @RequestParam(value = "ANS", defaultValue = "") String ans) {
+		return run(() -> { recruit.askSave(token, ans); return "OK"; });
 	}
 
 	@RequestMapping(value = "/admin/recruit/interviewData.do", method = RequestMethod.POST)
