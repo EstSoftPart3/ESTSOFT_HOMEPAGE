@@ -214,6 +214,31 @@ public final class InterviewCalendarParser {
 		return row;
 	}
 
+	/**
+	 * 캘린더와 이어지지 않은 면접(엑셀로 넣은 것)에서 이 일정의 면접자를 찾는다. rows: {APLY_NM, PHONE, INTV_DT(yyyy-MM-dd)}
+	 * 이름과 면접일이 같은 한 명(여럿이면 휴대폰까지), 없으면 이름과 휴대폰이 같은 한 명. 휴대폰이 서로 다르면 다른 사람으로 본다. 확실하지 않으면 null
+	 */
+	static Map<String, Object> matchIntv(List<Map<String, Object>> rows, Map<String, Object> title, String date) {
+		String phone = digits(title.get("PHONE"));
+		List<Map<String, Object>> day = new ArrayList<>(), dayPhone = new ArrayList<>(), any = new ArrayList<>();
+		for (Map<String, Object> r : rows) {
+			if (!String.valueOf(title.get("APLY_NM")).equals(r.get("APLY_NM"))) continue;
+			String p = digits(r.get("PHONE"));
+			boolean same = !p.isEmpty() && p.equals(phone);
+			if (!same && !p.isEmpty() && !phone.isEmpty()) continue;
+			if (same) any.add(r);
+			if (!date.equals(r.get("INTV_DT"))) continue;
+			day.add(r);
+			if (same) dayPhone.add(r);
+		}
+		List<Map<String, Object>> hit = day.size() > 1 ? dayPhone : day.isEmpty() ? any : day;
+		return hit.size() == 1 ? hit.get(0) : null;
+	}
+
+	private static String digits(Object phone) {
+		return phone == null ? "" : phone.toString().replaceAll("\\D", "");
+	}
+
 	/** 사람인_공고 -> 경로 + 이에스티, 사람인_농협은행 -> 경로 + 농협은행, 새마을은행 -> 대상만 */
 	private static void putRouteAndTarget(Map<String, Object> row, String part) {
 		// 윤혜연 추천, 홍길동_추천, 김철수 소개 -> 지원방법 추천·소개 + 추천자명

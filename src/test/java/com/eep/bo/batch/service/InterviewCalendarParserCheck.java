@@ -10,7 +10,32 @@ import java.util.Map;
  */
 public class InterviewCalendarParserCheck {
 
+	private static Map<String, Object> intv(String sq, String name, String phone, String date) {
+		Map<String, Object> r = new java.util.HashMap<>();
+		r.put("SQ", sq); r.put("APLY_NM", name); r.put("PHONE", phone); r.put("INTV_DT", date);
+		return r;
+	}
+
+	private static String match(List<Map<String, Object>> rows, String name, String phone, String date) {
+		Map<String, Object> hit = InterviewCalendarParser.matchIntv(rows, intv(null, name, phone, null), date);
+		return hit == null ? null : (String) hit.get("SQ");
+	}
+
+	private static void matches() {
+		List<Map<String, Object>> rows = java.util.Arrays.asList(intv("1", "홍길동", "010-1111-2222", "2026-03-04"), intv("2", "홍길동", "010-3333-4444", "2026-03-04"),
+				intv("3", "김가상", null, "2026-03-05"), intv("4", "이가상", "01055556666", "2026-03-06"), intv("5", "박가상", "010-7777-8888", "2026-03-06"), intv("6", "박가상", "010-7777-8888", "2026-04-06"));
+		same(match(rows, "홍길동", "010-3333-4444", "2026-03-04"), "2", "같은 날 같은 이름은 휴대폰으로");
+		same(match(rows, "홍길동", null, "2026-03-04"), null, "휴대폰 없이 둘이면 안 고름");
+		same(match(rows, "김가상", "010-1111-2222", "2026-03-05"), "3", "휴대폰이 비면 이름·날짜로");
+		same(match(rows, "김가상", "010-1111-2222", "2026-03-09"), null, "휴대폰이 비고 날짜가 다르면 안 고름");
+		same(match(rows, "이가상", "010-5555-6666", "2026-03-09"), "4", "날짜가 바뀌어도 이름·휴대폰이 같으면");
+		same(match(rows, "이가상", "010-9999-0000", "2026-03-06"), null, "휴대폰이 다르면 다른 사람");
+		same(match(rows, "박가상", "010-7777-8888", "2026-04-06"), "6", "두 번 본 사람은 날짜로");
+		same(match(rows, "박가상", "010-7777-8888", "2026-05-01"), null, "두 번 본 사람인데 날짜가 다르면 안 고름");
+	}
+
 	public static void main(String[] args) {
+		matches();
 		Map<String, Object> r = title("[신입]홍길동(사람인_공고/010-1111-2222)");
 		eq(r, "APLY_NM", "홍길동");
 		eq(r, "PHONE", "010-1111-2222");

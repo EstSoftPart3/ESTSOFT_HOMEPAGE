@@ -118,7 +118,7 @@
 				<div class="card-header d-flex align-items-center">
 					<h3 class="card-title bTitle"><b>면접 관리</b></h3>
 					<%-- 대시보드는 팝업으로 연다 --%>
-					<div class="bo-actions"><button type="button" class="btn btn-sm btn-outline-secondary mr-1" id="btnFillAll" title="서류가 있는 면접자 전부의 면접결과 빈 칸을 채워 저장해요">📎 서류에서 전체 채우기</button><button type="button" class="btn btn-sm btn-outline-primary" id="btnDash"><i class="fas fa-chart-bar" aria-hidden="true"></i> 대시보드</button></div>
+					<div class="bo-actions"><button type="button" class="btn btn-sm btn-outline-secondary mr-1" id="btnFillAll" title="올해 면접자 중 서류가 있는 사람의 면접결과 빈 칸과 빠진 기술을 채워 저장해요">📎 서류에서 전체 채우기</button><button type="button" class="btn btn-sm btn-outline-primary" id="btnDash"><i class="fas fa-chart-bar" aria-hidden="true"></i> 대시보드</button></div>
 				</div>
 
 				<div class="card-body">
@@ -1632,10 +1632,10 @@
 		if (empty) draftNote(false);
 	}
 
-	// 서류가 있는 면접자 전부를 한 명씩 읽어 빈 칸만 채워 저장한다. 서류를 하나라도 불러오지 못한 사람은 저장하지 않는다
+	// 올해 면접자 중 서류가 있는 사람을 한 명씩 읽어 빈 칸과 빠진 기술을 채워 저장한다. 서류를 하나라도 불러오지 못한 사람은 저장하지 않는다
 	$('#btnFillAll').on('click', function() {
-		var hasDoc = function(r) { return Object.keys(DOCS).some(function(k) { return r[DOCS[k][1]] === 'Y'; }); };
-		bootbox.confirm('서류가 있는 면접자 <b>' + rows.filter(hasDoc).length + '명</b>(모든 연도)의 면접결과 빈 칸을 서류에서 읽어 채우고 <b>바로 저장</b>할까요?<br><small class="text-muted">직접 적은 값은 그대로 둬요. 몇 분 걸리니 끝날 때까지 이 화면을 열어 두세요. 양식이 달라 못 읽은 서류는 피드백에 등록돼요.</small>', function(ok) {
+		var yr = String(new Date().getFullYear()), hasDoc = function(r) { return String(r.INTV_DT || '').slice(0, 4) === yr && Object.keys(DOCS).some(function(k) { return r[DOCS[k][1]] === 'Y'; }); };
+		bootbox.confirm(yr + '년 면접자 중 서류가 있는 <b>' + rows.filter(hasDoc).length + '명</b>의 면접결과 빈 칸과 빠진 기술을 서류에서 읽어 채우고 <b>바로 저장</b>할까요?<br><small class="text-muted">직접 적은 값은 지우거나 바꾸지 않아요. 일부러 뺀 기술은 다시 들어올 수 있어요. 한 명에 몇 초씩 걸리니 끝날 때까지 이 화면을 열어 두세요. 양식이 달라 못 읽은 서류는 피드백에 등록돼요.</small>', function(ok) {
 			if (ok) $.post('/admin/hr/interviewListData.do', function(res) { fillAll((res.list || []).filter(hasDoc)); }); // 그사이 바뀐 기록이 있을 수 있어 새로 받는다
 		});
 	});
@@ -1656,7 +1656,7 @@
 			$.Deferred().resolve().then(function() {
 				hrFillForm('#editForm', FIELDS, row);
 				buildNote(row);
-				return draftNote(false);
+				return draftNote(false, true);
 			}).then(function(n) {
 				if (row.needLink) return;
 				if (row.docFail) { R.fail.push(who + ' : ' + row.unread.join(' ')); return; }
@@ -1674,7 +1674,8 @@
 	}
 
 	// 첨부(이력서·프로필·포트폴리오) 글에서 비어 있는 사실 항목만 채운다(초록). 고치면 확정. 채운 칸 수를 돌려준다(그사이 다른 면접자를 열었으면 없음)
-	function draftNote(manual) {
+	// all: 직접 적은 기록에도 빠진 기술을 더한다(전체 채우기)
+	function draftNote(manual, all) {
 		noteDrafted = true;
 		var kinds = Object.keys(DOCS).filter(function(k) { return editing[DOCS[k][1]] === 'Y'; });
 		if (!kinds.length) { if (manual) bootbox.alert('첨부된 이력서·프로필·포트폴리오가 없어요. 서류 탭에서 먼저 올려 주세요.'); return $.Deferred().resolve(0); }
@@ -1692,9 +1693,9 @@
 			row.unread = unread;
 			$('#notePane > .alert').remove();
 			$('#notePane').prepend(unreadBox(unread));
-			return addChips(cvs, manual).then(function() {
+			return addChips(cvs, manual, all).then(function() {
 				if (editing !== row) return;
-				var n = fillFromText(texts.join('\n'), cvs, manual);
+				var n = fillFromText(texts.join('\n'), cvs, manual, all);
 				if (manual) hrToast(n ? '첨부 서류에서 ' + n + '칸을 채웠어요(초록 테두리).' : '첨부 서류에서 채울 수 있는 빈 칸이 없어요.');
 				return n;
 			});
@@ -1774,22 +1775,28 @@
 	}
 	function outCard(p) { return p.nm === '프로젝트 외 경험'; }
 	function firstOf(cvs, order, k) { return order.map(function(d) { return (cvs[d] || {})[k]; }).filter(function(v) { return v && v.length; }); }
-	// 서류의 프로젝트를 어떻게 넣을지. fresh: 비었거나 자동으로 모은 기술 카드뿐이라 새로 읽는다. more: 있는 것 뒤에 더한다. auto: 아직 고치지 않은 자동 값이라 기술만 보탠다
+	// 서류의 프로젝트를 어떻게 넣을지. fresh: 비었거나 자동으로 모은 기술 카드뿐이라 새로 읽는다. more: 있는 것 뒤에 더한다. tech: 있는 카드에 기술만 보탠다(아직 고치지 않은 자동 값이거나 전체 채우기 all)
 	// 직접 적은 프로젝트가 있으면 버튼을 직접 누를 때(add)만 더한다. 이름이 하나라도 겹치면 이미 가져온 것이라 더하지 않는다(지운 것을 되살리지 않게)
-	function prjMode(cvs, add) {
+	function prjMode(cvs, add, all) {
 		var had = projectList(note.project), prjs = firstOf(cvs, ['PROFILE', 'RESUME', 'PORTFOLIO'], 'PRJS')[0] || [], fresh = had.every(function(p) { return noteAuto.project && outCard(p); });
-		return { had: had, prjs: prjs, fresh: fresh, auto: !!noteAuto.project && !fresh,
+		return { had: had, prjs: prjs, fresh: fresh, tech: (!!noteAuto.project || !!all) && !fresh,
 			more: !fresh && prjs.length > 0 && (!!add || had.every(outCard)) && !had.some(function(p) { return prjs.some(function(x) { return x.NM === p.nm; }); }) };
 	}
+	// 카드에 없는 서류 프로젝트의 기술과 이력서 스킬: 「프로젝트 외 경험」 카드에 넣을 것. 전체 채우기가 아니면 이력서 스킬만(지운 프로젝트를 되살리지 않게)
+	function looseTech(m, cvs, all) {
+		var out = [];
+		if (all && m.tech && !m.more) m.prjs.forEach(function(x) { if (!m.had.some(function(p) { return p.nm === x.NM; })) out = out.concat(techOf(x)); });
+		return out.concat(skillNames((cvs.RESUME || {}).SKILLS).map(function(nm) { return [FRONT.test(techKey(nm)) ? 'fe' : 'sp', nm]; }));
+	}
 	// 고를 값 중 선택지에 없는 것을 먼저 추가한다. 추가하지 못해도 있는 선택지로 채운다
-	function addChips(cvs, add) {
-		var m = prjMode(cvs, add), want = [], seen = {}, kind = {};
+	function addChips(cvs, add, all) {
+		var m = prjMode(cvs, add, all), want = [], seen = {}, kind = {};
 		prjCats(editing).forEach(function(c) { kind[c[0]] = c[1]; });
 		function need(k, nm) { var s = k + techKey(nm); if (!seen[s]) { seen[s] = 1; want.push(k + '\t' + nm); } }
 		var tech = [];
 		if (m.fresh || m.more) m.prjs.forEach(function(x) { tech = tech.concat(techOf(x)); });
-		else if (m.auto) m.prjs.forEach(function(x) { if (m.had.some(function(p) { return p.nm === x.NM; })) tech = tech.concat(techOf(x)); });
-		if (m.fresh || m.auto) skillNames((cvs.RESUME || {}).SKILLS).forEach(function(nm) { tech.push([FRONT.test(techKey(nm)) ? 'fe' : 'sp', nm]); });
+		else if (m.tech) m.prjs.forEach(function(x) { if (m.had.some(function(p) { return p.nm === x.NM; })) tech = tech.concat(techOf(x)); });
+		if (m.fresh || m.tech) tech = tech.concat(looseTech(m, cvs, all));
 		tech.forEach(function(t) { if (!techHit(t[1]).length) need(kind[t[0]], t[1].replace(/\s+v?\d[\d.]*[a-z]?$/i, '')); });
 		if (!nv(note.cert) || noteAuto.cert) {
 			var certs = chipList(['cert', 'CERT']);
@@ -1800,7 +1807,7 @@
 	}
 
 	// cvs: 서류마다 서버가 읽은 값 { RESUME, PROFILE, PORTFOLIO }. 학력·자격증은 이력서가, 프로젝트는 프로필(수행이력 표)이 먼저다
-	function fillFromText(text, cvs, add) {
+	function fillFromText(text, cvs, add, all) {
 		var filled = 0, cats = noteCats(editing);
 		var by = function(order, k) { return order.map(function(d) { return (cvs[d] || {})[k]; }).filter(function(v) { return v && (!$.isArray(v) || v.length); }); };
 		function set(key, v) { note[key] = v; noteAuto[key] = true; filled++; }
@@ -1831,7 +1838,7 @@
 			if (names.length) { set('cert', names); note.certDts = dts; }
 		}
 		if (editing.HIRE_CD === 'EXP' && !note.prevYear && !note.prevMonth && by(['RESUME'], 'PREV_YEAR')[0]) { set('prevYear', by(['RESUME'], 'PREV_YEAR')[0]); prevCalc(note, 'prevYear'); }
-		var m = prjMode(cvs, add), had = m.had, fresh = m.fresh, pc = prjCats(editing), more = 0;
+		var m = prjMode(cvs, add, all), had = m.had, fresh = m.fresh, pc = prjCats(editing), more = 0;
 		if (fresh || m.more) {
 			var read = m.prjs.map(function(x) {
 				var p = $.extend({ nm: x.NM }, x.FROM && { from: x.FROM }, x.TO ? { to: x.TO } : x.FROM && { now: 'Y' });
@@ -1848,17 +1855,18 @@
 			if (fresh) pc.forEach(function(c) { if (AUTO_KEYS.indexOf(c[0]) >= 0) note[c[0]] = chipsIn(c, text); });
 			foldTop(note); syncTop(note);
 			if (note.project.length) more = 1;
-		} else if (m.auto) m.prjs.forEach(function(x) { had.forEach(function(p) { if (p.nm === x.NM) more += pickTech(p, techOf(x)); }); note.project = had; });
-		// 이력서 스킬 중 어느 프로젝트에도 없는 것은 「프로젝트 외 경험」 카드로
-		if (fresh || m.auto) {
+		} else if (m.tech) m.prjs.forEach(function(x) { had.forEach(function(p) { if (p.nm === x.NM) more += pickTech(p, techOf(x)); }); note.project = had; });
+		// 어느 프로젝트에도 없는 기술은 「프로젝트 외 경험」 카드로
+		if (fresh || m.tech) {
 			var card = note.project.filter(outCard)[0] || { nm: '프로젝트 외 경험' };
-			skillNames((cvs.RESUME || {}).SKILLS).forEach(function(nm) {
-				var h = techHit(nm);
+			looseTech(m, cvs, all).forEach(function(t0) {
+				var nm = t0[1], h = techHit(nm);
 				if (h.length && !note.project.some(function(p) { return h.some(function(t) { return asList(p[t[0]]).indexOf(t[1]) >= 0; }); })) more += pickTech(card, [['', nm]]);
 				if (more && note.project.indexOf(card) < 0 && Object.keys(card).length > 1) note.project.push(card);
 			});
 		}
-		if (more) { syncTop(note); noteAuto.project = true; filled++; }
+		// 직접 적은 기록에 기술만 보탠 것은 「자동 값」으로 바꾸지 않는다(다음에 다시 읽어 덮지 않게)
+		if (more) { syncTop(note); if (fresh || m.more) noteAuto.project = true; filled++; }
 		if (filled) { noteDirty = true; buildNoteKeep(); }
 		return filled;
 	}
