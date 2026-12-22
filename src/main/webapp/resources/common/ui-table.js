@@ -361,6 +361,9 @@
 	function topBar(t) {
 		var box = hBox(t);
 		if (!box || box._top || box.closest('.modal')) return;
+		// 상자가 가로로 나란한 칸(flex row)이면 막대가 옆 칸처럼 끼어들어 화면을 밀어낸다
+		var ps = getComputedStyle(box.parentNode);
+		if (/flex/.test(ps.display) && /^row/.test(ps.flexDirection)) return;
 		var bar = document.createElement('div');
 		bar.className = 'tbl-top';
 		bar.setAttribute('aria-hidden', 'true');

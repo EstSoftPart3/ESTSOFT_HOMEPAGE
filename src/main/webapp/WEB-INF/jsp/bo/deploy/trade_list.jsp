@@ -32,17 +32,24 @@
 	.tr-inv-h .sum b { font-size: 14px; }
 	.tr-inv table { margin: 0; }
 	.tr-inv td { padding: 3px 8px; vertical-align: middle; white-space: nowrap; border-top: 1px solid #eef1f4; }
-	.tr-inv td.item { white-space: normal; width: 100%; }
+	/* 품목 한 줄: 이동 | 거래처·품목(아래 꼬리표) | 기간·금액·버튼. 폭이 모자라면 기간부터 다음 줄로 */
+	tr.tr-line { display: flex; flex-wrap: wrap; align-items: center; border-top: 1px solid #eef1f4; padding: 3px 0; }
+	tr.tr-line > td { display: block; border: 0; background: none !important; }
+	tr.tr-line > td.item { flex: 1 1 260px; min-width: 0; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+	tr.tr-line .tags { display: block; line-height: 1.5; }
+	tr.tr-line > td.fx { display: flex; align-items: center; margin-left: auto; font-variant-numeric: tabular-nums; }
+	tr.tr-line .fx > .amt { min-width: 104px; text-align: right; }
+	tr.tr-line .fx > .do { min-width: 58px; margin-left: 8px; text-align: right; }
+	tr.tr-line.tr-part { background: #fff3b0; }
 	.tr-inv tr.dragging { opacity: .4; }
-	.tr-inv tr.over td { border-top: 2px solid #0b6e8a; }
+	.tr-inv tr.over { box-shadow: inset 0 2px 0 #0b6e8a; }
 	.tr-move button { background: none; border: 0; color: #495057; min-width: 26px; min-height: 26px; padding: 0 4px; }
 	.tr-move .hdl { cursor: grab; letter-spacing: -3px; font-size: 16px; }
 	.tr-cut { background: none; border: 1px dashed #adb5bd; border-radius: 4px; color: #495057; font-size: 11px; padding: 0 6px; }
 	.tr-new { border: 1px dashed #adb5bd; border-radius: 8px; padding: 8px; text-align: center; color: #6c757d; font-size: 12.5px; }
 	.tr-cp { background: none; border: 0; padding: 0 3px; margin-left: 2px; color: #8a949c; font-size: 12px; line-height: 1; min-width: 20px; min-height: 20px; }
-	tr.tr-part > td { background: #fff3b0 !important; } /* 일할 계산한 줄 */
 	.tr-newtag { background: #0b6efd; color: #fff; margin-right: 4px; }
-	.tr-chgtag { background: #fd7e14; color: #fff; margin-right: 4px; }
+	.tr-chgtag { background: #fff0e0; color: #b34700; border: 1px solid #fdba74; margin-right: 4px; }
 	.tr-ptag { background: #495057; color: #fff; }
 	.cate-tab[draggable] { cursor: grab; }
 	.tr-cp:hover, .tr-cp:focus { color: #0b6e8a; outline: 2px solid #16d5ff; border-radius: 3px; }
@@ -57,7 +64,7 @@
 	.tr-right h6 { font-size: 14px; font-weight: 700; margin: 0 0 8px; }
 	.tr-right h6 small { color: #6c757d; font-weight: 400; }
 	.tr-right td { padding: 3px 6px; vertical-align: middle; white-space: nowrap; border-top: 1px solid #eef1f4; }
-	.tr-right td.item { white-space: normal; width: 100%; }
+	.tr-right tr:not(.tr-line) td.item { white-space: normal; width: 100%; }
 	.tr-right tr[draggable] { cursor: grab; }
 	.tr-right select { width: auto; }
 	@media (max-width: 767px) { .tr-cp { min-width: 32px; min-height: 32px; font-size: 14px; } }
@@ -277,15 +284,25 @@
 	function issued(g) { return g.length > 0 && g.every(function(l) { return !!l.ISSUE_DT; }); }
 	// 품목 줄 맨 앞 업체 꼬리표(세금계산서 화면)
 	function pTag(l) { return $('<span class="dp-pill tr-ptag mr-1">').text(pName(l)); }
-	// 그 달에 새로 들어온 건은 '신규', 전달과 달라진 건은 '품목·단가·날짜·금액 변동'(화면만, 엑셀엔 안 씀). 마우스를 올리면 전달 값
+	// 그 달에 새로 들어온 건은 '신규', 전달과 달라진 건은 '변동 · 품목 · 단가 · 날짜 · 금액' 하나로(화면만, 엑셀엔 안 씀). 마우스를 올리면 전달 값
 	var CHG_NM = { ITEM: '품목', UNIT: '단가', DATE: '날짜', AMT: '금액' };
 	function chgTip(l, c) {
 		return '전달 ' + (c === 'ITEM' ? l.PREV_ITEM : c === 'UNIT' ? dpWon(l.PREV_UNIT) + ' → ' + dpWon(l.MONTHLY) : c === 'DATE' ? l.PREV_DAYS : dpWon(l.PREV_AMT) + ' → ' + dpWon(l.AMT));
 	}
-	function typePill(l) {
+	function typePill(l, inv) { // inv: 세금계산서 줄. 거의 모두 투입이라 투입 꼬리표는 뺀다
 		var out = [l.NEW ? $('<span class="dp-pill tr-newtag">신규</span>') : ''];
-		(l.CHG || []).forEach(function(c) { out.push($('<span class="dp-pill tr-chgtag">').text(CHG_NM[c] + ' 변동').attr('title', chgTip(l, c))); });
+		if (l.CHG && l.CHG.length) out.push($('<span class="dp-pill tr-chgtag">').text(['변동'].concat(l.CHG.map(function(c) { return CHG_NM[c]; })).join(' · ')).attr('title', l.CHG.map(function(c) { return CHG_NM[c] + ': ' + chgTip(l, c); }).join('\n')));
+		if (inv && l.SRC_CD === 'D') return out;
 		return out.concat($('<span class="dp-pill">').addClass(l.SRC_CD === 'D' ? 'rent' : '').text(l.TYPE_NM));
+	}
+	// 세금계산서 품목 칸: 거래처 + 품목, 그 아래 꼬리표(없으면 줄도 없음)
+	function itemCell(l, copy) {
+		var tags = typePill(l, true).filter(Boolean);
+		return $('<td class="item">').append(pTag(l), document.createTextNode(l.ITEM_NM || ''), copy ? cp(l.ITEM_NM, '품목') : '', tags.length ? $('<span class="tags">').append(tags) : '');
+	}
+	function fxCell(l, copy, act) {
+		var pd = period(l);
+		return $('<td class="fx">').append($('<span>').text(pd).append(copy && pd ? cp(pd, '기간') : ''), $('<span class="amt">').text(dpWon(l.AMT)).append(copy ? cp(l.AMT, '공급가액') : ''), $('<span class="do">').append(act));
 	}
 	// 기간이 그 달 1일~말일이 아니면 일할 계산
 	function partial(l) {
@@ -616,14 +633,13 @@
 					drag = { p: p, l: l };
 					dropTo(p, g, g ? g.length : 0);
 				});
-				var $r = $('<tr>').attr('data-key', l.KEY);
+				var $r = $('<tr class="tr-line">').attr('data-key', l.KEY);
 				$r.on('mousedown touchstart', function(e) { if (!$(e.target).is('select, option')) $r.attr('draggable', 'true'); })
 					.on('dragstart', function(e) { drag = { p: p, l: l }; e.originalEvent.dataTransfer.setData('text/plain', l.KEY); $r.addClass('dragging'); })
 					.on('dragend', function() { drag = null; $r.removeClass('dragging').removeAttr('draggable'); $('.tr-inv .over, .tr-inv.over, .tr-new.over').removeClass('over'); });
 				var $ck = $('<input type="checkbox" class="tr-wait-chk">').prop('checked', !!waitOn[l.KEY]).attr('aria-label', l.ITEM_NM + ' 선택')
 					.on('change', function() { waitOn[l.KEY] = this.checked; $all.prop('checked', pend[p].every(function(x) { return waitOn[x.KEY]; })); });
-				$r.append($('<td>').append($ck), $('<td class="tr-move"><span class="hdl" aria-hidden="true">&#8942;&#8942;</span></td>'), $('<td>').append(pTag(l), typePill(l)), $('<td class="item">').text(l.ITEM_NM),
-					$('<td>').text(period(l)), $('<td class="dp-num">').text(dpWon(l.AMT)), $('<td>').append($sel)).toggleClass('tr-part', marked(l)).appendTo($t);
+				$r.append($('<td>').append($ck), $('<td class="tr-move"><span class="hdl" aria-hidden="true">&#8942;&#8942;</span></td>'), itemCell(l), fxCell(l, false, $sel)).toggleClass('tr-part', marked(l)).appendTo($t);
 			});
 			var $pack = $('<button type="button" class="btn btn-sm btn-primary py-0 ml-2">선택 묶기</button>').attr('aria-label', pnm[p] + ' 체크한 대기 건을 새 계산서로').click(function() { packWait(p); });
 			$b.append($('<div class="mb-2">').append($('<label class="mb-1">').append($all, ' ', $('<b>').text(pnm[p] + ' · ' + pend[p].length + '건')), $pack, $('<table class="table table-sm mb-0">').append($t)));
@@ -713,7 +729,7 @@
 		$more.dropdown({ boundary: 'window', popperConfig: { positionFixed: true } }); // 카드·스크롤 영역에 잘리지 않게
 		$h.append($('<span class="sum">').append('공급가액 ', $('<b>').text(dpWon(s)), cp(s, '공급가액'), ' · 세액 ' + dpWon(vat(s)), cp(vat(s), '세액'), ' · 합계 ', $('<b>').text(dpWon(s + vat(s))), cp(s + vat(s), '합계금액')));		var $t = $('<tbody>');
 		g.forEach(function(l, j) {
-			var $r = $('<tr>').attr('data-key', l.KEY).toggleClass('tr-part', marked(l)), $mv = $('<td class="tr-move">');
+			var $r = $('<tr class="tr-line">').attr('data-key', l.KEY).toggleClass('tr-part', marked(l)), $mv = $('<td class="tr-move">');
 			if (!lock) {
 				var $hdl = $('<button type="button" class="hdl" title="끌어서 옮기기" tabindex="-1" aria-hidden="true">&#8942;&#8942;</button>').on('mousedown touchstart', function() { $r.attr('draggable', 'true'); });
 				$mv.append($hdl, $('<button type="button" class="up">&#9650;</button>').attr('aria-label', l.ITEM_NM + ' 위로').click(function() { moveBy(p, l, -1); }),
@@ -723,9 +739,7 @@
 					.on('dragover', function(e) { if (drag && drag.p === p) { e.preventDefault(); $('.tr-inv tr.over').removeClass('over'); $r.addClass('over'); } })
 					.on('drop', function(e) { e.preventDefault(); e.stopPropagation(); dropTo(p, g, j); });
 			}
-			$r.append($mv, $('<td>').append(pTag(l), typePill(l)), $('<td class="item">').text(l.ITEM_NM).append(cp(l.ITEM_NM, '품목')), $('<td>').text(period(l)).append(period(l) ? cp(period(l), '기간') : ''),
-				$('<td class="dp-num">').text(dpWon(l.AMT)).append(cp(l.AMT, '공급가액')),
-				$('<td>').append(!lock && j > 0 ? $('<button type="button" class="tr-cut">나누기</button>').attr({ title: '이 행부터 새 계산서로', 'aria-label': l.ITEM_NM + ' 부터 새 계산서로 나누기' }).click(function() {
+			$r.append($mv, itemCell(l, true), fxCell(l, true, !lock && j > 0 ? $('<button type="button" class="tr-cut">나누기</button>').attr({ title: '이 행부터 새 계산서로', 'aria-label': l.ITEM_NM + ' 부터 새 계산서로 나누기' }).click(function() {
 					inv[p].splice(i, 1, g.slice(0, j), g.slice(j));
 					savePartner(p, '계산서를 나눴습니다');
 				}) : ''));
