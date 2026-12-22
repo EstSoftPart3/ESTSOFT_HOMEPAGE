@@ -152,7 +152,22 @@ public class BoHrServiceImpl implements BoHrService {
 
 	@Override
 	public byte[] IntvResumeFile(Object intvSq, String kind) {
+		return docFile(intvSq, kind, com.common.upload.Upload.MAX_BYTES);
+	}
+
+	/** 서버 메모리가 모자라지 않게 막은 큰 파일 */
+	private static class TooBig extends IllegalArgumentException {
+		private static final long serialVersionUID = 1L;
+
+		TooBig(long max) {
+			super("파일이 " + max / 1024 / 1024 + "MB 를 넘어 여기서 열 수 없습니다. 드라이브의 면접자 폴더에서 열어 주세요.");
+		}
+	}
+
+	private byte[] docFile(Object intvSq, String kind, long max) {
 		Map<String, Object> row = intvResume(intvSq);
+		String fileId = (String) row.get(kind + "_FILE_ID");
+		if (hasText(fileId) && batchService.fileSize(fileId) > max) throw new TooBig(max);
 		if ("PORTFOLIO".equals(kind) || "PROFILE".equals(kind)) {
 			// 포트폴리오·프로필은 올린 파일만 본다(폴더에서 찾지 않는다)
 			String id = (String) row.get(kind + "_FILE_ID");
@@ -163,8 +178,15 @@ public class BoHrServiceImpl implements BoHrService {
 
 	@Override
 	public Map<String, Object> IntvDocText(Object intvSq, String kind) {
-		byte[] b = IntvResumeFile(intvSq, kind);
 		Map<String, Object> out = new HashMap<>();
+		byte[] b;
+		try {
+			b = docFile(intvSq, kind, com.eep.bo.batch.service.GoogleDriveApi.MAX_PDF_BYTES);
+		} catch (TooBig e) { // 큰 포트폴리오 하나 때문에 이력서로 채우는 것까지 막지 않는다
+			out.put("text", "");
+			out.put("unread", ("PORTFOLIO".equals(kind) ? "포트폴리오" : "PROFILE".equals(kind) ? "프로필" : "이력서") + ": " + e.getMessage());
+			return out;
+		}
 		if (b == null) return out;
 		boolean pdf = ResumeParser.isPdf(b), profile = "PROFILE".equals(kind);
 		String text;

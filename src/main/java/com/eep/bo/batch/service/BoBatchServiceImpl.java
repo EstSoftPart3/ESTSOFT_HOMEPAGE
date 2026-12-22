@@ -103,19 +103,7 @@ public class BoBatchServiceImpl implements BoBatchService {
 		for (Map<String, Object> target : targets) {
 			run("AUTO", target);
 		}
-		if (!targets.isEmpty() && !"Y".equals(BoCalendarDao.ConfMap().get(DOC_BACKFILL))) {
-			// 수백 명이라 십여 분 걸린다. 1분마다 도는 다른 예약 작업을 막지 않게 따로 돌린다
-			final Map<String, Object> target = targets.get(0);
-			if (backfilling.compareAndSet(false, true)) new Thread(() -> {
-				try {
-					backfillDocs(target);
-				} catch (Exception e) {
-					log.error("지난 면접 첨부 채우기 실패: {}", InterviewCalendarParser.cleanError(e));
-				} finally {
-					backfilling.set(false);
-				}
-			}, "intv-doc-backfill").start();
-		}
+		startBackfill(targets);
 		if (!targets.isEmpty() && !"Y".equals(BoCalendarDao.ConfMap().get(CAREER_BACKFILL))) {
 			try {
 				backfillCareer();
@@ -123,6 +111,20 @@ public class BoBatchServiceImpl implements BoBatchService {
 				log.error("잘린 이전경력 다시 읽기 실패: {}", InterviewCalendarParser.cleanError(e));
 			}
 		}
+	}
+
+	// 수백 명이라 십여 분 걸린다. 1분마다 도는 다른 예약 작업을 막지 않게 따로 돌린다
+	private void startBackfill(List<Map<String, Object>> targets) {
+		if (targets.isEmpty() || "Y".equals(BoCalendarDao.ConfMap().get(DOC_BACKFILL)) || !backfilling.compareAndSet(false, true)) return;
+		new Thread(() -> {
+			try {
+				backfillDocs(targets.get(0));
+			} catch (Throwable e) { // 메모리 부족(Error)도 남긴다
+				log.error("지난 면접 첨부 채우기 실패: {}", InterviewCalendarParser.cleanError(e));
+			} finally {
+				backfilling.set(false);
+			}
+		}, "intv-doc-backfill").start();
 	}
 
 	// 면접 10분 전에 한 번 더 돌린다. 1분마다 면접관리에서 10분 뒤 면접을 찾는다. 시간대는 코드에서 서울로 계산한다
@@ -137,6 +139,7 @@ public class BoBatchServiceImpl implements BoBatchService {
 			// 정상 로그 수준이 warn 이라 스케줄러 동작을 확인할 수 있게 warn 으로 남긴다. 개인정보 없이 시각만 적는다
 			if (first) {
 				log.warn("면접 전 배치 확인 시작 {}, 오늘 면접 시각 {}", now, BoBatchDao.IntvTimesOn(now.toLocalDate().toString()));
+				startBackfill(BoBatchDao.IcalAutoList()); // 끊긴 채우기는 기동 직후 이어서
 			}
 			boolean due = false;
 			for (LocalDateTime target : InterviewCalendarParser.preRunTargets(last, now)) {
@@ -495,12 +498,12 @@ public class BoBatchServiceImpl implements BoBatchService {
 			String src = (String) d.get(k[0] + "_ATTACH");
 			if (!hasText(src) || hasText(current.get(k[0] + "_FILE_ID"))) continue;
 			try {
-				Map<String, Object> meta = new HashMap<>();
-				meta.put("id", src);
 				String[] drive = resumeDrive();
 				String name = (String) GoogleDriveApi.file(src, drive[1]).get("name");
 				name = name.startsWith(k[1]) ? name : k[1] + "_" + name;
-				link.put(k[0] + "_FILE_ID", saveResume((String) d.get("INTV_DT"), (String) d.get("APLY_NM"), name, GoogleDriveApi.download(meta, drive[1])));
+				LocalDate date = LocalDate.parse((String) d.get("INTV_DT"));
+				String folder = folders(drive, date.getYear() + "년도", date.getMonthValue() + "월", date.getDayOfMonth() + "일", (String) d.get("APLY_NM"));
+				link.put(k[0] + "_FILE_ID", GoogleDriveApi.copy(src, name, folder, drive[1]).get("id"));
 				note.append(k[0].equals("PROFILE") ? "일정 첨부 프로필 저장 · " : "일정 첨부 포트폴리오 저장 · ");
 			} catch (Exception e) {
 				log.warn("일정 첨부 {} 를 받지 못함: {}", k[0], e.getClass().getSimpleName());
@@ -532,20 +535,16 @@ public class BoBatchServiceImpl implements BoBatchService {
 			return null;
 		}
 		// 일정 첨부는 올린 사람이 지우거나 공유를 끊으면 사라지므로 회사 이력서 폴더로 복사해 둔다
-		byte[] pdf;
-		String fileName;
+		Map<String, Object> saved;
 		try {
-			Map<String, Object> meta = new HashMap<>();
-			meta.put("id", attach);
-			pdf = GoogleDriveApi.download(meta, token);
-			fileName = (String) GoogleDriveApi.file(attach, token).get("name");
+			String fileName = (String) GoogleDriveApi.file(attach, token).get("name");
+			String folder = folders(new String[] { root, token }, date.getYear() + "년도", date.getMonthValue() + "월", date.getDayOfMonth() + "일", name);
+			saved = GoogleDriveApi.copy(attach, hasText(fileName) ? fileName : name + "_이력서.pdf", folder, token);
 		} catch (Exception e) {
 			log.warn("일정 첨부 이력서를 받지 못함: {}", e.getClass().getSimpleName());
 			how[0] = "일정 첨부 이력서를 열 수 없음(회사 공용 계정에 공유됐는지 확인)";
 			return null;
 		}
-		String folder = folders(new String[] { root, token }, date.getYear() + "년도", date.getMonthValue() + "월", date.getDayOfMonth() + "일", name);
-		Map<String, Object> saved = GoogleDriveApi.upload(hasText(fileName) ? fileName : name + "_이력서.pdf", "application/pdf", pdf, folder, token);
 		how[0] = "일정 첨부 이력서 저장";
 		return saved;
 	}
@@ -593,6 +592,12 @@ public class BoBatchServiceImpl implements BoBatchService {
 			folder = id != null ? id : GoogleDriveApi.createFolder(part, folder, drive[1]);
 		}
 		return folder;
+	}
+
+	@Override
+	public long fileSize(String fileId) {
+		Object size = GoogleDriveApi.file(fileId, resumeDrive()[1]).get("size");
+		return size == null ? 0 : Long.parseLong(size.toString());
 	}
 
 	@Override

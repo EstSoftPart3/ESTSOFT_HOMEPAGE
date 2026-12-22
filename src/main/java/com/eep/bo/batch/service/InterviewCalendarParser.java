@@ -216,16 +216,14 @@ public final class InterviewCalendarParser {
 
 	/**
 	 * 캘린더와 이어지지 않은 면접(엑셀로 넣은 것)에서 이 일정의 면접자를 찾는다. rows: {APLY_NM, PHONE, INTV_DT(yyyy-MM-dd)}
-	 * 이름과 면접일이 같은 한 명(여럿이면 휴대폰까지), 없으면 이름과 휴대폰이 같은 한 명. 휴대폰이 서로 다르면 다른 사람으로 본다. 확실하지 않으면 null
+	 * 이름과 면접일이 같은 한 명(여럿이면 휴대폰까지), 없으면 이름과 휴대폰이 같은 한 명. 확실하지 않으면 null
 	 */
 	static Map<String, Object> matchIntv(List<Map<String, Object>> rows, Map<String, Object> title, String date) {
-		String phone = digits(title.get("PHONE"));
+		String phone = digits(title.get("PHONE")), name = String.valueOf(title.get("APLY_NM")).replaceFirst("^(신입|경력)?(면접)?[-:]+", ""); // 「[백]신입-이름(…)」
 		List<Map<String, Object>> day = new ArrayList<>(), dayPhone = new ArrayList<>(), any = new ArrayList<>();
 		for (Map<String, Object> r : rows) {
-			if (!String.valueOf(title.get("APLY_NM")).equals(r.get("APLY_NM"))) continue;
-			String p = digits(r.get("PHONE"));
-			boolean same = !p.isEmpty() && p.equals(phone);
-			if (!same && !p.isEmpty() && !phone.isEmpty()) continue;
+			if (!name.equals(r.get("APLY_NM"))) continue;
+			boolean same = !phone.isEmpty() && phone.equals(digits(r.get("PHONE")));
 			if (same) any.add(r);
 			if (!date.equals(r.get("INTV_DT"))) continue;
 			day.add(r);

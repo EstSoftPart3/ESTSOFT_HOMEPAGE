@@ -26,7 +26,7 @@ public class GoogleDriveApi {
 	private static final String SCOPE = "https://www.googleapis.com/auth/drive.readonly";
 	public static final String FOLDER = "application/vnd.google-apps.folder";
 	private static final String SHORTCUT = "application/vnd.google-apps.shortcut";
-	private static final long MAX_PDF_BYTES = 30L * 1024 * 1024;
+	public static final long MAX_PDF_BYTES = 30L * 1024 * 1024;
 
 	private final RestTemplate rest;
 
@@ -130,6 +130,14 @@ public class GoogleDriveApi {
 	@SuppressWarnings("unchecked")
 	public Map<String, Object> upload(String name, String mimeType, byte[] data, String parentId, String token) {
 		return multipart("{\"name\":" + jsonStr(name) + ",\"parents\":[" + jsonStr(parentId) + "]}", mimeType, data, token);
+	}
+
+	/** 파일을 드라이브 안에서 바로 복사한다(내용을 서버로 받지 않아 큰 파일도 메모리를 쓰지 않는다). {id, name, mimeType, size, …} */
+	public Map<String, Object> copy(String fileId, String name, String parentId, String token) {
+		Map<String, Object> body = new java.util.HashMap<>();
+		body.put("name", name);
+		body.put("parents", java.util.Collections.singletonList(parentId));
+		return postJson(API_URL + "/files/" + enc(fileId) + "/copy?supportsAllDrives=true&fields=" + enc(FILE_FIELDS), body, token);
 	}
 
 	/** PATCH 는 기본 요청기가 못 보내 Apache HttpClient 요청기로 따로 둔다 */
