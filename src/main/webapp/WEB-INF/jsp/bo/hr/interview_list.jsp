@@ -1166,7 +1166,7 @@
 		return L.length > 1 ? L.map(function(x) { return '\n  · ' + x; }).join('') : L.join('');
 	}
 
-	function prevText(n) { return [n.prevYear && '연봉 ' + n.prevYear + '만원', n.prevMonth && '월급여 ' + n.prevMonth + '만원'].filter(Boolean).join(' · ') || n.pricePrev || ''; }
+	function prevText(n) { return [n.prevMonth && '월급여 ' + n.prevMonth + '만원', n.prevYear && '연봉 ' + n.prevYear + '만원'].filter(Boolean).join(' · ') || n.pricePrev || ''; }
 
 	// 보고 문구: 탭과 같은 ①~⑤ 묶음 순서로 「-이름 : 값」
 	function noteReport(row, n) {
@@ -1309,7 +1309,7 @@
 	}
 	function prevInput(c) {
 		var $i = {}, $w = $('<span class="d-flex flex-wrap align-items-center" style="gap:4px">').attr('data-key', 'prevYear').toggleClass('in-auto', !!noteAuto.prevYear);
-		[['prevYear', '연봉'], ['prevMonth', '월급여']].forEach(function(p, x) {
+		[['prevMonth', '월급여'], ['prevYear', '연봉']].forEach(function(p, x) {
 			$i[p[0]] = $('<input type="text" inputmode="numeric" class="form-control form-control-sm" style="width:90px" maxlength="6">').attr('aria-label', c[2] + ' ' + p[1]).val(note[p[0]] || '').on('input', function() {
 				digitsOnly(this); note[p[0]] = this.value;
 				prevCalc(note, p[0]);
