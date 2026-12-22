@@ -739,6 +739,7 @@
 		var $h = $('<div class="doc-html">').text('불러오는 중…').appendTo($p);
 		hrPost('/admin/hr/interviewDocTextData.do', { INTV_SQ: editing.INTV_SQ, KIND: kind }, function(res) {
 			$a.text(res.result.pdf ? '새 창으로 보기' : '워드 내려받기');
+			$h.before(unreadBox(res.result.unread && [res.result.unread]));
 			if (res.result.pdf) { $h.remove(); frame(); return; }
 			$h.html(res.result.html || '<span class="text-muted">내용이 없어요.</span>'); // 서버에서 글자를 모두 이스케이프한 html
 		}, function() { $h.text('미리보기를 불러오지 못했어요. 위 「파일 열기」로 열어 주세요.'); });
@@ -966,8 +967,9 @@
 
 	// 놓은 파일을 차례로 읽는다. 종류는 서버가 이름·내용으로 가리고, 같은 칸은 이력서 값이 먼저다
 	function readDocs(files, done) {
-		var docs = {}, got = {};
+		var docs = {}, got = {}, unread = [];
 		(function next(i) {
+			if (i >= files.length && unread.length) { var m = unread; unread = []; bootbox.alert($('<div>').append(unreadBox(m)).html(), function() { next(i); }); return; } // 못 읽은 것부터 알리고 창을 연다
 			if (i >= files.length) { done($.extend({}, got.PORTFOLIO, got.PROFILE, got.RESUME, got.PROFILE ? { HIRE_CD: 'EXP' } : {}), docs); return; }
 			var fd = new FormData();
 			fd.append('file', files[i]);
@@ -975,6 +977,7 @@
 				if (res.error) { bootbox.alert($('<div>').text(files[i].name + ' : ' + res.error).html()); return; }
 				if (docs[res.kind]) { bootbox.alert($('<div>').text('「' + docs[res.kind].name + '」·「' + files[i].name + '」 둘 다 ' + DOCS[res.kind][0] + '(으)로 보여요. 한 사람의 서류를 종류마다 하나씩만 놓아 주세요.').html()); return; }
 				docs[res.kind] = files[i]; got[res.kind] = res.fields;
+				if (res.unread) unread.push(files[i].name + ' : ' + res.unread);
 				next(i + 1);
 			}).fail(function() { bootbox.alert('파일을 읽지 못했습니다. 다시 끌어 놓아 주세요.'); });
 		})(0);
@@ -1243,7 +1246,7 @@
 		var $memo = $('<textarea rows="3" class="form-control form-control-sm" maxlength="3000" placeholder="그 밖에 (예: 약간 말투가 딱딱함, 단가 높음)">').val(note.memo || '')
 			.on('input', function() { note.memo = $.trim(this.value); touched('memo'); });
 		$k.append('<label>메모</label>').append($memo);
-		$('#notePane').empty().append($k);
+		$('#notePane').empty().append(unreadBox(row.unread), $k);
 		paintNoteCard();
 		paintDocNeed();
 	}
@@ -1619,6 +1622,9 @@
 			['성격 · 소통', [nv(n.pers || n.atti), n.comm && '소통 ' + n.comm].filter(Boolean).join(' · ')], ['일정', n.sched]].filter(function(x) { return x[1]; });
 	}
 
+	// 서류에서 못 읽은 것 안내(글 목록). 없으면 빈 묶음
+	function unreadBox(msgs) { return $((msgs || []).map(function(m) { return $('<div class="alert alert-warning py-2 px-3 mb-2 small" role="alert">').text('⚠ ' + m)[0]; })); }
+
 	// 면접결과 탭을 처음 열 때, 기록이 비어 있고 서류가 있으면 한 번 자동으로 채운다
 	function autoDraft() {
 		if (noteDrafted || !editing.INTV_SQ) return;
@@ -1631,13 +1637,17 @@
 		noteDrafted = true;
 		var kinds = Object.keys(DOCS).filter(function(k) { return editing[DOCS[k][1]] === 'Y'; });
 		if (!kinds.length) { if (manual) bootbox.alert('첨부된 이력서·프로필·포트폴리오가 없어요. 서류 탭에서 먼저 올려 주세요.'); return; }
-		var texts = [], cvs = {}, row = editing;
+		var texts = [], cvs = {}, row = editing, unread = [];
 		$.when.apply($, kinds.map(function(k) {
 			return $.post('/admin/hr/interviewDocTextData.do', { INTV_SQ: row.INTV_SQ, KIND: k }).then(function(res) {
 				if (res && res.result) { texts.push(res.result.text || ''); cvs[k] = res.result.cv || {}; }
-			}, function() { return $.Deferred().resolve(); });
+				if (res && (res.error && res.error.indexOf('[연동 필요:') !== 0 || res.result && res.result.unread)) unread.push(res.error ? DOCS[k][0] + ': ' + res.error : res.result.unread);
+			}, function() { unread.push(DOCS[k][0] + '을(를) 불러오지 못했어요. 잠시 뒤 「첨부에서 채우기」를 눌러 주세요.'); return $.Deferred().resolve(); });
 		})).always(function() {
 			if (editing !== row) return; // 그사이 다른 면접자를 열었으면 버린다
+			row.unread = unread;
+			$('#notePane > .alert').remove();
+			$('#notePane').prepend(unreadBox(unread));
 			var n = fillFromText(texts.join('\n'), cvs);
 			if (manual) hrToast(n ? '첨부 서류에서 ' + n + '칸을 채웠어요(초록 테두리).' : '첨부 서류에서 채울 수 있는 빈 칸이 없어요.');
 		});

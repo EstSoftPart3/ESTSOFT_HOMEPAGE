@@ -1705,6 +1705,7 @@ public class BoPayrollService {
 		List<Map<String, Object>> rows = new ArrayList<>(), summary = new ArrayList<>();
 		for (byte[] f : files) {
 			PayLedgerParser.Result r = PayLedgerParser.parse(f);
+			if (r.ym == null) throw com.eep.bo.feedback.FormReport.unread("급여·사업소득대장 엑셀", "대장 제목에서 귀속월을 찾지 못했습니다.");
 			require(ym.equals(r.ym), (PayLedgerParser.KIND_PAY.equals(r.kind) ? "급여대장" : "사업소득대장") + "의 귀속월(" + r.ym + ")이 " + ym + " 과 다릅니다.");
 			r.rows.forEach(x -> x.put("SRC_CD", r.kind));
 			rows.addAll(r.rows);

@@ -94,14 +94,14 @@ public final class HometaxExcel {
 				if ("작성일자".equals(norm(v))) form.head = r;
 			}
 		}
-		if (form.head < 0) throw new IllegalArgumentException("'작성일자' 머리글을 찾지 못했습니다. 홈택스 전자세금계산서 일괄발급 양식인지 확인해 주세요.");
+		if (form.head < 0) throw com.eep.bo.feedback.FormReport.unread("홈택스 세금계산서 양식", "'작성일자' 머리글을 찾지 못했습니다. 홈택스 전자세금계산서 일괄발급 양식인지 확인해 주세요.");
 		for (Cell c : sh.getRow(form.head)) {
 			String k = norm(f.formatCellValue(c));
 			if (!k.isEmpty() && !form.col.containsKey(k)) form.col.put(k, c.getColumnIndex());
 		}
 		StringBuilder miss = new StringBuilder();
 		for (String k : NEED) if (!form.col.containsKey(k)) miss.append(miss.length() > 0 ? ", " : "").append(k);
-		if (miss.length() > 0) throw new IllegalArgumentException("양식에 필요한 칸이 없습니다: " + miss);
+		if (miss.length() > 0) throw com.eep.bo.feedback.FormReport.unread("홈택스 세금계산서 양식", "양식에 필요한 칸이 없습니다: " + miss);
 		while (form.col.containsKey("품목" + (form.items + 1)) && form.col.containsKey("공급가액" + (form.items + 1))) form.items++;
 		return form;
 	}

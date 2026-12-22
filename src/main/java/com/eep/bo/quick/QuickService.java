@@ -200,7 +200,7 @@ public class QuickService {
 	public int importExcel(byte[] file, String user) throws Exception {
 		require(count() == 0, "이미 등록된 건이 있어 엑셀을 가져올 수 없습니다(처음 한 번만).");
 		List<Map<String, Object>> rows = parse(file);
-		require(!rows.isEmpty(), "가져올 줄을 찾지 못했습니다. 「일시·수령인·출발지·도착지·배송장비·비용·결제상태·결제일」 머리글이 있는 퀵 발송 대장 엑셀인지 확인해 주세요.");
+		if (rows.isEmpty()) throw com.eep.bo.feedback.FormReport.unread("퀵 발송 대장 엑셀", "가져올 줄을 찾지 못했습니다. 「일시·수령인·출발지·도착지·배송장비·비용·결제상태·결제일」 머리글이 있는 퀵 발송 대장 엑셀인지 확인해 주세요.");
 		for (Map<String, Object> r : rows) {
 			jdbc.update("INSERT INTO TB_EEP_QUICK_M (SEND_DT, RECV_NM, FROM_NM, TO_ADDR, ITEM_TXT, COST_AMT, PAY_CD, PAY_DT, MEMO, REG_EMPLY_ID) VALUES (?,?,?,?,?,?,?,?,?,?)",
 					r.get("SEND_DT"), r.get("RECV_NM"), r.get("FROM_NM"), r.get("TO_ADDR"), r.get("ITEM_TXT"), r.get("COST_AMT"), r.get("PAY_CD"), r.get("PAY_DT"), r.get("MEMO"), user);

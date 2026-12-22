@@ -320,8 +320,9 @@ public class BoStaffController {
 			}
 			if (wordId != null && !wordId.isEmpty()) {
 				Map<String, Object> f = StaffDriveService.wordFile(wordId);
-				List<Map<String, Object>> fresh = new ArrayList<>();
-				for (Map<String, Object> r : career.importPreview(staffSq, StaffCareerWord.parse(new java.io.ByteArrayInputStream((byte[]) f.get("data"))))) if ("NEW".equals(r.get("STATE"))) fresh.add(r);
+				List<Map<String, Object>> fresh = new ArrayList<>(), rows = StaffCareerWord.parse(new java.io.ByteArrayInputStream((byte[]) f.get("data")));
+				if (rows.isEmpty()) out.put("unread", com.eep.bo.feedback.FormReport.unread("직원 수행이력 워드", "SKILL INVENTORY 표에서 프로젝트를 찾지 못했습니다.").getMessage());
+				for (Map<String, Object> r : career.importPreview(staffSq, rows)) if ("NEW".equals(r.get("STATE"))) fresh.add(r);
 				out.put("added", fresh.isEmpty() ? 0 : career.importApply(staffSq, fresh, "드라이브 " + f.get("name"), loginId(session)));
 			}
 			return out;
@@ -356,7 +357,7 @@ public class BoStaffController {
 		} catch (RuntimeException e) {
 			throw new IllegalArgumentException("워드 파일을 읽지 못했습니다. .docx 형식인지 확인해 주세요.");
 		}
-		if (rows.isEmpty()) throw new IllegalArgumentException("SKILL INVENTORY 표에서 프로젝트를 찾지 못했습니다.");
+		if (rows.isEmpty()) throw com.eep.bo.feedback.FormReport.unread("직원 수행이력 워드", "SKILL INVENTORY 표에서 프로젝트를 찾지 못했습니다.");
 		return json("result", career.importPreview(staffSq, rows));
 	}
 

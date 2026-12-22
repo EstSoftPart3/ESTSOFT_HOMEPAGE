@@ -75,7 +75,7 @@ public class ResumeParserCheck {
 		Map<String, Object> d = ResumeParser.details(saramin);
 		same(d, "UNIV", null, "{NM=가나대학교, MAJOR=컴퓨터, ENTR=2014.07, GRAD=2015.03 중퇴}");
 		same(d, "CERTS", null, "[{NM=컴퓨터활용능력 2급, DT=2021.05}]");
-		same(d, "PRJS", null, "null");
+		same(d, "PRJS", null, "[{NM=예시회사, TEXT=2026.05 ~ 2026.06 예시회사 개발TF · 인턴/수습 · 기획\n2개월, FROM=2026-05, TO=2026-06}, {NM=다른회사, TEXT=2016.12 ~ 재직중 다른회사 물류 · 사원\n서비스 운영, FROM=2016-12, TO=}]");
 		same(d, "PREV_YEAR", null, "null");
 		d = ResumeParser.details(String.join("\n", "희망연봉 4,500만원", "학력 대학교(4년) 졸업", "2010.03 ~ 2017.02 가나대학교(4년제) 컴퓨터공학과", "졸업 학점 3.8/4.5", "2007.03 ~ 2010.02 다라고등학교 인문계", "졸업",
 				"경력 총 3년", "2022.01 ~ 2024.12 시스템회사 개발팀 · 대리", "3년", "연봉 4,200만원", "2019.01 ~ 2020.02 가나대학교 산학협력단 연구실 · 연구원", "1년 2개월",
@@ -88,6 +88,22 @@ public class ResumeParserCheck {
 		same(d, "PRJS", null, "[{NM=○○은행 여신 고도화, TEXT=프로젝트명 : ○○은행 여신 고도화\nJava, Spring, Oracle}, {NM=△△몰 주문 시스템 구축, TEXT=2023.01 ~ 2023.08 △△몰 주문 시스템 구축\nVue.js, MySQL, FROM=2023-01, TO=2023-08}]");
 		d = ResumeParser.details(String.join("\n", "학력 대학교(4년) 휴학", "마바대학교 2003.03~2005.02", "컴퓨터공학과", "스킬"));
 		same(d, "UNIV", null, "{NM=마바대학교, MAJOR=컴퓨터공학과, ENTR=2003.03, GRAD=2005.02}");
+		// 경력의 소제목마다 한 건(기간은 회사 근무 기간). 「주요 성과」 같은 말머리와 길어서 넘어온 줄은 소제목이 아니다
+		String career = String.join("\n", "경력 총 6년", "2024.07 ~ 2026.06 가상회사 개발팀 · 과장", "2년", "가상카페 주문앱", "• 주문 화면 개발", "주요 성과", "• 응답 시간 단축", "• 회원 등급별 할인과 쿠폰 사용 내역을 한 화면에서 보도록 바꾸고 정산 배치와",
+				"관리 화면 개선", "• 그 밖의 유지보수", "가상헬퍼 (2025.03 ~ 2025.08)", "• 챗봇 연동", "2019.09 ~ 2023.09 다른회사 개발팀 · 대리", "4년", "배차 서비스 운영", "자격/어학/수상");
+		java.util.List<?> prjs = (java.util.List<?>) ResumeParser.details(career).get("PRJS");
+		StringBuilder got = new StringBuilder();
+		for (Object p : prjs) got.append(((Map<?, ?>) p).get("NM")).append(" ").append(((Map<?, ?>) p).get("FROM")).append("~").append(((Map<?, ?>) p).get("TO")).append("/");
+		check("가상카페 주문앱 (가상회사) 2024-07~2026-06/가상헬퍼 (가상회사) 2025-03~2025-08/다른회사 2019-09~2023-09/".equals(got.toString()), "경력 소제목: " + got);
+		// 못 읽은 것 알림: 스캔본, 프로필에 프로젝트 없음, 경력직 이력서에 프로젝트 없음, 신입·포트폴리오는 아님
+		Map<String, Object> none = new java.util.HashMap<>();
+		String letters = "학력 가나대학교 컴퓨터공학과 자기소개 내용이 이어지는 글";
+		check(ResumeParser.unread("RESUME", true, " \n", none).toString().contains("스캔"), "스캔본");
+		check("[수행이력(프로젝트)]".equals(ResumeParser.unread("PROFILE", true, letters, none).toString()), "프로필");
+		check("[학력, 경력·프로젝트]".equals(ResumeParser.unread("RESUME", true, letters, none).toString()), "경력직 이력서");
+		check("[학력]".equals(ResumeParser.unread("RESUME", false, letters, none).toString()), "신입 이력서");
+		check(ResumeParser.unread("PORTFOLIO", true, letters, none).isEmpty(), "포트폴리오");
+		check(ResumeParser.unread("RESUME", true, career, ResumeParser.details(career)).isEmpty(), "다 읽은 이력서");
 		// 프로필 표(칸은 탭)
 		d = ResumeParser.details("학력\t가나대학교\t전산학과\t2009년 2월\t\n정보처리기사\t2008.11.20\t\n");
 		same(d, "UNIV", null, "{NM=가나대학교, MAJOR=전산학과, GRAD=2009.02}");

@@ -517,7 +517,13 @@ public class StaffDriveService {
 				out.put("ocrError", "글자를 읽지 못했습니다(" + e.getClass().getSimpleName() + ").");
 				return out;
 			}
-			for (Map.Entry<String, String> e : StaffDocParser.parse(doc, text).entrySet()) {
+			Map<String, String> read = StaffDocParser.parse(doc, text);
+			if (read.isEmpty() && text.trim().length() < 20) out.put("ocrError", "글자를 읽지 못했습니다."); // 흐린 사진은 양식 문제가 아니다
+			else if (read.isEmpty()) {
+				String why = "글자는 읽었지만 채울 값을 찾지 못했습니다.";
+				out.put("ocrError", why + (com.eep.bo.feedback.FormReport.report("직원 서류(" + DOC_NAMES.get(doc) + ")", why, null) ? com.eep.bo.feedback.FormReport.NOTE : ""));
+			}
+			for (Map.Entry<String, String> e : read.entrySet()) {
 				String field = e.getKey(), val = e.getValue(), cur = current(staff, field);
 				if (!hasText(cur)) {
 					save(staff, field, val, loginId);

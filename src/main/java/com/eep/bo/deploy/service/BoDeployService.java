@@ -560,6 +560,11 @@ public class BoDeployService {
 			} else if ("BANK".equals(k)) {
 				fields = BizLicenseParser.bank(text);
 			}
+			if (("LICENSE".equals(k) || "BANK".equals(k)) && fields.isEmpty() && warning.isEmpty()) {
+				if (text.trim().length() < 20) warning = "글자를 읽지 못했습니다. 직접 입력해 주세요."; // 흐린 사진은 양식 문제가 아니다
+				else warning = "글자는 읽었지만 채울 값을 찾지 못했습니다. 직접 입력해 주세요.";
+				if (text.trim().length() >= 20 && com.eep.bo.feedback.FormReport.report("LICENSE".equals(k) ? "거래처 사업자등록증" : "거래처 통장 사본", "글자는 읽었지만 채울 값을 찾지 못했습니다.", null)) warning += com.eep.bo.feedback.FormReport.NOTE;
+			}
 		}
 		out.put("kind", k);
 		out.put("fields", fields);

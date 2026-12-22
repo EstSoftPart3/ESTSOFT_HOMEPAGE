@@ -434,8 +434,13 @@ public final class ResumeParser {
 				prjs.add(p);
 			} else if (body != null && body.length() < 3000) body.append('\n').append(line);
 		}
+		if (prjs.isEmpty()) careerProjects(lines, prjs);
 		for (Map<String, Object> p : prjs) {
 			String text = p.get("TEXT").toString();
+			if (p.containsKey("FROM")) { // 회사 근무 기간을 이미 넣은 것
+				p.put("TEXT", text);
+				continue;
+			}
 			Matcher m = PRJ_PERIOD.matcher(text);
 			if (m.find()) {
 				p.put("FROM", m.group(1) + "-" + pad(m.group(2)));
@@ -444,6 +449,87 @@ public final class ResumeParser {
 			p.put("TEXT", text);
 		}
 		if (!prjs.isEmpty()) out.put("PRJS", prjs);
+	}
+
+	private static final Pattern BULLET = Pattern.compile("^[•·∙‧◦▪*-]\\s*\\S.*");
+	private static final Pattern NOT_TITLE = Pattern.compile("^(?:주요|담당|수행|핵심|업무|상세|사용|개발|보유|기타|세부)?\\s*(?:성과|업무|역할|내용|기술|기술\\s*스택|스택|환경|도구|언어|이력|프로젝트|기여|기여도|활동|소개|설명|실적)(?:\\s*(?:및|·|/|,|&)\\s*\\S+)?$|^(?:근무지역|퇴사\\s*사유|연봉|직무|직급|부서|고용형태).*");
+
+	/**
+	 * 따로 적은 프로젝트가 없는 이력서: 「경력」 구역의 회사 아래 소제목(다음 줄이 글머리표인 짧은 줄)마다 「소제목 (회사)」 하나, 소제목이 없으면 회사 하나.
+	 * 이력서에는 회사 기간뿐이라 소제목에 기간이 없으면 회사 근무 기간을 넣는다
+	 */
+	private static void careerProjects(List<String> lines, List<Map<String, Object>> prjs) {
+		int from = 0, to;
+		while (from < lines.size() && !CAREER_TOTAL.matcher(lines.get(from)).matches()) from++;
+		for (to = ++from; to < lines.size() && !SECTION.matcher(lines.get(to)).find(); ) to++;
+		int full = 0;
+		for (int i = from; i < to; i++) full = Math.max(full, width(lines.get(i)));
+		String company = null;
+		Map<String, Object> job = null;
+		StringBuilder body = null;
+		boolean titled = false;
+		for (int i = from; i < to; i++) {
+			String line = lines.get(i);
+			Matcher saramin = JOB_SARAMIN.matcher(line), jobkorea = JOB_JOBKOREA.matcher(line);
+			if (saramin.matches() || jobkorea.matches()) {
+				if (prjs.size() >= MAX_PRJS) return;
+				company = saramin.matches() ? saramin.group(2) : jobkorea.group(1).trim();
+				titled = false;
+				prjs.add(job = project(company, line, null));
+				body = (StringBuilder) job.get("TEXT");
+				continue;
+			}
+			if (job == null) continue;
+			String nm = line.replaceAll(RANGE, "").replaceAll("^[\\s■□●○▶◆◇<\\[(]+|[\\s>\\])(:：]+$", "").trim();
+			boolean title = i + 1 < to && BULLET.matcher(lines.get(i + 1)).matches() && !BULLET.matcher(line).matches() && nm.length() >= 2 && nm.length() <= 40 && !nm.endsWith(".")
+					&& !NOT_TITLE.matcher(nm).matches() && !TOTAL.matcher(nm).matches()
+					&& width(lines.get(i - 1)) + width(line.split("\\s")[0]) < full * 0.93; // 앞줄에 자리가 있는데 바뀐 줄만. 아니면 길어서 넘어온 줄이다
+			if (title) {
+				if (!titled) prjs.remove(job); // 소제목이 있는 회사는 회사 줄 대신 소제목들로
+				titled = true;
+				if (prjs.size() >= MAX_PRJS) return;
+				Map<String, Object> p = project(nm + " (" + company + ")", line, job);
+				prjs.add(p);
+				body = (StringBuilder) p.get("TEXT");
+			} else if (body.length() < 3000) body.append('\n').append(line);
+		}
+	}
+
+	/** 기간은 그 줄에서, 없으면 회사(job) 기간 */
+	private static Map<String, Object> project(String nm, String line, Map<String, Object> job) {
+		Map<String, Object> p = new LinkedHashMap<>();
+		p.put("NM", cut(nm, 100));
+		p.put("TEXT", new StringBuilder(line));
+		Matcher m = PRJ_PERIOD.matcher(line);
+		if (m.find()) {
+			p.put("FROM", m.group(1) + "-" + pad(m.group(2)));
+			p.put("TO", m.group(4) == null ? "" : m.group(4) + "-" + pad(m.group(5)));
+		} else if (job != null) {
+			p.put("FROM", job.get("FROM"));
+			p.put("TO", job.get("TO"));
+		}
+		return p;
+	}
+
+	/** 화면에서 차지하는 너비(한글 2, 나머지 1) */
+	private static int width(String s) {
+		int w = 0;
+		for (char c : s.toCharArray()) w += c >= 0x1100 ? 2 : 1;
+		return w;
+	}
+
+	/** 양식이 달라 못 읽은 것의 이름. 다 읽었으면 빈 목록. 정해진 양식이 없는 포트폴리오는 보지 않는다. cv 는 parse·details·수행이력 표에서 읽은 값 */
+	public static List<String> unread(String kind, boolean exp, String text, Map<String, Object> cv) {
+		List<String> out = new ArrayList<>();
+		boolean profile = "PROFILE".equals(kind);
+		if (!profile && !"RESUME".equals(kind)) return out;
+		if (text.replaceAll("\\s", "").length() < 20) {
+			out.add("글자(스캔한 그림 파일)");
+			return out;
+		}
+		if (!profile && !cv.containsKey("HS") && !cv.containsKey("UNIV") && !cv.containsKey("EDU") && text.matches("(?s).*(?:학\\s*력|대학교|고등학교).*")) out.add("학력");
+		if ((profile || exp) && !cv.containsKey("PRJS")) out.add(profile ? "수행이력(프로젝트)" : "경력·프로젝트");
+		return out;
 	}
 
 	private static String pad(String n) {

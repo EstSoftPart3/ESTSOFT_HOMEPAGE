@@ -189,9 +189,18 @@ public class BoHrServiceImpl implements BoHrService {
 			}
 		} else if ("RESUME".equals(kind)) cv.putAll(ResumeParser.parse(text));
 		out.put("cv", cv);
+		boolean exp = !jdbc.queryForList("SELECT 1 FROM TB_EEP_HR_INTV_M WHERE INTV_SQ = ? AND HIRE_CD = 'EXP'", intvSq).isEmpty();
+		List<String> unread = ResumeParser.unread(kind, exp, text, cv);
+		if (!unread.isEmpty()) out.put("unread", unreadDoc(intvSq, kind, unread));
 		out.put("pdf", pdf);
 		out.put("text", text.length() > 200000 ? text.substring(0, 200000) : text);
 		return out;
+	}
+
+	/** 못 읽은 것을 피드백에 등록하고 화면에 보일 글을 돌려준다 */
+	private static String unreadDoc(Object intvSq, String kind, List<String> unread) {
+		String doc = "PROFILE".equals(kind) ? "프로필" : "이력서", what = String.join(", ", unread);
+		return doc + "에서 못 읽음: " + what + "." + (com.eep.bo.feedback.FormReport.report("면접 " + doc, what, "/admin/hr/openInterviewList.do?INTV_SQ=" + intvSq) ? com.eep.bo.feedback.FormReport.NOTE : "");
 	}
 
 	private static String pdfText(byte[] b) throws java.io.IOException {
@@ -577,7 +586,7 @@ public class BoHrServiceImpl implements BoHrService {
 		if (hasText(i.get("PROFILE_FILE_ID"))) {
 			try {
 				profile = profileRows(batchService.resumeFile((String) i.get("PROFILE_FILE_ID"), null, null));
-				if (profile.isEmpty()) notes.add("프로필에서 수행이력 표를 찾지 못했습니다.");
+				if (profile.isEmpty()) notes.add(unreadDoc(param.get("INTV_SQ"), "PROFILE", Arrays.asList("수행이력(프로젝트)")));
 			} catch (Exception e) {
 				notes.add("프로필은 읽지 못했습니다. 직원관리 수행이력에서 워드를 직접 가져와 주세요.");
 			}

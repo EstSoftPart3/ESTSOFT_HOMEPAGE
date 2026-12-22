@@ -691,7 +691,7 @@ public class StaffCareerService {
 					// 프로젝트명·기간이 없는 줄은 버전에 넣지 않는다
 				}
 			}
-			if (items.isEmpty()) throw new IllegalArgumentException("워드에서 넣을 수 있는 프로젝트를 찾지 못했습니다.");
+			if (items.isEmpty()) throw com.eep.bo.feedback.FormReport.unread("직원 수행이력 워드", "워드에서 넣을 수 있는 프로젝트를 찾지 못했습니다.");
 			Map<String, Object> base = latest(staffSq);
 			int no = nextNo(staffSq);
 			jdbc.update("INSERT INTO TB_EEP_HR_STAFF_PRJ_VER_H (STAFF_SQ, VER_NO, VER_KIND, BASE_VER, SNAPSHOT, SUMMARY, PRJ_CNT, REG_EMPLY_ID, REG_DT) VALUES (?, ?, 'EDIT', ?, ?, ?, ?, ?, NOW())",

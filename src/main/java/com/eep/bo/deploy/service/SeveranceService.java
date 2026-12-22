@@ -183,7 +183,7 @@ public class SeveranceService {
 			pages = d.getNumberOfPages();
 		}
 		List<Map<String, Object>> rows = parse(text);
-		if (rows.isEmpty()) throw new IllegalArgumentException("「퇴직금산정」 명세서를 찾지 못했습니다. 노무 명세서의 퇴직금산정 PDF 를 올려 주세요.");
+		if (rows.isEmpty()) throw com.eep.bo.feedback.FormReport.unread("퇴직금산정 PDF", "「퇴직금산정」 명세서를 찾지 못했습니다. 노무 명세서의 퇴직금산정 PDF 를 올려 주세요.");
 		// shortcut: 확인 창에서 취소한 원본은 남는다 — 하루 지난 연결 없는 원본은 다음 읽기 때 지운다
 		jdbc.update("DELETE F FROM TB_EEP_PAY_SEVERANCE_FILE_R F LEFT JOIN TB_EEP_PAY_SEVERANCE_R V ON V.FILE_SQ = F.FILE_SQ WHERE V.SEV_SQ IS NULL AND F.UPDT_DT < NOW() - INTERVAL 1 DAY");
 		jdbc.update("INSERT INTO TB_EEP_PAY_SEVERANCE_FILE_R (FILE_NM, FILE_SIZE, FILE_DATA, UPDT_EMPLY_ID, UPDT_DT) VALUES (?,?,?,?,NOW())", fileNm, data.length, data, user);

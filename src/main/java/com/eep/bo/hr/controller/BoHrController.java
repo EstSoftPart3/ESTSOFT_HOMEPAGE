@@ -71,6 +71,9 @@ public class BoHrController {
 			Object kind = fields.remove("KIND");
 			ModelAndView mv = json("fields", fields);
 			mv.addObject("kind", kind);
+			if (!fields.containsKey("APLY_NM") && !fields.containsKey("PHONE")) { // 이름도 연락처도 못 찾으면 양식이 다른 것
+				mv.addObject("unread", "이름·연락처를 읽지 못했습니다. 직접 입력해 주세요." + (com.eep.bo.feedback.FormReport.report("면접 서류(캘린더에 놓은 파일)", "이름·연락처", null) ? com.eep.bo.feedback.FormReport.NOTE : ""));
+			}
 			return mv;
 		} catch (IllegalArgumentException e) {
 			return json("error", e.getMessage());

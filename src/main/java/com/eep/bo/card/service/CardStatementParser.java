@@ -57,7 +57,7 @@ public final class CardStatementParser {
 		} catch (Exception e) {
 			throw new IllegalArgumentException("엑셀 파일을 읽지 못했습니다. (" + e.getClass().getSimpleName() + ")");
 		}
-		throw new IllegalArgumentException("이용일과 금액 칸을 찾지 못했습니다. 카드사 이용내역 엑셀인지 확인해 주세요.");
+		throw com.eep.bo.feedback.FormReport.unread("카드사 이용내역 엑셀", "이용일과 금액 칸을 찾지 못했습니다. 카드사 이용내역 엑셀인지 확인해 주세요.");
 	}
 
 	private static List<Map<String, Object>> rows(Sheet s, int head, int dateCol, int amtCol, int shopCol) {
@@ -75,7 +75,7 @@ public final class CardStatementParser {
 			m.put("AMT", amt);
 			out.add(m);
 		}
-		if (out.isEmpty()) throw new IllegalArgumentException("엑셀에서 이용 건을 찾지 못했습니다.");
+		if (out.isEmpty()) throw com.eep.bo.feedback.FormReport.unread("카드사 이용내역 엑셀", "엑셀에서 이용 건을 찾지 못했습니다.");
 		return out;
 	}
 

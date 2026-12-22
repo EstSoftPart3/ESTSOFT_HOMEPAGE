@@ -56,7 +56,7 @@ public final class CardUseExcelParser {
 		} catch (Exception e) {
 			throw new IllegalArgumentException("엑셀 파일을 읽지 못했습니다. (" + e.getClass().getSimpleName() + ")");
 		}
-		if (!found) throw new IllegalArgumentException("「월·일·금액」 머리글이 있는 연도 시트(예: 2026)를 찾지 못했습니다. 법인카드 사용내역 양식인지 확인해 주세요.");
+		if (!found) throw com.eep.bo.feedback.FormReport.unread("법인카드 사용내역 엑셀", "「월·일·금액」 머리글이 있는 연도 시트(예: 2026)를 찾지 못했습니다. 법인카드 사용내역 양식인지 확인해 주세요.");
 		return out;
 	}
 

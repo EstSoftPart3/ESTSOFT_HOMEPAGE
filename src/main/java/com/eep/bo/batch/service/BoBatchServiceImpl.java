@@ -548,7 +548,9 @@ public class BoBatchServiceImpl implements BoBatchService {
 			}
 		}
 		if (filled.isEmpty()) {
-			return found.isEmpty() ? "항목을 찾지 못함" : "새로 채울 칸 없음";
+			if (!found.isEmpty()) return "새로 채울 칸 없음";
+			boolean sent = com.eep.bo.feedback.FormReport.report("면접 이력서", "모든 항목", "/admin/hr/openInterviewList.do?INTV_SQ=" + d.get("INTV_SQ"));
+			return "항목을 찾지 못함" + (sent ? "(피드백에 등록)" : "");
 		}
 		found.put("INTV_SQ", d.get("INTV_SQ"));
 		BoBatchDao.IntvFromResume(found);

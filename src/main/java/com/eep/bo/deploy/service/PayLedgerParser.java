@@ -54,7 +54,7 @@ public final class PayLedgerParser {
 		} catch (Exception e) {
 			throw new IllegalArgumentException("엑셀 파일을 읽지 못했습니다. (" + e.getClass().getSimpleName() + ")");
 		}
-		throw new IllegalArgumentException("급여대장이나 사업소득대장 양식이 아닙니다.");
+		throw com.eep.bo.feedback.FormReport.unread("급여·사업소득대장 엑셀", "급여대장이나 사업소득대장 양식이 아닙니다.");
 	}
 
 	private static Result payroll(Sheet s, int head) {
@@ -180,7 +180,7 @@ public final class PayLedgerParser {
 
 	private static void require(Sheet s, int r, int c, String label) {
 		if (!label.equals(squash(text(s, r, c)))) {
-			throw new IllegalArgumentException("대장 양식이 달라 읽지 않았습니다. (" + label + " 칸을 찾지 못함)");
+			throw com.eep.bo.feedback.FormReport.unread("급여·사업소득대장 엑셀", "대장 양식이 달라 읽지 않았습니다. (" + label + " 칸을 찾지 못함)");
 		}
 	}
 

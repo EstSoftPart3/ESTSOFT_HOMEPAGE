@@ -2123,7 +2123,7 @@
 						var o = res.result || {};
 						done++;
 						$tr.find('.dm-chk').prop({ checked: false, disabled: true });
-						$tr.find('.dm-res').addClass('text-success').text([o.photo ? '사진 연결' : '', word ? '프로젝트 +' + (o.added || 0) : ''].filter(Boolean).join(' · ') || '바뀐 것 없음');
+						$tr.find('.dm-res').addClass('text-success').text([o.photo ? '사진 연결' : '', word ? o.unread ? '⚠ ' + o.unread : '프로젝트 +' + (o.added || 0) : ''].filter(Boolean).join(' · ') || '바뀐 것 없음');
 					}).fail(function() { $tr.find('.dm-res').addClass('text-danger').text('전송 실패'); }).always(next);
 				}, function() {
 					toast(done + '명 반영 완료');

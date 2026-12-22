@@ -73,7 +73,7 @@ public class OrigDedService {
 					if (t.equals("국민연금") && dedCol < 0) { dedCol = c.getColumnIndex(); headRow = Math.max(headRow, r); }
 				}
 			}
-			if (nameCol < 0 || startCol < 0 || dedCol < 0) throw new IllegalArgumentException("머리글(성명·투입일·국민연금)을 찾지 못했습니다.");
+			if (nameCol < 0 || startCol < 0 || dedCol < 0) throw com.eep.bo.feedback.FormReport.unread("공제 반영 원본 엑셀", "머리글(성명·투입일·국민연금)을 찾지 못했습니다.");
 			for (int r = headRow + 1; r <= s.getLastRowNum(); r++) {
 				Row row = s.getRow(r);
 				if (row == null) continue;
