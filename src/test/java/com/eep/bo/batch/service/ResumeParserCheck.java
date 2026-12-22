@@ -77,6 +77,9 @@ public class ResumeParserCheck {
 		same(d, "CERTS", null, "[{NM=컴퓨터활용능력 2급, DT=2021.05}]");
 		same(d, "PRJS", null, "[{NM=예시회사, TEXT=2026.05 ~ 2026.06 예시회사 개발TF · 인턴/수습 · 기획\n2개월, FROM=2026-05, TO=2026-06}, {NM=다른회사, TEXT=2016.12 ~ 재직중 다른회사 물류 · 사원\n서비스 운영, FROM=2016-12, TO=}]");
 		same(d, "PREV_YEAR", null, "null");
+		same(d, "SKILLS", null, "[Java  Spring Boot  MySQL  React  Docker  AWS  Git  Redis  Kafka]");
+		same(ResumeParser.details("스킬\nJava, Kotlin\nRedis\n학력 대학교(4년)"), "SKILLS", null, "[Java, Kotlin, Redis]");
+		same(ResumeParser.details("스킬\n2020.01 ~ 2020.05 가상회사"), "SKILLS", null, "null");
 		d = ResumeParser.details(String.join("\n", "희망연봉 4,500만원", "학력 대학교(4년) 졸업", "2010.03 ~ 2017.02 가나대학교(4년제) 컴퓨터공학과", "졸업 학점 3.8/4.5", "2007.03 ~ 2010.02 다라고등학교 인문계", "졸업",
 				"경력 총 3년", "2022.01 ~ 2024.12 시스템회사 개발팀 · 대리", "3년", "연봉 4,200만원", "2019.01 ~ 2020.02 가나대학교 산학협력단 연구실 · 연구원", "1년 2개월",
 				"경력기술서", "프로젝트명 : ○○은행 여신 고도화", "Java, Spring, Oracle", "2023.01 ~ 2023.08 △△몰 주문 시스템 구축", "Vue.js, MySQL",

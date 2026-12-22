@@ -1100,7 +1100,7 @@
 	// 프로젝트마다 고르는 항목. 전체 값(note.domain·fe·score…)은 따로 고르지 않고 프로젝트에서 모은다(syncTop): 요약 복사·캘린더·대기자 카드가 읽는다
 	var PRJ_EXP = [['workLv', 'WORKLV', '업무 이해도'], ['domain', 'DOMAIN', '업무 도메인', true], ['work', 'WORK', '업무 형태', true], ['pos', 'POS', '포지션', true], ['score', 'SCORE', '기술 이해도'],
 		['fe', 'FE', '프론트', true], ['be', 'BE', '백엔드', true], ['db', 'DB', 'DB', true], ['fw', 'FW', '프레임워크', true], ['sp', 'SP', '특수', true]];
-	var PRJ_NEW = [['workLv', 'WORKLV', '업무 이해도'], ['tech', 'TECH', '기술 이해도'], ['fe', 'FE', '프론트', true], ['be', 'BE', '백엔드', true]];
+	var PRJ_NEW = [['workLv', 'WORKLV', '업무 이해도'], ['tech', 'TECH', '기술 이해도'], ['fe', 'FE', '프론트', true], ['be', 'BE', '백엔드', true], ['db', 'DB', 'DB', true], ['fw', 'FW', '프레임워크', true], ['sp', 'SP', '특수', true]];
 	function prjCats(row) { return row.HIRE_CD === 'EXP' ? PRJ_EXP : PRJ_NEW; }
 	// 첨부 서류 글에서 1차로 채우는 칩 항목(사실 확인용). 성격·점수·종합처럼 판단하는 항목은 채우지 않는다
 	var AUTO_KEYS = ['fe', 'be', 'db', 'fw', 'sp', 'domain', 'pos', 'grade', 'cert', 'military', 'married'];
@@ -1692,9 +1692,12 @@
 			row.unread = unread;
 			$('#notePane > .alert').remove();
 			$('#notePane').prepend(unreadBox(unread));
-			var n = fillFromText(texts.join('\n'), cvs, manual);
-			if (manual) hrToast(n ? '첨부 서류에서 ' + n + '칸을 채웠어요(초록 테두리).' : '첨부 서류에서 채울 수 있는 빈 칸이 없어요.');
-			return n;
+			return addChips(cvs, manual).then(function() {
+				if (editing !== row) return;
+				var n = fillFromText(texts.join('\n'), cvs, manual);
+				if (manual) hrToast(n ? '첨부 서류에서 ' + n + '칸을 채웠어요(초록 테두리).' : '첨부 서류에서 채울 수 있는 빈 칸이 없어요.');
+				return n;
+			});
 		});
 	}
 
@@ -1708,6 +1711,92 @@
 	function chipsIn(c, text) {
 		var low = text.toLowerCase();
 		return chipList(c).filter(function(x) { return x !== '없음' && x !== '해당 없음' && !(c[0] === 'domain' && x === '교육') && textHas(low, x); });
+	}
+
+	// ── 서류에는 있는데 선택지에 없는 기술·자격증: 선택지(공통코드)에 추가하고 고른다 ──
+	var TECH_KEYS = ['fe', 'be', 'db', 'fw', 'sp'], FRONT = /^(html|css|scss|sass|typescript|angular|svelte|xplatform|miplatform|flutter|ajax|bootstrap|flex)/;
+	// 같은 기술인지 견주는 이름: 대소문자·띄어쓰기·점, 흔한 줄임말, 끝의 js 를 맞춘다
+	function techKey(s) {
+		var k = s.toLowerCase().replace(/[\s._,\-·\/]+/g, '');
+		if (/^(전자정[부보](표준)?(프레임워크|framework|fw)?|egov(frame(work)?)?)\d*$/.test(k)) return '전자정부';
+		if (/^(win|windows?)(server)?\d*$/.test(k)) return 'windows';
+		k = { js: 'javascript', ts: 'typescript', jdk: 'java', postgre: 'postgresql', sqlserver: 'mssql' }[k] || k;
+		return k.length > 4 ? k.replace(/js$/, '') : k;
+	}
+	function noVer(s) { return s.replace(/\s*v?\d[\d.]*[a-z]?$/i, ''); }
+	// 그 이름의 칩 [[항목, 칩]…]. 이름 그대로 먼저, 없으면 버전을 떼고(DB2 는 DB2, Java 17 은 Java)
+	function techHit(nm) {
+		return [nm, noVer(nm)].reduce(function(got, s) {
+			var k = techKey(s), l = [];
+			if (got.length || !k) return got;
+			prjCats(editing).forEach(function(c) { if (TECH_KEYS.indexOf(c[0]) >= 0) chipList(c).forEach(function(x) { if (techKey(x) === k) l.push([c[0], x]); }); });
+			return l;
+		}, []);
+	}
+	// 적힌 글 하나를 기술 이름들로. 괄호 설명은 떼고, 이름이 아닌 것(「-」·「내부 프레임워크」·긴 글)은 버린다
+	function techNames(s) {
+		var nm = s.replace(/\([^()]*\)/g, ' ').replace(/^.*\(/, '').replace(/[)\[\]]/g, ' ').replace(/\s+(외|등)\s*$/, '').replace(/\s+/g, ' ').replace(/^[-•·*:\s]+|[,:;\s]+$/g, ''), ws = nm.split(' ');
+		if (!nm || techHit(nm).length) return nm ? [nm] : [];
+		if (ws.length > 1 && ws.every(function(x) { return techHit(x).length; })) return ws;
+		if (nm.length > 30 || ws.length > 3 || !/[a-z가-힣]/i.test(nm) || /^[^cr]$/i.test(nm) || /^(pl|os|db|tool|etc|n\/?a|framework|프레임워크|없음)$/i.test(nm) || /(내부|자체|사내)|(함|개발|운영|사용|습니다)$/.test(nm)) return [];
+		return [nm];
+	}
+	// 이력서 스킬 줄: 구분 기호나 두 칸 띄움으로 나누고, 없으면 아는 이름부터 묶어 낱말로 나눈다. 새 이름은 영문이 든 것만
+	function skillNames(lines) {
+		var out = [];
+		(lines || []).forEach(function(line) {
+			var parts = line.split(/[,\t•|;]|\s{2,}/).map($.trim).filter(Boolean);
+			if (parts.length === 1 && !techHit(parts[0]).length) {
+				var ws = parts[0].split(' '); parts = [];
+				while (ws.length) {
+					var n = Math.min(3, ws.length);
+					while (n > 1 && !techHit(ws.slice(0, n).join(' ')).length) n--;
+					parts.push(ws.splice(0, n).join(' '));
+				}
+			}
+			parts.forEach(function(p) { (techHit(p).length ? [p] : p.split('/')).forEach(function(x) { out = out.concat(techNames(x)); }); });
+		});
+		return out.filter(function(x) { return /[a-z]/i.test(x) || techHit(x).length; });
+	}
+	// 프로젝트 하나의 기술 칸 → [[없을 때 넣을 항목, 이름]…]
+	function techOf(x) {
+		var out = [];
+		$.each({ LANG: 'be', DB: 'db', FW: 'fw', SP: 'sp', OS: 'sp' }, function(col, key) {
+			String((x.SK || {})[col] || '').split(',').forEach(function(s) { techNames(s).forEach(function(nm) { out.push([key === 'be' && FRONT.test(techKey(nm)) ? 'fe' : key, nm]); }); });
+		});
+		return out;
+	}
+	// 이름들을 카드에 고른다. 새로 고른 수를 돌려준다
+	function pickTech(p, list) {
+		var n = 0;
+		list.forEach(function(t) { techHit(t[1]).forEach(function(h) { p[h[0]] = asList(p[h[0]]); if (p[h[0]].indexOf(h[1]) < 0) { p[h[0]].push(h[1]); n++; } }); });
+		return n;
+	}
+	function outCard(p) { return p.nm === '프로젝트 외 경험'; }
+	function firstOf(cvs, order, k) { return order.map(function(d) { return (cvs[d] || {})[k]; }).filter(function(v) { return v && v.length; }); }
+	// 서류의 프로젝트를 어떻게 넣을지. fresh: 비었거나 자동으로 모은 기술 카드뿐이라 새로 읽는다. more: 있는 것 뒤에 더한다. auto: 아직 고치지 않은 자동 값이라 기술만 보탠다
+	// 직접 적은 프로젝트가 있으면 버튼을 직접 누를 때(add)만 더한다. 이름이 하나라도 겹치면 이미 가져온 것이라 더하지 않는다(지운 것을 되살리지 않게)
+	function prjMode(cvs, add) {
+		var had = projectList(note.project), prjs = firstOf(cvs, ['PROFILE', 'RESUME', 'PORTFOLIO'], 'PRJS')[0] || [], fresh = had.every(function(p) { return noteAuto.project && outCard(p); });
+		return { had: had, prjs: prjs, fresh: fresh, auto: !!noteAuto.project && !fresh,
+			more: !fresh && prjs.length > 0 && (!!add || had.every(outCard)) && !had.some(function(p) { return prjs.some(function(x) { return x.NM === p.nm; }); }) };
+	}
+	// 고를 값 중 선택지에 없는 것을 먼저 추가한다. 추가하지 못해도 있는 선택지로 채운다
+	function addChips(cvs, add) {
+		var m = prjMode(cvs, add), want = [], seen = {}, kind = {};
+		prjCats(editing).forEach(function(c) { kind[c[0]] = c[1]; });
+		function need(k, nm) { var s = k + techKey(nm); if (!seen[s]) { seen[s] = 1; want.push(k + '\t' + nm); } }
+		var tech = [];
+		if (m.fresh || m.more) m.prjs.forEach(function(x) { tech = tech.concat(techOf(x)); });
+		else if (m.auto) m.prjs.forEach(function(x) { if (m.had.some(function(p) { return p.nm === x.NM; })) tech = tech.concat(techOf(x)); });
+		if (m.fresh || m.auto) skillNames((cvs.RESUME || {}).SKILLS).forEach(function(nm) { tech.push([FRONT.test(techKey(nm)) ? 'fe' : 'sp', nm]); });
+		tech.forEach(function(t) { if (!techHit(t[1]).length) need(kind[t[0]], t[1].replace(/\s+v?\d[\d.]*[a-z]?$/i, '')); });
+		if (!nv(note.cert) || noteAuto.cert) {
+			var certs = chipList(['cert', 'CERT']);
+			firstOf(cvs, ['RESUME', 'PROFILE'], 'CERTS').forEach(function(l) { l.forEach(function(x) { if (certs.indexOf(x.NM) < 0) need('CERT', x.NM); }); });
+		}
+		if (!want.length) return $.Deferred().resolve();
+		return $.post('/admin/hr/interviewCodeData.do', { KIND: 'ALL', ACT: 'AUTO', NM: want.join('\n') }).then(function(res) { if (res && res.result) hrSetCodes(res.result); }, function() { return $.Deferred().resolve(); });
 	}
 
 	// cvs: 서류마다 서버가 읽은 값 { RESUME, PROFILE, PORTFOLIO }. 학력·자격증은 이력서가, 프로젝트는 프로필(수행이력 표)이 먼저다
@@ -1742,25 +1831,34 @@
 			if (names.length) { set('cert', names); note.certDts = dts; }
 		}
 		if (editing.HIRE_CD === 'EXP' && !note.prevYear && !note.prevMonth && by(['RESUME'], 'PREV_YEAR')[0]) { set('prevYear', by(['RESUME'], 'PREV_YEAR')[0]); prevCalc(note, 'prevYear'); }
-		var had = projectList(note.project), prjs = by(['PROFILE', 'RESUME', 'PORTFOLIO'], 'PRJS')[0] || [], pc = prjCats(editing);
-		var out = function(p) { return p.nm === '프로젝트 외 경험'; }, fresh = had.every(function(p) { return noteAuto.project && out(p); }); // 자동으로 모은 기술 카드뿐이면 다시 읽는다
-		// 직접 적은 프로젝트가 있으면 버튼을 직접 누를 때(add)만 그 뒤에 더한다. 이름이 하나라도 겹치면 이미 가져온 것이라 더하지 않는다(지운 것을 되살리지 않게)
-		if (fresh || prjs.length && (add || had.every(out)) && !had.some(function(p) { return prjs.some(function(x) { return x.NM === p.nm; }); })) {
-			var read = prjs.map(function(x) {
+		var m = prjMode(cvs, add), had = m.had, fresh = m.fresh, pc = prjCats(editing), more = 0;
+		if (fresh || m.more) {
+			var read = m.prjs.map(function(x) {
 				var p = $.extend({ nm: x.NM }, x.FROM && { from: x.FROM }, x.TO ? { to: x.TO } : x.FROM && { now: 'Y' });
 				pc.forEach(function(c) {
 					if (AUTO_KEYS.indexOf(c[0]) < 0) return;
 					var hit = chipsIn(c, x.TEXT || '');
 					if (hit.length) p[c[0]] = hit;
 				});
+				pickTech(p, techOf(x));
 				return p;
 			});
-			note.project = fresh ? read : had.filter(function(p) { return !out(p); }).concat(read, had.filter(out));
+			note.project = fresh ? read : had.filter(function(p) { return !outCard(p); }).concat(read, had.filter(outCard));
 			// 서류 전체 글에만 있는 기술은 「프로젝트 외 경험」 카드로
 			if (fresh) pc.forEach(function(c) { if (AUTO_KEYS.indexOf(c[0]) >= 0) note[c[0]] = chipsIn(c, text); });
 			foldTop(note); syncTop(note);
-			if (note.project.length) { noteAuto.project = true; filled++; }
+			if (note.project.length) more = 1;
+		} else if (m.auto) m.prjs.forEach(function(x) { had.forEach(function(p) { if (p.nm === x.NM) more += pickTech(p, techOf(x)); }); note.project = had; });
+		// 이력서 스킬 중 어느 프로젝트에도 없는 것은 「프로젝트 외 경험」 카드로
+		if (fresh || m.auto) {
+			var card = note.project.filter(outCard)[0] || { nm: '프로젝트 외 경험' };
+			skillNames((cvs.RESUME || {}).SKILLS).forEach(function(nm) {
+				var h = techHit(nm);
+				if (h.length && !note.project.some(function(p) { return h.some(function(t) { return asList(p[t[0]]).indexOf(t[1]) >= 0; }); })) more += pickTech(card, [['', nm]]);
+				if (more && note.project.indexOf(card) < 0 && Object.keys(card).length > 1) note.project.push(card);
+			});
 		}
+		if (more) { syncTop(note); noteAuto.project = true; filled++; }
 		if (filled) { noteDirty = true; buildNoteKeep(); }
 		return filled;
 	}

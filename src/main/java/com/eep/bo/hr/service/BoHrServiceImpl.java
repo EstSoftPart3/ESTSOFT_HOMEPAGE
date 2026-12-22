@@ -276,7 +276,7 @@ public class BoHrServiceImpl implements BoHrService {
 		return rows.isEmpty() ? StaffCareerWord.parseJobs(new java.io.ByteArrayInputStream(b)) : rows;
 	}
 
-	/** 면접결과 「주요 프로젝트」 에 넣을 최근 순 {NM, FROM, TO, TEXT}. TEXT 는 화면이 칩 낱말을 찾는 글 */
+	/** 면접결과 「주요 프로젝트」 에 넣을 최근 순 {NM, FROM, TO, TEXT, SK}. TEXT 는 화면이 칩 낱말을 찾는 글, SK 는 표의 기술 칸(선택지에 없으면 화면이 추가한다) */
 	static List<Map<String, Object>> profilePrjs(List<Map<String, Object>> rows) {
 		List<Map<String, Object>> sorted = new java.util.ArrayList<>(rows), out = new java.util.ArrayList<>();
 		sorted.sort((a, b) -> String.valueOf(b.get("START_YM")).compareTo(String.valueOf(a.get("START_YM"))));
@@ -286,6 +286,10 @@ public class BoHrServiceImpl implements BoHrService {
 			p.put("FROM", r.get("START_YM"));
 			p.put("TO", r.get("END_YM")); // 비면 진행중
 			p.put("TEXT", join(r.values()));
+			Map<String, Object> sk = new HashMap<>();
+			String[][] cols = { { "LANG", "LANG_NM" }, { "DB", "DBMS_NM" }, { "FW", "FRAMEWORK_NM" }, { "SP", "TOOL_NM" }, { "OS", "OS_NM" } };
+			for (String[] c : cols) if (hasText(r.get(c[1]))) sk.put(c[0], r.get(c[1]));
+			p.put("SK", sk);
 			out.add(p);
 		}
 		return out;
@@ -477,6 +481,17 @@ public class BoHrServiceImpl implements BoHrService {
 
 	@Override
 	public List<Map<String, Object>> IntvCodeSave(String kind, String act, String raw) {
+		if ("AUTO".equals(act)) { // 자동입력: 「종류 탭 이름」 줄마다. 사람이 뺀 예시는 되살리지 않는다
+			String[] rows = raw == null ? new String[0] : raw.split("\n");
+			for (int i = 0; i < Math.min(rows.length, 300); i++) {
+				String[] x = rows[i].split("\t");
+				String nm = x.length < 2 ? "" : x[1].trim().replaceAll("\\s+", " ");
+				if (nm.isEmpty() || nm.length() > 50 || !AUTO_KINDS.contains(x[0])) continue;
+				int grp = noteGroup(x[0]);
+				if (jdbc.queryForObject("SELECT COUNT(*) FROM TB_EEP_COMN_DTL_CD_S WHERE COMN_CD_SQ = ? AND COMN_DTL_CD_NM = ?", Integer.class, grp, nm) == 0) addCode(grp, nm);
+			}
+			return CodeList();
+		}
 		String n = raw == null ? "" : raw.trim().replaceAll("\\s+", " ");
 		if (n.isEmpty() || n.length() > 50) throw new IllegalArgumentException("이름은 1~50자로 넣어 주세요.");
 		// 지방 가능은 교육생 관리와 같이 쓰는 HR_LOCAL(값 = 코드). 추가만 받고, 빼기는 공통코드관리에서
@@ -486,10 +501,16 @@ public class BoHrServiceImpl implements BoHrService {
 		if ("DEL".equals(act)) {
 			jdbc.update("UPDATE TB_EEP_COMN_DTL_CD_S SET DEL_YN = 'Y', UPDT_DT = NOW() WHERE COMN_CD_SQ = ? AND DEL_YN = 'N' AND COMN_DTL_CD_NM = ?", g, n);
 		} else if (jdbc.queryForObject("SELECT COUNT(*) FROM TB_EEP_COMN_DTL_CD_S WHERE COMN_CD_SQ = ? AND COMN_DTL_CD_NM = ? AND DEL_YN = 'N'", Integer.class, g, n) == 0) {
-			jdbc.update("INSERT INTO TB_EEP_COMN_DTL_CD_S (COMN_CD_SQ, COMN_DTL_CD, COMN_DTL_CD_NM, COMN_DTL_CD_ORD, REG_DT, USE_YN, DEL_YN)"
-					+ " SELECT ?, ?, ?, IFNULL(MAX(COMN_DTL_CD_ORD), 0) + 1, NOW(), 'Y', 'N' FROM TB_EEP_COMN_DTL_CD_S WHERE COMN_CD_SQ = ?", g, n, n, g);
+			addCode(g, n);
 		}
 		return CodeList();
+	}
+
+	private static final List<String> AUTO_KINDS = Arrays.asList("FE", "BE", "DB", "FW", "SP", "CERT");
+
+	private void addCode(int g, String n) {
+		jdbc.update("INSERT INTO TB_EEP_COMN_DTL_CD_S (COMN_CD_SQ, COMN_DTL_CD, COMN_DTL_CD_NM, COMN_DTL_CD_ORD, REG_DT, USE_YN, DEL_YN)"
+				+ " SELECT ?, ?, ?, IFNULL(MAX(COMN_DTL_CD_ORD), 0) + 1, NOW(), 'Y', 'N' FROM TB_EEP_COMN_DTL_CD_S WHERE COMN_CD_SQ = ?", g, n, n, g);
 	}
 
 	@Override

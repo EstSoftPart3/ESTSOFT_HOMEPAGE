@@ -268,7 +268,7 @@ public final class ResumeParser {
 
 	/**
 	 * 면접결과 칸을 채울 값. 못 찾은 것은 넣지 않는다.
-	 * HS·UNIV {NM, MAJOR, ENTR, GRAD}, CERTS [{NM, DT}], PRJS [{NM, FROM, TO, TEXT}](FROM·TO 는 yyyy-MM, 기간을 못 찾으면 없고 TO 가 비면 진행중), PREV_YEAR 직전 연봉(만원)
+	 * HS·UNIV {NM, MAJOR, ENTR, GRAD}, CERTS [{NM, DT}], PRJS [{NM, FROM, TO, TEXT}](FROM·TO 는 yyyy-MM, 기간을 못 찾으면 없고 TO 가 비면 진행중), PREV_YEAR 직전 연봉(만원), SKILLS 스킬 목록 줄들
 	 */
 	public static Map<String, Object> details(String text) {
 		List<String> lines = new ArrayList<>();
@@ -276,8 +276,9 @@ public final class ResumeParser {
 			String line = raw.trim();
 			if (!line.isEmpty() && !NOISE.matcher(line).find()) lines.add(line);
 		}
-		lines = splitCard(lines);
 		Map<String, Object> out = new LinkedHashMap<>();
+		skills(lines, out);
+		lines = splitCard(lines);
 		schools(lines, out);
 		certs(lines, out);
 		projects(lines, out);
@@ -289,6 +290,24 @@ public final class ResumeParser {
 			}
 		}
 		return out;
+	}
+
+	private static final Pattern SKILL_HEAD = Pattern.compile("^(?:나의\\s*스킬|보유\\s*(?:스킬|기술)|스킬)\\s*:?\\s*(.*)$");
+	private static final Pattern SKILL_END = Pattern.compile("^(?:학력|경력|자격|병역|어학|수상|포트폴리오|자기소개|우대|희망|교육|활동)|습니다|\\d{4}");
+
+	/** 이력서의 스킬 목록 줄들(SKILLS). 이름으로 나누는 것은 선택지를 아는 화면이 한다 */
+	private static void skills(List<String> lines, Map<String, Object> out) {
+		for (int i = 0; i < lines.size(); i++) {
+			Matcher m = SKILL_HEAD.matcher(lines.get(i));
+			if (!m.matches()) continue;
+			List<String> got = new ArrayList<>();
+			if (!m.group(1).isEmpty()) got.add(m.group(1));
+			for (int j = i + 1; j < lines.size() && got.size() < 8 && !SECTION.matcher(lines.get(j)).find() && !SKILL_END.matcher(lines.get(j)).find(); j++) got.add(lines.get(j));
+			if (!got.isEmpty()) {
+				out.put("SKILLS", got);
+				return;
+			}
+		}
 	}
 
 	private static final Pattern CARD_HEAD = Pattern.compile("^학\\s*력(?:\\s*사항)?\\s+자\\s*격\\s*증?\\s*명?(?:\\s+취\\s*득\\s*(?:년\\s*월\\s*)?일?)?$");
