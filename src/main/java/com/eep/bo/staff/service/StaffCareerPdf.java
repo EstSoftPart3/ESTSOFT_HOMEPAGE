@@ -7,7 +7,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 import org.apache.pdfbox.contentstream.PDFGraphicsStreamEngine;
 import org.apache.pdfbox.cos.COSName;
@@ -24,8 +23,6 @@ import org.apache.pdfbox.util.Vector;
  * shortcut: 스캔(그림) PDF 와 선 없는 표는 못 읽어 빈 목록이 된다. 그런 파일이 많아지면 글자 인식을 붙인다.
  */
 public final class StaffCareerPdf {
-
-	private static final Pattern PRJ_HEAD = Pattern.compile("프로젝트|업무명");
 
 	private StaffCareerPdf() {
 	}
@@ -68,7 +65,7 @@ public final class StaffCareerPdf {
 		Cell prj = null;
 		for (Cell c : cells) {
 			String label = c.text().replaceAll("\\s+", "");
-			if (c.bottom >= band.top - 2 && label.length() <= 12 && PRJ_HEAD.matcher(label).find() && (prj == null || c.bottom < prj.bottom)) prj = c;
+			if (c.bottom >= band.top - 2 && label.length() <= 12 && StaffCareerWord.PRJ_HEAD.matcher(label).find() && (prj == null || c.bottom < prj.bottom)) prj = c;
 		}
 		if (prj == null) return null;
 		List<Cell> out = new ArrayList<>();

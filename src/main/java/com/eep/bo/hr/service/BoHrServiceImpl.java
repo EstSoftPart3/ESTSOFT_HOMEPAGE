@@ -211,29 +211,63 @@ public class BoHrServiceImpl implements BoHrService {
 					String s = ((org.apache.poi.xwpf.usermodel.XWPFParagraph) e).getText();
 					if (hasText(s)) { t.append(s).append('\n'); h.append("<p>").append(HtmlUtils.htmlEscape(s)).append("</p>"); }
 				} else if (e instanceof org.apache.poi.xwpf.usermodel.XWPFTable) {
-					h.append("<table>");
-					for (org.apache.poi.xwpf.usermodel.XWPFTableRow r : ((org.apache.poi.xwpf.usermodel.XWPFTable) e).getRows()) {
-						h.append("<tr>");
-						for (org.apache.poi.xwpf.usermodel.XWPFTableCell c : r.getTableCells()) {
-							t.append(c.getText()).append('\t');
-							h.append("<td>").append(HtmlUtils.htmlEscape(c.getText())).append("</td>");
-						}
-						t.append('\n');
-						h.append("</tr>");
-					}
-					h.append("</table>");
+					wordTable((org.apache.poi.xwpf.usermodel.XWPFTable) e, t, h);
+
 				}
 			}
 		}
 		return t.toString();
 	}
 
-	/** 프로필(워드·PDF)의 SKILL INVENTORY 표 */
-	private static List<Map<String, Object>> profileRows(byte[] b) throws java.io.IOException {
-		return ResumeParser.isPdf(b) ? StaffCareerPdf.parse(b) : StaffCareerWord.parse(new java.io.ByteArrayInputStream(b));
+	/** 표를 글(칸은 탭)과 html 로. 가로(gridSpan)·세로(vMerge)로 합친 칸은 colspan·rowspan 으로 원본 모양대로 그린다 */
+	static void wordTable(org.apache.poi.xwpf.usermodel.XWPFTable table, StringBuilder t, StringBuilder h) {
+		List<org.apache.poi.xwpf.usermodel.XWPFTableRow> rows = table.getRows();
+		List<Map<Integer, Integer>> merged = new java.util.ArrayList<>(); // 줄마다 {칸 시작 자리: 위 칸에 이어짐 1, 세로 합침 시작 2, 그 밖 0}
+		for (org.apache.poi.xwpf.usermodel.XWPFTableRow r : rows) {
+			Map<Integer, Integer> m = new HashMap<>();
+			int col = 0;
+			for (org.apache.poi.xwpf.usermodel.XWPFTableCell c : r.getTableCells()) {
+				org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTcPr p = c.getCTTc().getTcPr();
+				boolean v = p != null && p.getVMerge() != null;
+				m.put(col, !v ? 0 : p.getVMerge().getVal() == org.openxmlformats.schemas.wordprocessingml.x2006.main.STMerge.RESTART ? 2 : 1);
+				col += span(p);
+			}
+			merged.add(m);
+		}
+		h.append("<table>");
+		for (int i = 0; i < rows.size(); i++) {
+			h.append("<tr>");
+			int col = 0;
+			for (org.apache.poi.xwpf.usermodel.XWPFTableCell c : rows.get(i).getTableCells()) {
+				StringBuilder s = new StringBuilder();
+				for (org.apache.poi.xwpf.usermodel.XWPFParagraph p : c.getParagraphs()) s.append(s.length() > 0 ? "\n" : "").append(p.getText());
+				t.append(s.toString().replaceAll("\\s*\n\\s*", " ")).append('\t');
+				int cs = span(c.getCTTc().getTcPr()), rs = 1, state = merged.get(i).get(col);
+				if (state == 2) while (i + rs < rows.size() && Integer.valueOf(1).equals(merged.get(i + rs).get(col))) rs++;
+				if (state != 1) {
+					h.append("<td").append(cs > 1 ? " colspan=\"" + cs + "\"" : "").append(rs > 1 ? " rowspan=\"" + rs + "\"" : "").append('>')
+							.append(HtmlUtils.htmlEscape(s.toString().trim()).replace("\n", "<br>")).append("</td>");
+				}
+				col += cs;
+			}
+			t.append('\n');
+			h.append("</tr>");
+		}
+		h.append("</table>");
 	}
 
-	/** 면접결과 「주요 프로젝트」 에 넣을 최근 5건 {NM, FROM, TO, TEXT}. TEXT 는 화면이 칩 낱말을 찾는 글 */
+	private static int span(org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTcPr p) {
+		return p == null || p.getGridSpan() == null ? 1 : Math.max(1, p.getGridSpan().getVal().intValue());
+	}
+
+	/** 프로필(워드·PDF)의 SKILL INVENTORY 표. 워드에 그 표가 없으면 회사 경력 표로 대신한다 */
+	private static List<Map<String, Object>> profileRows(byte[] b) throws java.io.IOException {
+		if (ResumeParser.isPdf(b)) return StaffCareerPdf.parse(b);
+		List<Map<String, Object>> rows = StaffCareerWord.parse(new java.io.ByteArrayInputStream(b));
+		return rows.isEmpty() ? StaffCareerWord.parseJobs(new java.io.ByteArrayInputStream(b)) : rows;
+	}
+
+	/** 면접결과 「주요 프로젝트」 에 넣을 최근 순 {NM, FROM, TO, TEXT}. TEXT 는 화면이 칩 낱말을 찾는 글 */
 	static List<Map<String, Object>> profilePrjs(List<Map<String, Object>> rows) {
 		List<Map<String, Object>> sorted = new java.util.ArrayList<>(rows), out = new java.util.ArrayList<>();
 		sorted.sort((a, b) -> String.valueOf(b.get("START_YM")).compareTo(String.valueOf(a.get("START_YM"))));

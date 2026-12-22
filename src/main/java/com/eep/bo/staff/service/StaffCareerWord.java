@@ -28,13 +28,21 @@ import org.apache.poi.xwpf.usermodel.XWPFTableRow;
  */
 public final class StaffCareerWord {
 
-	static final Pattern PERIOD = Pattern.compile("((?:19|20)\\d{2})\\s*[.\\-/년]\\s*(\\d{1,2})[^~\\d]*~\\s*(?:((?:19|20)\\d{2})\\s*[.\\-/년]\\s*(\\d{1,2}))?");
+	/** '2010.03 ~ 2012.10', '2010.03.02 – 현재', '2010-03 - 2012-10'. 붙임표(-)는 날짜 안에도 쓰여 뒤에 끝 날짜나 「현재」 가 올 때만 물결표로 본다 */
+	static final Pattern PERIOD = Pattern.compile("((?:19|20)\\d{2})\\s*[.\\-/년]\\s*(\\d{1,2})(?:\\s*[.\\-/월]\\s*\\d{1,2}(?!\\d))?[^~～–—\\d-]*(?:[~～–—]|-(?=\\s*(?:(?:19|20)\\d{2}|현재|진행|재직)))\\s*(?:((?:19|20)\\d{2})\\s*[.\\-/년]\\s*(\\d{1,2}))?");
+	/** 프로젝트 이름 칸의 머리글 */
+	static final Pattern PRJ_HEAD = Pattern.compile("프로젝트|업무명|사업명|과제명|시스템명");
+	private static final Pattern DETAIL = Pattern.compile("^(?:프로젝트)?(?:상세|주요|수행)?(?:설명|업무|내용|상세내용)$");
+	/** 해당 여부 표시만 있는 칸 */
+	private static final Pattern MARK = Pattern.compile("[OoＯ○●◎√✓Vv-]");
+	/** 프로젝트 아래 「상세설명」 줄의 글. 저장하는 칸이 아니라 면접결과에서 기술을 찾는 데만 쓴다 */
+	public static final String DETAIL_TX = "DETAIL_TX";
 	/** 머리글이 없을 때 SKILL INVENTORY 한 줄의 칸 순서(회사 양식: 4번째는 담당업무) */
 	private static final String[] CELLS = { "PRJ_NM", "PERIOD", "CLIENT_NM", "WORK_NM", "IND_NM", "APP_NM", "ROLE_NM", "MACHINE_NM", "OS_NM", "LANG_NM", "DBMS_NM", "TOOL_NM", "FRAMEWORK_NM", "ETC_NM" };
 	/** 머리글 글자 → 칸. 앞에 있는 것부터 본다(「근무회사」를 「업무」보다, 「응용」을 「개발분야」보다 먼저) */
-	private static final String[][] HEADS = { { "프로젝트|업무명", "PRJ_NM" }, { "기간", "PERIOD" }, { "고객", "CLIENT_NM" }, { "근무회사|소속", "COMPANY_NM" }, { "업무", "WORK_NM" },
+	private static final String[][] HEADS = { { PRJ_HEAD.pattern(), "PRJ_NM" }, { "기간", "PERIOD" }, { "고객", "CLIENT_NM" }, { "근무회사|소속", "COMPANY_NM" }, { "업무", "WORK_NM" },
 			{ "산업", "IND_NM" }, { "응용", "APP_NM" }, { "역할", "ROLE_NM" }, { "기종", "MACHINE_NM" }, { "TOOL|툴", "TOOL_NM" }, { "^O\\.?S$|운영체제", "OS_NM" }, { "언어", "LANG_NM" },
-			{ "DBMS|^DB$", "DBMS_NM" }, { "FRAME|프레임", "FRAMEWORK_NM" }, { "기타", "ETC_NM" } };
+			{ "DBMS|^DB$", "DBMS_NM" }, { "FRAME|프레임", "FRAMEWORK_NM" }, { "기타|통신", "ETC_NM" } };
 
 	private StaffCareerWord() {
 	}
@@ -55,18 +63,52 @@ public final class StaffCareerWord {
 				for (XWPFTableRow r : t.getRows()) {
 					String[] cells = grid(r);
 					boolean known = fields != null && fields.length == cells.length;
-					Map<String, Object> row = known || cells.length >= 13 ? parseRow(cells, known ? fields : CELLS) : null;
+					boolean detail = cells.length > 1 && DETAIL.matcher(cells[0].replaceAll("\\s+", "")).matches();
+					Map<String, Object> row = !detail && (known || cells.length >= 13) ? parseRow(cells, known ? fields : CELLS) : null;
 					if (row != null) {
 						out.add(row);
 						data = true;
 						continue;
 					}
-					String all = String.join(" ", cells);
-					if (!data && (heads.isEmpty() ? all.contains("프로젝트") && all.contains("기간") : heads.size() < 3)) {
+					if (detail && data) {
+						out.get(out.size() - 1).merge(DETAIL_TX, cells[1], (a, b) -> a + "\n" + b);
+						continue;
+					}
+					String all = String.join(" ", cells).replaceAll("\\s+", "");
+					if (!data && (heads.isEmpty() ? PRJ_HEAD.matcher(all).find() && all.contains("기간") : heads.size() < 3)) {
 						heads.add(cells);
 						String[] f = headFields(heads);
 						if (f != null) fields = f;
 					}
+				}
+			}
+		}
+		return out;
+	}
+
+	/** SKILL INVENTORY 표가 없는 이력카드용: 「회사명 | 기간 | … | 담당업무」 경력 표의 한 줄을 프로젝트 하나(이름 = 회사 담당업무)로 읽는다 */
+	public static List<Map<String, Object>> parseJobs(InputStream in) throws IOException {
+		List<Map<String, Object>> out = new ArrayList<>();
+		try (XWPFDocument doc = new XWPFDocument(in)) {
+			for (XWPFTable t : doc.getTables()) {
+				int nm = -1, period = -1, work = -1;
+				for (XWPFTableRow r : t.getRows()) {
+					String[] cells = grid(r);
+					if (nm < 0 && PRJ_HEAD.matcher(String.join(" ", cells).replaceAll("\\s+", "")).find()) break; // 프로젝트 표
+					if (nm < 0 || period < 0) {
+						nm = period = work = -1;
+						for (int i = 0; i < cells.length; i++) {
+							String h = cells[i].replaceAll("\\s+", "");
+							if (nm < 0 && h.matches("회사(?:명)?|근무처|근무회사|직장(?:명)?|업체명")) nm = i;
+							else if (period < 0 && h.matches(".{0,4}기간")) period = i;
+							else if (work < 0 && h.matches("(?:담당|주요|수행)?(?:업무|직무)(?:내용)?")) work = i;
+						}
+						continue;
+					}
+					if (cells.length <= Math.max(nm, Math.max(period, work))) continue;
+					String company = cells[nm].replaceAll("\\s+", " ").trim();
+					Map<String, Object> row = parseRow(new String[] { company + (work < 0 ? "" : " " + cells[work]), cells[period], company }, new String[] { "PRJ_NM", "PERIOD", "COMPANY_NM" });
+					if (row != null && !company.isEmpty()) out.add(row);
 				}
 			}
 		}
@@ -92,7 +134,7 @@ public final class StaffCareerWord {
 		String[] out = new String[n];
 		for (int i = 0; i < n; i++) {
 			String label = "";
-			for (String[] h : heads) if (i < h.length && !h[i].trim().isEmpty()) label = h[i].replaceAll("\\s+", "");
+			for (String[] h : heads) if (i < h.length && !h[i].trim().isEmpty() && h[i].length() <= 30) label = h[i].replaceAll("\\s+", ""); // 긴 글은 머리글이 아니라 내용
 			out[i] = "";
 			for (String[] x : HEADS) {
 				if (Pattern.compile(x[0], Pattern.CASE_INSENSITIVE).matcher(label).find()) {
@@ -107,20 +149,22 @@ public final class StaffCareerWord {
 
 	static Map<String, Object> parseRow(String[] cells, String[] fields) {
 		int p = java.util.Arrays.asList(fields).indexOf("PERIOD");
-		if (p < 0 || p >= cells.length) return null;
+		if (p < 0 || p >= cells.length || cells[p].length() > 60) return null; // 긴 글은 기간 칸이 아니라 합친 설명 칸
 		Matcher m = PERIOD.matcher(cells[p].replace('\n', ' '));
 		if (!m.find()) return null;
 		Map<String, Object> row = new LinkedHashMap<>();
 		for (int i = 0; i < fields.length && i < cells.length; i++) {
 			String c = fields[i];
-			if (c.isEmpty() || row.containsKey(c)) continue; // 모르는 칸·합친 칸의 둘째 이후는 건너뜀
+			boolean multi = StaffCareerService.MULTI.contains(c);
+			if (c.isEmpty() || row.containsKey(c) && !multi) continue; // 모르는 칸·합친 칸의 둘째 이후는 건너뜀(여러 값 칸은 join 이 겹친 값을 뺀다)
 			if ("PERIOD".equals(c)) {
 				row.put("START_YM", m.group(1) + "-" + pad(m.group(2)));
 				row.put("END_YM", m.group(3) == null ? "" : m.group(3) + "-" + pad(m.group(4)));
 				row.put("PERIOD", "");
-			} else if (StaffCareerService.MULTI.contains(c)) {
+			} else if (multi) {
 				// 여러 값은 쉼표·줄바꿈·「/」로만 나눈다(「PL 및 개발자」 같은 띄어 쓴 역할은 한 값)
-				row.put(c, join(cells[i].split("[,\\n/]")));
+				String v = MARK.matcher(cells[i].trim()).matches() ? "" : cells[i];
+				row.put(c, join((row.getOrDefault(c, "") + "," + v).split("[,\\n/]")));
 			} else {
 				row.put(c, cells[i].replaceAll("\\s+", " ").trim());
 			}

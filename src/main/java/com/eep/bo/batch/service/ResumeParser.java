@@ -42,7 +42,6 @@ public final class ResumeParser {
 			LANG_CODES.put(c[0], c[1]);
 		}
 	}
-	private static final int MAX_JOBS = 6;
 
 	private ResumeParser() {
 	}
@@ -153,22 +152,31 @@ public final class ResumeParser {
 		}
 	}
 
-	/** 이력서의 경력 항목에 적힌 회사와 기간만 나열한다. 예) 비트맥스 5개월, 소만사 2개월 */
+	private static final Pattern TOTAL = Pattern.compile("\\d+\\s*년(?:\\s*\\d+\\s*개월)?|\\d+\\s*개월");
+
+	/** 이력서에 적힌 총 경력과 회사별 기간. 예) 총 7개월 · 비트맥스 5개월, 소만사 2개월. 화면(careerSum)은 앞의 「총」 을 쓴다(겹친 기간·재직중 때문에 합과 다를 수 있다) */
 	private static void career(List<String> lines, Map<String, Object> row) {
 		for (int i = 0; i < lines.size(); i++) {
-			if (CAREER_TOTAL.matcher(lines.get(i)).matches()) {
+			Matcher total = CAREER_TOTAL.matcher(lines.get(i));
+			if (total.matches()) {
 				List<String> jobs = jobs(lines, i + 1);
 				if (!jobs.isEmpty()) {
-					row.put("CAREER", cut(String.join(", ", jobs), 500));
+					Matcher t = TOTAL.matcher(total.group(1));
+					row.put("CAREER", cut((t.find() ? "총 " + t.group() + " · " : "") + String.join(", ", jobs), 500));
 				}
 				return;
 			}
 		}
 	}
 
+	/** old 가 now 의 회사 목록을 중간에서 자른 값인지(한 번 하는 다시 읽기에서 사람이 고친 값을 지키는 기준) */
+	static boolean isLonger(String old, String now) {
+		return now != null && now.replaceFirst("^총 [\\d년개월 ]+ · ", "").startsWith(old + ", ");
+	}
+
 	private static List<String> jobs(List<String> lines, int from) {
 		List<String> jobs = new ArrayList<>();
-		for (int i = from; i < lines.size() && jobs.size() < MAX_JOBS; i++) {
+		for (int i = from; i < lines.size(); i++) {
 			String line = lines.get(i);
 			if (SECTION.matcher(line).find()) {
 				break;
@@ -241,7 +249,7 @@ public final class ResumeParser {
 
 	// ── 면접결과 자동 입력 ──
 
-	public static final int MAX_PRJS = 5;
+	public static final int MAX_PRJS = 50; // 잘못 읽은 서류가 화면을 채우지 않게 하는 끝값
 	private static final String YM = "((?:19|20)\\d{2})\\s*[./년-]\\s*(\\d{1,2})(?:\\s*[./월-]\\s*(\\d{1,2})(?!\\d))?\\s*[월일.]?";
 	private static final Pattern DATE = Pattern.compile("(?<!\\d)" + YM);
 	private static final String RANGE = YM + "\\s*[~～–-]\\s*(?:" + YM + "|현재|진행\\s*중|재직\\s*중)?";
@@ -260,7 +268,7 @@ public final class ResumeParser {
 
 	/**
 	 * 면접결과 칸을 채울 값. 못 찾은 것은 넣지 않는다.
-	 * HS·UNIV {NM, MAJOR, ENTR, GRAD}, CERTS [{NM, DT}], PRJS [{NM, FROM, TO, TEXT}] 앞 5건(FROM·TO 는 yyyy-MM, 기간을 못 찾으면 없고 TO 가 비면 진행중), PREV_YEAR 직전 연봉(만원)
+	 * HS·UNIV {NM, MAJOR, ENTR, GRAD}, CERTS [{NM, DT}], PRJS [{NM, FROM, TO, TEXT}](FROM·TO 는 yyyy-MM, 기간을 못 찾으면 없고 TO 가 비면 진행중), PREV_YEAR 직전 연봉(만원)
 	 */
 	public static Map<String, Object> details(String text) {
 		List<String> lines = new ArrayList<>();

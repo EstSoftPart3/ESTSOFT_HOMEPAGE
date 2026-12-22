@@ -59,7 +59,7 @@
 	.ed-tab .dot { display: inline-block; font-size: 11px; margin-left: 4px; color: #198754; } .ed-tab .dot.none { color: #adb5bd; }
 	.ed-doc iframe { width: 100%; height: 70vh; border: 1px solid #dee2e6; border-radius: 4px; }
 	.ed-doc .doc-html { max-height: 70vh; overflow: auto; border: 1px solid #dee2e6; border-radius: 4px; padding: 12px 16px; font-size: 13px; }
-	.ed-doc .doc-html table { border-collapse: collapse; margin: 6px 0; width: 100%; } .ed-doc .doc-html td { border: 1px solid #ced4da; padding: 3px 6px; vertical-align: top; }
+	.ed-doc .doc-html table { border-collapse: collapse; margin: 6px 0; width: 100%; word-break: keep-all; overflow-wrap: break-word; } .ed-doc .doc-html td { border: 1px solid #ced4da; padding: 3px 6px; vertical-align: top; }
 	.ed-drop { border: 2px dashed #adb5bd; border-radius: 8px; padding: 48px 16px; text-align: center; color: #6c757d; }
 	.ed-drop.over { border-color: #28a745; background: rgba(40,167,69,.08); color: #1e7e34; }
 	.in-sec { grid-column: 1 / -1; font-size: 13px; font-weight: 700; color: #0b6e8a; border-top: 1px solid #e3edf2; padding-top: 10px; margin-top: 4px; }
@@ -1584,8 +1584,9 @@
 
 	// 이전경력 글의 기간을 회사별로 더한다: 「뉴제이플러스 6개월, 컨넥트밸류 3개월」 → 9개월, 「A 2년 6개월, B 1년」 → 3년 6개월.
 	// 기간 숫자가 없으면 글 앞부분(15자)을 그대로
+	// 이력서에서 읽은 글은 「총 15년 2개월 · 회사…」 라 총 경력을 그대로 쓴다(겹친 기간·재직중 때문에 합과 다를 수 있다)
 	function careerSum(t) {
-		t = $.trim(t || '');
+		t = $.trim(t || '').replace(/^총 ([\d년개월 ]+) · .*/, '$1');
 		var m = 0, hit = false, re = /(\d+)\s*년(?:\s*(\d+)\s*개?월)?|(\d+)\s*개?월/g, x;
 		while ((x = re.exec(t))) { hit = true; m += x[1] ? +x[1] * 12 + +(x[2] || 0) : +x[3]; }
 		if (!hit) return t.length > 15 ? t.slice(0, 15) + '…' : t;
@@ -1667,7 +1668,7 @@
 			if (!hit.length) return;
 			set(key, c[3] ? hit : hit[0]);
 		});
-		var years = (text.match(/(?:총\s*)?경력\s*[:：]?\s*(\d{1,2})\s*년(?:\s*(\d{1,2})\s*개월)?/) || []);
+		var years = (text.match(/경력\s*[:：]?\s*(?:총\s*)?(\d{1,2})\s*년(?:\s*(\d{1,2})\s*개월)?/) || []);
 		if (years[1] && cats.some(function(c) { return c[0] === 'years'; }) && !note.years) set('years', years[1] + '년' + (years[2] ? ' ' + years[2] + '개월' : ''));
 		var docs = ['RESUME', 'PROFILE', 'PORTFOLIO'], found = false;
 		[['hs', 'HS'], ['univ', 'UNIV']].forEach(function(p) {
@@ -1686,7 +1687,7 @@
 			if (names.length) { set('cert', names); note.certDts = dts; }
 		}
 		if (editing.HIRE_CD === 'EXP' && !note.prevYear && !note.prevMonth && by(['RESUME'], 'PREV_YEAR')[0]) { set('prevYear', by(['RESUME'], 'PREV_YEAR')[0]); prevCalc(note, 'prevYear'); }
-		if (!projectList(note.project).length) {
+		if (projectList(note.project).every(function(p) { return noteAuto.project && p.nm === '프로젝트 외 경험'; })) { // 자동으로 모은 기술 카드뿐이면 다시 읽는다
 			var prjs = by(['PROFILE', 'RESUME', 'PORTFOLIO'], 'PRJS')[0] || [], pc = prjCats(editing);
 			note.project = prjs.map(function(x) {
 				var p = $.extend({ nm: x.NM }, x.FROM && { from: x.FROM }, x.TO ? { to: x.TO } : x.FROM && { now: 'Y' });

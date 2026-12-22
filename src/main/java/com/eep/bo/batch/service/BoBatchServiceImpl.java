@@ -61,6 +61,10 @@ public class BoBatchServiceImpl implements BoBatchService {
 	@Autowired
 	private com.eep.bo.calendar.service.GoogleCalendarApi calendarApi;
 
+	@Autowired
+	@org.springframework.beans.factory.annotation.Qualifier("dataSource")
+	private javax.sql.DataSource dataSource;
+
 	private final RestTemplate rest;
 	private volatile LocalDateTime lastPreRunCheck;
 
@@ -104,6 +108,13 @@ public class BoBatchServiceImpl implements BoBatchService {
 				backfillDocs(targets.get(0));
 			} catch (Exception e) {
 				log.error("지난 면접 첨부 채우기 실패: {}", InterviewCalendarParser.cleanError(e));
+			}
+		}
+		if (!targets.isEmpty() && !"Y".equals(BoCalendarDao.ConfMap().get(CAREER_BACKFILL))) {
+			try {
+				backfillCareer();
+			} catch (Exception e) {
+				log.error("잘린 이전경력 다시 읽기 실패: {}", InterviewCalendarParser.cleanError(e));
 			}
 		}
 	}
@@ -426,6 +437,31 @@ public class BoBatchServiceImpl implements BoBatchService {
 		BoBatchDao.LogInsert(run, details);
 		BoCalendarDao.ConfSave(DOC_BACKFILL, "Y");
 		log.warn("지난 면접 첨부 채우기 {}건", details.size());
+	}
+
+	static final String CAREER_BACKFILL = "INTV.CAREER_BACKFILL";
+
+	/**
+	 * 한 번만(2026-12-22 사용자 승인): 예전에는 이력서 경력을 회사 6곳까지만 읽었다. 그렇게 잘린 이전경력만 이력서를 다시 읽어 총 경력과 전체 회사로 바꾼다.
+	 * 다시 읽은 회사 목록의 앞부분이 저장된 값과 똑같을 때만 바꾸므로 사람이 고친 값은 그대로 남고, 되돌리려면 앞의 「총 … · 」 과 7번째 회사부터 빼면 된다
+	 */
+	private void backfillCareer() {
+		org.springframework.jdbc.core.JdbcTemplate jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+		int done = 0, failed = 0;
+		List<Map<String, Object>> rows = jdbc.queryForList("SELECT INTV_SQ, CAREER, RESUME_FILE_ID FROM TB_EEP_HR_INTV_M WHERE RESUME_FILE_ID <> '' AND CAREER LIKE '%, %, %, %, %, %' AND CAREER NOT LIKE '총 %'");
+		for (Map<String, Object> r : rows) {
+			String old = (String) r.get("CAREER");
+			try (PDDocument pdf = PDDocument.load(resumeFile((String) r.get("RESUME_FILE_ID"), null, null))) {
+				PDFTextStripper stripper = new PDFTextStripper();
+				stripper.setSortByPosition(true);
+				String now = (String) ResumeParser.parse(stripper.getText(pdf)).get("CAREER");
+				if (ResumeParser.isLonger(old, now)) done += jdbc.update("UPDATE TB_EEP_HR_INTV_M SET CAREER = ? WHERE INTV_SQ = ? AND CAREER = ?", now, r.get("INTV_SQ"), old);
+			} catch (Exception e) {
+				failed++; // 지워진 파일 하나 때문에 나머지를 놓치지 않는다
+			}
+		}
+		BoCalendarDao.ConfSave(CAREER_BACKFILL, "Y");
+		log.warn("잘린 이전경력 다시 읽기: 대상 " + rows.size() + "건, 바꿈 " + done + "건, 못 읽음 " + failed + "건");
 	}
 
 	/**

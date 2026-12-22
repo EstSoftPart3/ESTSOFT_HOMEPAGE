@@ -38,7 +38,7 @@ function hrMissingPaint() {
 }
 // 이전경력 글의 기간을 더한다(면접관리 careerSum 과 같은 규칙)
 function hrMissingCareer(t) {
-	t = $.trim(t || '');
+	t = $.trim(t || '').replace(/^총 ([\d년개월 ]+) · .*/, '$1');
 	var m = 0, hit = false, re = /(\d+)\s*년(?:\s*(\d+)\s*개?월)?|(\d+)\s*개?월/g, x;
 	while ((x = re.exec(t))) { hit = true; m += x[1] ? +x[1] * 12 + +(x[2] || 0) : +x[3]; }
 	if (!hit) return t.length > 15 ? t.slice(0, 15) + '…' : t;

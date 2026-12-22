@@ -748,6 +748,7 @@ public class StaffCareerService {
 	public List<Map<String, Object>> importPreview(Object staffSq, List<Map<String, Object>> rows) {
 		Map<String, Map<String, Object>> now = byKey(items(staffSq));
 		for (Map<String, Object> r : rows) {
+			r.remove(StaffCareerWord.DETAIL_TX);
 			Map<String, Object> cur = now.get(key(r));
 			String changed = cur == null ? "" : changes(cur, r, true);
 			r.put("STATE", cur == null ? "NEW" : changed.isEmpty() ? "SAME" : "DIFF");

@@ -41,7 +41,7 @@ public class ResumeParserCheck {
 		same(r, "AGE", "30");
 		same(r, "ADDR", "경기 고양시 일산서구 어딘가로");
 		same(r, "EDU", "가나대학교(4년제) 컴퓨터 중퇴");
-		same(r, "CAREER", "예시회사 2개월, 다른회사 재직중");
+		same(r, "CAREER", "총 2년 5개월 · 예시회사 2개월, 다른회사 재직중");
 		same(r, "LANG", "JA,EN");
 		same(r, "LANG_NOTE", "일본어 JLPT 1급/PASS, 영어 OPIC intermediate Mid1급/PASS");
 		check(!r.toString().contains("900101"), "주민번호가 결과에 들어가면 안 된다");
@@ -63,7 +63,13 @@ public class ResumeParserCheck {
 		same(r, "AGE", "42");
 		same(r, "ADDR", "경기 광명시 하안동");
 		same(r, "EDU", "마바대학교 휴학");
-		same(r, "CAREER", "(주)원회사 1년 3개월, （주）이회사 1년 7개월");
+		same(r, "CAREER", "총 7년 · (주)원회사 1년 3개월, （주）이회사 1년 7개월");
+		StringBuilder many = new StringBuilder("경력 총 9년 1개월\n"); // 회사가 6곳을 넘어도 모두 읽는다
+		for (int i = 1; i <= 9; i++) many.append("201").append(i).append(".01 ~ 201").append(i).append(".12 가상").append(i).append("회사 개발팀 · 대리\n1년\n");
+		String all = (String) ResumeParser.parse(many.toString()).get("CAREER");
+		check(all.startsWith("총 9년 1개월 · 가상1회사 1년, ") && all.endsWith("가상9회사 1년"), "회사 전부: " + all);
+		String cut6 = all.substring(all.indexOf("가상1"), all.indexOf(", 가상7"));
+		check(ResumeParser.isLonger(cut6, all) && !ResumeParser.isLonger(cut6 + " 고침", all) && !ResumeParser.isLonger(cut6, null), "잘린 값만 바꾼다");
 
 		// 면접결과 자동 입력: 학력(고등·대학, 편입이면 늦게 마친 학교)·자격증(취득일)·직전 연봉·프로젝트
 		Map<String, Object> d = ResumeParser.details(saramin);
