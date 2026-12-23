@@ -143,6 +143,27 @@ final class EditHistory {
 		return out;
 	}
 
+	/**
+	 * 화면이 보낸 새 기록을 보는 사람에 맞게: 시크릿 직원 이름이 든 것은 빼고(직원 번호가 없어 이름으로 본다. 같은 이름도 같이 빠진다),
+	 * 급여 권한이 없으면 투입현황의 금액을 가린다. target·diff = 칸 이름(DB 줄과 알림용 메모리 줄이 다르다)
+	 */
+	static List<Map<String, Object>> visible(List<Map<String, Object>> rows, String target, String diff, List<String> hidden, boolean hideAmt) {
+		List<Map<String, Object>> out = new ArrayList<>();
+		for (Map<String, Object> r : rows) {
+			String all = r.get(target) + "\n" + r.get(diff);
+			if (hidden.stream().anyMatch(all::contains)) {
+				continue;
+			}
+			Map<String, Object> o = new HashMap<>(r);
+			if (hideAmt && r.get(diff) != null) {
+				o.put(diff, String.valueOf(r.get(diff)).replaceAll("(?m)^([^:\\n]*(?:금액|단가|급여|상여|수수료|조정)[^:\\n]*): (?!값 바뀜).*$", "$1: 값 바뀜")
+						.replaceAll("-?\\d{1,3}(?:,\\d{3})+", "(금액)"));
+			}
+			out.add(o);
+		}
+		return out;
+	}
+
 	private static long ms(Object at) {
 		return at instanceof Date ? ((Date) at).getTime() : at instanceof java.time.LocalDateTime
 				? java.sql.Timestamp.valueOf((java.time.LocalDateTime) at).getTime() : 0L;

@@ -258,7 +258,7 @@ public class BoFeedbackController {
 			}
 			Map<String, Object> res = new HashMap<>();
 			res.put("list", out);
-			res.put("edits", view.startsWith("/admin/") && access.allows(view) ? editsOf(view, id) : new java.util.ArrayList<>());
+			res.put("edits", view.startsWith("/admin/") && access.allows(view) ? editsOf(view, id, access) : new java.util.ArrayList<>());
 			return res;
 		});
 	}
@@ -322,7 +322,7 @@ public class BoFeedbackController {
 			q.put("URL", url);
 			q.put("FROM", from.toString());
 			q.put("TO", (month ? from.plusMonths(1) : from.plusDays(1)).toString());
-			List<Map<String, Object>> rows = EditHistory.merge(mapper.selectEditRange(q), legacy(url, q, id, access));
+			List<Map<String, Object>> rows = EditHistory.merge(EditHistory.visible(mapper.selectEditRange(q), "TARGET_NM", "DIFF_TXT", secret.hiddenNames(id), hideAmt(url, access)), legacy(url, q, id, access));
 			return month ? EditHistory.month(rows) : EditHistory.day(rows, id);
 		});
 	}
@@ -345,7 +345,11 @@ public class BoFeedbackController {
 		return EditHistory.fromLegacy(rows, src, access.allows(EditHistory.PAY_PAGE));
 	}
 
-	private static List<Map<String, Object>> editsOf(String url, String me) {
+	private static boolean hideAmt(String url, BoSystemService.Access access) {
+		return url.equals(EditHistory.DEPLOY_PAGE) && !access.allows(EditHistory.PAY_PAGE);
+	}
+
+	private List<Map<String, Object>> editsOf(String url, String me, BoSystemService.Access access) {
 		String today = java.time.LocalDate.now().toString();
 		EDITS.values().forEach(l -> { synchronized (l) { l.removeIf(e -> !today.equals(e.get("day"))); } });
 		List<Map<String, Object>> out = new java.util.ArrayList<>();
@@ -360,7 +364,7 @@ public class BoFeedbackController {
 				}
 			}
 		}
-		return out;
+		return out.isEmpty() ? out : EditHistory.visible(out, "target", "diff", secret.hiddenNames(me), hideAmt(url, access));
 	}
 
 	// ── 업데이트 내역 ──

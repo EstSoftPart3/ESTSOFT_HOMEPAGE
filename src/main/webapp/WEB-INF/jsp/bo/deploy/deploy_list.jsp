@@ -2128,7 +2128,9 @@
 			.on('click', function(e) {
 				e.stopPropagation();
 				bootbox.confirm(r.STAFF_NM + ' — ' + ym.replace('-', '년 ') + '월부터 수습을 풀고 정규 급여로 계산할까요?<br><small class="text-muted">수습해제일 칸에 ' + last + '(수습 마지막 날)이 들어갑니다. 이 달은 일할 없이 정규 급여입니다.</small>', function(ok) {
-					if (ok) hrPost('/admin/deploy/saveFieldData.do', { DEPLOY_SQ: r.DEPLOY_SQ, FIELD: 'PROB_END_DT', VALUE: last }, function() { load(); });
+					if (!ok) return;
+					if (window.BO_EDIT) BO_EDIT.note({ target: r.STAFF_NM + (r.PRJ_NM ? ' · ' + r.PRJ_NM : ''), lines: [BO_EDIT.line('수습해제일', r.PROB_END_DT, last)] });
+					hrPost('/admin/deploy/saveFieldData.do', { DEPLOY_SQ: r.DEPLOY_SQ, FIELD: 'PROB_END_DT', VALUE: last }, function() { load(); });
 				});
 			});
 	}
@@ -3086,6 +3088,8 @@
 		var sq = $('#detailForm [name=DEPLOY_SQ]').val(), name = $('#detailForm [name=STAFF_NM]').val();
 		bootbox.prompt({ title: name + ' 철수 처리 · 철수일', inputType: 'date', value: today.format('YYYY-MM-DD'), callback: function(v) {
 			if (!v) return;
+			var was = data.all.filter(function(d) { return String(d.DEPLOY_SQ) === String(sq); })[0] || {};
+			if (window.BO_EDIT) BO_EDIT.note({ target: name + (was.PRJ_NM ? ' · ' + was.PRJ_NM : ''), lines: [BO_EDIT.line('철수일', was.END_DT, v)] });
 			hrPost('/admin/deploy/saveFieldData.do', { DEPLOY_SQ: sq, FIELD: 'END_DT', VALUE: v }, function() {
 				$('#detailModal').modal('hide');
 				if (!moment(v).isAfter(today)) page = 'IDLE';

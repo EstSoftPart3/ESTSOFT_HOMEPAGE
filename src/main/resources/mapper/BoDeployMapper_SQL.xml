@@ -588,6 +588,10 @@
 		SELECT CAST(STAFF_SQ AS CHAR) FROM TB_EEP_HR_STAFF_M WHERE SECRET_YN = 'Y'
 	</select>
 
+	<select id="selectSecretStaffNames" resultType="java.lang.String">
+		SELECT S.STAFF_NM FROM TB_EEP_HR_STAFF_M S LEFT JOIN TB_EEP_EMPLY_M E ON E.EMPLY_ID = S.EMPLY_ID WHERE (E.SECRET_YN = 'Y' OR S.SECRET_YN = 'Y') AND IFNULL(S.STAFF_NM, '') != ''
+	</select>
+
 	<select id="countSecretViewer" parameterType="hashMap" resultType="int">
 		SELECT COUNT(*) FROM TB_EEP_EMPLY_M WHERE EMPLY_ID = #{EMPLY_ID} AND SECRET_YN = 'Y' AND IFNULL(USE_YN, 'Y') = 'Y' AND IFNULL(DEL_YN, 'N') = 'N'
 	</select>

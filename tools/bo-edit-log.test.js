@@ -28,4 +28,22 @@ a.strictEqual(E.line('기본', '3,000,000', '3,100,000', true), '기본: 값 바
 a.strictEqual(E.line('비고', '', '', false), '비고: (빈칸) → (빈칸)');
 // 줄 버튼·칩: 앞 칸 중 숫자·긴 글이 아닌 두 칸
 a.strictEqual(E.rowTarget(['', ' 홍길동 ', '2026-11-01', 'A사 차세대', '아주 긴 글'.repeat(10)]), '홍길동 · A사 차세대');
+// 조회·개인 화면 설정은 수정이 아니다, 이름 중간의 동사도 잡는다
+['/admin/deploy/closeSnapData.do', '/admin/card/closedData.do', '/admin/system/mail/usersData.do', '/admin/my/useViewPresetData.do', '/admin/deploy/saveColumnsData.do', '/admin/deploy/saveDetailTabsData.do',
+	'/admin/pay/importPreviewData.do', '/admin/pay/payDatesData.do', '/admin/trade/sale/htbIssueListData.do', '/admin/staff/staffSecretData.do', '/admin/pay/monthData.do'].forEach(function (u) { a.ok(!E.isWrite(u), u); });
+['/admin/deploy/closeData.do', '/admin/deploy/stopAdjData.do', '/admin/pay/ackData.do', '/admin/pay/payDateData.do', '/admin/board/notice/noticeBoardUpdateData.do', '/admin/pay/sevSaveData.do', '/admin/hr/traineeSaveMemoData.do',
+	'/admin/trade/sale/htbIssueData.do', '/admin/staff/referralAdjData.do', '/admin/deploy/saveRowOrderData.do'].forEach(function (u) { a.ok(E.isWrite(u), u); });
+a.strictEqual(E.actOf('/admin/deploy/closeData.do', { CLOSE: 'true' }), '마감');
+a.strictEqual(E.actOf('/admin/deploy/closeData.do', { CLOSE: 'false' }), '마감 해제');
+a.strictEqual(E.actOf('/admin/pay/saveBonusItemData.do', { ITEM_SQ: '3' }), '상여 수정');
+a.strictEqual(E.actOf('/admin/deploy/saveFieldData.do'), '칸 수정');
+a.strictEqual(E.actOf('/admin/hr/traineeDeleteMemoData.do'), '메모 삭제');
+a.deepStrictEqual(E.describe('/admin/deploy/closeData.do', E.parse('YM=2026-11&CLOSE=false&REASON=%EB%8B%A8%EA%B0%80+%EC%88%98%EC%A0%95')), { target: '2026년 11월', lines: ['사유: 단가 수정'], first: true });
+var bonus = E.parse('STAFF_SQ=12&ITEM_SQ=&KIND_NM=%EC%B2%B4%EC%A0%9C%EB%B9%84&AMT=400000&START_YM=2026-12&MODE=ONCE&MEMO=');
+a.deepStrictEqual(E.describe('/admin/pay/saveBonusItemData.do', bonus).lines, ['종류: 체제비', '금액: 400,000', '달: 2026-12', '기간: 이 달만']);
+a.strictEqual(E.describe('/admin/pay/saveBonusItemData.do', bonus, true).lines[1], '금액: 값 바뀜');
+a.deepStrictEqual(E.describe('/admin/deploy/saveFieldData.do', { DEPLOY_SQ: '9', FIELD: 'BUY_PARTNER_SQ', VALUE: '77' }).lines, [], '내부 번호는 안 남김');
+a.deepStrictEqual(E.diff([f('m', '금액', '1,000')], [f('m', '금액', '2,000')], true), ['금액: 값 바뀜']);
+a.strictEqual(E.scrub('a@b.co.kr 010-1234-5678 110-222-333444 900101-1234567 2026-12-31'), '(메일) (번호) (번호) (번호) 2026-12-31');
+a.strictEqual(E.hideAmt('2026년 2026-12 400,000 5000000'), '2026년 2026-12 (금액) (금액)');
 console.log('ok');

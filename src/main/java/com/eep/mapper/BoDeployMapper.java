@@ -115,6 +115,7 @@ public interface BoDeployMapper {
 	public List<Map<String, Object>> selectPayrollParams();						//급여 계산 기준값
 	public int savePayrollParam(Map<String, Object> param);						//PARAM_K, PARAM_V, EMPLY_ID
 	public List<String> selectSecretStaff();									//시크릿 계정에 연결된 직원
+	public List<String> selectSecretStaffNames();								//시크릿 직원 이름(수정 이력에서 뺀다)
 	public int countSecretViewer(Map<String, Object> param);					//EMPLY_ID 가 사용 중인 시크릿 계정인지
 	public String selectDeployStaff(Map<String, Object> param);					//DEPLOY_SQ 의 STAFF_SQ
 	public List<Map<String, Object>> selectLedgerCodes();						//SRC_CD, LEDGER_CD, STAFF_SQ

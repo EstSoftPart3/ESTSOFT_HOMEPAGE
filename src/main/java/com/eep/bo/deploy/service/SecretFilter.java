@@ -32,6 +32,11 @@ public class SecretFilter {
 		return new HashSet<>(mapper.selectSecretStaff());
 	}
 
+	/** 이 사람에게 숨길 시크릿 직원 이름. 시크릿 계정이면 없음 */
+	public List<String> hiddenNames(String loginId) {
+		return isViewer(loginId) ? new java.util.ArrayList<>() : mapper.selectSecretStaffNames();
+	}
+
 	public boolean isViewer(String loginId) {
 		Map<String, Object> q = new HashMap<>();
 		q.put("EMPLY_ID", loginId);

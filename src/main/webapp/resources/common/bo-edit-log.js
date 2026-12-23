@@ -4,24 +4,60 @@
  * 바뀐 칸: 팝업에서 처음 누르거나 칠 때 칸 값을 찍어 두고(그 전에는 화면이 값을 채우는 중일 수 있어) 저장 호출 직전 값과 비교한다.
  */
 (function () {
-	var WRITE = /^(save|delete|insert|update|set|add|remove|apply|close|reopen|cancel|confirm|extend|dispose|rent|return|upload|mark|step|status|act|approve|reject|submit|restore|revert|issue|join|send|sort|link|unlink|wait|traineeFrom|import|move|create|use)/;
-	// 급여·개인정보는 값을 남기지 않는다. 단가·금액은 사용자 예시(단가 450→480)대로 보인다
+	var WRITE = /^(save|delete|insert|update|set|add|remove|apply|close|reopen|cancel|confirm|extend|dispose|rent|return|upload|mark|step|status|act|approve|reject|submit|restore|revert|issue|join|send|sort|link|unlink|wait|traineeFrom|import|move|create|use|stop|ack|reserve|resend|resetPassword|bonusReason|payDateData)|[a-z](Save|Delete|Insert|Isert|Update|Stop|Decide|Issue|Cancel|Send|Apply|Excl|Reg|Adj)(Memo)?Data/;
+	// 이름만 저장 같은 조회(마감된 달 보기 등)와 나만 쓰는 화면 설정(보기·칸·탭 순서, 내 텔레그램)은 수정이 아니다
+	var NOT = /List|Preview|ViewPreset|^editData|^closeSnap|^closedData|^usersData|^saveColumns|^saveDetailTabs|^tg/;	// 급여·개인정보는 값을 남기지 않는다. 단가·금액은 사용자 예시(단가 450→480)대로 보인다
 	var SENS = /주민|jumin|rrn|ssn|계좌|account|acct|bank|은행|휴대|mobile|phone|hp|tel|cell|연락처|메일|mail|비밀번호|password|passwd|pwd|급여|연봉|월급|salary|payroll/i;
 
-	function isWrite(url) {
-		var n = String(url || '').split('?')[0].split('/').pop();
-		return WRITE.test(n) && n.indexOf('List') < 0 && n.indexOf('editData') < 0;
+	function nameOf(url) { return String(url || '').split('?')[0].split('/').pop().replace(/\.do$/, ''); }
+	function isWrite(url) { var n = nameOf(url); return WRITE.test(n) && !NOT.test(n); }
+	// 위에서부터 처음 맞는 것
+	var ACTS = [[/^addIssue/, '이슈 등록'], [/^ack/, '확인 처리'], [/^saveAdj/, '조정 추가'], [/^updateAdj/, '조정 수정'], [/^deleteAdj/, '조정 삭제'], [/^stopAdj/, '조정 멈춤'],
+		[/^saveBonusItem/, '상여 추가'], [/^deleteBonusItem/, '상여 삭제'], [/^stopBonusItem/, '상여 멈춤'], [/delete\w*Memo/i, '메모 삭제'], [/save\w*Memo/i, '메모 저장'],
+		[/^save\w*Field/, '칸 수정'], [/^(saveRowOrder|sort|move)/, '순서 변경'], [/delete|remove/i, '삭제'], [/test/i, '시험 발송'], [/^upload/, '파일 올리기'], [/send/i, '보내기'],
+		[/^reopen/, '마감 해제'], [/^close/, '마감'], [/cancel/i, '취소'], [/stop/i, '멈춤'], [/^extend/, '연장'], [/^dispose/, '폐기'], [/^rent/, '대여'], [/^return/, '반납'],
+		[/^approve/, '승인'], [/^reject/, '반려'], [/^submit/, '제출'], [/^(restore|revert)/, '되돌리기'], [/issue/i, '발행·발급'], [/^confirm/, '확정'], [/^unlink/, '연결 해제'], [/^link/, '연결'],
+		[/^waitFrom/, '대기자 등록'], [/^traineeFrom/, '교육생 등록'], [/^import/, '가져오기'], [/^(save|insert|update|add|create)|Save|Insert|Isert|Update|Reg|Adj|^bonusReason|^payDate/, '저장']];
+	function actOf(url, p) {
+		var n = nameOf(url), off = p && /^(false|N)$/.test(p.CLOSE);
+		if (/^close/.test(n) && off) return '마감 해제';
+		if (/^savePeriod/.test(n) && p && p.CLOSE === 'Y') return '마감';
+		if (/^saveBonusItem/.test(n) && p && p.ITEM_SQ) return '상여 수정';
+		var a = ACTS.filter(function (x) { return x[0].test(n); })[0];
+		return a ? a[1] : '상태 변경';
 	}
-	function actOf(url) {
-		var n = String(url || '').split('?')[0].split('/').pop();
-		if (/^(delete|remove)/.test(n)) return '삭제';
-		if (/^upload/.test(n)) return '파일 올리기';
-		if (/^send/.test(n)) return '보내기';
-		if (/^(sort|move)/.test(n)) return '순서 변경';
-		if (/^(save|insert|update|add|create|import)/.test(n)) return '저장';
-		return '상태 변경';
+	// 메일·전화·주민번호·계좌 모양은 가린다(날짜는 그대로)
+	function scrub(s) {
+		return String(s == null ? '' : s).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '(메일)')
+			.replace(/\d{6}-\d{7}|\d{2,6}-\d{2,6}-\d{2,8}(-\d+)*|\b01\d{8,9}\b/g, function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : '(번호)'; });
 	}
-	// 팝업 제목에서 순번 같은 내부 번호를 뺀다: "#12", "(12)", "[12]", "순번 12", "No.12"
+	function hideAmt(s) { return s.replace(/-?\d{1,3}(,\d{3})+|-?\d{4,}(?![\d-]|년)/g, '(금액)'); }
+	function parse(data) {
+		var p = {};
+		if (typeof data === 'string') { if (data.charAt(0) !== '[' && data.charAt(0) !== '{') new URLSearchParams(data).forEach(function (v, k) { p[k] = v; }); }
+		return p;
+	}
+	var FIELD = { END_DT: '철수일', PROB_END_DT: '수습해제일', LEAVE_DT: '퇴사일', OFFICE_YN: '내근직', PURPOSE_NM: '용도', HOLDER_NM: '사용자', EDU_WEEK: '교육 주차', INTV_DT: '면접일', INTV_TM: '면접 시간', BONUS_AMT: '상여 직접 입력값',
+		NP_SETTLE: '국민연금 정산', HI_SETTLE: '건강보험 정산', EI_SETTLE: '고용보험 정산', LTC_SETTLE: '장기요양 정산', IT_SETTLE: '소득세 정산', LIT_SETTLE: '지방소득세 정산' };
+	// 화면에서 읽을 수 없는 것을 보낸 값에서: { target, lines, first(팝업 비교보다 먼저 쓸지) }. 내부 번호·코드는 넣지 않는다
+	function describe(url, p, secretAmt) {
+		var n = nameOf(url), out = { target: '', lines: [], first: /^(close|markMonth)|Adj|BonusItem/.test(n) || /_SETTLE$/.test(p.FIELD) };
+		function add(label, v, amt) {
+			if (v == null || v === '') return;
+			if (amt) v = secretAmt ? '값 바뀜' : (/^-?\d+$/.test(v) ? Number(v).toLocaleString('ko-KR') : v);
+			out.lines.push(label + ': ' + show({ val: v }));
+		}
+		if (/^(close|markMonth)/.test(n) && /^\d{4}-\d{2}$/.test(p.YM)) out.target = p.YM.slice(0, 4) + '년 ' + Number(p.YM.slice(5)) + '월';
+		if (/Adj|BonusItem/.test(n)) {
+			add('종류', p.KIND_NM); add('금액', p.AMT, true); add('달', p.START_YM || p.YM);
+			add('기간', p.MODE ? { ONCE: '이 달만', MONTHLY: '매달' + (p.END_YM ? ' ~' + p.END_YM : ''), COUNT: p.COUNT + '회' }[p.MODE] : p.KEEP === 'Y' ? '매달 유지' : '');
+			add('메모', p.MEMO);
+		}
+		if (p.FIELD && FIELD[p.FIELD]) add(FIELD[p.FIELD], p.VALUE === '' ? '(빈칸)' : /_YN$/.test(p.FIELD) ? (p.VALUE === 'Y' ? '예' : '아니오') : p.VALUE, /_(AMT|SETTLE)$/.test(p.FIELD));
+		if (/^payDate/.test(n)) add('지급일', p.PAY_DT);
+		add('사유', p.REASON);
+		return out;
+	}	// 팝업 제목에서 순번 같은 내부 번호를 뺀다: "#12", "(12)", "[12]", "순번 12", "No.12"
 	function cleanTarget(t) {
 		return String(t || '').replace(/(순번|번호|SQ|No\.?)\s*[:：]?\s*\d+/gi, '').replace(/[#＃]\d+|\(\s*\d+\s*\)|\[\s*\d+\s*\]/g, '').replace(/\(\s*\)|\[\s*\]/g, '')
 			.replace(/[×✕]/g, '').replace(/\s+/g, ' ').replace(/^[\s·\-:]+|[\s·\-:]+$/g, '').trim();
@@ -37,14 +73,15 @@
 		return (label || '칸') + ': ' + (sens ? '값 바뀜' : show({ val: before, long: long }) + ' → ' + show({ val: after, long: long }));
 	}
 	// before·after: [{k, label, val, sens, long}] → ['결과: 대기 → 합격', '휴대폰: 값 바뀜']
-	function diff(before, after) {
+	function isAmt(v) { return /^-?[\d,]{3,}$/.test(String(v == null ? '' : v).trim()); }
+	function diff(before, after, secretAmt) {
 		var b = {}, a = {}, keys = [], out = [];
 		before.forEach(function (f) { b[f.k] = f; if (keys.indexOf(f.k) < 0) keys.push(f.k); });
 		after.forEach(function (f) { a[f.k] = f; if (keys.indexOf(f.k) < 0) keys.push(f.k); });
 		keys.forEach(function (k) {
 			var x = b[k] || { val: '' }, y = a[k] || { val: '' }, f = a[k] || b[k];
 			if (String(x.val == null ? '' : x.val).trim() === String(y.val == null ? '' : y.val).trim()) return;
-			out.push(line(f.label, x.val, y.val, f.sens, f.long));
+			out.push(line(f.label, x.val, y.val, f.sens || (secretAmt && (isAmt(x.val) || isAmt(y.val))), f.long));
 		});
 		return out.slice(0, 10).concat(out.length > 10 ? ['외 ' + (out.length - 10) + '칸'] : []);
 	}
@@ -52,7 +89,7 @@
 	function rowTarget(cells) {
 		return cells.map(function (c) { return String(c || '').replace(/\s+/g, ' ').trim(); }).filter(function (c) { return c && c.length <= 30 && !/^[\d,.\-:\s]+$/.test(c); }).slice(0, 2).join(' · ');
 	}
-	var api = { isWrite: isWrite, actOf: actOf, cleanTarget: cleanTarget, diff: diff, line: line, rowTarget: rowTarget, SENS: SENS };
+	var api = { isWrite: isWrite, actOf: actOf, cleanTarget: cleanTarget, diff: diff, line: line, rowTarget: rowTarget, describe: describe, parse: parse, scrub: scrub, hideAmt: hideAmt, SENS: SENS };
 	if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 	window.BO_EDIT = api;
 
@@ -63,13 +100,14 @@
 		if (!l) l = el.closest('label');
 		if (!l) { var g = el.closest('.form-group, .input-group, td, .col, [class*="col-"]'); l = g && g.querySelector('label'); }
 		if (!l) { var tr = el.closest('tr'); l = tr && tr.querySelector('th'); }
-		return txt(l).slice(0, 30) || el.getAttribute('placeholder') || el.getAttribute('aria-label') || el.name || '';
+		if (!l && el.previousElementSibling && el.previousElementSibling.tagName === 'LABEL') l = el.previousElementSibling;
+		return txt(l).slice(0, 30) || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.name || '';
 	}
 	function fields(modal) {
 		var seen = {}, out = [];
 		[].forEach.call(modal.querySelectorAll('input, select, textarea'), function (el, i) {
 			var t = (el.type || '').toLowerCase();
-			if (/^(hidden|button|submit|reset|file|image)$/.test(t) || el.closest('.bootbox')) return;
+			if (/^(hidden|button|submit|reset|file|image)$/.test(t)) return;
 			var k = (t === 'radio' ? 'r:' : '') + (el.name || el.id || 'i' + i), radio = el.checked ? txt(el.closest('label')) || el.value : '';
 			// 라디오는 이름별 한 칸: 값은 고른 것의 글자, 칸 이름은 묶음의 label/th
 			if (t === 'radio' && seen[k]) { if (radio) seen[k].val = radio; return; }
@@ -85,18 +123,26 @@
 		});
 		return out;
 	}
-	function openModal() {
-		var m = [].filter.call(document.querySelectorAll('.modal.show'), function (x) { return !x.classList.contains('bootbox'); });
+	// 확인창·입력창은 대상이 아니라 물어본 내용으로 쓴다. 그 밖의 bootbox 창(상여·조정 등)은 팝업과 같게
+	var SHORT = '.bootbox-alert, .bootbox-confirm, .bootbox-prompt';
+	function openModal(short) {
+		var m = [].filter.call(document.querySelectorAll('.modal.show'), function (x) { return short ? x.matches('.bootbox-confirm, .bootbox-prompt') : !x.matches(SHORT); });
 		return m[m.length - 1] || null;
 	}
-	// 처음 누르거나 칠 때(값이 바뀌기 전, 캡처 단계) 찍는다. 팝업을 다시 열면 새로
+	// 확인창 = 첫 물음, 입력창 = 「제목: 넣은 값」
+	function asked(m) {
+		var title = txt(m.querySelector('.modal-title')), inp = m.matches('.bootbox-prompt') && m.querySelector('.bootbox-input');
+		if (inp) return title.slice(0, 40) + ': ' + (SENS.test(title) ? '값 바뀜' : show({ val: inp.value }));
+		var b = m.querySelector('.bootbox-body'), q = (title || (b ? b.textContent : '')).replace(/\s+/g, ' ').trim().split(/[?？]/)[0];
+		return q ? '확인: ' + q.slice(0, 80) : '';
+	}	// 처음 누르거나 칠 때(값이 바뀌기 전, 캡처 단계) 찍는다. 팝업을 다시 열면 새로
 	var pending = null, clicked = null;
 	// 표 칸 바로 고치기(hr_script 의 hrEditable)가 저장 호출 바로 전에 넘긴다: { target, lines }
 	api.note = function (n) { pending = n; };
 	function snap(e) {
-		if (e.type !== 'keydown' && e.target.closest) clicked = e.target;
+		if ((e.type !== 'keydown' || e.key === 'Enter') && e.target.closest && !e.target.closest(SHORT)) clicked = e.target;
 		var m = e.target.closest && e.target.closest('.modal.show');
-		if (m && !m.classList.contains('bootbox') && !m.boSnap) m.boSnap = fields(m);
+		if (m && !m.matches(SHORT) && !m.boSnap) m.boSnap = fields(m);
 	}
 	document.addEventListener('mousedown', snap, true);
 	document.addEventListener('keydown', snap, true);
@@ -113,22 +159,29 @@
 		// 저장 직전 값으로 비교(성공 처리에서 팝업을 닫고 칸을 비우는 화면이 많다)
 		.ajaxSend(function (e, xhr, o) {
 			if (!isWrite(o.url)) return;
-			var m = openModal(), act = actOf(o.url), n = pending;
+			var m = openModal(), ask = openModal(true), p = parse(o.data), act = actOf(o.url, p), n = pending;
 			pending = null;
-			o.boEdit = { SCREEN_URL: location.pathname, SCREEN_NM: screen(), ACT: act,
-				TARGET: n ? n.target || '' : cleanTarget(m && txt(m.querySelector('.modal-title'))) || '',
-				DIFF: n ? n.lines.join('\n') : m && m.boSnap && act !== '삭제' ? diff(m.boSnap, fields(m)).join('\n') : '' };
-			if (m && !n && act !== '삭제') m.boSnap = fields(m); // 같은 팝업에서 한 번 더 저장하면 그 사이 바뀐 것만
-			// 팝업 밖 줄의 버튼·칩·체크: 누른 줄과 누른 것으로라도 남긴다(「저장 · 화면 이름」만 남지 않게)
-			var row = !n && !m && clicked && clicked.isConnected !== false && clicked.closest('tr');
-			if (row) {
-				if (!o.boEdit.TARGET) o.boEdit.TARGET = rowTarget([].map.call(row.cells, function (c) { return c.textContent; }));
-				var what = txt(clicked.closest('button, a, label, .badge, td')).slice(0, 20), th = row.closest('table') && clicked.closest('td');
-				var head = th && row.closest('table').querySelector('thead tr:last-child') ? txt(row.closest('table').querySelector('thead tr:last-child').cells[th.cellIndex]) : '';
-				if (!o.boEdit.DIFF && (what || head)) o.boEdit.DIFF = (head || '누른 것') + (what && what !== head ? ': ' + what : '');
+			// 급여 쪽 금액은 가린다. 투입현황의 상여 줄만 보이고, 그것도 급여 권한 없는 사람에게는 서버가 가린다
+			var secretAmt = /^\/admin\/pay\//.test(o.url) && !(/BonusItem/.test(o.url) && !/^\/admin\/pay\//.test(location.pathname));
+			var d = describe(o.url, p, secretAmt), gone = /삭제|멈춤/.test(act), live = clicked && clicked.isConnected !== false;
+			var row = live && clicked.closest('tr'), cells = row ? [].map.call(row.cells, function (c) { return c.textContent; }) : [];
+			var target = n ? n.target || '' : d.target || cleanTarget(m && txt(m.querySelector('.modal-title'))) || (m ? '' : rowTarget(cells));
+			var lines = n ? n.lines : d.first && d.lines.length ? d.lines : m && m.boSnap && !gone ? diff(m.boSnap, fields(m), secretAmt) : [];
+			if (!n && !lines.length) lines = d.lines;
+			if (!n && ask && !d.target && !(d.lines.length && ask.matches('.bootbox-prompt'))) lines = lines.concat(asked(ask) || []);
+			// 확인 없이 팝업 안 줄을 지우거나 멈춘 것: 그 줄
+			if (!n && !lines.length && gone && m && row && m.contains(row)) lines = ['줄: ' + cells.map(function (c) { return c.replace(/\s+/g, ' ').trim(); }).filter(Boolean).slice(0, 3).join(' · ').slice(0, 80)];
+			// 팝업 밖 버튼·칩·체크: 누른 칸과 누른 것
+			if (!n && !lines.length && !m && live && !d.target) {
+				var hit = clicked.closest('button, a, label, .badge, td'), td = clicked.closest('td'), hr = td && row && row.closest('table').querySelector('thead tr:last-child');
+				var what = txt(hit).slice(0, 20) || (hit && hit.getAttribute('aria-label')) || '', head = hr ? txt(hr.cells[td.cellIndex]) : '';
+				if (/^(저장|확인|취소|닫기|삭제)$/.test(what)) what = '';
+				if (what || head) lines = [(head || '누른 것') + (what && what !== head ? ': ' + what : '')];
 			}
-		})
-		.ajaxSuccess(function (e, xhr, o) {
+			if (m && !n && !gone) m.boSnap = fields(m); // 같은 팝업에서 한 번 더 저장하면 그 사이 바뀐 것만
+			o.boEdit = { SCREEN_URL: location.pathname, SCREEN_NM: screen(), ACT: act, TARGET: scrub(target),
+				DIFF: lines.map(function (l) { l = scrub(l); return secretAmt && /^(확인|줄|누른 것): /.test(l) ? hideAmt(l) : l; }).join('\n') };
+		})		.ajaxSuccess(function (e, xhr, o) {
 			var r = xhr.responseJSON;
 			if (!o.boEdit || (r && (r.error || r.result === false))) return;
 			if (!o.boEdit.TARGET) o.boEdit.TARGET = o.boEdit.SCREEN_NM;

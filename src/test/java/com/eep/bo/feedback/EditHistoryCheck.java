@@ -53,6 +53,15 @@ public class EditHistoryCheck {
 		eq(r.get("ACT_NM"), "캘린더 갱신");
 		eq(r.get("EMPLY_NM"), "자동");
 		eq(EditHistory.OTHER.get("/admin/lab/openJournalList.do"), "L");
+		// 새 기록: 시크릿 직원 이름이 든 것은 빼고, 급여 권한이 없으면 금액을 가린다
+		List<Map<String, Object>> v = new ArrayList<>();
+		v.add(m("TARGET_NM", "홍길동 상여", "DIFF_TXT", "종류: 체제비\n금액: 400,000\n확인: 체제비 400,000 줄을 지울까요"));
+		v.add(m("TARGET_NM", "비밀이 상여", "DIFF_TXT", null));
+		List<String> hid = java.util.Arrays.asList("비밀이");
+		eq(EditHistory.visible(v, "TARGET_NM", "DIFF_TXT", new ArrayList<>(), false).size(), 2);
+		List<Map<String, Object>> w = EditHistory.visible(v, "TARGET_NM", "DIFF_TXT", hid, true);
+		eq(w.size(), 1);
+		eq(w.get(0).get("DIFF_TXT"), "종류: 체제비\n금액: 값 바뀜\n확인: 체제비 (금액) 줄을 지울까요");
 		System.out.println("ok");
 	}
 }
