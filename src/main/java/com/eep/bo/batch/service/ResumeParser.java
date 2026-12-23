@@ -537,13 +537,20 @@ public final class ResumeParser {
 		return w;
 	}
 
+	public static final String SCAN = "글자(스캔한 그림 파일)";
+
+	/** 글자가 거의 없으면 스캔한 그림이다. 양식 문제가 아니라서 피드백에 올리지 않는다 */
+	public static boolean isScan(String text) {
+		return text.replaceAll("\\s", "").length() < 20;
+	}
+
 	/** 양식이 달라 못 읽은 것의 이름. 다 읽었으면 빈 목록. 정해진 양식이 없는 포트폴리오는 보지 않는다. cv 는 parse·details·수행이력 표에서 읽은 값 */
 	public static List<String> unread(String kind, boolean exp, String text, Map<String, Object> cv) {
 		List<String> out = new ArrayList<>();
 		boolean profile = "PROFILE".equals(kind);
 		if (!profile && !"RESUME".equals(kind)) return out;
-		if (text.replaceAll("\\s", "").length() < 20) {
-			out.add("글자(스캔한 그림 파일)");
+		if (isScan(text)) {
+			out.add(SCAN);
 			return out;
 		}
 		if (!profile && !cv.containsKey("HS") && !cv.containsKey("UNIV") && !cv.containsKey("EDU") && text.matches("(?s).*(?:학\\s*력|대학교|고등학교).*")) out.add("학력");

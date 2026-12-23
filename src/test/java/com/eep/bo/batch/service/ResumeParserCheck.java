@@ -102,6 +102,7 @@ public class ResumeParserCheck {
 		Map<String, Object> none = new java.util.HashMap<>();
 		String letters = "학력 가나대학교 컴퓨터공학과 자기소개 내용이 이어지는 글";
 		check(ResumeParser.unread("RESUME", true, " \n", none).toString().contains("스캔"), "스캔본");
+		check(ResumeParser.isScan(" \n") && !ResumeParser.isScan(letters), "스캔본 가리기");
 		check("[수행이력(프로젝트)]".equals(ResumeParser.unread("PROFILE", true, letters, none).toString()), "프로필");
 		check("[학력, 경력·프로젝트]".equals(ResumeParser.unread("RESUME", true, letters, none).toString()), "경력직 이력서");
 		check("[학력]".equals(ResumeParser.unread("RESUME", false, letters, none).toString()), "신입 이력서");

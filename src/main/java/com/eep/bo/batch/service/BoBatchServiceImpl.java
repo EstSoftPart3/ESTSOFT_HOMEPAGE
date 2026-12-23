@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -571,12 +572,15 @@ public class BoBatchServiceImpl implements BoBatchService {
 		if (blanks.isEmpty()) {
 			return "이미 입력됨";
 		}
-		Map<String, Object> found;
+		String text;
 		try (PDDocument pdf = PDDocument.load(GoogleDriveApi.download(file, token))) {
 			PDFTextStripper stripper = new PDFTextStripper();
 			stripper.setSortByPosition(true);
-			found = ResumeParser.parse(stripper.getText(pdf));
+			text = stripper.getText(pdf);
 		}
+		// 화면의 자동입력과 같은 방법으로 모르는 양식에서도 나이·성별·주소를 찾는다. 이름·연락처·구분은 일정에서 온 값을 쓴다
+		Map<String, Object> found = ResumeParser.parseAny(text, null);
+		found.keySet().removeAll(Arrays.asList("APLY_NM", "PHONE", "HIRE_CD", "APLY_ROUTE"));
 		List<String> filled = new ArrayList<>();
 		for (String[] field : RESUME_FIELDS) {
 			if (found.get(field[0]) != null && blanks.contains(field[0])) {
@@ -585,8 +589,9 @@ public class BoBatchServiceImpl implements BoBatchService {
 		}
 		if (filled.isEmpty()) {
 			if (!found.isEmpty()) return "새로 채울 칸 없음";
-			boolean sent = com.eep.bo.feedback.FormReport.report("면접 이력서", "모든 항목", "/admin/hr/openInterviewList.do?INTV_SQ=" + d.get("INTV_SQ"));
-			return "항목을 찾지 못함" + (sent ? "(피드백에 등록)" : "");
+			if (ResumeParser.isScan(text)) return "스캔한 그림이라 읽을 글자가 없음";
+			boolean sent = com.eep.bo.feedback.FormReport.report("면접 이력서", "모든 항목(글자는 있는데 모르는 양식)", "/admin/hr/openInterviewList.do?INTV_SQ=" + d.get("INTV_SQ"));
+			return "모르는 양식" + (sent ? "(피드백에 등록)" : "");
 		}
 		found.put("INTV_SQ", d.get("INTV_SQ"));
 		BoBatchDao.IntvFromResume(found);

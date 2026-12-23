@@ -162,7 +162,11 @@
 		if (dtab === 'CMT') { logTab($d, f, 'COMMENT'); if (canCmt) commentBox($d, f); return; }
 		if (dtab === 'LOG') { logTab($d, f, 'SPEC'); return; }
 		if (dtab === 'DEV') { devTab($d, f); return; }
-		$d.append('<div class="fl-sec">요청 내용</div>').append($('<div class="fl-box">').text(f.CONTENT));
+		var $req = $('<div class="fl-box">'), no = 0; // 자동 등록 글에 쌓인 면접자 주소는 누르는 링크로
+		f.CONTENT.split(/(\/admin\/hr\/openInterviewList\.do\?INTV_SQ=\d+)/).forEach(function(t, i) {
+			$req.append(i % 2 ? $('<a target="_blank" rel="noopener">').attr('href', t).text('면접자 ' + (++no) + ' 열기') : document.createTextNode(t === '\n' ? ' · ' : t));
+		});
+		$d.append('<div class="fl-sec">요청 내용</div>').append($req);
 		// 기획서는 팝업 없이 그 자리에. 크게 보기는 칸 오른쪽 위
 		var $sec = $('<div class="fl-sec d-flex align-items-center">').text('기획서').append(f.EST_TXT ? $('<span class="ml-2 small">').text('· 예상 ' + f.EST_TXT) : '').appendTo($d);
 		if (f.HAS_SPEC == 1) {

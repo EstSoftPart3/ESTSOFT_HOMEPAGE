@@ -219,10 +219,10 @@ public class BoHrServiceImpl implements BoHrService {
 		return out;
 	}
 
-	/** 못 읽은 것을 피드백에 등록하고 화면에 보일 글을 돌려준다 */
+	/** 못 읽은 것을 피드백에 등록하고(스캔한 그림은 빼고) 화면에 보일 글을 돌려준다 */
 	private static String unreadDoc(Object intvSq, String kind, List<String> unread) {
 		String doc = "PROFILE".equals(kind) ? "프로필" : "이력서", what = String.join(", ", unread);
-		return doc + "에서 못 읽음: " + what + "." + (com.eep.bo.feedback.FormReport.report("면접 " + doc, what, "/admin/hr/openInterviewList.do?INTV_SQ=" + intvSq) ? com.eep.bo.feedback.FormReport.NOTE : "");
+		return doc + "에서 못 읽음: " + what + "." + (!unread.contains(ResumeParser.SCAN) && com.eep.bo.feedback.FormReport.report("면접 " + doc, what, "/admin/hr/openInterviewList.do?INTV_SQ=" + intvSq) ? com.eep.bo.feedback.FormReport.NOTE : "");
 	}
 
 	private static String pdfText(byte[] b) throws java.io.IOException {

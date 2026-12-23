@@ -1,5 +1,9 @@
 package com.eep.bo.feedback;
 
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
 import javax.sql.DataSource;
 
 import org.slf4j.Logger;
@@ -50,7 +54,7 @@ public class FormReport {
 		FormReport r = me;
 		if (r == null) return false;
 		try {
-			r.save(doc, content(doc, why, url), url);
+			r.save(doc, head(doc, why), url);
 			return true;
 		} catch (RuntimeException e) {
 			log.warn("새 양식 피드백 등록 실패: {}", e.getClass().getSimpleName());
@@ -58,15 +62,25 @@ public class FormReport {
 		}
 	}
 
-	static String content(String doc, String why, String url) {
-		return "[자동 등록] " + doc + " — 새로운 양식을 적용해야 합니다.\n- 못 읽은 것: " + why + "\n- 파일: "
-				+ (url == null ? "올린 사람에게 받아야 합니다." : url + " 에서 볼 수 있습니다.");
+	static String head(String doc, String why) {
+		return "[자동 등록] " + doc + " — 새로운 양식을 적용해야 합니다.\n- 못 읽은 것: " + why + "\n- 파일: ";
 	}
 
-	/** 같은 내용이 아직 반영되지 않고 남아 있으면(보류·반려 포함) 또 넣지 않는다 */
-	private synchronized void save(String doc, String content, String url) {
+	/** old 는 같은 이유로 남아 있는 피드백 글(없으면 null). 새로 저장할 글을 돌려주고, 바꿀 것이 없으면 null */
+	static String merge(String old, String head, String url) {
+		if (old == null) return head + (url == null ? "올린 사람에게 받아야 합니다." : "\n" + url);
+		return url == null || Pattern.compile(Pattern.quote(url) + "(?!\\d)").matcher(old).find() ? null : old + "\n" + url;
+	}
+
+	/** 이유마다 1건. 같은 이유의 글이 아직 반영되지 않고 남아 있으면(보류·반려 포함) 새로 넣지 않고 파일 주소만 이어 붙인다 */
+	private synchronized void save(String doc, String head, String url) {
 		String user = GoogleLinkService.currentUser();
-		tx.execute(st -> jdbc.update("INSERT INTO TB_EEP_FEEDBACK_M (SCREEN_NM, SCREEN_URL, KIND_CD, CONTENT, EMPLY_ID) SELECT ?, ?, 'NEW', ?, ? FROM DUAL"
-				+ " WHERE NOT EXISTS (SELECT 1 FROM TB_EEP_FEEDBACK_M F WHERE F.CONTENT = ? AND F.STATUS_CD <> 'DONE')", doc, url, content, user == null ? "BATCH" : user, content));
+		tx.execute(st -> {
+			List<Map<String, Object>> l = jdbc.queryForList("SELECT FB_SQ, CONTENT FROM TB_EEP_FEEDBACK_M WHERE LEFT(CONTENT, CHAR_LENGTH(?)) = ? AND STATUS_CD <> 'DONE' ORDER BY FB_SQ DESC LIMIT 1", head, head);
+			String content = merge(l.isEmpty() ? null : (String) l.get(0).get("CONTENT"), head, url);
+			if (content == null) return 0;
+			if (!l.isEmpty()) return jdbc.update("UPDATE TB_EEP_FEEDBACK_M SET CONTENT = ? WHERE FB_SQ = ?", content, l.get(0).get("FB_SQ"));
+			return jdbc.update("INSERT INTO TB_EEP_FEEDBACK_M (SCREEN_NM, SCREEN_URL, KIND_CD, CONTENT, EMPLY_ID) VALUES (?, ?, 'NEW', ?, ?)", doc, url, content, user == null ? "BATCH" : user);
+		});
 	}
 }
