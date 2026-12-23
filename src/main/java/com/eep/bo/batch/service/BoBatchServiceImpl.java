@@ -402,40 +402,57 @@ public class BoBatchServiceImpl implements BoBatchService {
 		return docs + (linked == null ? note : linked + " · " + note);
 	}
 
-	static final String DOC_BACKFILL = "INTV.DOC_BACKFILL_2026";
+	static final String DOC_BACKFILL = "INTV.EXP_BACKFILL_2026";
 	private final java.util.concurrent.atomic.AtomicBoolean backfilling = new java.util.concurrent.atomic.AtomicBoolean();
 
 	/**
 	 * 한 번만(2026-12-22 사용자 승인, 올해만): 올해 1월부터 지난주까지 면접 캘린더 일정을 읽어 이미 들어온 면접자에 일정 첨부 이력서·프로필·포트폴리오와
 	 * 기본 정보의 빈 칸을 채운다. 캘린더와 이어지지 않은 면접(엑셀로 넣은 것)은 이름·면접일·휴대폰으로 찾는다(이번 주는 정기 배치가 한다).
-	 * 끝나면 설정 INTV.DOC_BACKFILL_2026=Y. 중간에 끊기면 다음 정각에 남은 사람부터 잇는다. 결과는 배치 이력에 BACKFILL 로 남긴다
+	 * 면접관리에 없는 1~10월 경력 면접은 새로 넣고, 신입으로 들어와 있으면 구분만 경력으로 바꾼다(2026-12-23 승인).
+	 * 끝나면 설정 INTV.EXP_BACKFILL_2026=Y. 중간에 끊기면 다음 정각에 남은 사람부터 잇는다. 결과는 배치 이력에 BACKFILL 로 남긴다
 	 */
 	private void backfillDocs(Map<String, Object> target) {
 		String token = googleLink.accessToken(GoogleLinkService.COMPANY, GoogleLinkService.CALENDAR);
 		LocalDate from = LocalDate.of(2026, 1, 1), to = InterviewCalendarParser.weekOf(LocalDate.now(InterviewCalendarParser.SEOUL))[0].minusDays(1);
-		List<Map<String, Object>> rows = new org.springframework.jdbc.core.JdbcTemplate(dataSource).queryForList("SELECT INTV_SQ, APLY_NM, PHONE, GCAL_EVT_ID, DATE_FORMAT(INTV_DT, '%Y-%m-%d') AS INTV_DT,"
+		org.springframework.jdbc.core.JdbcTemplate jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+		List<Map<String, Object>> rows = jdbc.queryForList("SELECT INTV_SQ, APLY_NM, PHONE, HIRE_CD, GCAL_EVT_ID, DATE_FORMAT(INTV_DT, '%Y-%m-%d') AS INTV_DT,"
 				+ " RESUME_FILE_ID, PROFILE_FILE_ID, PORTFOLIO_FILE_ID FROM TB_EEP_HR_INTV_M WHERE INTV_DT BETWEEN ? AND ?", from.toString(), to.toString());
-		int unmatched = 0;
+		int unmatched = 0, inserted = 0;
 		List<Map<String, Object>> details = new ArrayList<>();
-		java.util.Set<Object> seen = new java.util.HashSet<>();
+		java.util.Set<Object> seen = new java.util.HashSet<>(), uids = new java.util.HashSet<>();
 		for (String calId : ((String) target.get("ICAL_URL")).split(",")) {
 			if (calId.trim().startsWith("http")) continue;
 			for (Map<String, Object> r : calendarApi.events(token, calId.trim(), from, to)) {
-				if (r.get("ICAL_UID") == null || (r.get("ATTACH_FILE_ID") == null && r.get("PROFILE_ATTACH") == null && r.get("PORTFOLIO_ATTACH") == null)) continue;
+				if (r.get("ICAL_UID") == null || !uids.add(r.get("ICAL_UID"))) continue; // 두 캘린더에 같이 올라온 일정은 한 번만
 				Map<String, Object> intv = null;
 				for (Map<String, Object> i : rows) if (r.get("ICAL_UID").equals(i.get("GCAL_EVT_ID"))) intv = i;
+				boolean added = false;
 				if (intv == null) {
-					Map<String, Object> title = InterviewCalendarParser.parseTitle((String) r.get("EVT_TITLE"));
-					if (title == null || "Y".equals(r.get("ALL_DAY_YN"))) continue;
-					intv = InterviewCalendarParser.matchIntv(rows, title, ((String) r.get("START_DT")).substring(0, 10));
+					String evt = (String) r.get("EVT_TITLE"), start = (String) r.get("START_DT"), date = start.substring(0, 10);
+					Map<String, Object> title = InterviewCalendarParser.parseTitle(evt);
+					if (title == null || "Y".equals(r.get("ALL_DAY_YN")) || evt.trim().startsWith("출근")) continue;
+					intv = InterviewCalendarParser.matchIntv(rows, title, date);
+					boolean exp = "EXP".equals(title.get("HIRE_CD")) && date.compareTo("2026-11-01") < 0;
+					if (intv != null && exp && "NEW".equals(intv.get("HIRE_CD"))) jdbc.update("UPDATE TB_EEP_HR_INTV_M SET HIRE_CD = 'EXP' WHERE INTV_SQ = ?", intv.get("INTV_SQ"));
+					if (intv == null && exp) {
+						title.put("GCAL_EVT_ID", r.get("ICAL_UID"));
+						title.put("INTV_DT", date);
+						title.put("INTV_TM", start.substring(11, 16));
+						BoBatchDao.IntvInsert(title);
+						String memo = InterviewCalendarParser.plainText((String) r.get("EVT_DESC"));
+						if (!memo.isEmpty()) jdbc.update("UPDATE TB_EEP_HR_INTV_M SET MEMO = ? WHERE INTV_SQ = ?", memo, title.get("INTV_SQ"));
+						intv = title; // rows 에는 넣지 않는다. 같은 사람의 다른 날 면접(취소 뒤 다시 잡은 것)도 따로 넣기 위해서다
+						added = true;
+						inserted++;
+					}
 					if (intv == null) unmatched++;
 				}
 				if (intv == null) continue;
 				boolean need = false; // 아직 없는 서류가 이 일정에 붙어 있을 때만
 				for (String[] k : new String[][] { { "ATTACH_FILE_ID", "RESUME_FILE_ID" }, { "PROFILE_ATTACH", "PROFILE_FILE_ID" }, { "PORTFOLIO_ATTACH", "PORTFOLIO_FILE_ID" } }) need |= r.get(k[0]) != null && !hasText(intv.get(k[1]));
-				if (!need || !seen.add(intv.get("INTV_SQ"))) continue;
+				if (!need && !added || !seen.add(intv.get("INTV_SQ"))) continue;
 				Map<String, Object> d = new HashMap<>();
-				d.put("RESULT_CD", "SAME");
+				d.put("RESULT_CD", added ? "INSERT" : "SAME");
 				d.put("INTV_SQ", intv.get("INTV_SQ"));
 				d.put("INTV_DT", intv.get("INTV_DT"));
 				d.put("APLY_NM", intv.get("APLY_NM"));
@@ -451,14 +468,15 @@ public class BoBatchServiceImpl implements BoBatchService {
 		run.put("START_DT", LocalDateTime.now(InterviewCalendarParser.SEOUL).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
 		run.put("FROM_DT", from.toString());
 		run.put("TO_DT", to.toString());
-		for (String key : new String[] { "INSERT_CNT", "UPDATE_CNT", "EXCL_CNT", "SKIP_CNT" }) run.put(key, 0);
+		for (String key : new String[] { "UPDATE_CNT", "EXCL_CNT", "SKIP_CNT" }) run.put(key, 0);
+		run.put("INSERT_CNT", inserted);
 		run.put("READ_CNT", details.size());
-		run.put("SAME_CNT", details.size());
+		run.put("SAME_CNT", details.size() - inserted);
 		for (int i = 0; i < details.size(); i += 50) fillResumes(details.subList(i, Math.min(i + 50, details.size())), target); // 드라이브 토큰(1시간)을 새로 받도록 나눈다
 		run.put("STATUS_CD", "OK");
 		BoBatchDao.LogInsert(run, details);
 		BoCalendarDao.ConfSave(DOC_BACKFILL, "Y");
-		log.warn("지난 면접 첨부 채우기 {}건, 면접자를 못 찾은 일정 {}건", details.size(), unmatched);
+		log.warn("지난 면접 첨부 채우기 " + details.size() + "건, 새 경력 면접 " + inserted + "건, 면접자를 못 찾은 일정 " + unmatched + "건");
 	}
 
 	static final String CAREER_BACKFILL = "INTV.CAREER_BACKFILL";

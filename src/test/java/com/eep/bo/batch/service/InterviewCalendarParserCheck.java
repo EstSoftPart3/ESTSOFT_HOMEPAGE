@@ -207,6 +207,22 @@ public class InterviewCalendarParserCheck {
 		eq(title("[취소][경력]홍길동(사람인_공고/010-1111-2222)"), "HIRE_CD", "EXP");
 		same(exclude("[신입]홍길동(사람인_공고/010-1111-2222)"), null, "신입은 포함");
 
+		Map<String, Object> t = title("[이]경력면접-홍길동(사람인_공고/경력/010-1111-2222/당일취소,날짜변경요청)");
+		eq(t, "APLY_NM", "홍길동");
+		eq(t, "HIRE_CD", "EXP");
+		eq(t, "ATTEND_ST", "CANCEL");
+		eq(t, "APLY_TARGET", "이에스티");
+		eq(title("[당일취소][백]면접-홍길동(사람인_공고/경력/010-1111-2222)"), "ATTEND_ST", "CANCEL");
+		eq(title("화상면접-홍길동(사람인_공고/경력/010-1111-2222)"), "APLY_NM", "홍길동");
+		eq(title("경력면접 - 홍길동(010-1111-2222)"), "HIRE_CD", "EXP");
+		eq(title("경력-홍길동(잡코리아_공고/010-1111-2222)"), "APLY_NM", "홍길동");
+		t = title("면접-홍길동(사람인_공고/경력/010-1111-2222/불합격/사무X)");
+		eq(t, "RESULT_ST", "FAIL");
+		eq(t, "APLY_TARGET", "이에스티");
+		eq(title("[백]면접-홍길동(잡코리아_농협은행/경력/010-1111-2222/합격/답변대기)"), "RESULT_ST", "PASS");
+		same(InterviewCalendarParser.plainText("급여 : 300<br>- 스킬 &amp; <b>JAVA</b>\n점수 < 3"), "급여 : 300\n- 스킬 & JAVA\n점수 < 3", "설명 태그 떼기");
+		same(InterviewCalendarParser.plainText(null), "", "설명 없음");
+
 		// 2026-11-02 는 월요일
 		same(InterviewCalendarParser.weekOf(LocalDate.of(2026, 11, 2))[0].toString(), "2026-11-02", "월요일");
 		same(InterviewCalendarParser.weekOf(LocalDate.of(2026, 11, 6))[1].toString(), "2026-11-08", "금요일이 든 주의 일요일");

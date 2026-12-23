@@ -24,7 +24,7 @@ public final class InterviewCalendarParser {
 	private static final DateTimeFormatter ICS_D = DateTimeFormatter.ofPattern("yyyyMMdd");
 	// 예: [취소][신입]이름(사람인_공고/010-0000-0000), [신입]이름/사람인_공고/010-0000-0000, [경력]면접-이름(...), [경력재지원]-이름(...)
 	// 사람이 손으로 쓰는 제목이라 괄호 짝이 안 맞기도 해서, 이름 뒤는 괄호를 떼고 '/' 로만 나눈다
-	private static final Pattern TITLE = Pattern.compile("^((?:\\[[^\\]]*\\]\\s*)*)[-:]?\\s*(?:면접\\s*[-:]?\\s*)?([^\\s\\[\\]()/:]+?)(?:님)?\\s*[(/](.*)$");
+	private static final Pattern TITLE = Pattern.compile("^((?:\\[[^\\]]*\\]\\s*)*)[-:]?\\s*(?:(신입|경력|화상|전화)?\\s*면접\\s*[-:]?\\s*|(신입|경력)\\s*[-:]\\s*)?([^\\s\\[\\]()/:]+?)(?:님)?\\s*[(/](.*)$");
 	private static final Pattern TAG = Pattern.compile("\\[([^\\]]*)\\]");
 	private static final Pattern PHONE = Pattern.compile("01\\d[-. ]?\\d{3,4}[-. ]?\\d{4}");
 	private static final String TAG_WORDS = "신입|경력[^)\\]]*|취소|불참|합격|불합격";
@@ -166,8 +166,9 @@ public final class InterviewCalendarParser {
 			return null;
 		}
 		Map<String, Object> row = new HashMap<>();
-		row.put("APLY_NM", m.group(2));
-		String career = null, years = null;
+		row.put("APLY_NM", m.group(4));
+		String kind = m.group(2) == null ? m.group(3) : m.group(2); // 「경력면접-이름」 「경력-이름」
+		String career = "신입".equals(kind) || "경력".equals(kind) ? kind : null, years = null;
 
 		Matcher tags = TAG.matcher(m.group(1));
 		while (tags.find()) {
@@ -180,18 +181,15 @@ public final class InterviewCalendarParser {
 					String inTag = tag.substring(2).trim();
 					if (!inTag.isEmpty() && YEARS.matcher(inTag).matches()) years = inTag;
 				}
-				else if (tag.equals("취소")) row.put("ATTEND_ST", "CANCEL");
-				else if (tag.equals("불참")) row.put("ATTEND_ST", "ABSENT");
-				else if (tag.equals("합격")) row.put("RESULT_ST", "PASS");
-				else if (tag.equals("불합격")) row.put("RESULT_ST", "FAIL");
+				else putStatus(row, tag);
 			}
 		}
-		for (String raw : m.group(3).replaceAll("[()]", "/").split("/")) {
+		for (String raw : m.group(5).replaceAll("[()]", "/").split("/")) {
 			String part = raw.trim();
 			Matcher phone = PHONE.matcher(part);
 			if (part.isEmpty()) continue;
 			if (phone.find()) row.put("PHONE", formatPhone(phone.group()));
-			else if (part.equals("노쇼")) row.put("ATTEND_ST", "ABSENT");
+			else if (putStatus(row, part)) continue;
 			else if (part.equals("신입")) career = "신입";
 			else if (part.startsWith("경력")) career = "경력";
 			else if (YEARS.matcher(part).matches()) years = part;
@@ -237,6 +235,16 @@ public final class InterviewCalendarParser {
 		return phone == null ? "" : phone.toString().replaceAll("\\D", "");
 	}
 
+	/** 참석·결과 표시면 넣고 true. 「보류」「답변대기」「사무X」 같은 진행 메모는 넣을 칸이 없지만 지원대상으로 들어가지 않게 true 로 넘긴다 */
+	private static boolean putStatus(Map<String, Object> row, String s) {
+		if (s.matches("(당일)?취소(,.*)?")) row.put("ATTEND_ST", "CANCEL");
+		else if (s.equals("불참") || s.equals("노쇼")) row.put("ATTEND_ST", "ABSENT");
+		else if (s.equals("합격")) row.put("RESULT_ST", "PASS");
+		else if (s.equals("불합격")) row.put("RESULT_ST", "FAIL");
+		else return s.matches("보류|(답변|통보)대기|확정\\??|사무[OX]");
+		return true;
+	}
+
 	/** 사람인_공고 -> 경로 + 이에스티, 사람인_농협은행 -> 경로 + 농협은행, 새마을은행 -> 대상만 */
 	private static void putRouteAndTarget(Map<String, Object> row, String part) {
 		// 윤혜연 추천, 홍길동_추천, 김철수 소개 -> 지원방법 추천·소개 + 추천자명
@@ -257,6 +265,13 @@ public final class InterviewCalendarParser {
 		if (!rest.isEmpty() && !rest.equals("공고") && !rest.equals("챗봇")) {
 			row.put("APLY_TARGET", rest);
 		}
+	}
+
+	/** 일정 설명(HTML 이 섞이기도 한다)을 메모에 넣을 글자로 */
+	static String plainText(String html) {
+		if (html == null) return "";
+		String s = html.replaceAll("(?i)<br\\s*/?>|</(p|div|li)>", "\n").replaceAll("</?[a-zA-Z][^<>]*>", "");
+		return org.springframework.web.util.HtmlUtils.htmlUnescape(s).replace('\u00a0', ' ').trim();
 	}
 
 	/** 이력 화면에 남기는 글자에서 전화번호를 가린다 */
