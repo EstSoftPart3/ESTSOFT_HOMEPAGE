@@ -182,13 +182,13 @@ public class BoRecruitController {
 		return run(() -> { guardApply(applySq, session); return recruit.linkIssue(applySq, loginId(session), "Y".equals(keep)); });
 	}
 
-	/** 인터뷰 가능 시간 묻기: ACT=ASK(날짜·기한 → 링크 새로 만듦) / SEEN(답 열어 봄) */
+	/** 인터뷰 가능 시간 묻기: ACT=ASK(날짜·날짜별 고객사 시간·기한 → 링크 새로 만듦) / SEEN(답 열어 봄) */
 	@RequestMapping(value = "/admin/recruit/askData.do", method = RequestMethod.POST)
 	public ModelAndView askData(@RequestParam("APPLY_SQ") int applySq, @RequestParam("ACT") String act, @RequestParam(value = "DAYS", defaultValue = "") String days,
-			@RequestParam(value = "DUE", defaultValue = "") String due, HttpSession session) {
+			@RequestParam(value = "SLOTS", defaultValue = "") String slots, @RequestParam(value = "DUE", defaultValue = "") String due, HttpSession session) {
 		return run(() -> {
 			guardApply(applySq, session);
-			if ("ASK".equals(act)) return recruit.ask(applySq, days, due, loginId(session));
+			if ("ASK".equals(act)) return recruit.ask(applySq, days, slots, due, loginId(session));
 			recruit.askSeen(applySq);
 			return "OK";
 		});

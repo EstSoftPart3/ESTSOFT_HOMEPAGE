@@ -963,8 +963,62 @@ public class RecruitService {
 		ASK_PART.put("NO", "안 돼요");
 	}
 
-	/** 묻기: 날짜(쉼표)와 회신 기한. 새로 물으면 옛 링크와 답은 지워진다. @return 저장한 JSON */
-	public String ask(Object applySq, String days, String due, String loginId) {
+	/** 하루의 시간(쉼표로 AM·PM·"15:00~16:00")을 정해진 순서로. 빈 값 = 종일. 화면은 ask-slot.js */
+	static String cleanSlot(String p) {
+		boolean am = false, pm = false;
+		String time = "";
+		for (String x : s(p).split(",")) {
+			x = x.trim();
+			if (x.isEmpty()) continue;
+			if ("ALL".equals(x)) am = pm = true; // 배포 전에 열어 둔 답 화면
+			else if ("AM".equals(x)) am = true;
+			else if ("PM".equals(x)) pm = true;
+			else {
+				require(time.isEmpty() && x.matches("(0[89]|1\\d|20):[03]0~(0[89]|1\\d|20):[03]0") && x.substring(0, 5).compareTo(x.substring(6)) < 0 && x.substring(6).compareTo("20:00") <= 0, "시간을 확인해 주세요.");
+				time = x;
+			}
+		}
+		List<String> r = new ArrayList<>();
+		if (am) r.add("AM");
+		if (pm) r.add("PM");
+		if (!time.isEmpty()) r.add(time);
+		return String.join(",", r);
+	}
+
+	/** 답(p)이 고객사가 되는 시간(allow) 안인가. 직접 입력은 30분마다 본다 */
+	static boolean slotIn(String allow, String p) {
+		if (allow.isEmpty()) return true;
+		List<String> ok = Arrays.asList(allow.split(","));
+		for (String x : p.split(",")) {
+			if (!x.contains("~")) {
+				if (!ok.contains(x)) return false;
+				continue;
+			}
+			for (java.time.LocalTime t = java.time.LocalTime.parse(x.substring(0, 5)); t.isBefore(java.time.LocalTime.parse(x.substring(6))); t = t.plusMinutes(30)) {
+				String hm = t.toString();
+				boolean in = false;
+				for (String w : ok) in |= "AM".equals(w) ? hm.compareTo("12:00") < 0 : "PM".equals(w) ? hm.compareTo("12:00") >= 0 : hm.compareTo(w.substring(0, 5)) >= 0 && hm.compareTo(w.substring(6)) < 0;
+				if (!in) return false;
+			}
+		}
+		return true;
+	}
+
+	static String slotName(String p) {
+		if (p.isEmpty() || "AM,PM".equals(p)) return "종일";
+		List<String> r = new ArrayList<>();
+		for (String x : p.split(",")) r.add(ASK_PART.getOrDefault(x, x));
+		return String.join("·", r);
+	}
+
+	/** 묻기 JSON 의 날짜별 고객사 시간. 예전에 물은 것은 없음(= 종일) */
+	private static Map<String, Object> slots(Map<String, Object> k) {
+		Object o = k.get("slots");
+		return o instanceof Map ? (Map<String, Object>) o : new HashMap<>();
+	}
+
+	/** 묻기: 날짜(쉼표)와 날짜별 고객사 시간({날짜: 시간} JSON), 회신 기한. 새로 물으면 옛 링크와 답은 지워진다. @return 저장한 JSON */
+	public String ask(Object applySq, String days, String slots, String due, String loginId) {
 		Map<String, Object> a = apply(applySq);
 		require(ASK_STEPS.contains(s(a.get("STEP_CD"))), "인터뷰를 잡기 전(서류검토·인터뷰대기)에만 물어볼 수 있습니다.");
 		LocalDateTime now = LocalDateTime.now(SEOUL);
@@ -976,16 +1030,23 @@ public class RecruitService {
 		LocalDateTime dueAt = dateTime(due);
 		require(dueAt.isAfter(now), "회신 기한이 이미 지났습니다.");
 		require(!dueAt.toLocalDate().isAfter(LocalDate.parse(ds.get(ds.size() - 1))), "회신 기한이 물어볼 날짜보다 늦습니다.");
-		Map<String, Object> me = admin(loginId), k = new LinkedHashMap<>();
+		Map<String, Object> me = admin(loginId), k = new LinkedHashMap<>(), in = parseNote(s(slots)), sl = new LinkedHashMap<>();
+		List<String> names = new ArrayList<>();
+		for (String d : ds) {
+			String p = cleanSlot(s(in.get(d)));
+			if (!p.isEmpty()) sl.put(d, p);
+			names.add(d + " " + slotName(p));
+		}
 		k.put("token", newToken());
 		k.put("days", ds);
+		k.put("slots", sl);
 		k.put("due", due);
 		k.put("by", loginId);
 		k.put("nm", s(me.get("EMPLY_NM")));
 		k.put("tel", s(me.get("TEL")));
 		k.put("at", now.format(DT));
 		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET ASK_INFO = ? WHERE APPLY_SQ = ?", json(k), applySq);
-		log(a.get("RECRUIT_SQ"), applySq, "ASK", a.get("STAFF_NM") + " 인터뷰 가능 시간 물음 · " + String.join(", ", ds) + " (" + due + "까지)", loginId);
+		log(a.get("RECRUIT_SQ"), applySq, "ASK", a.get("STAFF_NM") + " 인터뷰 가능 시간 물음 · " + String.join(", ", names) + " (" + due + "까지)", loginId);
 		return json(k);
 	}
 
@@ -1033,23 +1094,23 @@ public class RecruitService {
 		Map<String, Object> a = askApply(token), k = (Map<String, Object>) a.get("k"), out = new HashMap<>();
 		out.put("STAFF_NM", a.get("STAFF_NM"));
 		out.put("CLIENT_NM", a.get("CLIENT_NM"));
-		for (String c : new String[] { "days", "due", "ans", "nm", "tel" }) out.put(c, k.get(c));
+		for (String c : new String[] { "days", "slots", "due", "ans", "nm", "tel" }) out.put(c, k.get(c));
 		return out;
 	}
 
-	/** 답 저장: [{d, p, t}]. 물은 날마다 하나씩, 모두 안 되면 다른 날 하나 이상 */
+	/** 답 저장: [{d, p}]. 물은 날마다 하나씩, 모두 안 되면 다른 날 하나 이상 */
 	@SuppressWarnings("unchecked")
 	public void askSave(String token, String ans) {
 		Map<String, Object> a = askApply(token), k = (Map<String, Object>) a.get("k");
 		linkHit(token);
-		List<Map<String, Object>> list = cleanAsk((List<String>) k.get("days"), ans, LocalDate.now(SEOUL));
+		List<Map<String, Object>> list = cleanAsk((List<String>) k.get("days"), slots(k), ans, LocalDate.now(SEOUL));
 		LocalDateTime now = LocalDateTime.now(SEOUL);
 		k.put("ans", list);
 		k.put("ansAt", now.format(DT));
 		k.remove("seen");
 		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET ASK_INFO = ? WHERE APPLY_SQ = ?", json(k), a.get("APPLY_SQ"));
 		StringBuilder t = new StringBuilder();
-		for (Map<String, Object> x : list) t.append("\n- ").append(x.get("d")).append(" ").append(ASK_PART.get(x.get("p"))).append(s(x.get("t")).isEmpty() ? "" : " (" + x.get("t") + " 선호)");
+		for (Map<String, Object> x : list) t.append("\n- ").append(x.get("d")).append(" ").append(slotName(s(x.get("p"))));
 		log(a.get("RECRUIT_SQ"), a.get("APPLY_SQ"), "ASK", a.get("STAFF_NM") + " 인터뷰 가능 시간 답함" + t.toString().replace("\n-", " ·"), "(링크)");
 		try { // 물어본 관리자에게만. 알림이 실패해도 답은 저장된다
 			telegram.notice("RC_ASK", a.get("APPLY_SQ") + ":" + now.format(DateTimeFormatter.ofPattern("yyMMddHHmm")),
@@ -1059,9 +1120,9 @@ public class RecruitService {
 		}
 	}
 
-	/** 공개 링크로 들어온 답 검사: 아는 값만 남기고 날짜순 */
+	/** 공개 링크로 들어온 답 검사: 아는 값만 남기고 날짜순. 물은 날은 고객사가 되는 시간 안에서만 */
 	@SuppressWarnings("unchecked")
-	static List<Map<String, Object>> cleanAsk(List<String> days, String raw, LocalDate today) {
+	static List<Map<String, Object>> cleanAsk(List<String> days, Map<String, Object> slots, String raw, LocalDate today) {
 		require(s(raw).length() <= 5000, "답을 확인해 주세요.");
 		Object in = parseNote("{\"l\":" + (s(raw).trim().isEmpty() ? "[]" : raw) + "}").get("l");
 		require(in instanceof List, "답을 확인해 주세요.");
@@ -1070,16 +1131,16 @@ public class RecruitService {
 		for (Object o : (List<Object>) in) {
 			require(o instanceof Map, "답을 확인해 주세요.");
 			Map<String, Object> x = (Map<String, Object>) o, y = new LinkedHashMap<>();
-			String d = s(x.get("d")), p = s(x.get("p")), t = s(x.get("t"));
+			String d = s(x.get("d")), p = "NO".equals(x.get("p")) ? "NO" : cleanSlot(s(x.get("p")));
 			if (!days.contains(d)) askDay(d, today);
-			require(ASK_PART.containsKey(p) && (t.isEmpty() || t.matches("(0[89]|1\\d):[03]0")), "답을 확인해 주세요.");
+			require(!p.isEmpty(), "날짜마다 되는 시간이나 「안 돼요」를 눌러 주세요.");
+			require("NO".equals(p) || slotIn(s(slots.get(d)), p), "고객사가 되는 시간 안에서 골라 주세요. (" + d + ")");
 			y.put("d", d);
 			y.put("p", p);
-			if (!t.isEmpty() && ("AM".equals(p) || "PM".equals(p))) y.put("t", t);
 			by.put(d, y);
 			ok |= !"NO".equals(p);
 		}
-		require(by.keySet().containsAll(days), "날짜마다 하나씩 눌러 주세요.");
+		require(by.keySet().containsAll(days), "날짜마다 되는 시간이나 「안 돼요」를 눌러 주세요.");
 		require(ok, "대신 되는 날을 하나 이상 눌러 주세요.");
 		return new ArrayList<>(by.values());
 	}

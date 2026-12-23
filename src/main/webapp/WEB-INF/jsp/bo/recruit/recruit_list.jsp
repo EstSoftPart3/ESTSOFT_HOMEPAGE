@@ -114,8 +114,7 @@
 	.rc-linkbtn.sent { border-style: dashed; background: #fff; } .rc-linkbtn:hover, .rc-linkbtn:focus { background: #d0f0fa; }
 	.rc-askbtn { border: 1px solid #0b6e8a; background: #eef9fc; color: #0b6e8a; border-radius: 999px; padding: 0 9px; font-size: 11.5px; font-weight: 700; }
 	.rc-askbtn.wait { background: #fff3bf; border-color: #ffe066; color: #a35200; } .rc-askbtn.ok { background: #d3f9d8; border-color: #8ce99a; color: #2b8a3e; } .rc-askbtn.bad { background: #ffe3e3; border-color: #ffa8a8; color: #c92a2a; }
-	.rc-days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; text-align: center; } .rc-days b { font-size: 12px; color: #868e96; }
-	.rc-days button { border: 1px solid #ced4da; border-radius: 8px; padding: 8px 0; background: #fff; font-weight: 700; } .rc-days button[aria-pressed=true] { background: #0b6e8a; border-color: #0b6e8a; color: #fff; } .rc-days button:disabled { color: #ced4da; border-style: dashed; }
+	@media (max-width: 575px) { .rc-ask .modal-footer { flex-direction: column-reverse; align-items: stretch; } .rc-ask .modal-footer .btn { min-height: 46px; font-size: 15px; margin: 2px 0; } .rc-ask input { font-size: 16px; } .rc-ask .table td { white-space: normal; padding: 8px 4px; } .rc-ask .table .btn { min-height: 40px; white-space: nowrap; } }
 	.rc-chk { display: inline-flex; flex-wrap: wrap; gap: 3px; vertical-align: middle; font-size: 11px; }
 	.rc-chk > * { border-radius: 999px; padding: 0 7px; background: #f1f3f5; color: #868e96; white-space: nowrap; }
 	.rc-chk .on { background: #e3fafc; color: #0b7285; font-weight: 700; } .rc-chk .bad { background: #fff5f5; color: #c92a2a; } .rc-chk .none { background: none; padding: 0; }
@@ -265,6 +264,7 @@
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_close.jspf"%>
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_script.jspf"%>
 <%@ include file="/WEB-INF/jsp/bo/boinclude/include_mail_sender.jspf"%>
+<script src="/resources/common/ask-slot.js?v=20261223a"></script>
 <script>
 var PATH = location.pathname, D = null, VIEW = 'cal', ST_CHK = { OPEN: true, APPLY: true, FILLED: true, CLOSED: false, MISS: false }, PP_CHK = { WAIT: true, FUTURE: true, SOON: true };
 var STATUS = { OPEN: '모집중', APPLY: '지원 진행', FILLED: '충원 완료', CLOSED: '마감' };
@@ -1331,11 +1331,10 @@ function linkBtn(a) {
 		.text(live ? '🔗 링크 보냄 · ' + md(a.LINK_EXP_DT) + ' 만료' : '🔗 인터뷰 링크').on('click', function(e) { e.stopPropagation(); newLink(a, true); });
 }
 // ── 인터뷰 가능 시간 묻기(일정 잡기 전, /intvAsk.do?t=…): 묻기 → 본인 답 → 「이날로 확정」으로 일정 창 ──
-var ASK_PART = { AM: '오전', PM: '오후', ALL: '종일', NO: '안 돼요' };
 function askable(a) { return a.STEP_CD === 'DOC' || a.STEP_CD === 'INTV_WAIT'; }
 function askOf(a) { try { return JSON.parse(a.ASK_INFO || '{}') || {}; } catch (e) { return {}; } }
-function ymd(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
-function mdw(s) { return (+s.substring(5, 7)) + '/' + (+s.substring(8, 10)) + '(' + '일월화수목금토'.charAt(new Date(+s.substring(0, 4), +s.substring(5, 7) - 1, +s.substring(8, 10)).getDay()) + ')'; }
+var ymd = AskSlot.ymd, mdw = AskSlot.mdw;
+function askDays(k) { return k.days.map(function(d) { return mdw(d) + ' ' + AskSlot.label((k.slots || {})[d]); }).join(', '); } // 날짜와 고객사가 되는 시간
 function askBtn(a) {
 	var k = askOf(a), $b = $('<button type="button" class="rc-askbtn">');
 	if (k.ansAt) $b.addClass('ok').text('🗓 답함 · 되는 날 ' + k.ans.filter(function(x) { return x.p !== 'NO'; }).length + '일').append(k.seen ? '' : ' <span class="rc-newdot" title="새 답">●</span>');
@@ -1345,8 +1344,8 @@ function askBtn(a) {
 }
 function askCopy(a, k) {
 	copyText(['[인터뷰 가능 시간 확인 요청]', '', a.STAFF_NM + ' 님, 안녕하십니까.', ((recruitOf(a.RECRUIT_SQ) || {}).CLIENT_NM || '고객사') + ' 인터뷰 일정을 조율하고 있습니다.', '',
-		'▪ 확인하실 날짜 : ' + k.days.map(mdw).join(', '), '▪ 회신 기한 : ' + mdw(k.due) + ' ' + k.due.substring(11), '▪ 문의 : ' + ([k.nm, k.tel].filter(Boolean).join(' ') || '영업 담당자'), '',
-		'아래 링크에서 가능한 시간을 선택해 주시기 바랍니다.', '👉 ' + location.origin + '/intvAsk.do?t=' + k.token].join('\n'), a.STAFF_NM + ' 님에게 보낼 글과 링크를 복사했어요');
+		'▪ 확인하실 일정 : ' + askDays(k), '▪ 회신 기한 : ' + mdw(k.due) + ' ' + k.due.substring(11), '▪ 문의 : ' + ([k.nm, k.tel].filter(Boolean).join(' ') || '영업 담당자'), '',
+		'아래 링크를 클릭하여 가능한 시간을 선택해 주시기 바랍니다.', '👉 ' + location.origin + '/intvAsk.do?t=' + k.token].join('\n'), a.STAFF_NM + ' 님에게 보낼 글과 링크를 복사했어요');
 }
 // 기한 기본값: 이틀 뒤 18시, 물은 첫날보다 늦으면 그 전날 18시, 그것도 지났으면 두 시간 뒤
 function askDue(first) {
@@ -1357,29 +1356,30 @@ function askDue(first) {
 	return due > nowYmdHm() ? due : ymd(two) + ' ' + ('0' + two.getHours()).slice(-2) + ':' + ('0' + two.getMinutes()).slice(-2);
 }
 function askDialog(a) {
-	var on = {}, touched = false, $g = $('<div class="rc-days">'), $due = $('<input type="datetime-local" class="form-control form-control-sm d-inline-block" style="width:auto" aria-label="회신 기한">').on('input', function() { touched = true; });
-	function days() { return Object.keys(on).filter(function(d) { return on[d]; }).sort(); }
-	function due() { if (!touched) $due.val(askDue(days()[0]).replace(' ', 'T')); }
-	'월화수목금'.split('').forEach(function(w) { $g.append($('<b>').text(w)); });
-	var d = new Date();
-	d.setDate(d.getDate() + (d.getDay() === 6 ? 2 : d.getDay() === 0 ? 1 : 1 - d.getDay())); // 주말이면 다음 주부터
-	for (var i = 0; i < 12; i++, d.setDate(d.getDate() + 1)) {
-		if (d.getDay() % 6 === 0) continue;
-		(function(s) {
-			// shortcut: 날짜가 정해진 공휴일만 막음(설·추석·대체공휴일 제외), 공휴일 표가 생기면 바꿀 것. intv_ask.jsp 와 같음
-			$g.append($('<button type="button" aria-pressed="false">').attr({ 'aria-label': mdw(s), 'data-d': s }).prop('disabled', s < today() || /-(01-01|03-01|05-05|06-06|08-15|10-03|10-09|12-25)$/.test(s)).text(+s.substring(5, 7) + '/' + +s.substring(8, 10))
-				.on('click', function() { on[s] = !on[s]; $(this).attr('aria-pressed', on[s]); due(); }));
-		})(ymd(d));
+	var on = {}, touched = false, $rows = $('<div>'), $due = $('<input type="datetime-local" class="form-control form-control-sm d-inline-block" style="width:auto" aria-label="회신 기한">').on('input', function() { touched = true; });
+	function days() { return Object.keys(on).sort(); }
+	function flip(d) { if (d in on) delete on[d]; else on[d] = ''; rows(); if (!touched) $due.val(askDue(days()[0]).replace(' ', 'T')); }
+	function rows() {
+		$rows.empty().prop('hidden', !days().length).append('<div class="font-weight-bold mt-3">고객사가 되는 시간</div>');
+		days().forEach(function(d) {
+			$rows.append($('<div class="as-card">').append($('<div class="as-top">').append($('<b>').text(mdw(d))).append($('<button type="button" class="as-x">✕</button>').attr('aria-label', mdw(d) + ' 빼기').on('click', function() { flip(d); $week[0].repaint(); })))
+				.append(AskSlot.cells({ d: d, value: on[d], change: function(v) { on[d] = v; } })));
+		});
+		$rows.append('<div class="rc-note mt-1">여러 개를 함께 고를 수 있어요. 아무것도 안 고르면 종일이에요.</div>');
 	}
-	due();
-	var dlg = bootbox.dialog({ title: '🗓 ' + a.STAFF_NM + ' · 가능 시간 묻기', message: $('<div>').append('<div class="font-weight-bold mb-2">물어볼 날짜를 누르세요</div>').append($g).append($('<div class="rc-note mt-2">').text('회신 기한 ').append($due)), onEscape: true, buttons: {
+	var $week = AskSlot.week({ on: function(d) { return d in on; }, click: flip });
+	rows();
+	$due.val(askDue().replace(' ', 'T'));
+	var dlg = bootbox.dialog({ title: '🗓 ' + a.STAFF_NM + ' · 가능 시간 묻기', className: 'rc-ask', message: $('<div>').append('<div class="font-weight-bold mb-2">물어볼 날짜를 누르세요</div>').append($week).append($rows).append($('<div class="mt-3">').text('회신 기한 ').append($due)), onEscape: true, buttons: {
 		cancel: { label: '닫기', className: 'btn-sm btn-outline-secondary' },
 		ok: { label: '🔗 링크 복사', className: 'btn-sm btn-primary', callback: function() {
 			if (!days().length) { bootbox.alert('물어볼 날짜를 하나 이상 눌러 주세요.'); return false; }
-			hrPost('/admin/recruit/askData.do', { APPLY_SQ: a.APPLY_SQ, ACT: 'ASK', DAYS: days().join(','), DUE: ($due.val() || '').replace('T', ' ') }, function(res) { dlg.modal('hide'); askCopy(a, JSON.parse(res.result)); reload(); });
+			hrPost('/admin/recruit/askData.do', { APPLY_SQ: a.APPLY_SQ, ACT: 'ASK', DAYS: days().join(','), SLOTS: JSON.stringify(on), DUE: ($due.val() || '').replace('T', ' ') }, function(res) { dlg.modal('hide'); askCopy(a, JSON.parse(res.result)); reload(); });
 			return false;
 		} } } });
 }
+// 일정 창에 채울 시작 시각: 직접 입력한 시간 > 오전 10시 > 오후 2시 (t 는 예전 답의 「좋은 시간」)
+function askStart(x) { return x.t || (/\d\d:\d\d(?=~)/.exec(x.p) || [])[0] || (x.p === 'PM' ? '14:00' : '10:00'); }
 function askState(a, k) {
 	var $m = $('<div>'), go = null, again = { label: '다시 묻기', className: 'btn-sm btn-outline-secondary', callback: function() { go = function() { askDialog(a); }; } }, btn = { close: { label: '닫기', className: 'btn-sm btn-outline-secondary' }, again: again };
 	if (k.ansAt) {
@@ -1388,20 +1388,20 @@ function askState(a, k) {
 		k.ans.forEach(function(x) {
 			var busy = D.applies.filter(function(b) { return String(b.STAFF_SQ) === String(a.STAFF_SQ) && b.STEP_CD !== 'DROP' && b.INTV_DT && b.INTV_DT.substring(0, 10) === x.d; })[0];
 			$t.append($('<tr>').append($('<td>').text(mdw(x.d)).append(k.days.indexOf(x.d) < 0 ? '<div class="rc-note">본인이 추가</div>' : ''))
-				.append($('<td>').append($('<b>').toggleClass('text-danger', x.p === 'NO').text(ASK_PART[x.p])).append(document.createTextNode(x.t ? ' · ' + x.t + '이 좋음' : '')).append(busy ? $('<div class="text-danger small">').text('⚠ 그날 ' + busy.INTV_DT.substring(11) + ' 다른 인터뷰 있음') : ''))
+				.append($('<td>').append($('<b>').toggleClass('text-danger', x.p === 'NO').text(AskSlot.label(x.p))).append(document.createTextNode(x.t ? ' · ' + x.t + '이 좋음' : '')).append(busy ? $('<div class="text-danger small">').text('⚠ 그날 ' + busy.INTV_DT.substring(11) + ' 다른 인터뷰 있음') : ''))
 				.append($('<td class="text-right">').append(x.p === 'NO' ? '' : $('<button type="button" class="btn btn-sm btn-primary py-0">이날로 확정</button>').on('click', function() {
-					go = function() { interviewDialog($.extend({}, a, { INTV_DT: x.d + ' ' + (x.t || (x.p === 'PM' ? '14:00' : '10:00')), INTV_END_DT: '' })); };
+					go = function() { interviewDialog($.extend({}, a, { INTV_DT: x.d + ' ' + askStart(x), INTV_END_DT: '' })); };
 					dlg.modal('hide');
 				}))));
 		});
-		var txt = ['[' + a.STAFF_NM + ' 님 인터뷰 가능 일정]'].concat(yes.map(function(x) { return '- ' + mdw(x.d) + ' ' + ASK_PART[x.p] + (x.t ? ' (' + x.t + ' 선호)' : ''); })).join('\n');
+		var txt = ['[' + a.STAFF_NM + ' 님 인터뷰 가능 일정]'].concat(yes.map(function(x) { return '- ' + mdw(x.d) + ' ' + AskSlot.label(x.p) + (x.t ? ' (' + x.t + ' 선호)' : ''); })).join('\n');
 		$m.append($('<div class="rc-note mb-1">').text(k.ansAt.substring(5) + ' 답함')).append($t).append($('<div class="rc-memo">').text(txt));
 		btn.ok = { label: '📋 고객사에 보낼 글 복사', className: 'btn-sm btn-primary', callback: function() { copyText(txt, '고객사에 보낼 글을 복사했어요'); return false; } };
 	} else {
-		$m.append($('<div>').text('물은 날짜: ' + k.days.map(mdw).join(', '))).append($('<div>').text('회신 기한: ' + mdw(k.due) + ' ' + k.due.substring(11))).append($('<div class="rc-note mt-1">').text((k.at || '').substring(5) + ' ' + (k.nm || '') + ' 물음 · 아직 답이 없어요.'));
+		$m.append($('<div>').text('물은 일정: ' + askDays(k))).append($('<div>').text('회신 기한: ' + mdw(k.due) + ' ' + k.due.substring(11))).append($('<div class="rc-note mt-1">').text((k.at || '').substring(5) + ' ' + (k.nm || '') + ' 물음 · 아직 답이 없어요.'));
 		btn.ok = { label: '🔗 링크 다시 복사', className: 'btn-sm btn-primary', callback: function() { askCopy(a, k); } };
 	}
-	var dlg = bootbox.dialog({ title: '🗓 ' + a.STAFF_NM + ' · ' + (k.ansAt ? '답한 시간' : '답 기다림'), message: $m, onEscape: true, buttons: btn });
+	var dlg = bootbox.dialog({ title: '🗓 ' + a.STAFF_NM + ' · ' + (k.ansAt ? '답한 시간' : '답 기다림'), className: 'rc-ask', message: $m, onEscape: true, buttons: btn });
 	dlg.one('hidden.bs.modal', function() { if (go) go(); else if (k.ansAt) reload(); }); // 앞 창이 다 닫힌 뒤 열어야 스크롤이 안 깨진다
 }
 // 진행 체크(당사자가 링크에서 누름). full=false 면 가장 최근 것 하나만
