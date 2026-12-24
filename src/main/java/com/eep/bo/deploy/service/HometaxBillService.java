@@ -45,8 +45,8 @@ public class HometaxBillService {
 
 	/** 홈택스빌 예제 소스의 발행 주소(테스트) */
 	static final String TEST_URL = "http://115.68.1.5:8084/homtax/";
-	// shortcut: 운영 발행 주소를 아직 모른다(홈택스빌 문의 중), 받으면 여기에 넣어야 운영 전환이 된다
-	static final String PROD_URL = "";
+	/** 운영 발행 주소. 신안소프트가 알려 준 것이 아니라 찾은 것: 12/24 조회로 우리 인증키 통과, 틀린 키 거절, 테스트 문서 없음을 확인 */
+	static final String PROD_URL = "https://www.hometaxbill.com:8084/homtax/";
 	/** 모든 줄 수량·단가 고정(사용자 결정): 비우면 홈택스빌이 1~4줄은 빈칸, 5줄부터 0으로 갈라 찍는다. 미리보기도 이 값을 쓴다 */
 	static final String QTY = "1", PRICE = "0";
 	/** 홈택스빌 칸 길이(EUC-KR 바이트): { 칸, 길이, 이름 }. 미리보기에서 미리 잘라 보내는 값과 같게 보인다 */
@@ -77,7 +77,6 @@ public class HometaxBillService {
 		out.put("HAS_PASS", !s(c.get("PASS")).isEmpty());
 		out.put("HAS_KEY", !s(c.get("KEY")).isEmpty());
 		out.put("ENV", env(c));
-		out.put("PROD_READY", !PROD_URL.isEmpty());
 		return out;
 	}
 
@@ -86,7 +85,6 @@ public class HometaxBillService {
 		String i = s(id).trim();
 		if (!i.matches("[A-Za-z0-9_.-]{1,50}")) throw new IllegalArgumentException("회사 ID를 확인해 주세요.");
 		if (!"TEST".equals(env) && !"PROD".equals(env)) throw new IllegalArgumentException("환경을 골라 주세요.");
-		if ("PROD".equals(env) && PROD_URL.isEmpty()) throw new IllegalArgumentException("운영 발행 주소를 아직 받지 못해 운영으로 바꿀 수 없습니다. 홈택스빌에서 운영 주소를 받으면 개발 담당에게 알려 주세요.");
 		put("ID", i);
 		put("ENV", env);
 		if (!s(pass).trim().isEmpty()) put("PASS", RrnCipher.encrypt(pass.trim()));
@@ -354,9 +352,7 @@ public class HometaxBillService {
 
 	/** 자체 검사에서 바꿔 끼우려고 private static 이 아니다 */
 	JSONObject call(String env, String path, JSONObject body) throws Exception {
-		String base = "PROD".equals(env) ? PROD_URL : TEST_URL;
-		if (base.isEmpty()) throw new ConnectException("운영 발행 주소가 없어 보낼 수 없습니다.");
-		HttpURLConnection con = (HttpURLConnection) new URL(base + path).openConnection();
+		HttpURLConnection con = (HttpURLConnection) new URL(("PROD".equals(env) ? PROD_URL : TEST_URL) + path).openConnection();
 		con.setConnectTimeout(10000);
 		con.setReadTimeout(20000);
 		con.setRequestMethod("POST");

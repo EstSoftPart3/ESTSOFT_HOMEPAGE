@@ -793,27 +793,32 @@
 	}
 
 	// ── 홈택스빌: 설정·연결 확인 ──
+	// 저장이든 연결 확인이든 운영으로 저장되기 전에 꼭 묻는다
+	function htbAsk(go) {
+		if ($('#HTB_ENV').val() === 'PROD') bootbox.confirm('운영으로 저장하면 이제부터 「발급」이 실제 국세청으로 나갑니다(건당 30원). 계속할까요?', function(ok) { if (ok) go(); });
+		else go();
+	}
 	function saveHtb() {
-		var go = function() {
+		htbAsk(function() {
 			hrPost('/admin/trade/sale/htbSaveData.do', { ID: $('#HTB_ID').val(), PASS: $('#HTB_PASS').val(), KEY: $('#HTB_KEY').val(), ENV: $('#HTB_ENV').val() }, function() {
 				$('#HTB_PASS, #HTB_KEY').val('');
 				toast('홈택스빌 연동 정보를 저장했습니다');
 				$('#invConfModal').modal('hide');
 				openInvConf();
 			});
-		};
-		if ($('#HTB_ENV').val() === 'PROD') bootbox.confirm('운영으로 바꾸면 이제부터 실제 국세청에 발급됩니다(건당 30원). 바꿀까요?', function(ok) { if (ok) go(); });
-		else go();
+		});
 	}
 	// 입력한 값을 먼저 저장하고 그 값으로 확인(저장 안 하고 누르면 헷갈림)
 	function testHtb() {
-		$('#htbMsg').text('저장하고 확인 중…');
-		var fail = function() { $('#htbMsg').text(''); };
-		hrPost('/admin/trade/sale/htbSaveData.do', { ID: $('#HTB_ID').val(), PASS: $('#HTB_PASS').val(), KEY: $('#HTB_KEY').val(), ENV: $('#HTB_ENV').val() }, function() {
-			if ($('#HTB_PASS').val()) $('#HTB_PASS').val('').attr('placeholder', '저장됨(바꿀 때만 입력)');
-			if ($('#HTB_KEY').val()) $('#HTB_KEY').val('').attr('placeholder', '저장됨(바꿀 때만 입력)');
-			hrPost('/admin/trade/sale/htbTestData.do', {}, function(res) { $('#htbMsg').text(res.result); }, fail);
-		}, fail);
+		htbAsk(function() {
+			$('#htbMsg').text('저장하고 확인 중…');
+			var fail = function() { $('#htbMsg').text(''); };
+			hrPost('/admin/trade/sale/htbSaveData.do', { ID: $('#HTB_ID').val(), PASS: $('#HTB_PASS').val(), KEY: $('#HTB_KEY').val(), ENV: $('#HTB_ENV').val() }, function() {
+				if ($('#HTB_PASS').val()) $('#HTB_PASS').val('').attr('placeholder', '저장됨(바꿀 때만 입력)');
+				if ($('#HTB_KEY').val()) $('#HTB_KEY').val('').attr('placeholder', '저장됨(바꿀 때만 입력)');
+				hrPost('/admin/trade/sale/htbTestData.do', {}, function(res) { $('#htbMsg').text(res.result); }, fail);
+			}, fail);
+		});
 	}
 
 	// ── 홈택스빌: 장마다 미리보기 → 발급. 결과는 5분마다 서버가 조회하고, 화면은 불러올 때 꼬리표로 ──
@@ -871,9 +876,9 @@
 			var block = r.CHECKS.some(function(c) { return c.BLOCK && !c.OK; });
 			var bad = r.CHECKS.filter(function(c) { return !c.OK; });
 			// 보내는 값 그대로 보이고, 이메일·작성일자·영수/청구만 그 자리에서 고친다
-			var mon = +ymNow().slice(5, 7) + '월', lock = !r.CLOSED ? '마감 전' : !prod ? '운영 연결 전' : '';
-			var h = (!lock ? '' : '<div class="alert alert-danger py-2 mb-2" role="status"><b style="font-size:16px">🔒 ' + (r.CLOSED ? '홈택스빌 운영 연결 전이라 발급할 수 없습니다' : mon + ' 투입현황 마감 전이라 발급할 수 없습니다') + '</b><div class="small">'
-				+ (r.CLOSED ? '' : '투입현황에서 ' + mon + '을 마감한 뒤 발급해 주세요. ') + (prod ? '' : (r.CLOSED ? '' : '홈택스빌 운영 연결도 아직 전이에요. ') + '지금은 「테스트 발급」만 할 수 있어요.') + '</div></div>')
+			var mon = +ymNow().slice(5, 7) + '월', lock = !r.CLOSED ? '마감 전' : !prod ? '테스트 설정' : '';
+			var h = (!lock ? '' : '<div class="alert alert-danger py-2 mb-2" role="status"><b style="font-size:16px">🔒 ' + (r.CLOSED ? '발급 설정이 「테스트」라 발급할 수 없습니다' : mon + ' 투입현황 마감 전이라 발급할 수 없습니다') + '</b><div class="small">'
+				+ (r.CLOSED ? '' : '투입현황에서 ' + mon + '을 마감한 뒤 발급해 주세요. ') + (prod ? '' : '⚙ 발급 설정에서 환경을 운영으로 바꿔야 해요. 지금은 「테스트 발급」만 할 수 있어요.') + '</div></div>')
 				+ ivDoc({ no: '<span class="text-muted">발급 후 표시</span>', S: S, P: $.extend({ PARTNER_NM: r.PARTNER_NM }, P), SUPPLY: r.SUPPLY, TAX: r.TAX, TOTAL: r.SUPPLY + r.TAX,
 				ITEMS: r.ITEMS.map(function(it) { return $.extend({ QTY: r.QTY, PRICE: r.PRICE }, it); }),
 				mail: '<input id="htbMail" class="form-control form-control-sm" maxlength="40" aria-label="세금계산서 이메일" placeholder="세금계산서 이메일" value="' + esc(P.TAX_EMAIL).replace(/"/g, '&quot;') + '"' + (P.TAX_EMAIL ? '' : ' style="border-color:#c62828"') + '>'
@@ -1013,7 +1018,6 @@
 				$('#HTB_ID').val(c.ID); $('#HTB_ENV').val(c.ENV); $('#HTB_PASS, #HTB_KEY').val('');
 				$('#HTB_PASS').attr('placeholder', c.HAS_PASS ? '저장됨(바꿀 때만 입력)' : '홈택스빌 비밀번호');
 				$('#HTB_KEY').attr('placeholder', c.HAS_KEY ? '저장됨(바꿀 때만 입력)' : '홈택스빌 인증키');
-				$('#HTB_ENV option[value=PROD]').prop('disabled', !c.PROD_READY).text(c.PROD_READY ? '운영(실제 국세청 발급)' : '운영(주소 받기 전이라 선택 불가)');
 				$('#htbMsg').text('');
 			});
 		});
