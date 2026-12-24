@@ -365,13 +365,13 @@ function dpBonusRuleText(b) {
 	else t = st.map(dpStepText).join(' · ');
 	return t + (b.PAY_WHEN === 'SAME' ? ' (채운 달 지급)' : b.PAY_WHEN === 'NEXT2' ? ' (익익월 지급)' : '');
 }
-// 회차 상태: 지급완료 · 익월이관 · 미지급 · 지급누락 · 결정 대기 · 예정. p = 회차(plans/steps), due = 이 회차의 결정할 것(없으면 null)
+// 회차 상태: 지급완료 · 익월이관 · 미지급 · 지급누락 · 지급 결정 필요(지급 달이 됐는데 아직 안 고름) · 다가올 회차(지급 달 전). 12/24 사용자: 예전 이름 결정 대기·예정이 헷갈림. p = 회차(plans/steps), due = 이 회차의 결정할 것(없으면 null)
 // 반환 { t 이름, cls 배지, why 사유, need 사유를 꼭 적어야 함 }
 function dpPlanStatus(p, due) {
 	var now = moment().format('YYYY-MM'), adj = String(p.ADJ_REASON || ''), tail = function(s) { var i = s.indexOf(' · '); return i < 0 ? '' : s.substring(i + 3); };
 	var miss = adj.indexOf('누락 사유') === 0 ? tail(adj) : '';
 	if (p.STOP || p.STATUS === 'STOP') return { t: '미지급', cls: 'badge-secondary', why: p.STOP_REASON || '', need: !p.STOP_REASON };
-	if (due) return due.LATE ? { t: '지급누락', cls: 'badge-danger', why: miss, need: !miss } : { t: '결정 대기', cls: 'badge-warning', why: adj.indexOf('다음 달로') === 0 ? '익월이관 · ' + tail(adj) : '' };
+	if (due) return due.LATE ? { t: '지급누락', cls: 'badge-danger', why: miss, need: !miss } : { t: '⚠ 지급 결정 필요', cls: 'badge-warning', why: adj.indexOf('다음 달로') === 0 ? '익월이관 · ' + tail(adj) : '「지급」을 눌러야 이 달 급여에 들어가요' };
 	if (adj.indexOf('지급 확인') === 0 || p.STATUS === 'PAID') { var w = adj.indexOf('지급 확인') === 0 ? tail(adj) : (p.PAID_NOTE || ''); return { t: '지급완료', cls: 'badge-success', why: w === '담당자 결정' ? '' : w }; }
 	if (p.STATUS === 'NOREC') return { t: '지급누락', cls: 'badge-danger', why: miss, need: !miss };
 	if (adj.indexOf('다음 달로') === 0) return { t: '익월이관', cls: 'badge-info', why: tail(adj) };
@@ -379,8 +379,8 @@ function dpPlanStatus(p, due) {
 	if (!p.OK && !p.MET && (!p.YM || p.YM <= now)) return { t: '미지급', cls: 'badge-secondary', why: p.WHY || '조건 못 채움' };
 	if (p.STATUS === 'MISS') return { t: '미지급', cls: 'badge-secondary', why: p.WHY || '조건 못 채움' };
 	if (p.YM && p.YM < now && p.OK) return { t: '지급완료', cls: 'badge-success', why: '' };
-	if (p.YM && p.YM === now) return { t: '결정 대기', cls: 'badge-warning', why: '' };
-	return { t: '예정', cls: 'badge-light border', why: p.ACHIEVE_DT ? moment(p.ACHIEVE_DT).format('YY/M/D') + ' 채우면' : '' };
+	if (p.YM && p.YM === now) return { t: '⚠ 지급 결정 필요', cls: 'badge-warning', why: '「지급」을 눌러야 이 달 급여에 들어가요' };
+	return { t: '다가올 회차', cls: 'badge-light border', why: p.ACHIEVE_DT ? moment(p.ACHIEVE_DT).format('YY/M/D') + '까지 채우면 지급' : '' };
 }
 // 상태 배지 + 사유 한 줄 + ✎(사유 고치기). 지급완료가 아니면 사유를 적을 수 있다. done = 저장 뒤 새로 그리기
 function dpPlanStatusCell(p, due, url, done) {

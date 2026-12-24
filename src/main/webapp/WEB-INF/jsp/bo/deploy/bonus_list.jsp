@@ -31,7 +31,7 @@
 						<ul class="nav nav-tabs border-0" id="bKindTabs" role="tablist"></ul>
 						<div id="bPersonTools" class="d-flex align-items-center" style="gap:10px">
 							<input id="bWho" class="form-control form-control-sm" style="width:160px" placeholder="이름 검색" aria-label="이름 검색">
-							<div class="form-check mb-0"><input type="checkbox" class="form-check-input" id="bDueOnly"><label class="form-check-label small" for="bDueOnly">결정 대기 · 지급누락만</label></div>
+							<div class="form-check mb-0"><input type="checkbox" class="form-check-input" id="bDueOnly"><label class="form-check-label small" for="bDueOnly">지급 결정 필요 · 지급누락만</label></div>
 						</div>
 					</div>
 					<div class="cal-panel" id="bKindView">
@@ -46,7 +46,7 @@
 					<div class="cal-panel" id="bPersonView" style="display:none">
 						<div class="table-responsive">
 							<table class="table table-sm cal-table mb-0">
-								<thead><tr><th>이름</th><th>켠 상여</th><th>지난 지급</th><th>다음 회차</th><th class="dp-num">결정 대기</th><th></th></tr></thead>
+								<thead><tr><th>이름</th><th>켠 상여</th><th>지난 지급</th><th>다음 회차</th><th class="dp-num">지급 결정 필요</th><th></th></tr></thead>
 								<tbody id="bPeople"></tbody>
 							</table>
 						</div>
@@ -89,8 +89,10 @@
 							<div class="form-group col-md-4"><label for="bRepMode">반복 방식</label>
 								<select id="bRepMode" class="form-control form-control-sm"><option value="CYCLE">주기마다(첫 회차를 되풀이)</option><option value="LIST">회차를 직접 나열</option></select></div>
 							<div class="form-group col-md-4 bn-cycle"><label for="bCycle">주기(개월마다)</label><input id="bCycle" type="number" min="1" max="120" class="form-control form-control-sm"></div>
-							<div class="form-group col-md-4 bn-cycle"><label for="bCnt">횟수 <span class="small text-muted">· 비우면 퇴사까지</span></label><input id="bCnt" type="number" min="1" max="200" class="form-control form-control-sm"></div>
+							<div class="form-group col-md-4 bn-cycle"><label for="bCnt">몇 번 줄까 <span class="small text-muted">· 비우면 퇴사할 때까지 계속</span></label><input id="bCnt" type="number" min="1" max="200" class="form-control form-control-sm" placeholder="퇴사까지"></div>
 						</div>
+						<%-- 12/24 사용자 「헷갈려」: 칸을 고치는 대로 실제로 언제 얼마를 주는지 한 줄로 --%>
+						<div class="alert alert-info py-2 small mb-2 bn-cycle" id="bPlain" aria-live="polite"></div>
 						<div class="font-weight-bold mb-1"><span id="bStepTitle">지급 단계</span> <span class="small text-muted font-weight-normal" id="bStepHelp"></span></div>
 						<table class="table table-sm table-bordered bn-steps mb-1">
 							<thead><tr><th style="width:30%">기준일부터 (개월, 0 = 계약 시)</th><th style="width:30%">조건</th><th class="dp-num">금액</th><th style="width:44px"></th></tr></thead>
@@ -126,6 +128,7 @@
 		$('#btnNew').on('click', function() { edit(null); });
 		$('#btnStep').on('click', function() { stepRow({ m: '', c: 'FULL', a: '' }); sum(); });
 		$('#bSteps').on('input change', 'input, select', sum);
+		$('#bCycle, #bCnt, #bWhen').on('input change', sum);
 		$('#btnDel').on('click', del);
 		$('#bKind').on('click', 'button', function() { setKind($(this).data('kind')); });
 		$('#bGroupSel').on('change', onGroup);
@@ -330,7 +333,17 @@
 	function sum() {
 		var t = 0;
 		$('#bSteps tr').each(function() { t += Number(String($(this).find('input').eq(1).val()).replace(/[^0-9]/g, '')) || 0; });
-		$('#bSum').text(kind === 'REPEAT' && $('#bRepMode').val() === 'CYCLE' ? '회당 ' + dpWon(t) : '합계 ' + dpWon(t));
+		var cyc = kind === 'REPEAT' && $('#bRepMode').val() === 'CYCLE';
+		$('#bSum').text(cyc ? '회당 ' + dpWon(t) : '합계 ' + dpWon(t));
+		if (cyc) $('#bPlain').text(cyclePlain(Number($('#bSteps tr:first input').eq(0).val()), Number($('#bCycle').val()), Number($('#bCnt').val()), t, $('#bSteps tr:first select option:selected').text(), $('#bWhen option:selected').text()));
+	}
+	// 예) 기준일부터 3·6·9·12개월에 만근이면 회당 500,000 — 4번, 총 2,000,000 · 채운 다다음 달 급여(익익월)
+	function cyclePlain(first, every, cnt, amt, cond, when) {
+		if (!(every > 0)) return '주기(개월마다)를 넣어 주세요.';
+		var ms = [];
+		for (var i = 0; i < (cnt > 0 ? cnt : 4); i++) ms.push(first + i * every);
+		return '📅 기준일부터 ' + ms.join('·') + (cnt > 0 ? '' : '·…') + '개월에 ' + (cond || '') + '이면 회당 ' + dpWon(amt)
+			+ (cnt > 0 ? ' — ' + cnt + '번, 총 ' + dpWon(amt * cnt) : ' — 퇴사할 때까지 계속') + ' · ' + (when || '');
 	}
 
 	// 계약 형태 체크 표(등록 창과 목록 팝업이 같이 씀)
