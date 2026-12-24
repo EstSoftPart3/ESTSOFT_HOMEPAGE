@@ -123,7 +123,7 @@
 			return $('<div class="fb-stage">').append(names.map(function (n, i) { return $('<span>').toggleClass('on', i <= at).toggleClass('now', i === at).text(n); }));
 		}
 		function check(f, yn) {
-			post('/admin/feedback/checkData.do', { FB_SQ: f.FB_SQ, CHECK: yn }, function () { tab = yn === 'Y' ? 'done' : 'todo'; load(); });
+			post('/admin/feedback/checkData.do', { FB_SQ: f.FB_SQ, CHECK: yn }, load); // 12/24 사용자: 누른 뒤에도 보던 탭 그대로
 		}
 		// 내 피드백에 기획서가 붙었으면: 예상 시간·바꿀 것 요약, 기획서 보기, 의견(남기면 접수로 돌아가 다시 만든다)
 		function mySpec($it, f) {
