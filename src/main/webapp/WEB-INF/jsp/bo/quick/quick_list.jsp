@@ -35,6 +35,8 @@
 					<div class="bo-actions">
 						<button type="button" class="btn btn-sm btn-outline-secondary" id="btnImport" hidden><i class="fas fa-file-import"></i> 엑셀 가져오기</button>
 						<input type="file" id="importFile" accept=".xls,.xlsx" class="d-none">
+						<button type="button" class="btn btn-sm btn-outline-secondary" id="btnPayer">💳 결제자: <span id="payerNm"></span></button>
+						<button type="button" class="btn btn-sm btn-outline-secondary ms-gear" onclick="mailSender.open('퀵 발송 대장', ['QUICK_PAY']);">⚙ 보내는 메일 설정</button>
 						<button type="button" class="btn btn-sm btn-outline-secondary" id="btnCsv"><i class="fas fa-file-excel"></i> 엑셀 내려받기</button>
 						<button type="button" class="btn btn-sm btn-primary" id="btnNew"><i class="fas fa-plus"></i> 발송 등록</button>
 					</div>
@@ -115,6 +117,7 @@
 								<div class="form-group col-md-4 mb-1"><label for="fPay">결제상태</label><select id="fPay" class="form-control form-control-sm"></select></div>
 								<div class="form-group col-md-4 mb-1"><label for="fPayDt">결제일</label><input type="date" id="fPayDt" class="form-control form-control-sm"></div>
 							</div>
+							<div class="d-flex align-items-center flex-wrap small text-muted" id="payMail" style="gap:8px"><span id="payMailInfo"></span><button type="button" class="btn btn-sm btn-outline-primary" id="btnPayMail">✉ 결제 요청 다시 보내기</button></div>
 						</fieldset>
 						<div class="form-group mb-0"><label for="fMemo">📝 비고</label><input id="fMemo" class="form-control form-control-sm" maxlength="500" placeholder="예: 대리수령자, 장비 회수 사유"></div>
 					</div>
@@ -123,6 +126,23 @@
 						<button type="button" class="btn btn-sm btn-outline-secondary" data-dismiss="modal">취소</button>
 						<button type="submit" class="btn btn-sm btn-primary">저장</button>
 					</div>
+				</form>
+			</div>
+		</div>
+	</div>
+
+	<%-- 결제자: 한 번 정해 두면 새로 등록할 때마다 그 사람에게 메일이 간다. 담당자가 바뀔 때만 고친다 --%>
+	<div class="modal fade" id="payerModal" tabindex="-1" role="dialog" aria-labelledby="payerTitle" aria-hidden="true">
+		<div class="modal-dialog" role="document">
+			<div class="modal-content">
+				<div class="modal-header"><h5 class="modal-title" id="payerTitle">💳 결제자 설정</h5><button type="button" class="close" data-dismiss="modal" aria-label="닫기"><span aria-hidden="true">&times;</span></button></div>
+				<form onsubmit="savePayer(); return false;">
+					<div class="modal-body">
+						<div class="mb-2">지금 결제자: <b id="payerNow"></b></div>
+						<label for="payerSel">결제자</label><select id="payerSel" class="form-control form-control-sm" required></select>
+						<div class="small text-muted mt-2">퀵 발송을 「검토중」으로 등록하면 이 사람의 회사 메일로 결제 요청이 갑니다. 한 번 정해 두고 담당자가 바뀔 때만 바꾸세요.</div>
+					</div>
+					<div class="modal-footer"><button type="button" class="btn btn-sm btn-outline-secondary" data-dismiss="modal">취소</button><button type="submit" class="btn btn-sm btn-primary">저장</button></div>
 				</form>
 			</div>
 		</div>
@@ -141,11 +161,12 @@
 	</div>
 
 	<%@ include file="/WEB-INF/jsp/bo/boinclude/page_script.jspf"%>
+	<%@ include file="/WEB-INF/jsp/bo/boinclude/include_mail_sender.jspf"%>
 
 	<script>
 	var PAY = $.extend({ WAIT: '검토중', DONE: '완료' }, hrCodeMap('EQP_QUICK_PAY'));
 	var ITEMS = ['모니터', '노트북', '데스크탑', '키보드/마우스', '기타']; // 엑셀에 실제로 나온 물품
-	var rows = [], checks = {}, year = null, view = 'list', shown = { WAIT: true, DONE: true }, editing = null, opened = {};
+	var rows = [], checks = {}, year = null, view = 'list', shown = { WAIT: true, DONE: true }, editing = null, opened = {}, payer = [];
 
 	$(function() {
 		$('#fPay').empty();
@@ -167,6 +188,11 @@
 		$('#btnNew').on('click', function() { edit(null); });
 		$('#btnDel').on('click', del);
 		$('#btnPaid').on('click', openPaid);
+		$('#btnPayer').on('click', openPayer);
+		$('#btnPayMail').on('click', function() {
+			var $b = $(this).prop('disabled', true), on = function() { $b.prop('disabled', false); };
+			hrPost('/admin/quick/sendPayMailData.do', { QUICK_SQ: editing.QUICK_SQ }, function(res) { on(); $('#payMailInfo').text(res.result); load(); }, on); // 창은 열어 둔다(고치던 내용이 안 사라지게)
+		});
 		$('#btnCsv').on('click', function() { xlDrive.download(XL_QUICK); }).after(' ', xlDrive.buttons(XL_QUICK, { noDownload: true }));
 		$('#btnImport').on('click', function() { $('#importFile').click(); });
 		$('#importFile').on('change', function() { if (this.files[0]) importExcel(this.files[0]); this.value = ''; });
@@ -178,6 +204,8 @@
 			rows = res.result.rows;
 			checks = {};
 			res.result.checks.forEach(function(c) { checks[c.YM] = c; });
+			payer = res.result.payer;
+			$('#payerNm').text(payerText()).toggleClass('qk-warn', !payer.length);
 			$('#staffList').empty();
 			res.result.staff.forEach(function(n) { $('#staffList').append($('<option>').val(n)); });
 			var froms = {};
@@ -188,6 +216,21 @@
 			$('#btnImport').prop('hidden', rows.length > 0);
 			render();
 		});
+	}
+
+	function payerText() { return payer.map(function(p) { return (p.NM || p.EMAIL) + (p.MISSING ? '(' + p.MISSING + ')' : ''); }).join(', ') || '미설정'; }
+
+	function openPayer() {
+		hrPost('/admin/quick/payerUserListData.do', {}, function(res) {
+			$('#payerNow').text(payerText());
+			$('#payerSel').empty().append($('<option value="">').text('고르세요')).append(res.result.map(function(u) { return $('<option>').val(u.EMPLY_ID).text(u.EMPLY_NM + ' · ' + u.EMAIL); }))
+				.val(payer.length === 1 && payer[0].ID ? payer[0].ID : '');
+			$('#payerModal').modal('show');
+		});
+	}
+
+	function savePayer() {
+		hrPost('/admin/quick/savePayerData.do', { EMPLY_ID: $('#payerSel').val() }, function() { $('#payerModal').modal('hide'); load(); });
 	}
 
 	function thisYear() { return moment().format('YYYY'); }
@@ -284,6 +327,10 @@
 		$('#fPayDt').val(r ? r.PAY_DT || '' : '');
 		$('#fMemo').val(r ? r.MEMO : '');
 		$('#btnDel').toggle(!!r);
+		// 저장된 상태 기준: 검토중이면 보낸 때와 다시 보내기, 링크로 완료했으면 그때
+		var wait = r && r.PAY_CD === 'WAIT';
+		$('#payMailInfo').text(!r ? '「검토중」으로 저장하면 결제자(' + payerText() + ')에게 결제 요청 메일이 갑니다.' : wait ? (r.MAIL_DT ? '결제 요청 메일 보냄 ' + r.MAIL_DT : '결제 요청 메일을 보내지 않은 건입니다.') : r.USED_DT ? '결제자가 메일 링크에서 입력함 ' + r.USED_DT : '');
+		$('#btnPayMail').toggle(!!wait).text(r && r.MAIL_DT ? '✉ 결제 요청 다시 보내기' : '✉ 결제 요청 보내기');
 		payDtState();
 		qkSummary();
 		$('#qkModal').modal('show');
@@ -321,9 +368,11 @@
 
 	function save() {
 		var send = $('#fSend').val(), pay = $('#fPay').val(), payDt = $('#fPayDt').val();
+		var $b = $('#qkForm [type=submit]'), on = function() { $b.prop('disabled', false); };
 		var go = function() {
+			$b.prop('disabled', true); // 메일까지 몇 초 걸려 두 번 눌리지 않게
 			hrPost('/admin/quick/saveQuickData.do', { QUICK_SQ: editing ? editing.QUICK_SQ : '', SEND_DT: send, FROM_NM: $('#fFrom').val(), RECV_NM: $('#fRecv').val(), TO_ADDR: $('#fTo').val(),
-				ITEM_TXT: $('#fItem').val(), COST_AMT: $('#fCost').val(), PAY_CD: pay, PAY_DT: pay === 'DONE' ? payDt : '', MEMO: $('#fMemo').val() }, function() { $('#qkModal').modal('hide'); load(); });
+				ITEM_TXT: $('#fItem').val(), COST_AMT: $('#fCost').val(), PAY_CD: pay, PAY_DT: pay === 'DONE' ? payDt : '', MEMO: $('#fMemo').val() }, function(res) { on(); $('#qkModal').modal('hide'); if (res.result) bootbox.alert($('<i>').text(res.result).html().replace(/\n/g, '<br>')); load(); }, on);
 		};
 		if (pay === 'DONE' && payDt && payDt < send) bootbox.confirm('결제일(' + payDt + ')이 발송일(' + send + ')보다 빠릅니다. 이대로 저장할까요?', function(ok) { if (ok) go(); });
 		else go();

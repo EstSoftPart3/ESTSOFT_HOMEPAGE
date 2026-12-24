@@ -31,6 +31,7 @@ public class BoMailSenderController {
 		for (String u : new String[] { MailConfService.LAB_REQ, MailConfService.LAB_RESEND, MailConfService.LAB_CLOSE, MailConfService.LAB_CEO }) SCREEN.put(u, "/admin/lab/openJournalList.do");
 		SCREEN.put("RECRUIT_INTV", "/admin/recruit/openRecruitList.do");
 		SCREEN.put("EQP_AUDIT", "/admin/equipment/openAuditList.do");
+		SCREEN.put("QUICK_PAY", "/admin/quick/openQuickList.do");
 		SCREEN.put(MailConfService.GRANT, "/admin/member/memberList.do");
 		SCREEN.put(MailConfService.GRANT_REQ, "/admin/member/memberList.do");
 	}

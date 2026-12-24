@@ -387,7 +387,7 @@ public class BoEquipmentService {
 		return m;
 	}
 
-	private static String newToken() {
+	public static String newToken() {
 		byte[] raw = new byte[32];
 		RANDOM.nextBytes(raw);
 		return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(raw);

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +41,7 @@ public class BoQuickController {
 			out.put("rows", quick.list());
 			out.put("checks", quick.checks());
 			List<Map<String, Object>> staff = secret.view(loginId(session)).filter(quick.staff(), "STAFF_SQ");
+			out.put("payer", quick.payer());
 			out.put("staff", staff.stream().map(s -> s.get("STAFF_NM")).distinct().collect(Collectors.toList()));
 			return out;
 		});
@@ -47,7 +49,60 @@ public class BoQuickController {
 
 	@RequestMapping(value = "/admin/quick/saveQuickData.do", method = RequestMethod.POST)
 	public ModelAndView saveQuickData(@RequestParam Map<String, Object> param, HttpSession session) {
-		return run(() -> quick.save(param, loginId(session)));
+		return run(() -> {
+			boolean isNew = QuickService.str(param.get("QUICK_SQ")).isEmpty();
+			long sq = quick.save(param, loginId(session));
+			if (!isNew || "DONE".equals(param.get("PAY_CD"))) return "";
+			try {
+				return "등록했습니다. " + quick.sendPayMail(sq);
+			} catch (IllegalArgumentException e) { // 메일이 안 나가도 등록은 그대로
+				return "등록했지만 결제 요청 메일은 가지 않았습니다.\n" + e.getMessage();
+			}
+		});
+	}
+
+	/** 검토중인 건에 결제 요청 메일(다시) 보내기 */
+	@RequestMapping(value = "/admin/quick/sendPayMailData.do", method = RequestMethod.POST)
+	public ModelAndView sendPayMailData(@RequestParam("QUICK_SQ") long sq) {
+		return run(() -> quick.sendPayMail(sq));
+	}
+
+	/** 결제자 고르기 창의 계정 목록 */
+	@RequestMapping(value = "/admin/quick/payerUserListData.do", method = RequestMethod.POST)
+	public ModelAndView payerUserListData(HttpSession session) {
+		return run(() -> {
+			List<String> hidden = secret.hiddenNames(loginId(session));
+			return quick.payerUsers().stream().filter(u -> !hidden.contains(u.get("EMPLY_NM"))).collect(Collectors.toList());
+		});
+	}
+
+	@RequestMapping(value = "/admin/quick/savePayerData.do", method = RequestMethod.POST)
+	public ModelAndView savePayerData(@RequestParam("EMPLY_ID") String to, HttpSession session) {
+		return run(() -> {
+			quick.savePayer(to, loginId(session));
+			return "OK";
+		});
+	}
+
+	// ── 결제 요청 메일의 링크: /admin 밖이라 로그인 없이 열린다. 토큰이 그 퀵 한 건만 허락한다 ──
+
+	@RequestMapping(value = "/quick/pay.do", method = RequestMethod.GET)
+	public ModelAndView payLink(@RequestParam(value = "t", required = false) String token, HttpServletResponse response) {
+		response.setHeader("Cache-Control", "no-store");
+		response.setHeader("Referrer-Policy", "no-referrer");
+		response.setHeader("X-Robots-Tag", "noindex");
+		ModelAndView mv = new ModelAndView("bo/quick/pay_link");
+		mv.addObject("view", quick.payLinkView(token));
+		mv.addObject("token", token);
+		return mv;
+	}
+
+	@RequestMapping(value = "/quick/payLinkData.do", method = RequestMethod.POST)
+	public ModelAndView payLinkData(@RequestParam("t") String token, @RequestParam("COST_AMT") String cost, @RequestParam("PAY_DT") String payDt) {
+		return run(() -> {
+			quick.payByLink(token, cost, payDt);
+			return "OK";
+		});
 	}
 
 	@RequestMapping(value = "/admin/quick/deleteQuickData.do", method = RequestMethod.POST)
