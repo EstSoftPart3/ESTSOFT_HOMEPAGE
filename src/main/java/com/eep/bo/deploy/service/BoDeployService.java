@@ -436,10 +436,10 @@ public class BoDeployService {
 	public void deleteDeploy(Map<String, Object> p) {
 		require(mapper.countDeployClosed(p) == 0, "마감된 급여에 들어간 투입 건은 삭제할 수 없습니다.");
 		Map<String, Object> before = deployOne(p.get("DEPLOY_SQ"));
+		// 12/24: 다른 사람이 먼저 지운 건을 옛 화면에서 또 지우면 아무것도 안 지우고 「삭제됨」처럼 보였다
+		require(before != null, "이미 삭제된 투입 건이에요(다른 화면에서 먼저 지웠어요). 화면을 새로 읽어요.");
 		mapper.deleteDeploy(p);
-		if (before != null) {
-			change(before.get("DEPLOY_SQ"), before.get("STAFF_SQ"), "DELETE", brief(before), null, null, text(p, "UPDT_EMPLY_ID"));
-		}
+		change(before.get("DEPLOY_SQ"), before.get("STAFF_SQ"), "DELETE", brief(before), null, null, text(p, "UPDT_EMPLY_ID"));
 	}
 
 	// ── 매출/매입처 ──

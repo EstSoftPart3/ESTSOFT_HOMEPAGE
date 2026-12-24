@@ -43,6 +43,12 @@ public class EditHistoryCheck {
 		List<Map<String, Object>> mon = EditHistory.month(all);
 		eq(mon.size(), 3);
 		eq(mon.get(2).get("DAY"), "2026-11-29");
+		// 삭제처럼 칸별 이력에 글이 없으면 같은 저장의 새 기록 글(확인: …)을 붙인다
+		List<Map<String, Object>> del = EditHistory.fromLegacy(java.util.Collections.singletonList(m("AT", t, "EMPLY_ID", "lee", "EMPLY_NM", "이국환", "FIELD_NM", "DELETE", "STAFF_NM", "정효진", "PRJ_NM", null)), "D", true);
+		List<Map<String, Object>> f2 = java.util.Collections.singletonList(m("AT", Timestamp.valueOf("2026-11-30 14:32:06"), "EMPLY_ID", "lee", "DIFF_TXT", "확인: 이 투입 건을 삭제할까요"));
+		List<Map<String, Object>> dm = EditHistory.merge(f2, del);
+		eq(dm.size(), 1);
+		eq(dm.get(0).get("DIFF_TXT"), "확인: 이 투입 건을 삭제할까요");
 		eq(EditHistory.show("2026-11-30"), "2026-11-30");
 		eq(EditHistory.show(""), "(빈칸)");
 		// 그 밖의 화면 이력: 동작 이름, 메일·전화 가림, 사람 없으면 「자동」

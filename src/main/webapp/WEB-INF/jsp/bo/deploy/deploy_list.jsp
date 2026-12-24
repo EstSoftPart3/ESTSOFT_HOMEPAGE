@@ -851,6 +851,17 @@
 			loadPay(function() { render(); if (after) after(); });
 		});
 	}
+	// 12/24: 다른 탭·공통 직원 팝업에서 저장·삭제하면(include_bottom 이 boChangedAt 을 남김) 이 화면도 다시 읽는다.
+	// 팝업·확인창이 열려 있거나, 새 줄·칸을 고치는 중이거나, 화면이 가려져 있으면 끝날 때까지 기다린다(홈과 같은 방식)
+	var stale = false;
+	if (!document.documentElement.classList.contains('in-pop')) {
+		window.addEventListener('storage', function(e) { if (e.key === 'boChangedAt') stale = true; });
+		setInterval(function() {
+			if (!stale || document.hidden || !window.innerWidth || $('.modal.show, tr.dp-edit').length || $(document.activeElement).is('input, select, textarea')) return;
+			stale = false;
+			load();
+		}, 2000);
+	}
 
 	// ── 급여 칸 묶음: 기준월 급여(급여관리와 같은 데이터·같은 시크릿 규칙)를 사람 단위로 표 오른쪽에 붙인다. 급여 권한이 있을 때만 ──
 	var pay = { by: {}, closed: false }, payOpen = false, payBand = {}, payColumns = null;
@@ -1620,7 +1631,7 @@
 		DUE.list.forEach(function(d) {
 			sum += Number(d.AMT || 0);
 			$b.append($('<tr>').toggleClass('table-warning', !!d.LATE)
-				.append($('<td>').append($('<button type="button" class="dp-name">').text(d.RECIPIENT_NM || '').on('click', function() { if (typeof boStaffPop === 'function') boStaffPop(d.RECIPIENT_SQ); })))
+				.append($('<td>').append($('<button type="button" class="dp-name">').text(d.RECIPIENT_NM || '').on('click', function() { if (typeof boStaffPop === 'function') boStaffPop(d.RECIPIENT_SQ, function() { load(); }); })))
 				.append($('<td>').text(d.BONUS_NM + ' ' + d.STEP))
 				.append($('<td>').text(d.REFERRAL ? '추천인재 ' + (d.PERSON_NM || '') : '본인'))
 				.append($('<td class="dp-num">').text(dpWon(d.AMT)))
@@ -1659,7 +1670,7 @@
 		if (!pay.closed) $act.append($('<button type="button" class="btn btn-sm btn-success py-0">').text('확인').attr('title', '문제 없음 — 이 달 확인 사항에서 숨겨요').on('click', function() { oddAck(o, function() { loadPay(function() { render(); if (inPop && window.dpCurDetail) chkTab(window.dpCurDetail); }); }); }), ' ');
 		if (who) $act.append($('<button type="button" class="btn btn-sm btn-outline-primary py-0">').text('수정').attr('title', '이 사람 팝업을 열어 단가·업체·급여를 고쳐요').on('click', function() { if (typeof boStaffPop === 'function') boStaffPop(o.r.STAFF_SQ, function() { load(); loadPay(render); }); }));
 		var $tr = $('<tr>').toggleClass('table-danger', DP_BAD_FLAG.test(o.f.K));
-		if (who) $tr.append($('<td>').append($('<button type="button" class="dp-name">').text(o.r.STAFF_NM || '').on('click', function() { if (typeof boStaffPop === 'function') boStaffPop(o.r.STAFF_SQ); })), $('<td>').text(typeName(o.r.EMP_TYPE_CD)));
+		if (who) $tr.append($('<td>').append($('<button type="button" class="dp-name">').text(o.r.STAFF_NM || '').on('click', function() { if (typeof boStaffPop === 'function') boStaffPop(o.r.STAFF_SQ, function() { load(); }); })), $('<td>').text(typeName(o.r.EMP_TYPE_CD)));
 		return $tr.append($('<td>').append(dpFlag(o.f)), $('<td class="small" style="white-space:pre-line;min-width:280px">').text(o.f.D || ''), $act);
 	}
 	function renderOdd() {
@@ -3182,7 +3193,8 @@
 	function deleteDetail() {
 		bootbox.confirm('이 투입 건을 삭제할까요? 마감 전 달의 급여에서도 빠집니다.', function(ok) {
 			if (!ok) return;
-			hrPost('/admin/deploy/deleteDeployData.do', { DEPLOY_SQ: $('#detailForm [name=DEPLOY_SQ]').val() }, function() { $('#detailModal').modal('hide'); load(); });
+			var done = function() { $('#detailModal').modal('hide'); load(); }; // 실패(이미 지워진 건)여도 닫고 새로 읽는다
+			hrPost('/admin/deploy/deleteDeployData.do', { DEPLOY_SQ: $('#detailForm [name=DEPLOY_SQ]').val() }, done, done);
 		});
 	}
 
@@ -3222,7 +3234,7 @@
 		list.forEach(function(it) {
 			var s = it.s, k = KIND[it.kind];
 			var wait = it.kind === 'FUTURE' ? moment(it.future.START_DT).diff(today, 'days') + '일 뒤 투입' : it.days + '일' + (it.kind === 'NONE' ? ' (입사 후)' : '');
-			var $tr = $('<tr>').toggleClass('dp-secret', !!s.SECRET).append($('<td>').append($('<button type="button" class="dp-name">').text(s.STAFF_NM).on('click', function() { if (it.last || it.future) openDetail(it.future || it.last); else if (typeof boStaffPop === 'function') boStaffPop(s.STAFF_SQ); }))) // 투입 건이 없는 사람(이력 없음)은 인사카드 팝업
+			var $tr = $('<tr>').toggleClass('dp-secret', !!s.SECRET).append($('<td>').append($('<button type="button" class="dp-name">').text(s.STAFF_NM).on('click', function() { if (it.last || it.future) openDetail(it.future || it.last); else if (typeof boStaffPop === 'function') boStaffPop(s.STAFF_SQ, function() { load(); }); }))) // 투입 건이 없는 사람(이력 없음)은 인사카드 팝업
 				.append($('<td>').append($('<span class="dp-pill">').addClass(k[1]).text(k[0])))
 				.append($('<td>').text([s.POSITION_NM, s.DEPT_NM || s.ORG_NM].filter(Boolean).join(' · ')))
 				.append(regionCell(s.ADDR)).append(wantCell(s)).append(verCell(s.STAFF_SQ)).append(applyCell(s.STAFF_SQ)).append($('<td>').text(s.JOIN_DT || ''))

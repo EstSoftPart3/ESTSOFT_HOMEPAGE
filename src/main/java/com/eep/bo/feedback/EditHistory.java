@@ -174,9 +174,17 @@ final class EditHistory {
 		List<Map<String, Object>> out = new ArrayList<>(legacy);
 		for (Map<String, Object> e : fresh) {
 			long t = ms(e.get("AT"));
-			boolean dup = legacy.stream().anyMatch(l -> String.valueOf(l.get("EMPLY_ID")).equals(String.valueOf(e.get("EMPLY_ID"))) && Math.abs(ms(l.get("AT")) - t) <= SAME_MS);
-			if (!dup) {
+			Map<String, Object> same = null;
+			for (Map<String, Object> l : legacy) {
+				if (String.valueOf(l.get("EMPLY_ID")).equals(String.valueOf(e.get("EMPLY_ID"))) && Math.abs(ms(l.get("AT")) - t) <= SAME_MS) {
+					same = l;
+					break;
+				}
+			}
+			if (same == null) {
 				out.add(e);
+			} else if (String.valueOf(same.get("DIFF_TXT")).isEmpty() && e.get("DIFF_TXT") != null) {
+				same.put("DIFF_TXT", e.get("DIFF_TXT")); // 12/24: 삭제·등록처럼 칸별 이력에 글이 없으면 새 기록의 「확인: …」을 보여 준다(같은 삭제인데 줄 모양이 달랐다)
 			}
 		}
 		out.sort((a, b) -> Long.compare(ms(b.get("AT")), ms(a.get("AT"))));
