@@ -99,6 +99,13 @@ public class HometaxBillCheck {
 				locks.add(on);
 			}
 		});
+		boolean[] closed = { false };
+		set(svc, "deployClose", new DeployCloseService() {
+			@Override
+			public Map<String, Object> closedMonths() {
+				return closed[0] ? map(ym, "x") : new HashMap<>();
+			}
+		});
 		String[] keys = { "D:1" };
 		java.util.concurrent.Callable<String> go = () -> {
 			List<Map<String, Object>> v = new ArrayList<>();
@@ -109,6 +116,8 @@ public class HometaxBillCheck {
 				return e.getMessage();
 			}
 		};
+		check(go.call().contains("투입현황 마감") && sent.isEmpty() && hist.isEmpty() && locks.isEmpty(), "투입현황 마감 전에는 운영 발급 안 나감");
+		closed[0] = true;
 		// 응답이 끊김 → 기록·잠금이 남고 다시 눌러도 안 나간다
 		reply[0] = new java.net.SocketTimeoutException();
 		check("WAIT".equals(go.call()) && sent.size() == 1 && locks.toString().equals("[true]"), "응답 끊김: 확인 중으로 남기고 잠금");
@@ -146,10 +155,10 @@ public class HometaxBillCheck {
 		try { svc.detail("x", k -> true); } catch (IllegalArgumentException e) { denied = true; }
 		check(denied, "시크릿 직원이 든 장은 거절");
 		// 테스트 환경은 여러 번 보낼 수 있고 잠그지 않는다
-		env[0] = "TEST"; hist.clear(); sent.clear(); locks.clear();
+		env[0] = "TEST"; closed[0] = false; hist.clear(); sent.clear(); locks.clear();
 		reply[0] = "{\"code\":\"0\"}";
 		go.call(); go.call();
-		check(sent.size() == 2 && locks.isEmpty(), "테스트는 반복 발급·잠금 없음");
+		check(sent.size() == 2 && locks.isEmpty(), "테스트는 마감 전에도 반복 발급·잠금 없음");
 	}
 
 	static Map<String, Object> map(Object... kv) {

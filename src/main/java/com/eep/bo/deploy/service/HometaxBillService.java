@@ -59,6 +59,8 @@ public class HometaxBillService {
 	private BoTradeMapper mapper;
 	@Autowired
 	private BoTradeService trade;
+	@Autowired
+	private DeployCloseService deployClose;
 
 	// ── 설정 ──
 	private Map<String, String> conf() {
@@ -163,6 +165,10 @@ public class HometaxBillService {
 		for (Map<String, Object> l : g) issued |= l.get("ISSUE_DT") != null;
 		check(checks, !issued, true, "아직 발급하지 않은 장(두 번 발급 막음)");
 		check(checks, supply > 0, true, "공급가액이 0보다 큼");
+		// 운영은 그 달 투입현황을 마감해야 나간다(12/24 사용자). 테스트는 알리기만 한다
+		String env = env(conf());
+		boolean closed = deployClose.closedMonths().containsKey(m.toString());
+		check(checks, closed, "PROD".equals(env), m.getMonthValue() + "월 투입현황 마감 — 마감해야 운영 「발급」을 할 수 있음");
 		fit(checks, sup, SUP_FIT, "공급자");
 		if (p != null) fit(checks, p, PARTNER_FIT, "공급받는자");
 		Map<String, Object> out = new HashMap<>();
@@ -179,7 +185,8 @@ public class HometaxBillService {
 		out.put("WRITE_DT", (end.isAfter(today) ? today : end).toString()); // 미래 작성일자는 발급 안 됨
 		out.put("TODAY", today.toString());
 		out.put("CHECKS", checks);
-		out.put("ENV", env(conf()));
+		out.put("CLOSED", closed);
+		out.put("ENV", env);
 		return out;
 	}
 

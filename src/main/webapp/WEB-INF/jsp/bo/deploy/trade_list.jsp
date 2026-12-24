@@ -879,7 +879,7 @@
 				purpose: '<select id="htbPurpose" class="form-control form-control-sm d-inline-block" style="width:auto" aria-label="영수/청구"><option value="02">청구</option><option value="01">영수</option></select>' })
 				+ (bad.length ? '<ul class="list-unstyled mt-2 mb-0">' + bad.map(function(c) { return '<li class="' + (c.BLOCK ? 'text-danger font-weight-bold' : 'text-warning') + '">' + (c.BLOCK ? '❌ ' : '⚠ ') + esc(c.TEXT) + '</li>'; }).join('') + '</ul>'
 					: '<div class="text-success small mt-2">✅ 발급 전 점검 ' + r.CHECKS.length + '가지를 모두 통과했습니다</div>')
-				+ (prod ? '' : '<div class="small text-muted">지금은 테스트 환경이라 「발급」은 꺼져 있어요. 홈택스빌 운영 연결이 끝나고 ⚙ 발급 설정을 운영으로 바꾸면 켜져요.</div>');
+				+ (prod ? '' : '<div class="small text-muted">지금은 테스트 환경이라 「발급」은 꺼져 있어요. 홈택스빌 운영 연결이 끝나 ⚙ 발급 설정을 운영으로 바꾸고, 그 달 투입현황을 마감하면 켜져요.</div>');
 			var send = function() {
 				if (block) { bootbox.alert('❌ 항목을 먼저 해결해 주세요.'); return false; }
 				var data = { YM: ymNow(), KEY: keys, WRITE_DT: $('#htbWd').val(), PURPOSE: $('#htbPurpose').val(), EMAIL: $('#htbMail').val(), SAVE_EMAIL: $('#htbSaveMail').prop('checked') ? 'Y' : 'N', ENV: r.ENV };
@@ -900,7 +900,7 @@
 				cancel: { label: '취소', className: 'btn-outline-secondary' },
 				test: { label: '테스트 발급', className: 'btn-success', callback: send },
 				ok: { label: '발급', className: 'btn-danger', callback: send } } });
-			d.find(prod ? '.modal-footer .btn-success' : '.modal-footer .btn-danger').prop('disabled', true);
+			d.find(prod ? '.modal-footer .btn-success' + (r.CLOSED ? '' : ', .modal-footer .btn-danger') : '.modal-footer .btn-danger').prop('disabled', true);
 			var sync = function() {
 				var dt = ($('#htbWd').val() || '').split('-'), due = $('#htbPurpose').val() === '02', t = dpWon(r.SUPPLY + r.TAX);
 				d.find('.iv-m').text(dt[1] || ''); d.find('.iv-d').text(dt[2] || '');
@@ -912,10 +912,10 @@
 	}
 
 	// ── 홈택스빌 발급 내역: 작성일자 달마다. 열거나 달을 옮기면 저장된 기록을 먼저 보이고, 홈택스빌에 지금 상태를 물어 다시 그린다 ──
-	var IL_GROUP = { DONE: '발급완료', WAIT: '진행 중', FAIL: '실패' }, ilShown = { DONE: true, WAIT: true, FAIL: true }, ilRows = [], ilEnv = null;
+	var IL_GROUP = { DONE: '발급완료', WAIT: '진행 중', FAIL: '실패' }, ilShown = { DONE: true, WAIT: true, FAIL: true }, ilRows = [], ilEnv = 'PROD';
 	function ilGroup(h) { return h.STATUS_CD === '08' ? 'DONE' : htbFailed(h) ? 'FAIL' : 'WAIT'; }
 	function openIssueList() {
-		ilEnv = null;
+		ilEnv = 'PROD'; // 열 때마다 운영 탭부터(12/24 사용자)
 		var dlg = bootbox.dialog({ title: '🧾 홈택스빌 발급 내역', size: 'xl', message:
 			'<div class="d-flex flex-wrap align-items-center mb-2" style="gap:6px"><span class="small font-weight-bold">작성일자</span>'
 			+ '<button type="button" class="btn btn-sm btn-outline-secondary il-mv" data-n="-1" aria-label="이전 달">&#9664;</button>'
@@ -969,10 +969,9 @@
 		});
 	}
 	function drawIssueList() {
-		// 운영·테스트 탭: 처음엔 운영 건이 있으면 운영, 없으면 테스트
+		// 운영·테스트 탭
 		var envN = { PROD: 0, TEST: 0 };
 		ilRows.forEach(function(h) { envN[h.ENV_CD] = (envN[h.ENV_CD] || 0) + 1; });
-		if (!ilEnv) ilEnv = envN.PROD || !envN.TEST ? 'PROD' : 'TEST';
 		var $tabs = $('#ilTabs').empty();
 		[['PROD', '운영'], ['TEST', '🧪 테스트']].forEach(function(t) {
 			$tabs.append($('<li class="nav-item">').append($('<a href="#" class="nav-link" role="tab">').toggleClass('active', ilEnv === t[0]).attr('aria-selected', ilEnv === t[0])
