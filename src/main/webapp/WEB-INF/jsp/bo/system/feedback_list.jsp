@@ -155,11 +155,11 @@
 		// 탭: 요청·기획서(기획서 바로 보기) / 개발 내용(바꿀 것·개발 반영 내용 글) / 코멘트(반영 여부) / 변경 로그(기획서 변경만). 건수는 0 이면 안 붙인다
 		function cnt(n) { return Number(n) ? '(' + n + ')' : ''; }
 		var $tabs = $('<div class="fl-tabs" role="tablist">').appendTo($d);
-		[['MAIN', '요청·기획서'], ['DEV', '개발 내용'], ['CMT', '코멘트' + cnt(f.CMT_CNT)], ['LOG', '변경 로그' + cnt(f.SPEC_CNT)]].forEach(function(t) {
+		// 12/24 사용자: 코멘트는 탭으로 빼지 않고 요청·기획서의 기획서 아래에 같이
+		[['MAIN', '요청·기획서'], ['DEV', '개발 내용'], ['LOG', '변경 로그' + cnt(f.SPEC_CNT)]].forEach(function(t) {
 			$('<button type="button" role="tab">').attr('aria-selected', dtab === t[0]).toggleClass('on', dtab === t[0]).text(t[1]).on('click', function() { dtab = t[0]; detail(f); }).appendTo($tabs);
 		});
 		var canCmt = (data.canAct || f.EMPLY_ID === data.me) && open; // 요청자 본인도(서버도 같은 검사)
-		if (dtab === 'CMT') { logTab($d, f, 'COMMENT'); if (canCmt) commentBox($d, f); return; }
 		if (dtab === 'LOG') { logTab($d, f, 'SPEC'); return; }
 		if (dtab === 'DEV') { devTab($d, f); return; }
 		var $req = $('<div class="fl-box">'), no = 0; // 자동 등록 글에 쌓인 면접자 주소는 누르는 링크로
@@ -176,6 +176,7 @@
 		} else {
 			$d.append($('<div class="fl-box text-muted">').text(f.STATUS_CD === 'NEW' ? '기획서는 평일 오전 9시 30분·11시, 오후 2시·4시에 만들어집니다. 바로 필요하면 아래 요청문을 복사해 Claude 에 붙여 넣으세요.' : '기획서가 없습니다.'));
 		}
+		if (Number(f.CMT_CNT)) { $d.append($('<div class="fl-sec">').text('코멘트' + cnt(f.CMT_CNT))); logTab($d, f, 'COMMENT'); }
 		if (canCmt) commentBox($d, f);
 		if (data.canAct && f.STATUS_CD !== 'DONE' && f.STATUS_CD !== 'REJECT') $d.append($('<button type="button" class="btn btn-sm btn-outline-primary mt-2" id="flCopy">').text(f.HAS_SPEC == 1 ? '📋 기획서 다시 만들기 요청문 복사' : '📋 기획서 요청문 복사').on('click', function() { copyPrompt(f); }));
 		if (f.STATUS_CD === 'REJECT' && f.REJECT_REASON) $d.append('<div class="fl-sec">반려 사유</div>').append($('<div class="fl-box">').text(f.REJECT_REASON));
