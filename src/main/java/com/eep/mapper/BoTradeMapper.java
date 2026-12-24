@@ -46,7 +46,7 @@ public interface BoTradeMapper {
 	public int upsertHtbConf(Map<String, Object> param);
 	public int insertIssueH(Map<String, Object> param);
 	public int updateIssueH(Map<String, Object> param);
-	public List<Map<String, Object>> selectPendingIssueH();
+	public List<Map<String, Object>> selectPendingIssueH(Map<String, Object> q);
 	public List<Map<String, Object>> selectIssueH(String ym);
 
 	public List<Map<String, Object>> selectIssueList(Map<String, Object> q);

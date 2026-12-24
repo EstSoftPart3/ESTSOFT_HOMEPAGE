@@ -100,7 +100,7 @@
 			, WRITE_DT      char(10) NOT NULL
 			, SUPPLY_AMT    bigint NOT NULL
 			, TAX_AMT       bigint NOT NULL
-			, STATUS_CD     varchar(4) NOT NULL COMMENT 'SENT 보냄, 그 뒤 홈택스빌 declarestatus(10·03·04·05·06·08·09·99)'
+			, STATUS_CD     varchar(4) NOT NULL COMMENT 'WAIT 응답 확인 중, SENT 보냄, REJ 접수 안 됨, 그 뒤 홈택스빌 declarestatus(10·03·04·05·06·08·09·99)'
 			, ISSUE_ID      varchar(100) NULL COMMENT '국세청 승인번호'
 			, MSG           varchar(500) NULL
 			, REQ_EMPLY_ID  varchar(50) NULL
@@ -119,29 +119,33 @@
 		ON DUPLICATE KEY UPDATE CONF_VAL = VALUES(CONF_VAL), UPDT_DT = NOW()
 	</insert>
 	<insert id="insertIssueH" parameterType="hashMap">
-		INSERT INTO TB_EEP_TRADE_ISSUE_H (MUNSEO_ID, YM, PARTNER_SQ, INV_NO, KEYS_TXT, ENV_CD, WRITE_DT, SUPPLY_AMT, TAX_AMT, STATUS_CD, MSG, REQ_EMPLY_ID, REQ_DT)
-		VALUES (#{MUNSEO_ID}, #{YM}, #{PARTNER_SQ}, #{INV_NO}, #{KEYS_TXT}, #{ENV_CD}, #{WRITE_DT}, #{SUPPLY_AMT}, #{TAX_AMT}, 'SENT', #{MSG}, #{REQ_EMPLY_ID}, NOW())
+		INSERT INTO TB_EEP_TRADE_ISSUE_H (MUNSEO_ID, YM, PARTNER_SQ, INV_NO, KEYS_TXT, ENV_CD, WRITE_DT, SUPPLY_AMT, TAX_AMT, STATUS_CD, REQ_EMPLY_ID, REQ_DT)
+		VALUES (#{MUNSEO_ID}, #{YM}, #{PARTNER_SQ}, #{INV_NO}, #{KEYS_TXT}, #{ENV_CD}, #{WRITE_DT}, #{SUPPLY_AMT}, #{TAX_AMT}, #{STATUS_CD}, #{REQ_EMPLY_ID}, NOW())
 	</insert>
 	<update id="updateIssueH" parameterType="hashMap">
-		UPDATE TB_EEP_TRADE_ISSUE_H SET STATUS_CD = #{STATUS_CD}, ISSUE_ID = #{ISSUE_ID,jdbcType=VARCHAR}, MSG = #{MSG,jdbcType=VARCHAR}, CHK_DT = NOW() WHERE MUNSEO_ID = #{MUNSEO_ID}
+		UPDATE TB_EEP_TRADE_ISSUE_H SET STATUS_CD = #{STATUS_CD}, ISSUE_ID = #{ISSUE_ID,jdbcType=VARCHAR}, MSG = #{MSG,jdbcType=VARCHAR}, CHK_DT = NOW() WHERE MUNSEO_ID = #{MUNSEO_ID} AND STATUS_CD = #{OLD_CD}
 	</update>
-	<!-- 결과를 아직 모르는 것(보냄·전송대기·전송 중·재전송 예정) -->
-	<select id="selectPendingIssueH" resultType="hashMap">
-		SELECT MUNSEO_ID, YM, ENV_CD, KEYS_TXT, WRITE_DT FROM TB_EEP_TRADE_ISSUE_H WHERE STATUS_CD IN ('SENT', '10', '03', '04', '05', '06') AND REQ_DT &gt; NOW() - INTERVAL 7 DAY
+	<!-- 결과를 아직 모르는 것(응답 확인 중·보냄·전송대기·전송 중·재전송 예정). YM 을 주면 작성일자가 그 달인 것 전부 -->
+	<select id="selectPendingIssueH" parameterType="hashMap" resultType="hashMap">
+		SELECT MUNSEO_ID, YM, ENV_CD, KEYS_TXT, STATUS_CD, TIMESTAMPDIFF(MINUTE, REQ_DT, NOW()) AS AGE_MIN FROM TB_EEP_TRADE_ISSUE_H
+		WHERE STATUS_CD IN ('WAIT', 'SENT', '01', '10', '03', '04', '05', '06')
+		<if test="YM != null">AND WRITE_DT LIKE CONCAT(#{YM}, '-%')</if>
+		<if test="YM == null">AND REQ_DT &gt; NOW() - INTERVAL 7 DAY</if>
 	</select>
 	<select id="selectIssueH" parameterType="string" resultType="hashMap">
 		SELECT MUNSEO_ID, PARTNER_SQ, INV_NO, KEYS_TXT, ENV_CD, WRITE_DT, SUPPLY_AMT, TAX_AMT, STATUS_CD, ISSUE_ID, MSG, DATE_FORMAT(REQ_DT, '%m/%d %H:%i') AS REQ_DT
 		FROM TB_EEP_TRADE_ISSUE_H WHERE YM = #{ym} ORDER BY REQ_DT
 	</select>
-	<!-- 발급 내역 화면: 기간(작성일자) 안의 보낸 기록, 거래처명·보낸 사람 이름까지 -->
+	<!-- 발급 내역 화면: 기간(작성일자) 안의 보낸 기록이나 문서번호 하나, 거래처명·보낸 사람 이름까지 -->
 	<select id="selectIssueList" parameterType="hashMap" resultType="hashMap">
-		SELECT H.YM, H.INV_NO, H.ENV_CD, H.WRITE_DT, H.SUPPLY_AMT, H.TAX_AMT, H.STATUS_CD, H.ISSUE_ID, H.MSG,
+		SELECT H.MUNSEO_ID, H.KEYS_TXT, TIMESTAMPDIFF(MINUTE, H.REQ_DT, NOW()) AS AGE_MIN, H.YM, H.INV_NO, H.ENV_CD, H.WRITE_DT, H.SUPPLY_AMT, H.TAX_AMT, H.STATUS_CD, H.ISSUE_ID, H.MSG,
 			DATE_FORMAT(H.REQ_DT, '%Y-%m-%d %H:%i') AS REQ_DT, DATE_FORMAT(H.CHK_DT, '%m/%d %H:%i') AS CHK_DT,
 			P.PARTNER_NM, P.BIZ_NO, IFNULL((SELECT E.EMPLY_NM FROM TB_EEP_EMPLY_M E WHERE E.EMPLY_ID = H.REQ_EMPLY_ID LIMIT 1), H.REQ_EMPLY_ID) AS REQ_NM,
 			(LENGTH(H.KEYS_TXT) - LENGTH(REPLACE(H.KEYS_TXT, ',', '')) + 1) AS ITEM_CNT
 		FROM TB_EEP_TRADE_ISSUE_H H
 		LEFT JOIN TB_EEP_PARTNER_M P ON P.PARTNER_SQ = H.PARTNER_SQ
-		WHERE H.WRITE_DT BETWEEN #{FROM} AND #{TO}
+		<if test="MUNSEO_ID != null">WHERE H.MUNSEO_ID = #{MUNSEO_ID}</if>
+		<if test="MUNSEO_ID == null">WHERE H.WRITE_DT BETWEEN #{FROM} AND #{TO}</if>
 		ORDER BY H.REQ_DT DESC
 	</select>
 	<update id="updatePartnerTaxEmail" parameterType="hashMap">

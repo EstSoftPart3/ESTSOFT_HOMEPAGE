@@ -69,10 +69,19 @@ public class BoTradeController {
 		return run(() -> htb.issueList(from, to));
 	}
 
-	/** 결과를 지금 바로 조회(5분 배치를 기다리지 않고) */
+	/** 발급 내역에서 누른 한 장을 홈택스빌에서 조회. 시크릿 직원이 든 장은 시크릿 계정만 */
+	@RequestMapping(value = "/admin/trade/sale/htbIssueDetailData.do", method = RequestMethod.POST)
+	public ModelAndView htbIssueDetailData(@RequestParam("MUNSEO_ID") String munseoId, HttpSession session) {
+		return run(() -> {
+			SecretFilter.View v = secret.view(loginId(session));
+			return htb.detail(munseoId, k -> k.startsWith("D:") && v.hides(secret.staffOfDeploy(k.substring(2))));
+		});
+	}
+
+	/** 그 달(작성일자) 결과를 지금 바로 조회(5분 배치를 기다리지 않고) */
 	@RequestMapping(value = "/admin/trade/sale/htbRefreshData.do", method = RequestMethod.POST)
-	public ModelAndView htbRefreshData() {
-		return run(() -> { htb.refresh(); return "OK"; });
+	public ModelAndView htbRefreshData(@RequestParam("YM") String ym) {
+		return run(() -> { htb.refresh(ym); return "OK"; });
 	}
 
 	@RequestMapping("/admin/trade/openSaleList.do")
