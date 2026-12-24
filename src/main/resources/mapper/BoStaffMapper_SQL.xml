@@ -128,12 +128,36 @@
 		  AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_STAFF_M S WHERE S.TRN_SQ = T.TRN_SQ)
 	</insert>
 
-	<!-- 경력직 면접자는 교육생을 거치지 않고 바로 대기 카드가 된다. 소속은 '경력직' -->
+	<!-- 대기자로 등록할 수 있는 면접자: 아직 대기 카드가 없고, 신입은 교육생으로도 등록하지 않은 사람(교육생이면 대기 카드가 이미 있다) -->
+	<sql id="waitable">
+		I.INTV_SQ = #{INTV_SQ}
+		  AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_STAFF_M X WHERE X.INTV_SQ = I.INTV_SQ)
+		  AND (I.HIRE_CD = 'EXP' OR NOT EXISTS (SELECT 1 FROM TB_EEP_HR_TRAINEE_M T WHERE T.INTV_SQ = I.INTV_SQ))
+	</sql>
+
+	<!-- 면접자와 이름이 같은 대기자(피드백 76). 시크릿 카드는 보이지 않는다. 전화는 끝 4자리만 -->
+	<select id="selectSameWait" parameterType="hashMap" resultType="hashMap">
+		SELECT S.STAFF_SQ, S.ORG_NM, RIGHT(REGEXP_REPLACE(IFNULL(S.PHONE, ''), '[^0-9]', ''), 4) AS TEL4
+			, (SELECT DATE_FORMAT(O.INTV_DT, '%Y-%m-%d') FROM TB_EEP_HR_INTV_M O WHERE O.INTV_SQ = S.INTV_SQ) AS INTV_DT
+			, (SELECT COUNT(*) FROM TB_EEP_RECRUIT_APPLY_R A WHERE A.STAFF_SQ = S.STAFF_SQ) AS APPLY_CNT
+		FROM TB_EEP_HR_INTV_M I JOIN TB_EEP_HR_STAFF_M S ON S.STAFF_NM = I.APLY_NM AND S.STATUS_CD = 'WAIT' AND S.SECRET_YN = 'N'
+		WHERE <include refid="waitable"/>
+		ORDER BY S.STAFF_SQ
+	</select>
+
+	<!-- 같은 사람이면 새 카드 대신 있던 대기 카드에 면접을 이어 준다. 연락처는 비어 있을 때만 -->
+	<update id="linkWaitToIntv" parameterType="hashMap">
+		UPDATE TB_EEP_HR_STAFF_M SET
+			  INTV_SQ = #{INTV_SQ}, PHONE = IFNULL(NULLIF(PHONE, ''), (SELECT I.PHONE FROM TB_EEP_HR_INTV_M I WHERE I.INTV_SQ = #{INTV_SQ}))
+			, UPDT_EMPLY_ID = #{UPDT_EMPLY_ID}, UPDT_DT = NOW()
+		WHERE STAFF_SQ = #{SAME_SQ} AND STATUS_CD = 'WAIT'
+	</update>
+
+	<!-- 면접자는 교육생을 거치지 않고 바로 대기 카드가 된다. 소속은 '경력직' · '신입'(피드백 75) -->
 	<insert id="insertWaitFromIntv" parameterType="hashMap">
 		INSERT INTO TB_EEP_HR_STAFF_M (STATUS_CD, STAFF_NM, ORG_NM, PHONE, INTV_SQ, UPDT_EMPLY_ID, UPDT_DT)
-		SELECT 'WAIT', I.APLY_NM, '경력직', I.PHONE, I.INTV_SQ, #{UPDT_EMPLY_ID}, NOW()
+		SELECT 'WAIT', I.APLY_NM, IF(I.HIRE_CD = 'EXP', '경력직', '신입'), I.PHONE, I.INTV_SQ, #{UPDT_EMPLY_ID}, NOW()
 		FROM TB_EEP_HR_INTV_M I
-		WHERE I.INTV_SQ = #{INTV_SQ} AND I.HIRE_CD = 'EXP'
-		  AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_STAFF_M S WHERE S.INTV_SQ = I.INTV_SQ)
+		WHERE <include refid="waitable"/>
 	</insert>
 </mapper>

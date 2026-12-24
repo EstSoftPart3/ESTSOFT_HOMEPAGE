@@ -10,6 +10,7 @@
 	.rf-nm.by { color: #0e7490; } .rf-nm.pick { color: #7c3aed; }
 	.rf-nm.off { color: #8a949c; text-decoration: line-through; }
 	.rf-off { color: #8a949c; font-size: 11px; margin-left: 2px; }
+	.rf-left { display: inline-block; background: #e9ecef; color: #5c6670; border-radius: 3px; padding: 0 4px; font-size: 10.5px; margin-left: 3px; }
 	.rf-add { background: none; border: 1px dashed #b9c2ca; border-radius: 4px; color: #8a949c; font-size: 11px; line-height: 1; padding: 1px 5px; cursor: pointer; opacity: 0; }
 	td:hover > .rf-add, .rf-add:focus { opacity: 1; }
 	.rf-none { color: #c3cad0; }
@@ -169,11 +170,12 @@ function refBoard(l, kind) {
 	return $c;
 }
 function refNameBtn(l, kind) {
-	var nm = kind === 'by' ? l.REFERRER_NM : l.STAFF_NM, off = refStopped(l);
+	var nm = kind === 'by' ? l.REFERRER_NM : l.STAFF_NM, off = refStopped(l), left = kind === 'by' ? l.REFERRER_LEFT : l.STAFF_LEFT;
 	var $b = $('<button type="button" class="rf-nm">').addClass(kind).toggleClass('off', off).text(nm || '미지정')
-		.attr('aria-label', (kind === 'by' ? '추천인 ' : '추천인재 ') + (nm || '미지정') + (off ? ' 지급중지' : '') + ' 지급 상태 보기')
+		.attr('aria-label', (kind === 'by' ? '추천인 ' : '추천인재 ') + (nm || '미지정') + (left ? ' 퇴사' : '') + (off ? ' 지급중지' : '') + ' 지급 상태 보기')
 		.on('click', function(e) { e.stopPropagation(); dpHide(); refPopup(l); });
 	dpHover($b, $b, function() { return refCard(l, kind); });
+	if (left) $b = $b.add($('<span class="rf-left">').text('퇴사'));
 	return off ? $b.add($('<span class="rf-off">').text('중지')) : $b;
 }
 // 이 사람을 추천한 사람(1명)

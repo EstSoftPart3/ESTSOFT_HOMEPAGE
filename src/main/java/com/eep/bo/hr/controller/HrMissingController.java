@@ -30,11 +30,13 @@ public class HrMissingController {
 	}
 
 	@RequestMapping(value = { "/admin/staff/hrMissingRegData.do", "/admin/deploy/hrMissingRegData.do" }, method = RequestMethod.POST)
-	public ModelAndView missingRegData(@RequestParam("KIND") String kind, @RequestParam("SQ") int sq, HttpSession session) {
+	public ModelAndView missingRegData(@RequestParam("KIND") String kind, @RequestParam("SQ") int sq, @RequestParam(value = "SAME_SQ", defaultValue = "") String same, HttpSession session) {
 		try {
 			ModelAndView mv = json("result", "OK");
-			mv.addObject("driveNote", BoHrService.MissingRegister(kind, sq, loginId(session)));
+			mv.addObject("driveNote", BoHrService.MissingRegister(kind, sq, same, loginId(session)));
 			return mv;
+		} catch (BoHrService.SameWait e) {
+			return json("sameWait", e.rows);
 		} catch (IllegalArgumentException e) {
 			return json("error", e.getMessage());
 		}

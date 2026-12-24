@@ -81,6 +81,7 @@ public class BoDeployController {
 		((List<Map<String, Object>>) out.get("all")).forEach(r -> seen.add(String.valueOf(r.get("DEPLOY_SQ"))));
 		((Map<String, Object>) out.get("prices")).keySet().retainAll(seen);
 		out.put("me", id);
+		out.put("canStaff", canStaff(id));
 		out.putAll(v.filterMap(deployService.options(id), "staff"));
 		// 대기 현황의 「프로필 버전」「지원 중 모집」 칸
 		out.put("profiles", v.filter(recruitService.profiles()));
@@ -204,8 +205,9 @@ public class BoDeployController {
 		return run(() -> {
 			param.put("UPDT_EMPLY_ID", loginId(session));
 			secret.view(loginId(session)).guard(secret.staffOfDeploy(param.get("DEPLOY_SQ")));
-			deployService.deleteDeploy(param);
-			return "OK";
+			// 직원 상태를 같이 바꾸는 것은 직원관리에서 고칠 수 있는 사람만
+			if (param.get("STAFF_TO") != null && !"".equals(param.get("STAFF_TO")) && !canStaff(loginId(session))) throw new IllegalArgumentException("직원 상태는 직원관리 권한이 있어야 바꿀 수 있습니다.");
+			return deployService.deleteDeploy(param);
 		});
 	}
 
@@ -940,6 +942,10 @@ public class BoDeployController {
 	}
 
 	// ── 도움 ──
+
+	private boolean canStaff(String loginId) {
+		return systemService.access(loginId).allows("/admin/staff/saveStaffFieldData.do");
+	}
 
 	private boolean canPay(String loginId) {
 		return systemService.access(loginId).allows(PAY_PAGE);

@@ -323,7 +323,7 @@
 		$('#importKeyword').val('');
 		$('#importBody').empty();
 		$.post('/admin/hr/interviewListData.do', function(res) {
-			candidates = (res.list || []).filter(function(r) { return r.JOIN_ST === 'JOIN' && !r.TRN_SQ && r.HIRE_CD !== 'EXP'; }); // 경력직은 교육생 과정이 없다
+			candidates = (res.list || []).filter(function(r) { return r.JOIN_ST === 'JOIN' && !r.TRN_SQ && !r.WAIT_STAFF_SQ && r.HIRE_CD !== 'EXP'; }); // 경력직과 교육 없이 대기자로 간 신입은 빼고
 			renderImport();
 			$('#importModal').modal('show');
 		});

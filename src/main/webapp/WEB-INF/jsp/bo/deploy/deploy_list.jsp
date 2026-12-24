@@ -3191,11 +3191,23 @@
 	function withPay($t) { $t.find('thead tr').first().append(payHeads()); return $t; }
 
 	function deleteDetail() {
-		bootbox.confirm('이 투입 건을 삭제할까요? 마감 전 달의 급여에서도 빠집니다.', function(ok) {
+		var dep = Number($('#detailForm [name=DEPLOY_SQ]').val()), sq = Number($('#detailForm [name=STAFF_SQ]').val()), s = data.staff.filter(function(x) { return x.STAFF_SQ === sq; })[0];
+		// 이 건을 지우면 진행·예정 투입이 없는 재직자는 직원 상태도 여기서 고른다(피드백 77)
+		var rest = data.all.some(function(x) { return x.STAFF_SQ === sq && x.DEPLOY_SQ !== dep && !x.PSEUDO && (!x.END_DT || !moment(x.END_DT).isBefore(today)); });
+		var ask = data.canStaff && s && s.STATUS_CD === 'WORK' && !rest;
+		var $to = $('<select class="form-control form-control-sm" id="delStaffTo"><option value="">그대로 재직</option><option value="WAIT">대기로</option><option value="LEFT">퇴사로</option></select>');
+		var $day = $('<input type="date" class="form-control form-control-sm" id="delLeaveDt">').val(today.format('YYYY-MM-DD'));
+		var $dayBox = $('<div class="mt-2" hidden>').append('<label class="small text-muted mb-1" for="delLeaveDt">퇴사일</label>', $day);
+		$to.on('change', function() { $dayBox.prop('hidden', $to.val() !== 'LEFT'); });
+		var $msg = $('<div>').append($('<div>').text('이 투입 건을 삭제할까요? 마감 전 달의 급여에서도 빠집니다.'));
+		if (ask) $msg.append($('<div class="mt-3 p-2 border rounded">').append($('<div class="small mb-2">').text('삭제하면 ' + s.STAFF_NM + ' 님은 진행 중이거나 예정인 투입이 없어요.'), '<label class="small text-muted mb-1" for="delStaffTo">직원 상태</label>', $to, $dayBox));
+		bootbox.confirm({ message: $msg, callback: function(ok) {
 			if (!ok) return;
-			var done = function() { $('#detailModal').modal('hide'); load(); }; // 실패(이미 지워진 건)여도 닫고 새로 읽는다
-			hrPost('/admin/deploy/deleteDeployData.do', { DEPLOY_SQ: $('#detailForm [name=DEPLOY_SQ]').val() }, done, done);
-		});
+			var to = ask ? $to.val() : '';
+			if (to === 'LEFT' && !$day.val()) { $day.focus(); return false; }
+			var done = function(res) { $('#detailModal').modal('hide'); load(); if (res && res.result) bootbox.alert($('<div>').text(res.result).html().replace(/\n/g, '<br>')); }; // 실패(이미 지워진 건)여도 닫고 새로 읽는다
+			hrPost('/admin/deploy/deleteDeployData.do', { DEPLOY_SQ: dep, STAFF_TO: to, LEAVE_DT: to === 'LEFT' ? $day.val() : '' }, done, done);
+		} });
 	}
 
 	function nextDeploy() {

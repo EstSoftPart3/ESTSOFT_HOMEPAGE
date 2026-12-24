@@ -15,7 +15,7 @@
 // 고른 달(기본 이번 달) 합격자·교육 완료자 중 대기자(신입은 교육생)로 아직 등록 안 된 사람. place($btn): 화면마다 알림 놓을 곳, reload(): 등록 뒤 화면 다시 그리기
 var HMISS = { prefix: '', list: [], place: null, reload: null, from: '', to: '' };
 HMISS.from = HMISS.to = (function(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); })(new Date());
-var HMISS_KIND = { EXP_WAIT: ['경력 → 대기자', '대기자로 등록'], NEW_TRN: ['신입 → 교육생', '교육생으로 등록'], TRN_WAIT: ['교육 완료 → 대기자', '대기자로 등록'] };
+var HMISS_KIND = { EXP_WAIT: ['경력 → 대기자', '대기자로 등록'], NEW_TRN: ['신입 → 교육생', '교육생으로 등록'], TRN_WAIT: ['교육 완료 → 대기자', '대기자로 등록'], NEW_WAIT: ['신입 → 대기자', '대기자로 등록'] };
 function hrMissingInit(prefix, place, reload) {
 	HMISS.prefix = prefix; HMISS.place = place; HMISS.reload = reload;
 	hrMissingLoad();
@@ -65,6 +65,7 @@ function hrMissingDialog() {
 		var k = HMISS_KIND[r.KIND] || ['', '등록'], n = hrMissingNote(r);
 		var docs = r.KIND === 'EXP_WAIT' ? [!$.isEmptyObject(n) && '면접결과', r.RESUME_YN === 'Y' && '이력서', r.PROFILE_YN === 'Y' && '프로필(수행이력)'].filter(Boolean).join(' · ') : '';
 		var $reg = $('<button type="button" class="btn btn-xs btn-primary">').text(k[1]).on('click', function() { hrMissingRegister([r], $dlg); });
+		if (r.KIND === 'NEW_TRN') $reg = $reg.add($('<button type="button" class="btn btn-xs btn-outline-primary ml-1">대기자로</button>').attr('title', '교육 없이 바로 직원관리 대기자로 등록').on('click', function() { hrMissingRegister([$.extend({}, r, { KIND: 'NEW_WAIT' })], $dlg); }));
 		var $open = r.KIND !== 'TRN_WAIT' && r.SQ ? $('<a class="btn btn-xs btn-outline-secondary" target="_blank" rel="noopener">면접 상세</a>').attr('href', '/admin/hr/openInterviewList.do?INTV_SQ=' + r.SQ) : '';
 		$('<tr>').data('row', r).append(
 			$('<td>').append($('<input type="checkbox" class="hmiss-chk" checked>').attr('aria-label', r.NM + ' 선택')),
@@ -84,7 +85,7 @@ function hrMissingDialog() {
 	fill();
 	var $body = $('<div>').append($('<div class="mb-2 small">').append('조회 기간 ', $from, ' ~ ', $to), $('<div class="table-responsive">').append($('<table class="table table-sm hmiss-tbl mb-2">').append(
 			$('<thead>').append($('<tr>').append($('<th>').append($all), '<th>구분</th><th>이름</th><th>면접일</th><th>지원대상 · 경로</th><th>추천도</th><th>이전경력</th><th>인근역</th><th>채워질 자료</th><th></th>')), $tb)),
-		$('<div class="small text-muted">').text('고른 달의 면접 합격자(입사 거절·취소·무응답 제외)와 그 달에 교육을 마친 사람 중 아직 등록 안 된 사람이에요. 경력직은 면접결과·이력서·프로필에서 읽은 값으로 대기 카드 빈 칸·수행이력이 채워져요(면접 화면 「대기자로 등록」과 같아요).'));
+		$('<div class="small text-muted">').text('고른 달의 면접 합격자(입사 거절·취소·무응답 제외)와 그 달에 교육을 마친 사람 중 아직 등록 안 된 사람이에요. 신입도 교육이 필요 없으면 「대기자로」를 눌러요. 대기자로 등록하면 면접결과·이력서·프로필에서 읽은 값으로 대기 카드 빈 칸·수행이력이 채워져요(면접 화면 「대기자로 등록」과 같아요).'));
 	var $dlg = bootbox.dialog({ title: '⚠ 면접 합격자 중 아직 등록 안 된 사람', message: $body, size: 'extra-large', onEscape: true, buttons: {
 		intv: { label: '면접관리 화면 열기', className: 'btn-sm btn-outline-secondary mr-auto', callback: function() { window.open('/admin/hr/openInterviewList.do', '_blank', 'noopener'); return false; } },
 		cancel: { label: '닫기', className: 'btn-sm btn-outline-secondary' },
@@ -96,8 +97,9 @@ function hrMissingDialog() {
 		} } } });
 }
 // 한 명씩 차례로 등록하고 결과를 모아 알린다. 끝나면 목록·화면을 다시 불러온다
-function hrMissingRegister(rows, $dlg) {
-	var done = [], fail = [];
+// same: 같은 이름 대기자가 있을 때 고른 답(그 카드 번호 또는 'NEW'). 한 명일 때만 묻고, 여러 명이면 그 사람만 건너뛴다
+function hrMissingRegister(rows, $dlg, same) {
+	var done = [], fail = [], ask = null;
 	(function next(i) {
 		if (i >= rows.length) {
 			if ($dlg) $dlg.modal('hide');
@@ -108,10 +110,12 @@ function hrMissingRegister(rows, $dlg) {
 			return;
 		}
 		var r = rows[i], k = HMISS_KIND[r.KIND] || ['', ''];
-		$.ajax({ url: HMISS.prefix + 'hrMissingRegData.do', type: 'POST', data: { KIND: r.KIND, SQ: r.SQ }, global: false }).done(function(res) {
-			if (res.error) fail.push(r.NM + ': ' + res.error);
+		$.ajax({ url: HMISS.prefix + 'hrMissingRegData.do', type: 'POST', data: { KIND: r.KIND, SQ: r.SQ, SAME_SQ: same || '' }, global: false }).done(function(res) {
+			if (res.sameWait && rows.length === 1) ask = res.sameWait;
+			else if (res.sameWait) fail.push(r.NM + ': 같은 이름의 대기자가 있어 건너뛰었습니다. 이 사람 줄의 등록 버튼으로 따로 등록해 주세요.');
+			else if (res.error) fail.push(r.NM + ': ' + res.error);
 			else done.push(r.NM + ' — ' + k[1].replace('으로 등록', '').replace('로 등록', '') + (res.driveNote ? ' (' + res.driveNote + ')' : ''));
-		}).fail(function() { fail.push(r.NM + ': 등록하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'); }).always(function() { next(i + 1); });
+		}).fail(function() { fail.push(r.NM + ': 등록하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'); }).always(function() { if (ask) hrAskSameWait(r.NM, ask, function(v) { hrMissingRegister(rows, $dlg, v); }); else next(i + 1); });
 	})(0);
 }
 </script>

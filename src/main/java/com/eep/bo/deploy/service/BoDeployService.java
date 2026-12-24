@@ -41,6 +41,9 @@ public class BoDeployService {
 	private StaffDriveService staffDrive;
 
 	@Autowired
+	private com.eep.bo.staff.service.BoStaffService staffService;
+
+	@Autowired
 	private com.eep.bo.staff.service.StaffCareerService career;
 
 	@Autowired
@@ -433,13 +436,46 @@ public class BoDeployService {
 		return career.items(staffSq); // 인사카드 수행이력 탭과 같은 내용(같은 프로젝트의 이어지는 투입은 한 줄)
 	}
 
-	public void deleteDeploy(Map<String, Object> p) {
+	/** STAFF_TO(WAIT 대기 · LEFT 퇴사, 퇴사면 LEAVE_DT)가 있으면 남은 투입이 없는 재직자의 상태도 함께 바꾼다(피드백 77). 안내할 말이 없으면 빈 글 */
+	public String deleteDeploy(Map<String, Object> p) {
 		require(mapper.countDeployClosed(p) == 0, "마감된 급여에 들어간 투입 건은 삭제할 수 없습니다.");
 		Map<String, Object> before = deployOne(p.get("DEPLOY_SQ"));
 		// 12/24: 다른 사람이 먼저 지운 건을 옛 화면에서 또 지우면 아무것도 안 지우고 「삭제됨」처럼 보였다
 		require(before != null, "이미 삭제된 투입 건이에요(다른 화면에서 먼저 지웠어요). 화면을 새로 읽어요.");
+		String to = text(p, "STAFF_TO"), leave = text(p, "LEAVE_DT");
+		boolean left = "LEFT".equals(to);
+		Map<String, Object> st = null;
+		if (!to.isEmpty()) { // 지우기 전에 모두 확인한다
+			require(left || "WAIT".equals(to), "직원 상태 값이 올바르지 않습니다.");
+			require(!left || leave.matches("\\d{4}-\\d{2}-\\d{2}") && PayCalc.date(leave) != null, "퇴사일을 입력해 주세요.");
+			Map<String, Object> q = new HashMap<>(p);
+			q.put("STAFF_SQ", before.get("STAFF_SQ"));
+			q.put("TODAY", LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).toString());
+			st = mapper.selectStaffAfterDelete(q);
+			require(st != null && "WORK".equals(st.get("STATUS_CD")) && ((Number) st.get("LIVE_CNT")).intValue() == 0, "그사이 직원 상태나 다른 투입 건이 바뀌었습니다. 화면을 새로 읽고 다시 해 주세요.");
+		}
 		mapper.deleteDeploy(p);
-		change(before.get("DEPLOY_SQ"), before.get("STAFF_SQ"), "DELETE", brief(before), null, null, text(p, "UPDT_EMPLY_ID"));
+		String moved = to.isEmpty() ? "" : " · 직원 상태 재직 → " + (left ? "퇴사(" + leave + ")" : "대기");
+		change(before.get("DEPLOY_SQ"), before.get("STAFF_SQ"), "DELETE", brief(before) + moved, null, null, text(p, "UPDT_EMPLY_ID"));
+		if (st == null) return "";
+		if (left) staffField(before.get("STAFF_SQ"), "LEAVE_DT", leave, p);
+		staffField(before.get("STAFF_SQ"), "STATUS_CD", to, p);
+		List<String> notes = new ArrayList<>();
+		notes.add("투입 건을 삭제하고 직원 상태를 " + (left ? "퇴사" : "대기") + "로 바꿨습니다.");
+		if (((Number) st.get("CONTRACT_CNT")).intValue() > 0) notes.add("끝나지 않은 계약이 남아 있어요. 직원관리 인사카드의 계약 목록에서 정리해 주세요.");
+		if (left && ((Number) st.get("EQP_CNT")).intValue() > 0) notes.add("반납하지 않은 장비가 " + st.get("EQP_CNT") + "대 있습니다.");
+		String drive = staffDrive.statusChanged(before.get("STAFF_SQ"), "WORK", to);
+		if (drive != null) notes.add(drive);
+		return String.join("\n", notes);
+	}
+
+	private void staffField(Object staffSq, String field, String value, Map<String, Object> p) {
+		Map<String, Object> q = new HashMap<>();
+		q.put("STAFF_SQ", staffSq);
+		q.put("FIELD", field);
+		q.put("VALUE", value);
+		q.put("UPDT_EMPLY_ID", p.get("UPDT_EMPLY_ID"));
+		staffService.fieldSave(q);
 	}
 
 	// ── 매출/매입처 ──

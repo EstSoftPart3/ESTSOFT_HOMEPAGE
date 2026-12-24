@@ -268,6 +268,20 @@ function hrPost(url, data, done, failed) {
 	}).fail(function() { if (failed) failed(); });
 }
 
+// 면접자를 대기자로 등록할 때 이름이 같은 대기자가 있으면 먼저 묻는다. pick(그 카드 번호 또는 'NEW'), 그냥 닫으면 등록하지 않는다
+function hrAskSameWait(nm, rows, pick) {
+	var $b = $('<tbody>'), $d;
+	function go(v) { $d.modal('hide'); pick(v); }
+	rows.forEach(function(s) {
+		$b.append($('<tr>').append($('<td>').text(s.ORG_NM || '-'), $('<td>').text(s.TEL4 || '없음'), $('<td>').text(s.INTV_DT || '-'), $('<td>').text(s.APPLY_CNT ? s.APPLY_CNT + '건' : '-'),
+			$('<td class="text-right">').append($('<button type="button" class="btn btn-xs btn-primary">같은 사람</button>').on('click', function() { go(s.STAFF_SQ); }))));
+	});
+	$d = bootbox.dialog({ title: '같은 이름의 대기자가 있어요 · ' + $('<div>').text(nm).html(), onEscape: true, message: $('<div>').append(
+		'<p class="mb-2">같은 사람이면 새 카드를 만들지 않고 있던 카드에 면접 정보와 연락처를 이어 줘요(모집·인터뷰 기록은 그대로).</p>',
+		$('<div class="table-responsive">').append($('<table class="table table-sm mb-0">').append('<thead><tr><th>소속</th><th>전화 끝자리</th><th>면접일</th><th>모집 지원</th><th></th></tr></thead>', $b))),
+	buttons: { cancel: { label: '취소', className: 'btn-sm btn-outline-secondary' }, other: { label: '다른 사람 · 새로 등록', className: 'btn-sm btn-outline-primary', callback: function() { pick('NEW'); } } } });
+}
+
 function hrConfirmReturn(rents, ok, cancel) {
 	var type = hrCodeMap('EQP_TYPE'), $b = $('<tbody>');
 	rents.forEach(function(e) { $b.append($('<tr>').append($('<td>').text(e.EQP_NO), $('<td>').text(type[e.TYPE_CD] || e.TYPE_CD), $('<td>').text(e.MODEL_NM || '-'), $('<td>').text(e.START_DT || '-'))); });

@@ -37,6 +37,7 @@ public interface BoDeployMapper {
 	public int insertDeploy(Map<String, Object> param);
 	public int updateDeploy(Map<String, Object> param);
 	public int deleteDeploy(Map<String, Object> param);
+	public Map<String, Object> selectStaffAfterDelete(Map<String, Object> param);	//DEPLOY_SQ, STAFF_SQ, TODAY → STATUS_CD, LIVE_CNT, CONTRACT_CNT, EQP_CNT
 	public int countDeployClosed(Map<String, Object> param);					//DEPLOY_SQ 가 들어간 마감 월 수
 	public String selectPayDate(Map<String, Object> param);						//YM 의 지급일자
 	public int savePayDate(Map<String, Object> param);							//YM, PAY_DT, EMPLY_ID

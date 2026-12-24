@@ -360,7 +360,16 @@ public class BoHrServiceImpl implements BoHrService {
 
 	@Override
 	public boolean WaitFromIntv(Map<String, Object> param) {
-		if (staffMapper.insertWaitFromIntv(param) == 0) return false;
+		String same = str(param, "SAME_SQ");
+		if (!"NEW".equals(same)) {
+			List<Map<String, Object>> rows = staffMapper.selectSameWait(param);
+			if (same.isEmpty() && !rows.isEmpty()) throw new SameWait(rows);
+			if (!same.isEmpty() && rows.stream().noneMatch(r -> same.equals(String.valueOf(r.get("STAFF_SQ"))))) {
+				throw new IllegalArgumentException("그사이 대기자나 면접자 정보가 바뀌었습니다. 화면을 새로 읽고 다시 등록해 주세요.");
+			}
+		}
+		boolean link = !same.isEmpty() && !"NEW".equals(same);
+		if ((link ? staffMapper.linkWaitToIntv(param) : staffMapper.insertWaitFromIntv(param)) == 0) return false;
 		// 교육생과 같은 '1. 대기자 관리/(0000.00.00) 이름' 폴더. 직원으로 등록할 때 그 폴더를 이어 쓴다
 		String drive = staffDrive.traineeCreated(hrMapper.selectPersonName(param));
 		String filled = fillWaitCard(param);
@@ -396,7 +405,8 @@ public class BoHrServiceImpl implements BoHrService {
 				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_STAFF_M S WHERE S.INTV_SQ = I.INTV_SQ)" + notStaff("I.APLY_NM", "I.PHONE")
 				+ " UNION ALL SELECT 'NEW_TRN', I.INTV_SQ, I.APLY_NM, I.HIRE_CD," + MISSING_COLS + " FROM TB_EEP_HR_INTV_M I"
 				+ " WHERE I.RESULT_ST = 'PASS' AND I.HIRE_CD = 'NEW' AND I.INTV_DT >= ? AND I.INTV_DT < ?" + NOT_DECLINED
-				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_TRAINEE_M T WHERE T.INTV_SQ = I.INTV_SQ)" + notStaff("I.APLY_NM", "I.PHONE")
+				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_TRAINEE_M T WHERE T.INTV_SQ = I.INTV_SQ)"
+				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_STAFF_M S WHERE S.INTV_SQ = I.INTV_SQ)" + notStaff("I.APLY_NM", "I.PHONE")
 				+ " UNION ALL SELECT 'TRN_WAIT', T.TRN_SQ, T.TRN_NM, 'NEW'," + MISSING_COLS + " FROM TB_EEP_HR_TRAINEE_M T LEFT JOIN TB_EEP_HR_INTV_M I ON I.INTV_SQ = T.INTV_SQ"
 				+ " WHERE T.STATUS_CD = 'END' AND T.UPDT_DT >= ? AND T.UPDT_DT < ?"
 				+ " AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_STAFF_M S WHERE S.TRN_SQ = T.TRN_SQ)"
@@ -411,15 +421,16 @@ public class BoHrServiceImpl implements BoHrService {
 	}
 
 	@Override
-	public String MissingRegister(String kind, Object sq, String loginId) {
+	public String MissingRegister(String kind, Object sq, String same, String loginId) {
 		Map<String, Object> p = new HashMap<>();
 		p.put("UPDT_EMPLY_ID", loginId);
-		if ("EXP_WAIT".equals(kind)) {
+		if ("EXP_WAIT".equals(kind) || "NEW_WAIT".equals(kind)) { // NEW_WAIT = 신입을 교육 없이 대기자로
 			p.put("INTV_SQ", sq);
-			if (!WaitFromIntv(p)) throw new IllegalArgumentException("이미 대기자로 등록됐거나 경력직이 아닌 면접자입니다.");
+			p.put("SAME_SQ", same);
+			if (!WaitFromIntv(p)) throw new IllegalArgumentException("이미 대기자나 교육생으로 등록된 면접자입니다.");
 		} else if ("NEW_TRN".equals(kind)) {
 			p.put("INTV_SQ", sq);
-			if (!TraineeFromIntv(p)) throw new IllegalArgumentException("이미 교육생으로 등록됐거나 신입이 아닌 면접자입니다.");
+			if (!TraineeFromIntv(p)) throw new IllegalArgumentException("이미 교육생·대기자로 등록됐거나 신입이 아닌 면접자입니다.");
 		} else if ("TRN_WAIT".equals(kind)) {
 			p.put("TRN_SQ", sq);
 			if (staffMapper.insertWaitFromTrainee(p) == 0) throw new IllegalArgumentException("이미 대기자로 등록된 교육생입니다.");
@@ -618,6 +629,9 @@ public class BoHrServiceImpl implements BoHrService {
 		}
 		if (filled > 0) notes.add("면접 정보로 " + filled + "칸을 채웠습니다.");
 		List<String[]> certs = IntvNoteCard.otherCerts(n.get("cert"), n.get("certDts"));
+		// 있던 카드에 이어 줄 때 이미 있는 자격증은 또 넣지 않는다
+		List<String> had = jdbc.queryForList("SELECT C1 FROM TB_EEP_HR_STAFF_ITEM_R WHERE STAFF_SQ = ? AND ITEM_CD = 'TRAIN'", String.class, staffSq);
+		certs.removeIf(c -> had.contains(c[0]));
 		for (String[] c : certs) {
 			Map<String, Object> p = new HashMap<>();
 			p.put("STAFF_SQ", staffSq);
@@ -641,7 +655,7 @@ public class BoHrServiceImpl implements BoHrService {
 		List<Map<String, Object>> rows = IntvNoteCard.careers(profile, n.get("project"), skipped);
 		if (!rows.isEmpty()) {
 			try {
-				notes.add("수행이력 " + careerService.importApply(staffSq, rows, profile.isEmpty() ? "면접결과" : "면접 프로필·면접결과", (String) param.get("UPDT_EMPLY_ID")) + "건을 v1 로 만들었습니다.");
+				notes.add("수행이력 " + careerService.importApply(staffSq, rows, profile.isEmpty() ? "면접결과" : "면접 프로필·면접결과", (String) param.get("UPDT_EMPLY_ID")) + "건을 넣었습니다.");
 			} catch (Exception e) {
 				log.warn("대기자 수행이력을 넣지 못함: {}", e.getClass().getSimpleName());
 				notes.add("수행이력은 넣지 못했습니다. 직원관리 수행이력에서 직접 넣어 주세요.");

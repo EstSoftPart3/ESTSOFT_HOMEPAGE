@@ -164,6 +164,15 @@
 		WHERE DEPLOY_SQ = #{DEPLOY_SQ} AND START_DT &lt;= #{END_DT}
 	</update>
 
+	<!-- 투입 건을 지울 때 직원 상태도 바꿀 수 있는지: 그 건을 뺀 진행·예정 투입 수, 진행·예정 계약 수, 미반납 장비 수 -->
+	<select id="selectStaffAfterDelete" parameterType="hashMap" resultType="hashMap">
+		SELECT S.STATUS_CD
+			, (SELECT COUNT(*) FROM TB_EEP_DEPLOY_R D WHERE D.STAFF_SQ = S.STAFF_SQ AND D.DEPLOY_SQ &lt;&gt; #{DEPLOY_SQ} AND (D.END_DT IS NULL OR D.END_DT &gt;= #{TODAY})) AS LIVE_CNT
+			, (SELECT COUNT(*) FROM TB_EEP_HR_CONTRACT_M K WHERE K.STAFF_SQ = S.STAFF_SQ AND (K.END_DT IS NULL OR K.END_DT &gt;= #{TODAY})) AS CONTRACT_CNT
+			, (SELECT COUNT(*) FROM TB_EEP_EQP_RENT_H R WHERE R.STAFF_SQ = S.STAFF_SQ AND R.OPEN_YN = 'Y') AS EQP_CNT
+		FROM TB_EEP_HR_STAFF_M S WHERE S.STAFF_SQ = #{STAFF_SQ}
+	</select>
+
 	<select id="countDeployClosed" parameterType="hashMap" resultType="int">
 		SELECT COUNT(*) FROM TB_EEP_PAYROLL_D D JOIN TB_EEP_PAYROLL_CLOSE_M C ON C.PAY_YM = D.PAY_YM AND C.CLOSED_YN = 'Y' WHERE D.DEPLOY_SQ = #{DEPLOY_SQ}
 	</select>

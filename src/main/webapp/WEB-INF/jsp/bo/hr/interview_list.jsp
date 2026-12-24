@@ -664,9 +664,9 @@
 		toggleReferrer();
 		$('#editTitle').text('면접자 상세 · 순번 ' + (row.SEQ_NO || '-'));
 		$('#btnDelete').show();
-		// 경력직은 교육생 과정 없이 바로 직원관리 대기자로 간다
-		$('#btnTrainee').toggle(!row.TRN_SQ && row.HIRE_CD !== 'EXP');
-		$('#btnWait').toggle(row.HIRE_CD === 'EXP' && !row.WAIT_STAFF_SQ);
+		// 경력직은 교육생 과정 없이 바로 직원관리 대기자로 간다. 신입은 교육생으로 보내거나 교육 없이 대기자로
+		$('#btnTrainee').toggle(!row.TRN_SQ && !row.WAIT_STAFF_SQ && row.HIRE_CD !== 'EXP');
+		$('#btnWait').toggle(!row.WAIT_STAFF_SQ && (row.HIRE_CD === 'EXP' || !row.TRN_SQ)).text(row.HIRE_CD === 'EXP' ? '대기자로 등록' : '교육 없이 대기자로');
 		$('#waitDone').toggle(!!row.WAIT_STAFF_SQ);
 		buildNote(row);
 		showPane('info');
@@ -1042,12 +1042,12 @@
 		});
 	}
 
-	// 경력직: 교육생을 거치지 않고 직원관리 대기 탭에 소속 '경력직' 카드로 들어간다
+	// 교육생을 거치지 않고 직원관리 대기 탭에 소속 '경력직'·'신입' 카드로 들어간다
 	// 면접결과 기록·이력서·프로필(워드 수행이력)로 대기 카드의 빈 칸을 서버가 채운다. 면접결과 보고 문구는 비고로 들어간다
 	function toWait() {
 		var row = editing, unsaved = noteDirty && noteJson(); // 면접결과를 고치고 저장하지 않았으면 먼저 저장해 그 내용으로 등록한다
 		if (unsaved) row = $.extend({}, editing, { INTV_NOTE: unsaved });
-		bootbox.confirm($('<div>').text(row.APLY_NM).html() + ' 님을 직원관리 대기자(소속: 경력직)로 등록할까요?<br><small class="text-muted">' + waitDocs(row) + '</small>', function(ok) {
+		bootbox.confirm($('<div>').text(row.APLY_NM).html() + ' 님을 ' + (row.HIRE_CD === 'EXP' ? '' : '교육 없이 ') + '직원관리 대기자(소속: ' + (row.HIRE_CD === 'EXP' ? '경력직' : '신입') + ')로 등록할까요?<br><small class="text-muted">' + waitDocs(row) + '</small>', function(ok) {
 			if (!ok) return;
 			if (unsaved) hrPost('/admin/hr/saveInterviewNoteData.do', { INTV_SQ: row.INTV_SQ, INTV_NOTE: unsaved }, function() { waitPost(row); });
 			else waitPost(row);
@@ -1058,9 +1058,10 @@
 		return docs.length ? docs.join(' · ') + '에서 읽은 값으로 대기 카드의 빈 칸과 수행이력(v1)을 자동으로 채워요.'
 			+ (miss.length ? '<br><span class="text-danger">기간이 없어 수행이력에서 빠지는 프로젝트: ' + $('<div>').text(miss.join(', ')).html() + '</span>' : '') : '등록된 프로필·이력서·면접결과가 없어 이름·연락처만 들어가요.';
 	}
-	function waitPost(row) {
+	function waitPost(row, same) {
 		var has = noteOf(row);
-		hrPost('/admin/hr/waitFromInterviewData.do', { INTV_SQ: row.INTV_SQ, REPORT: $.isEmptyObject(has) ? '' : noteReport(row, has) }, function(res) {
+		hrPost('/admin/hr/waitFromInterviewData.do', { INTV_SQ: row.INTV_SQ, SAME_SQ: same || '', REPORT: $.isEmptyObject(has) ? '' : noteReport(row, has) }, function(res) {
+			if (res.sameWait) { hrAskSameWait(row.APLY_NM, res.sameWait, function(v) { waitPost(row, v); }); return; }
 			$('#editModal').modal('hide');
 			load();
 			bootbox.alert('대기자로 등록했습니다. 직원관리의 대기 탭에서 확인해 주세요.' + (res.driveNote ? '<br><small class="text-muted">' + $('<div>').text(res.driveNote).html() + '</small>' : ''));

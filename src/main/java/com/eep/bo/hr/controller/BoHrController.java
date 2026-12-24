@@ -187,19 +187,23 @@ public class BoHrController {
 	public ModelAndView traineeFromInterviewData(@RequestParam Map<String, Object> param, HttpSession session) {
 		param.put("UPDT_EMPLY_ID", loginId(session));
 		if (!BoHrService.TraineeFromIntv(param)) {
-			return json("error", "이미 교육생으로 등록됐거나 경력직인 면접자입니다. 경력직은 교육생으로 등록하지 않습니다.");
+			return json("error", "이미 교육생·대기자로 등록됐거나 경력직인 면접자입니다. 경력직은 교육생으로 등록하지 않습니다.");
 		}
 		return withNote(json("result", "OK"), param);
 	}
 
-	// 경력직 면접자 → 직원관리 대기자(소속 경력직). 주소는 면접관리 권한 패턴(/admin/hr/*nterview*)에 맞춘다
+	// 면접자 → 직원관리 대기자(소속 경력직·신입). 같은 이름 대기자가 있으면 sameWait 목록을 돌려준다. 주소는 면접관리 권한 패턴(/admin/hr/*nterview*)에 맞춘다
 	@RequestMapping(value = "/admin/hr/waitFromInterviewData.do", method = RequestMethod.POST)
 	public ModelAndView waitFromInterviewData(@RequestParam Map<String, Object> param, HttpSession session) {
 		param.put("UPDT_EMPLY_ID", loginId(session));
-		if (!BoHrService.WaitFromIntv(param)) {
-			return json("error", "이미 대기자로 등록됐거나 경력직이 아닌 면접자입니다.");
+		try {
+			if (!BoHrService.WaitFromIntv(param)) return json("error", "이미 대기자나 교육생으로 등록된 면접자입니다.");
+			return withNote(json("result", "OK"), param);
+		} catch (BoHrService.SameWait e) {
+			return json("sameWait", e.rows);
+		} catch (IllegalArgumentException e) {
+			return json("error", e.getMessage());
 		}
-		return withNote(json("result", "OK"), param);
 	}
 
 	@RequestMapping(value = "/admin/hr/traineeListData.do", method = RequestMethod.POST)
