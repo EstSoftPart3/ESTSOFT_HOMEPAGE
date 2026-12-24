@@ -112,6 +112,10 @@
 	@media (max-width: 767px) { .rc-qa-row { grid-template-columns: 1fr 20px; } .rc-qa-row .a { grid-column: 1; } }
 	.rc-linkbtn { border: 1px solid #0b6e8a; background: #eef9fc; color: #0b6e8a; border-radius: 999px; padding: 0 9px; font-size: 11.5px; font-weight: 700; }
 	.rc-linkbtn.sent { border-style: dashed; background: #fff; } .rc-linkbtn:hover, .rc-linkbtn:focus { background: #d0f0fa; }
+	.rc-when { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; } .rc-when .form-control { width: auto; flex: 1 1 100px; padding: 2px 4px; } .rc-when #ivD { flex-basis: 112px; }
+	.rc-talk { border: 1px solid #b2f2bb; background: #f4fcf6; border-radius: 10px; padding: 8px 10px; margin-top: 10px; font-size: 13px; } .rc-talk label { margin: 0; font-weight: 700; }
+	.rc-talk table { font-size: 12.5px; margin: 6px 0 0; } .rc-talk td { white-space: nowrap; } @media (max-width: 767px) { .rc-talk td { padding: 6px 4px; } .rc-talk td:nth-child(3) { white-space: normal; } }
+	.rc-ttabs { display: flex; gap: 4px; margin-bottom: 12px; } .rc-ttabs button { flex: 1; border: 1px solid #ced4da; background: #fff; border-radius: 8px; padding: 6px; font-size: 13px; font-weight: 700; color: #495057; } .rc-ttabs button[aria-selected=true] { background: #0b6e8a; border-color: #0b6e8a; color: #fff; }
 	.rc-askbtn { border: 1px solid #0b6e8a; background: #eef9fc; color: #0b6e8a; border-radius: 999px; padding: 0 9px; font-size: 11.5px; font-weight: 700; }
 	.rc-askbtn.wait { background: #fff3bf; border-color: #ffe066; color: #a35200; } .rc-askbtn.ok { background: #d3f9d8; border-color: #8ce99a; color: #2b8a3e; } .rc-askbtn.bad { background: #ffe3e3; border-color: #ffa8a8; color: #c92a2a; }
 	@media (max-width: 575px) { .rc-ask .modal-footer { flex-direction: column-reverse; align-items: stretch; } .rc-ask .modal-footer .btn { min-height: 46px; font-size: 15px; margin: 2px 0; } .rc-ask input { font-size: 16px; } .rc-ask .table td { white-space: normal; padding: 8px 4px; } .rc-ask .table .btn { min-height: 40px; white-space: nowrap; } }
@@ -154,7 +158,7 @@
 	.rc-find { position: relative; margin-bottom: 8px; }
 	.rc-find-list { position: absolute; left: 0; right: 0; top: 34px; z-index: 30; background: #fff; border: 1px solid #c9ced6; border-radius: 8px; box-shadow: 0 8px 20px rgba(0,0,0,.12); max-height: 320px; overflow: auto; }
 	.rc-find-list .it { display: flex; gap: 6px; padding: 6px 10px; border-bottom: 1px solid #f1f3f5; font-size: 12px; cursor: grab; align-items: center; flex-wrap: wrap; }
-	.rc-kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 10px; align-items: center; font-size: 13px; }
+	.rc-kv { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 10px; align-items: center; font-size: 13px; }
 	.rc-kv > label { margin: 0; font-weight: 700; color: #495057; font-size: 12.5px; } .rc-kv > label.q { color: #e67700; }
 	.rc-kv .form-control { height: 30px; font-size: 13px; }
 	.rc-kv > .rc-sec { grid-column: 1 / -1; margin: 8px 0 0; }
@@ -163,7 +167,7 @@
 	.rc-kv4 > label { font-size: 12px; } .rc-kv4 .form-control { height: 28px; font-size: 12.5px; padding: 2px 8px; } .rc-kv4 textarea.form-control { height: auto; }
 	.rc-kv4 > .wide { grid-column: span 3; }
 	.rc-kv4 > .rc-sec { margin: 6px 0 0; padding-top: 6px; font-size: 12px; font-weight: 800; color: #868e96; }
-	@media (max-width: 767px) { .rc-kv4 { grid-template-columns: 72px minmax(0, 1fr); } .rc-kv4 > .wide { grid-column: auto; } }
+	@media (max-width: 767px) { .rc-kv { grid-template-columns: 76px minmax(0, 1fr); } .rc-kv4 { grid-template-columns: 72px minmax(0, 1fr); } .rc-kv4 > .wide { grid-column: auto; } }
 	.rc-rawbox { margin: 0 0 8px; border: 1px solid #e9ecef; border-radius: 8px; padding: 4px 10px; background: #fafbfc; }
 	.rc-rawbox > summary { font-size: 12.5px; font-weight: 800; cursor: pointer; color: #495057; } .rc-rawbox[open] > summary { margin-bottom: 4px; }
 	.rc-raw { font: 12px/1.7 ui-monospace, Consolas, monospace; white-space: pre-wrap; background: #fafbfc; border: 1px solid #e9ecef; border-radius: 8px; padding: 8px 10px; max-height: 240px; overflow: auto; }
@@ -197,6 +201,7 @@
 	<div class="bo-actions">
 		<button type="button" class="btn btn-sm btn-outline-primary" id="calBtn" title="구글 캘린더(est.part2)의 모집·인터뷰 가져오기 — 1시간마다 자동">⚙ 배치 설정</button>
 		<button type="button" class="btn btn-sm btn-outline-secondary ms-gear" onclick="mailSender.open('모집 관리', ['RECRUIT_INTV']);">⚙ 보내는 메일 설정</button>
+		<button type="button" class="btn btn-sm btn-outline-secondary" id="talkBtn">⚙ 알림톡 설정</button>
 		<button type="button" class="btn btn-sm btn-primary" id="addBtn">+ 모집 등록</button>
 	</div>
 </div>
@@ -302,6 +307,7 @@ $(function() {
 	});
 	$('#addBtn').on('click', function() { pasteDialog(); });
 	$('#calBtn').on('click', calDialog);
+	$('#talkBtn').on('click', talkConf);
 	$('#pfLoc, #pfTech').on('input', people);
 	$('#pfYear').on('change', people);
 	$('#ppSort').on('click', 'button', function() { PP_SORT = $(this).data('sort'); people(); });
@@ -876,10 +882,20 @@ function changeStep(a, step) {
 	if (step === 'INTV') return interviewDialog(a);
 	if (step === 'JOIN') return joinDialog(a);
 	if (step === a.STEP_CD) return;
-	function send(del, reason) {
-		hrPost('/admin/recruit/stepData.do', { APPLY_SQ: a.APPLY_SQ, STEP_CD: step, DEL_DEPLOY: del ? 'Y' : 'N', REASON: reason || '' }, function(res) { notes(res.result); reload(); });
+	function send(del, reason, why) {
+		hrPost('/admin/recruit/stepData.do', $.extend({ APPLY_SQ: a.APPLY_SQ, STEP_CD: step, DEL_DEPLOY: del ? 'Y' : 'N', REASON: reason || '' }, why ? { WHY: why } : {}), function(res) { notes(res.result); reload(); });
 	}
 	function ask(del) {
+		// 앞으로 잡힌 인터뷰를 접는 것이면 본인에게 취소 알림톡(사유)을 보낼지 같이 묻는다
+		if (talkable(a) && (step === 'DROP' || step === 'DOC' || step === 'INTV_WAIT')) {
+			var t = talkBox('본인에게 취소 알림톡 보내기', '취소 사유', WHY_CANCEL), $why = $('<input class="form-control form-control-sm" id="dropWhy" maxlength="500">'), $m = $('<div>');
+			if (step === 'DROP') $m.append('<label for="dropWhy" class="small font-weight-bold mb-1">탈락 사유 (선택) <span class="rc-note">우리만 보는 기록</span></label>').append($why);
+			else $m.append($('<div>').text('앞으로 잡힌 인터뷰(' + a.INTV_DT.substring(5) + ')가 취소돼요.'));
+			var dlg = bootbox.dialog({ title: a.STAFF_NM + (step === 'DROP' ? ' 탈락' : ' → ' + STEP_NM[step]), message: $m.append(t.$el), onEscape: true, buttons: {
+				no: { label: '닫기', className: 'btn-sm btn-outline-secondary' },
+				ok: { label: step === 'DROP' ? '탈락' : '단계 바꾸기', className: 'btn-sm btn-primary', callback: function() { if (!t.ok()) return false; dlg.modal('hide'); send(del, $why.val(), t.why()); return false; } } } });
+			return;
+		}
 		if (step !== 'DROP') return send(del);
 		bootbox.prompt({ title: a.STAFF_NM + ' 탈락 사유 (선택)', inputType: 'text', callback: function(v) { if (v !== null) send(del, v); } });
 	}
@@ -894,9 +910,10 @@ function changeStep(a, step) {
 }
 // 지원 취소: 탈락과 달리 지원 기록을 지워 같은 사람을 다시 지원시킬 수 있다
 function cancelApply(a) {
-	bootbox.confirm({ title: a.STAFF_NM + ' 지원 취소', message: '이 지원 기록을 지워요. 나중에 다시 지원시킬 수 있고, 드라이브의 프로필 워드는 휴지통으로 가요' + (a.INTV_DT ? '. 앞으로 잡힌 인터뷰는 취소 메일이 가요' : '') + '.<br><span class="rc-note">떨어진 거라면 「탈락」을 쓰세요. 탈락은 기록이 남아요.</span>',
+	var t = talkable(a) ? talkBox('본인에게 취소 알림톡 보내기', '취소 사유', WHY_CANCEL) : null;
+	bootbox.confirm({ title: a.STAFF_NM + ' 지원 취소', message: $('<div>').html('이 지원 기록을 지워요. 나중에 다시 지원시킬 수 있고, 드라이브의 프로필 워드는 휴지통으로 가요' + (a.INTV_DT ? '. 앞으로 잡힌 인터뷰는 취소 메일이 가요' : '') + '.<br><span class="rc-note">떨어진 거라면 「탈락」을 쓰세요. 탈락은 기록이 남아요.</span>').append(t ? t.$el : ''),
 		buttons: { confirm: { label: '지원 취소', className: 'btn-sm btn-danger' }, cancel: { label: '닫기', className: 'btn-sm btn-outline-secondary' } },
-		callback: function(ok) { if (ok) hrPost('/admin/recruit/cancelData.do', { APPLY_SQ: a.APPLY_SQ }, function(res) { notes(res.result); hrToast(a.STAFF_NM + ' 지원을 취소했어요.'); reload(); }); } });
+		callback: function(ok) { if (ok && t && !t.ok()) return false; if (ok) hrPost('/admin/recruit/cancelData.do', $.extend({ APPLY_SQ: a.APPLY_SQ }, t && t.why() ? { WHY: t.why() } : {}), function(res) { notes(res.result); hrToast(a.STAFF_NM + ' 지원을 취소했어요.'); reload(); }); } });
 }
 function reload() { var open = $('#rcDetail').data('sq'); load(function() { if (open) detail(open); }); }
 
@@ -1342,10 +1359,13 @@ function askBtn(a) {
 	else $b.text('🗓 가능 시간 묻기');
 	return $b.on('click', function(e) { e.stopPropagation(); if (k.token) askState(a, k); else askDialog(a); });
 }
-function askCopy(a, k) {
-	copyText(['[인터뷰 가능 시간 확인 요청]', '', a.STAFF_NM + ' 님, 안녕하십니까.', ((recruitOf(a.RECRUIT_SQ) || {}).CLIENT_NM || '고객사') + ' 인터뷰 일정을 조율하고 있습니다.', '',
+function askCopy(a, k) { // k.old = 다시 조율(지운 기존 일시)
+	var cli = (recruitOf(a.RECRUIT_SQ) || {}).CLIENT_NM || '고객사';
+	copyText([k.old ? '[인터뷰 일정 재조율 요청]' : '[인터뷰 가능 시간 확인 요청]', '', a.STAFF_NM + ' 님, 안녕하십니까.',
+		k.old ? cli + ' 인터뷰 일정이 고객사 사정으로 인하여 변경되어, 일정을 다시 조율하고자 합니다.\n양해 부탁드립니다.' : cli + ' 인터뷰 일정을 조율하고 있습니다.', '']
+		.concat(k.why ? ['▪ 변경 사유 : ' + k.why] : [], k.old ? ['▪ 기존 일시 : ' + k.old] : [], [
 		'▪ 확인하실 일정 : ' + askDays(k), '▪ 회신 기한 : ' + mdw(k.due) + ' ' + k.due.substring(11), '▪ 문의 : ' + ([k.nm, k.tel].filter(Boolean).join(' ') || '영업 담당자'), '',
-		'아래 링크를 클릭하여 가능한 시간을 선택해 주시기 바랍니다.', '👉 ' + location.origin + '/intvAsk.do?t=' + k.token].join('\n'), a.STAFF_NM + ' 님에게 보낼 글과 링크를 복사했어요');
+		'아래 링크를 클릭하여 가능한 시간을 선택해 주시기 바랍니다.', '👉 ' + location.origin + '/intvAsk.do?t=' + k.token]).join('\n'), a.STAFF_NM + ' 님에게 보낼 글과 링크를 복사했어요');
 }
 // 기한 기본값: 이틀 뒤 18시, 물은 첫날보다 늦으면 그 전날 18시, 그것도 지났으면 두 시간 뒤
 function askDue(first) {
@@ -1355,7 +1375,8 @@ function askDue(first) {
 	due += ' 18:00';
 	return due > nowYmdHm() ? due : ymd(two) + ' ' + ('0' + two.getHours()).slice(-2) + ':' + ('0' + two.getMinutes()).slice(-2);
 }
-function askDialog(a) {
+// 날짜·고객사 시간·회신 기한 고르는 칸(가능 시간 묻기와 다시 조율이 같이 씀). post(보낼 값 더하기, done(저장된 묻기))
+function askForm(a) {
 	var on = {}, touched = false, $rows = $('<div>'), $due = $('<input type="datetime-local" class="form-control form-control-sm d-inline-block" style="width:auto" aria-label="회신 기한">').on('input', function() { touched = true; });
 	function days() { return Object.keys(on).sort(); }
 	function flip(d) { if (d in on) delete on[d]; else on[d] = ''; rows(); if (!touched) $due.val(askDue(days()[0]).replace(' ', 'T')); }
@@ -1370,13 +1391,95 @@ function askDialog(a) {
 	var $week = AskSlot.week({ on: function(d) { return d in on; }, click: flip });
 	rows();
 	$due.val(askDue().replace(' ', 'T'));
-	var dlg = bootbox.dialog({ title: '🗓 ' + a.STAFF_NM + ' · 가능 시간 묻기', className: 'rc-ask', message: $('<div>').append('<div class="font-weight-bold mb-2">물어볼 날짜를 누르세요</div>').append($week).append($rows).append($('<div class="mt-3">').text('회신 기한 ').append($due)), onEscape: true, buttons: {
-		cancel: { label: '닫기', className: 'btn-sm btn-outline-secondary' },
-		ok: { label: '🔗 링크 복사', className: 'btn-sm btn-primary', callback: function() {
-			if (!days().length) { bootbox.alert('물어볼 날짜를 하나 이상 눌러 주세요.'); return false; }
-			hrPost('/admin/recruit/askData.do', { APPLY_SQ: a.APPLY_SQ, ACT: 'ASK', DAYS: days().join(','), SLOTS: JSON.stringify(on), DUE: ($due.val() || '').replace('T', ' ') }, function(res) { dlg.modal('hide'); askCopy(a, JSON.parse(res.result)); reload(); });
-			return false;
-		} } } });
+	return { $el: $('<div>').append('<div class="font-weight-bold mb-2">물어볼 날짜를 누르세요</div>').append($week).append($rows).append($('<div class="mt-3">').text('회신 기한 ').append($due)),
+		post: function(more, done) {
+			if (!days().length) return bootbox.alert('물어볼 날짜를 하나 이상 눌러 주세요.');
+			hrPost('/admin/recruit/askData.do', $.extend({ APPLY_SQ: a.APPLY_SQ, ACT: 'ASK', DAYS: days().join(','), SLOTS: JSON.stringify(on), DUE: ($due.val() || '').replace('T', ' ') }, more), function(res) { done(JSON.parse(res.result)); });
+		} };
+}
+function askDialog(a) {
+	var f = askForm(a), btn = { cancel: { label: '닫기', className: 'btn-sm btn-outline-secondary' } };
+	btn.copy = { label: '🔗 링크 복사', className: 'btn-sm ' + (D.talkOn ? 'btn-outline-primary' : 'btn-primary'), callback: function() { f.post({}, function(k) { dlg.modal('hide'); askCopy(a, k); reload(); }); return false; } };
+	if (D.talkOn) btn.ok = { label: '💬 알림톡 보내기', className: 'btn-sm btn-primary', callback: function() { f.post({ TALK: 'Y' }, function() { dlg.modal('hide'); hrToast(a.STAFF_NM + ' 님에게 알림톡을 보내요.'); reload(); }); return false; } };
+	var dlg = bootbox.dialog({ title: '🗓 ' + a.STAFF_NM + ' · 가능 시간 묻기', className: 'rc-ask', message: f.$el, onEscape: true, buttons: btn });
+}
+// ── 알림톡(카카오, TalkService). 꺼져 있으면(D.talkOn 거짓) 보내는 칸은 나오지 않는다 ──
+var WHY_CANCEL = ['고객사 내부 일정 변경', '채용 인원 마감', '프로젝트 일정 변경'], WHY_CHANGE = ['고객사 내부 일정 변경', '고객사 담당자 일정', '장소·방식 변경'];
+function origOf(a) { return D.applies.filter(function(x) { return String(x.APPLY_SQ) === String(a.APPLY_SQ); })[0] || a; } // 일정 창은 날짜를 바꿔 넣은 사본을 받는다
+function ahead(a) { return !!a.INTV_DT && a.INTV_DT > nowYmdHm(); }
+function talkable(a) { return D.talkOn && a.STEP_CD !== 'DROP' && ahead(a); }
+// 「본인에게 … 보내기」 체크 + 사유(본인에게 그대로 보임). 체크를 끄면 사유 없이 처리하고 보내지 않는다
+function talkBox(title, label, chips) {
+	var $c = $('<input type="checkbox" checked>'), $w = $('<input class="form-control form-control-sm" maxlength="50">').attr('aria-label', label), $in = $('<div class="mt-1">');
+	$in.append($('<div>').append($('<b>').text(label + ' *')).append(' <span class="rc-note">본인에게 그대로 보여요(50자까지)</span>')).append($w).append($('<div class="mt-1">').append(chips.map(function(t) {
+		return $('<button type="button" class="rc-wayb">').text(t).on('click', function() { $w.val(t).trigger('input').focus(); });
+	})));
+	$c.on('change', function() { $in.prop('hidden', !this.checked); });
+	return { $el: $('<div class="rc-talk">').append($('<label>').append($c).append(document.createTextNode(' ' + title))).append($in),
+		why: function() { return $c.prop('checked') ? $.trim($w.val()) : ''; },
+		ok: function() { if (!$c.prop('checked') || $.trim($w.val())) return true; hrToast(label + '를 적어 주세요.'); $w.focus(); return false; } };
+}
+// 일정 칸의 💬 줄: 글마다 보낼 때·상태, 빼기·다시
+function talkList(a) {
+	var $b = $('<div class="rc-talk">');
+	function act(name, key) { hrPost('/admin/recruit/talkData.do', { APPLY_SQ: a.APPLY_SQ, ACT: name, KEY: key || '' }, function(res) { paint(res.result); }); }
+	function link(text, name, key) { return $('<button type="button" class="btn btn-sm btn-link p-0">').text(text).on('click', function() { if (name !== 'AGAIN') return act(name, key); bootbox.confirm('이 알림톡을 본인에게 다시 보낼까요?', function(ok) { if (ok) act(name, key); }); }); }
+	function paint(d) {
+		var $c = $('<input type="checkbox" data-flag>').prop('checked', d.talk).on('change', function() {
+			var me = this, on = me.checked;
+			bootbox.confirm(on ? '이 인터뷰에 알림톡을 보낼까요? 아직 안 보냈으면 확정 안내가 바로 가요.' : '이 인터뷰의 남은 알림톡을 보내지 않을까요?', function(ok) { if (ok) act(on ? 'ON' : 'OFF'); else me.checked = !on; });
+		}), $t = $('<table class="table table-sm" data-nopick>');
+		$b.empty().append($('<label>').append($c).append(' 💬 알림톡 보내기')).append($('<span class="rc-note ml-2">').text((d.tel || '⚠ 인사카드에 휴대폰 번호 없음') + (d.mgr ? ' · 영업 담당 ' + d.mgr : '')));
+		d.rows.forEach(function(x) {
+			var $td = $('<td class="text-right">');
+			if (x.st === '예약') $td.append(link('빼기', 'SKIP', x.code));
+			else if (x.st === '뺌') $td.append(link('되살리기', 'UNSKIP', x.code));
+			else if (x.sq && /받음|보냄|실패/.test(x.st)) $td.append(link('다시', 'AGAIN', x.sq));
+			$t.append($('<tr>').append($('<td>').text(x.label)).append($('<td>').text(x.at ? mdw(x.at) + ' ' + x.at.substring(11, 16) : '')).append($('<td>').toggleClass('text-danger', x.st === '실패').toggleClass('text-success', x.st === '받음').text(x.st + (x.err ? ' · ' + x.err : ''))).append($td));
+		});
+		if (d.rows.length) $b.append($t);
+	}
+	act('LIST');
+	return $b;
+}
+// ⚙ 알림톡 설정: 켬/끔 · 키(다시 안 보임) · 보내는 때 · 최근 발송. 바꾸는 것은 시스템 관리자만
+function talkConf() {
+	var $m = $('<div>').text('불러오는 중…'), T;
+	function post(data, toast) { hrPost('/admin/recruit/talkConfData.do', data, function(res) { paint(res.result); if (toast) hrToast(toast); }); }
+	function chk(k, text) { return $('<label class="mb-0 mr-2">').append($('<input type="checkbox">').prop('checked', T[k] === 'Y').on('change', function() { T[k] = this.checked ? 'Y' : 'N'; })).append(document.createTextNode(' ' + text)); }
+	function inp(k, type, label) { return $('<input class="form-control form-control-sm d-inline-block">').attr({ type: type, 'aria-label': label }).css('width', type === 'time' ? '120px' : '70px').val(T[k]).on('input', function() { T[k] = this.value; }); }
+	function line(name) { var $d = $('<div class="d-flex align-items-center flex-wrap" style="gap:4px">'); [].slice.call(arguments, 1).forEach(function(x) { $d.append(x); }); return [$('<span>').text(name), $d]; }
+	function paint(d) {
+		T = d.times;
+		if (D.talkOn !== d.on) { D.talkOn = d.on; }
+		var $k = $('<div class="rc-kv">'), keys = {}, su = d.superUser;
+		var $on = $('<span role="group" aria-label="발송">');
+		[['OFF', '끔'], ['ON', '켬']].forEach(function(x) { $on.append($('<button type="button" class="rc-wayb">').attr('aria-pressed', d.on === (x[0] === 'ON')).text(x[1]).on('click', function() {
+			if (d.on === (x[0] === 'ON')) return;
+			bootbox.confirm(x[0] === 'ON' ? '알림톡을 켤까요? 인터뷰 링크가 있는 앞으로의 인터뷰에 정한 때마다 실제로 발송돼요(건당 요금).' : '알림톡을 끌까요? 예약된 글이 모두 멈춰요.', function(ok) { if (ok) post({ ACT: x[0] }, x[0] === 'ON' ? '켰어요.' : '껐어요.'); });
+		})); });
+		$k.append('<span>발송</span>').append($on);
+		if (su) {
+			[['APP', '앱 키'], ['SECRET', '비밀 키'], ['SENDER', '발신 키']].forEach(function(x) {
+				keys[x[0]] = $('<input type="password" class="form-control form-control-sm" autocomplete="new-password">').attr({ id: 'tk' + x[0], placeholder: d.ready ? '저장됨(바꿀 때만 입력)' : 'NHN Cloud 콘솔에서 복사' });
+				$k.append($('<label class="mb-0">').attr('for', 'tk' + x[0]).text(x[1])).append(keys[x[0]]);
+			});
+			$k.append('<span></span>').append($('<div>').append($('<button type="button" class="btn btn-sm btn-outline-primary">키 저장</button>').on('click', function() { post({ ACT: 'KEYS', APP: keys.APP.val(), SECRET: keys.SECRET.val(), SENDER: keys.SENDER.val() }, '키를 확인하고 저장했어요.'); })).append('<span class="rc-note ml-2">저장한 키는 다시 보이지 않아요.</span>'));
+		} else $k.append('<span>키</span>').append($('<span>').text(d.ready ? '저장됨' : '아직 없음(시스템 관리자가 넣어요)'));
+		[line('확정', chk('fix', '일정을 저장하면 바로')), line('전날', chk('day', '전날'), inp('dayTm', 'time', '전날 시각')), line('참석 확인', chk('att', '당일'), inp('attTm', 'time', '당일 시각'), '안 누르면', inp('attRep', 'number', '다시 보내는 간격'), '분마다 다시'),
+			line('도착 확인', chk('arr', '시작'), inp('arrMin', 'number', '도착 확인 분'), '분 전'), line('시작 확인', chk('sta', '시작'), inp('staMin', 'number', '시작 확인 분'), '분 전'), line('종료·기록', chk('end', '시작'), inp('endMin', 'number', '종료 확인 분'), '분 뒤'),
+			line('영업 담당자', chk('prog', '본인이 누르면 바로'), chk('miss', '안 열거나 안 누르면'))].forEach(function(l) { $k.append(l); });
+		$m.empty().append($k);
+		if (su) $m.append($('<div class="text-right mt-2">').append($('<button type="button" class="btn btn-sm btn-primary">보내는 때 저장</button>').on('click', function() { post({ ACT: 'TIMES', TIMES: JSON.stringify(T) }, '저장했어요.'); })));
+		else $m.find('input, .rc-wayb').prop('disabled', true);
+		$m.append('<div class="rc-note mt-1">인터뷰가 참석 확인 시각에서 1시간 안에 시작하면 참석 확인은 시작 2시간 전에 가요. 못 보내면 시스템 관리자 텔레그램으로 알려요.</div>');
+		var $t = $('<table class="table table-sm mt-2 mb-0" data-nopick>').append('<thead><tr><th>최근 발송</th><th>글</th><th>받는 사람</th><th>결과</th></tr></thead>'), $b = $('<tbody>').appendTo($t);
+		d.recent.forEach(function(x) { var bad = x.RESULT_CD === 'FAIL'; $b.append($('<tr>').append($('<td class="text-nowrap">').text(x.AT)).append($('<td>').text(x.LABEL)).append($('<td>').text(x.TO_NM || '')).append($('<td>').toggleClass('text-danger', bad).text(({ OK: '받음', SENT: '보냄', FAIL: '실패' }[x.RESULT_CD] || '보내는 중') + (x.ERR_MSG ? ' · ' + x.ERR_MSG : '')))); });
+		if (!d.recent.length) $b.append('<tr><td colspan="4" class="text-muted">아직 보낸 것이 없어요.</td></tr>');
+		$m.append($t);
+	}
+	bootbox.dialog({ title: '⚙ 알림톡 설정', message: $m, size: 'large', onEscape: true, buttons: { close: { label: '닫기', className: 'btn-sm btn-outline-secondary' } } });
+	post({ ACT: 'VIEW' });
 }
 // 일정 창에 채울 시작 시각: 직접 입력한 시간 > 오전 10시 > 오후 2시 (t 는 예전 답의 「좋은 시간」)
 function askStart(x) { return x.t || (/\d\d:\d\d(?=~)/.exec(x.p) || [])[0] || (x.p === 'PM' ? '14:00' : '10:00'); }
@@ -1460,6 +1563,7 @@ function noteDialog(a, editNow) {
 				if ($schedEdit.children().length) { $schedEdit.empty(); return paintSched(); }
 				openEdit();
 			}))
+			.append(a.STEP_CD === 'INTV' && ahead(a) ? $('<button type="button" class="btn btn-sm btn-outline-secondary py-0">🗓 일정 다시 조율</button>').on('click', function() { done = true; dlg.one('hidden.bs.modal', function() { interviewDialog(a, null, true); }).modal('hide'); }) : '')
 			.append($('<button type="button" class="btn btn-sm btn-outline-secondary py-0">🔗 인터뷰 링크 복사</button>').attr('title', '당사자가 인터뷰 정보 확인 · 진행 체크 · 끝나면 기록 제출하는 링크(내 연락처가 같이 감)').on('click', function() {
 				newLink(a, true, function() { paintSched(); paintChk(); }, openEdit);
 			}));
@@ -1589,31 +1693,69 @@ function intvForm(a) {
 	var $p = $('<input class="form-control form-control-sm" id="ivP" maxlength="300">').val(a.INTV_PLACE || r.WORK_AREA || '');
 	var $mn = $('<input class="form-control form-control-sm" id="ivMn" maxlength="100" placeholder="이름">').val(a.INTV_MGR_NM || ''), $mt = $('<input class="form-control form-control-sm" id="ivMt" maxlength="50" placeholder="연락처" inputmode="tel" aria-label="인터뷰 담당자 연락처">').val(a.INTV_MGR_TEL || '');
 	var $g = $('<textarea class="form-control form-control-sm" id="ivG" rows="2" maxlength="500" placeholder="당사자에게 보일 안내 (예: 소속은 ○○로 하시면 됩니다)">').val(a.INTV_GUIDE || '');
-	var $k = $('<div class="rc-kv">').append('<label for="ivD">일시</label>').append($('<div class="d-flex align-items-center" style="gap:4px">').append($d).append($s).append('~').append($e))
+	var $k = $('<div class="rc-kv">').append('<label for="ivD">일시</label>').append($('<div class="rc-when">').append($d).append($s).append('~').append($e))
 		.append('<label>방식</label>').append($w).append('<label for="ivP">장소</label>').append($p)
 		.append('<label for="ivMn">인터뷰 담당자</label>').append($('<div class="d-flex" style="gap:4px">').append($mn).append($mt))
 		.append('<label for="ivG">안내</label>').append($g)
 		.append('<label>알림</label>').append('<span class="small">✉ 저장하면 본인 회사 메일(없으면 개인 메일)로 자동 발송 · 바꾸거나 취소해도 다시 보내요(인터뷰 담당자·안내만 바꾸거나 지난 일정이면 안 보냄)</span>');
+	// 알림톡: 처음 잡는 일정은 보낼지만, 잡힌 일정은 글마다 상태(지난 일정도 보낸 기록은 보임)
+	var o = origOf(a), $talk = $('<input type="checkbox">').prop('checked', o.FROM_CAL !== 'Y'), chg = null, $chg = $('<div style="grid-column:1/-1">');
+	if (!D.talkOn) $k.append('<label>알림톡</label>').append('<span class="rc-note">꺼져 있어요(⚙ 알림톡 설정)</span>');
+	else if (!o.INTV_DT) $k.append($('<div style="grid-column:1/-1">').append($('<div class="rc-talk mt-0">').append($('<label>').append($talk).append(' 💬 본인에게 알림톡 보내기')).append('<div class="rc-note">저장하면 확정 안내가 바로 가고, 전날·당일·도착·시작·종료 때 자동으로 가요.</div>')));
+	else $k.append($chg).append($('<div style="grid-column:1/-1">').append(talkList(o).addClass('mt-0')));
+	// 잡힌 일정의 일시·방식·장소를 바꾸면 변경 알림톡(사유) 칸이 나온다
+	function paintChg() {
+		var at = $d.val() + ' ' + $s.val(), end = o.INTV_END_DT ? o.INTV_END_DT.substring(11, 16) : '';
+		var diff = at !== o.INTV_DT || way !== o.INTV_WAY || $.trim($p.val()) !== (o.INTV_PLACE || '') || (!!$e.val() && $e.val() !== end);
+		if (D.talkOn && o.INTV_DT && diff && at > nowYmdHm()) { if (!chg) { chg = talkBox('본인에게 변경 알림톡 보내기', '변경 사유', WHY_CHANGE); $chg.append(chg.$el.addClass('mt-0')); } }
+		else { chg = null; $chg.empty(); }
+	}
+	$k.on('input change', '#ivD, #ivS, #ivE, #ivP', paintChg);
+	$w.on('click', paintChg);
+	paintChg();
 	return { $k: $k, save: function(done) {
 		if (!$d.val() || !$s.val()) return bootbox.alert('날짜와 시작 시각을 넣어 주세요.');
-		var sent = { APPLY_SQ: a.APPLY_SQ, INTV_DT: $d.val() + ' ' + $s.val(), INTV_END_DT: $e.val() ? $d.val() + ' ' + $e.val() : '', INTV_WAY: way, INTV_PLACE: $p.val(), INTV_MGR_NM: $mn.val(), INTV_MGR_TEL: $mt.val(), INTV_GUIDE: $g.val() };
-		hrPost('/admin/recruit/interviewData.do', sent, function(res) {
+		if (chg && !chg.ok()) return;
+		var sent = { APPLY_SQ: a.APPLY_SQ, INTV_DT: $d.val() + ' ' + $s.val(), INTV_END_DT: $e.val() ? $d.val() + ' ' + $e.val() : '', INTV_WAY: way, INTV_PLACE: $p.val(), INTV_MGR_NM: $mn.val(), INTV_MGR_TEL: $mt.val(), INTV_GUIDE: $g.val() }, more = !D.talkOn ? {} : !o.INTV_DT ? { TALK: $talk.prop('checked') ? 'Y' : 'N' } : chg && chg.why() ? { CHG_TALK: 'Y', WHY: chg.why() } : {};
+		hrPost('/admin/recruit/interviewData.do', $.extend({}, sent, more), function(res) {
 			// 끝 시각을 비우면 서버가 1시간 뒤로 잡는다
 			if (!sent.INTV_END_DT) { var h = +$s.val().substring(0, 2) + 1; sent.INTV_END_DT = $d.val() + ' ' + (h > 23 ? '23:59' : ('0' + h).slice(-2) + $s.val().substring(2)); }
 			notes(res.result); done(sent); reload();
 		});
 	} };
 }
-function interviewDialog(a, done) {
-	var r = recruitOf(a.RECRUIT_SQ) || {}, f = intvForm(a);
-	var dlg = bootbox.dialog({ title: '🎤 ' + a.STAFF_NM + ' · ' + (r.CLIENT_NM || '') + ' 인터뷰 일정', message: f.$k, onEscape: true, buttons: {
+// 앞으로 잡힌 인터뷰면 위에서 「새 일정으로 변경 / 일정 다시 조율」을 고른다(re: 다시 조율부터). 다시 조율하면 기존 일정을 지우고 가능 시간을 묻는다
+function interviewDialog(a, done, re) {
+	var r = recruitOf(a.RECRUIT_SQ) || {}, o = origOf(a), f = intvForm(a), $m = $('<div>').append(f.$k), ask = null, t = null;
+	if (o.STEP_CD === 'INTV' && ahead(o)) {
+		ask = askForm(o);
+		if (D.talkOn) t = talkBox('본인에게 재조율 알림톡 보내기', '변경 사유', WHY_CHANGE);
+		var $re = $('<div class="rc-ask" hidden>').append(ask.$el).append(t ? t.$el : '').append($('<div class="alert alert-warning py-1 px-2 small mt-2 mb-0">').text('기존 일정 ' + mdw(o.INTV_DT) + ' ' + o.INTV_DT.substring(11, 16) + ' 은 지워지고 인터뷰대기로 돌아가요.'));
+		var $tabs = $('<div class="rc-ttabs" role="tablist">');
+		[['새 일정으로 변경', false], ['일정 다시 조율', true]].forEach(function(x) { $tabs.append($('<button type="button" role="tab">').text(x[0]).on('click', function() { show(x[1]); })); });
+		$m.prepend($tabs).append($re);
+	}
+	function show(v) {
+		re = v;
+		$tabs.children().each(function(i) { $(this).attr('aria-selected', !!i === v); });
+		f.$k.prop('hidden', v).toggleClass('d-none', v); $re.prop('hidden', !v);
+		dlg.find('.modal-footer .btn-primary').text(v ? '다시 조율' : '일정 저장');
+	}
+	var dlg = bootbox.dialog({ title: '🎤 ' + a.STAFF_NM + ' · ' + (r.CLIENT_NM || '') + ' 인터뷰 일정', message: $m, onEscape: true, buttons: {
 		later: { label: '나중에', className: 'btn-sm btn-outline-secondary', callback: function() {
 			if (a.STEP_CD === 'DOC') hrPost('/admin/recruit/stepData.do', { APPLY_SQ: a.APPLY_SQ, STEP_CD: 'INTV_WAIT' }, reload); // 일정을 비우면 인터뷰대기에 머문다
 		} },
 		ok: { label: '일정 저장', className: 'btn-sm btn-primary', callback: function() {
+			if (re) {
+				if (t && !t.ok()) return false;
+				var why = t ? t.why() : '';
+				ask.post({ ACT: 'REASK', TALK: why ? 'Y' : 'N', WHY: why }, function(k) { dlg.modal('hide'); if (why) hrToast(o.STAFF_NM + ' 님에게 재조율 알림톡을 보내요.'); else askCopy(o, k); reload(); });
+				return false;
+			}
 			f.save(function(sent) { dlg.modal('hide'); if (done) done(sent); });
 			return false;
 		} } } });
+	if (ask) show(!!re);
 }
 
 // ── 투입확정(항상 확인·추가 입력) ──

@@ -20,6 +20,7 @@ import org.springframework.web.servlet.ModelAndView;
 import com.common.upload.Upload;
 import com.eep.bo.deploy.service.SecretFilter;
 import com.eep.bo.recruit.service.RecruitService;
+import com.eep.bo.recruit.service.TalkService;
 import com.eep.bo.staff.service.StaffCareerService;
 import com.eep.bo.system.service.BoSystemService;
 import com.eep.mapper.BoDeployMapper;
@@ -34,6 +35,8 @@ public class BoRecruitController {
 
 	@Autowired
 	private RecruitService recruit;
+	@Autowired
+	private TalkService talk;
 	@Autowired
 	private StaffCareerService career;
 	@Autowired
@@ -62,6 +65,7 @@ public class BoRecruitController {
 			out.put("codes", deployMapper.selectCodes());
 			out.put("superUser", systemService.access(id).superUser);
 			out.put("intvCodes", recruit.intvCodes());
+			out.put("talkOn", talk.on());
 			out.put("canStaff", systemService.access(id).allows("/admin/staff/staffListData.do")); // 대기자 이름 → 인사카드 팝업
 			return out;
 		});
@@ -141,13 +145,13 @@ public class BoRecruitController {
 
 	@RequestMapping(value = "/admin/recruit/stepData.do", method = RequestMethod.POST)
 	public ModelAndView stepData(@RequestParam("APPLY_SQ") int applySq, @RequestParam("STEP_CD") String step, @RequestParam(value = "DEL_DEPLOY", defaultValue = "N") String delDeploy,
-			@RequestParam(value = "REASON", defaultValue = "") String reason, HttpSession session) {
-		return run(() -> { guardApply(applySq, session); return recruit.step(applySq, step, "Y".equals(delDeploy), reason, loginId(session)); });
+			@RequestParam(value = "REASON", defaultValue = "") String reason, @RequestParam(value = "WHY", required = false) String why, HttpSession session) {
+		return run(() -> { guardApply(applySq, session); return recruit.step(applySq, step, "Y".equals(delDeploy), reason, why, loginId(session)); });
 	}
 
 	@RequestMapping(value = "/admin/recruit/cancelData.do", method = RequestMethod.POST)
-	public ModelAndView cancelData(@RequestParam("APPLY_SQ") int applySq, HttpSession session) {
-		return run(() -> { guardApply(applySq, session); return recruit.cancel(applySq, loginId(session)); });
+	public ModelAndView cancelData(@RequestParam("APPLY_SQ") int applySq, @RequestParam(value = "WHY", required = false) String why, HttpSession session) {
+		return run(() -> { guardApply(applySq, session); return recruit.cancel(applySq, why, loginId(session)); });
 	}
 
 	/** 지원 창: 프로필 버전마다 기간·역할·산업·많이 쓴 기술 */
@@ -182,15 +186,39 @@ public class BoRecruitController {
 		return run(() -> { guardApply(applySq, session); return recruit.linkIssue(applySq, loginId(session), "Y".equals(keep)); });
 	}
 
-	/** 인터뷰 가능 시간 묻기: ACT=ASK(날짜·날짜별 고객사 시간·기한 → 링크 새로 만듦) / SEEN(답 열어 봄) */
+	/** 인터뷰 가능 시간 묻기: ACT=ASK(날짜·날짜별 고객사 시간·기한 → 링크 새로 만듦) / REASK(잡힌 일정을 지우고 다시 조율) / SEEN(답 열어 봄). TALK=Y 면 본인에게 알림톡 */
 	@RequestMapping(value = "/admin/recruit/askData.do", method = RequestMethod.POST)
 	public ModelAndView askData(@RequestParam("APPLY_SQ") int applySq, @RequestParam("ACT") String act, @RequestParam(value = "DAYS", defaultValue = "") String days,
-			@RequestParam(value = "SLOTS", defaultValue = "") String slots, @RequestParam(value = "DUE", defaultValue = "") String due, HttpSession session) {
+			@RequestParam(value = "SLOTS", defaultValue = "") String slots, @RequestParam(value = "DUE", defaultValue = "") String due,
+			@RequestParam(value = "TALK", defaultValue = "N") String send, @RequestParam(value = "WHY", defaultValue = "") String why, HttpSession session) {
 		return run(() -> {
 			guardApply(applySq, session);
-			if ("ASK".equals(act)) return recruit.ask(applySq, days, slots, due, loginId(session));
+			if ("ASK".equals(act) || "REASK".equals(act)) return recruit.ask(applySq, days, slots, due, "REASK".equals(act), "Y".equals(send), why, loginId(session));
 			recruit.askSeen(applySq);
 			return "OK";
+		});
+	}
+
+	/** 이 인터뷰의 알림톡: ACT=LIST / ON·OFF / SKIP·UNSKIP(KEY=글) / AGAIN(KEY=기록) */
+	@RequestMapping(value = "/admin/recruit/talkData.do", method = RequestMethod.POST)
+	public ModelAndView talkData(@RequestParam("APPLY_SQ") int applySq, @RequestParam("ACT") String act, @RequestParam(value = "KEY", defaultValue = "") String key, HttpSession session) {
+		return run(() -> { guardApply(applySq, session); return recruit.talkAct(applySq, act, key, loginId(session)); });
+	}
+
+	/** ⚙ 알림톡 설정: ACT=VIEW / KEYS / TIMES / ON·OFF. 바꾸는 것은 시스템 관리자만, 키는 다시 보여 주지 않는다 */
+	@RequestMapping(value = "/admin/recruit/talkConfData.do", method = RequestMethod.POST)
+	public ModelAndView talkConfData(@RequestParam("ACT") String act, @RequestParam(value = "APP", defaultValue = "") String app, @RequestParam(value = "SECRET", defaultValue = "") String secretKey,
+			@RequestParam(value = "SENDER", defaultValue = "") String sender, @RequestParam(value = "TIMES", defaultValue = "") String times, HttpSession session) {
+		return run(() -> {
+			String id = loginId(session);
+			boolean su = systemService.access(id).superUser;
+			if (!"VIEW".equals(act) && !su) throw new IllegalArgumentException("시스템 관리자만 바꿀 수 있습니다.");
+			if ("KEYS".equals(act)) talk.saveKeys(app, secretKey, sender);
+			if ("TIMES".equals(act)) talk.saveTimes(times);
+			if ("ON".equals(act) || "OFF".equals(act)) talk.turn("ON".equals(act));
+			Map<String, Object> out = secret.view(id).filterMap(talk.view(), "recent");
+			out.put("superUser", su);
+			return out;
 		});
 	}
 
@@ -237,6 +265,17 @@ public class BoRecruitController {
 	@RequestMapping(value = "/intvSave.do", method = RequestMethod.POST)
 	public ModelAndView intvSave(@RequestParam(value = "t", defaultValue = "") String token, @RequestParam(value = "INTV_NOTE", defaultValue = "") String note) {
 		return run(() -> { recruit.linkSave(token, note); return "OK"; });
+	}
+
+	/** 담당자 알림톡의 「전화 걸기」 */
+	@RequestMapping(value = "/intvCall.do", method = RequestMethod.GET)
+	public ModelAndView callPage() {
+		return new ModelAndView("fo/intv/intv_call");
+	}
+
+	@RequestMapping(value = "/intvCallData.do", method = RequestMethod.POST)
+	public ModelAndView callData(@RequestParam(value = "t", defaultValue = "") String token) {
+		return run(() -> recruit.callView(token));
 	}
 
 	@RequestMapping(value = "/intvAsk.do", method = RequestMethod.GET)

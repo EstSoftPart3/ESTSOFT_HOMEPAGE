@@ -108,6 +108,8 @@ public class RecruitService {
 	private com.eep.bo.calendar.service.GoogleCalendarApi calendarApi;
 	@Autowired
 	private com.eep.bo.my.TelegramService telegram;
+	@Autowired
+	private TalkService talk;
 
 	@Autowired
 	public void setDataSource(@Qualifier("dataSource") DataSource ds) {
@@ -832,13 +834,17 @@ public class RecruitService {
 	 * 단계 바꾸기(인터뷰확정·투입확정은 각 창을 거친다). 투입확정에서 내리면 delDeploy=Y 일 때 만든 투입 예정을 지운다(이미 투입일이 지났으면 지우지 않는다).
 	 * 앞으로 잡힌 인터뷰에서 앞 단계·탈락으로 바꾸면 인터뷰를 취소하고 취소 메일을 보낸다. @return notes
 	 */
-	public List<String> step(Object applySq, String step, boolean delDeploy, String reason, String loginId) {
+	public List<String> step(Object applySq, String step, boolean delDeploy, String reason, String loginId) { return step(applySq, step, delDeploy, reason, null, loginId); }
+
+	/** why = 본인에게 취소 알림톡으로 보낼 사유(null 이면 안 보냄). 탈락 사유(reason)는 우리만 보는 기록이라 보내지 않는다 */
+	public List<String> step(Object applySq, String step, boolean delDeploy, String reason, String why, String loginId) {
 		require(STEPS.contains(step) || "DROP".equals(step), "알 수 없는 단계입니다.");
 		require(!"INTV".equals(step) && !"JOIN".equals(step), "인터뷰확정·투입확정은 각 창에서 저장해 주세요.");
 		Map<String, Object> a = apply(applySq);
 		String before = s(a.get("STEP_CD"));
 		List<String> notes = new ArrayList<>();
 		if (step.equals(before)) return notes;
+		if (why != null) why = talkWhy(why);
 		if ("JOIN".equals(before) && a.get("DEPLOY_SQ") != null && delDeploy) {
 			List<Map<String, Object>> d = jdbc.queryForList("SELECT START_DT FROM TB_EEP_DEPLOY_R WHERE DEPLOY_SQ = ?", a.get("DEPLOY_SQ"));
 			if (!d.isEmpty() && LocalDate.parse(d.get(0).get("START_DT").toString()).isAfter(LocalDate.now(SEOUL))) {
@@ -858,7 +864,8 @@ public class RecruitService {
 		if (STEPS.indexOf(step) < STEPS.indexOf("INTV") && intv != null && intv.isAfter(LocalDateTime.now(SEOUL))) {
 			if (!"DROP".equals(before)) {
 				notes.addAll(mailInterview(a, "취소", intv, dateTime(a.get("INTV_END_DT")), s(a.get("INTV_WAY")), s(a.get("INTV_PLACE")), s(a.get("INTV_WITH"))));
-				log(a.get("RECRUIT_SQ"), applySq, "INTV", a.get("STAFF_NM") + " 인터뷰 취소", loginId);
+				log(a.get("RECRUIT_SQ"), applySq, "INTV", a.get("STAFF_NM") + " 인터뷰 취소" + (why == null ? "" : " · 알림톡 사유 " + why), loginId);
+				if (why != null) talk.cancel(talk.row(applySq), why);
 			}
 			if (!"DROP".equals(step)) jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET INTV_DT = NULL, INTV_END_DT = NULL WHERE APPLY_SQ = ?", applySq);
 		}
@@ -870,13 +877,16 @@ public class RecruitService {
 	}
 
 	/** 지원 취소: 지원 기록을 지워 다시 지원할 수 있게 한다(탈락은 step DROP 으로 기록이 남음). 앞으로 잡힌 인터뷰는 취소 메일, 워드는 드라이브 휴지통. @return notes */
-	public List<String> cancel(Object applySq, String loginId) {
+	public List<String> cancel(Object applySq, String why, String loginId) {
 		Map<String, Object> a = apply(applySq);
+		if (why != null) why = talkWhy(why);
 		require(!"JOIN".equals(s(a.get("STEP_CD"))), "투입확정된 지원은 취소할 수 없습니다. 먼저 단계를 되돌려 주세요.");
 		List<String> notes = new ArrayList<>();
 		LocalDateTime intv = dateTime(a.get("INTV_DT"));
-		if (intv != null && intv.isAfter(LocalDateTime.now(SEOUL)))
+		if (intv != null && intv.isAfter(LocalDateTime.now(SEOUL))) {
 			notes.addAll(mailInterview(a, "취소", intv, dateTime(a.get("INTV_END_DT")), s(a.get("INTV_WAY")), s(a.get("INTV_PLACE")), s(a.get("INTV_WITH"))));
+			if (why != null) talk.cancel(talk.row(applySq), why);
+		}
 		String fileId = jdbc.queryForObject("SELECT IFNULL(FILE_ID, '') FROM TB_EEP_RECRUIT_APPLY_R WHERE APPLY_SQ = ?", String.class, applySq);
 		if (!fileId.isEmpty()) {
 			try {
@@ -915,7 +925,10 @@ public class RecruitService {
 	 * 만료는 인터뷰 날 + 3일(적어도 오늘 + 7일). 보낸 관리자 이름·연락처를 남겨 당사자가 늦거나 못 갈 때 바로 연락하게 한다(인터뷰 담당자와 별개).
 	 * @return TOKEN, LINK_EXP_DT, INTV_MGR_NM, INTV_MGR_TEL
 	 */
-	public Map<String, Object> linkIssue(Object applySq, String loginId, boolean keep) {
+	public Map<String, Object> linkIssue(Object applySq, String loginId, boolean keep) { return linkIssue(applySq, loginId, keep, false); }
+
+	/** keepMgr: 이미 보낸 관리자가 있으면 그대로(일정을 다른 관리자가 고쳐도 영업 담당은 안 바뀜) */
+	private Map<String, Object> linkIssue(Object applySq, String loginId, boolean keep, boolean keepMgr) {
 		Map<String, Object> a = apply(applySq);
 		Map<String, Object> cur = jdbc.queryForMap("SELECT LINK_TOKEN, LINK_EXP_DT, IFNULL(LINK_CHK, '') AS LINK_CHK FROM TB_EEP_RECRUIT_APPLY_R WHERE APPLY_SQ = ?", applySq);
 		LocalDateTime now = LocalDateTime.now(SEOUL), oldExp = dateTime(cur.get("LINK_EXP_DT")), intv = dateTime(a.get("INTV_DT"));
@@ -928,9 +941,11 @@ public class RecruitService {
 		Map<String, Object> me = admin(loginId);
 		String myNm = s(me.get("EMPLY_NM")), myTel = s(me.get("TEL"));
 		Map<String, Object> chk = parseNote(s(cur.get("LINK_CHK")));
-		if (fresh) chk.keySet().removeIf(k -> CHK_KEYS.contains(k) || "open".equals(k) || "why".equals(k)); // 새 링크는 체크를 처음부터
-		chk.put("sendNm", cut(myNm, 100));
-		chk.put("sendTel", cut(myTel, 50));
+		if (fresh) clearChk(chk); // 새 링크는 체크를 처음부터
+		if (!keepMgr || s(chk.get("sendTel")).isEmpty()) {
+			chk.put("sendNm", cut(myNm, 100));
+			chk.put("sendTel", cut(myTel, 50));
+		}
 		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET LINK_TOKEN = ?, LINK_EXP_DT = ?, LINK_CHK = ? WHERE APPLY_SQ = ?", token, exp.format(DT), json(chk), applySq);
 		if (fresh) log(a.get("RECRUIT_SQ"), applySq, "LINK", a.get("STAFF_NM") + " 인터뷰 링크 만듦(" + exp.format(DT) + " 만료)", loginId);
 		Map<String, Object> out = new HashMap<>();
@@ -938,6 +953,46 @@ public class RecruitService {
 		out.put("LINK_EXP_DT", exp.format(DT));
 		out.put("LINK_CHK", json(chk));
 		return out;
+	}
+
+	private static void clearChk(Map<String, Object> chk) { chk.keySet().removeIf(k -> CHK_KEYS.contains(k) || "open".equals(k) || "last".equals(k) || "why".equals(k)); }
+
+	private Map<String, Object> chk(Object applySq) { return parseNote(s(jdbc.queryForObject("SELECT IFNULL(LINK_CHK, '') FROM TB_EEP_RECRUIT_APPLY_R WHERE APPLY_SQ = ?", String.class, applySq))); }
+
+	private void saveChk(Object applySq, Map<String, Object> chk) { jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET LINK_CHK = ? WHERE APPLY_SQ = ?", json(chk), applySq); }
+
+	// ── 알림톡(TalkService) ──
+
+	/** 본인에게 그대로 보이는 사유 */
+	private String talkWhy(String why) {
+		String w = s(why).replaceAll("\\s+", " ").trim();
+		require(talk.on(), "알림톡이 꺼져 있습니다. 새로 고친 뒤 다시 해 주세요.");
+		require(!w.isEmpty() && w.length() <= 50, "본인에게 보낼 사유를 50자 안으로 적어 주세요.");
+		return w;
+	}
+
+	/** 일정 창 💬 줄: ACT=LIST / ON·OFF(이 인터뷰에 보내기) / SKIP·UNSKIP(예약 빼기·되살리기) / AGAIN(다시 보내기) */
+	public Map<String, Object> talkAct(Object applySq, String act, String key, String loginId) {
+		if ("ON".equals(act) || "OFF".equals(act)) {
+			Map<String, Object> a = apply(applySq), chk = chk(applySq);
+			LocalDateTime intv = dateTime(a.get("INTV_DT"));
+			require(intv != null && intv.isAfter(LocalDateTime.now(SEOUL)), "앞으로 잡힌 인터뷰만 보낼 수 있습니다.");
+			chk.put("talk", "ON".equals(act) ? "Y" : "N");
+			saveChk(applySq, chk);
+			if ("ON".equals(act)) talkStart(applySq, loginId);
+			log(a.get("RECRUIT_SQ"), applySq, "INTV", a.get("STAFF_NM") + " 인터뷰 알림톡 " + ("ON".equals(act) ? "켬" : "끔"), loginId);
+		} else if ("SKIP".equals(act) || "UNSKIP".equals(act)) talk.skip(applySq, key, "SKIP".equals(act));
+		else if ("AGAIN".equals(act)) talk.again(applySq, key);
+		return talk.list(applySq);
+	}
+
+	/** 지금부터 이 일정으로 보낸다: 링크를 살리고(없으면 만들고) 확정 안내. 지금보다 앞선 시점은 건너뛴다 */
+	private void talkStart(Object applySq, String loginId) {
+		linkIssue(applySq, loginId, true, true);
+		Map<String, Object> chk = chk(applySq);
+		chk.put("from", LocalDateTime.now(SEOUL).format(DT));
+		saveChk(applySq, chk);
+		if (talk.on()) talk.fix(applySq);
 	}
 
 	private static String newToken() {
@@ -1018,10 +1073,15 @@ public class RecruitService {
 	}
 
 	/** 묻기: 날짜(쉼표)와 날짜별 고객사 시간({날짜: 시간} JSON), 회신 기한. 새로 물으면 옛 링크와 답은 지워진다. @return 저장한 JSON */
-	public String ask(Object applySq, String days, String slots, String due, String loginId) {
+	public String ask(Object applySq, String days, String slots, String due, boolean again, boolean send, String why, String loginId) {
 		Map<String, Object> a = apply(applySq);
-		require(ASK_STEPS.contains(s(a.get("STEP_CD"))), "인터뷰를 잡기 전(서류검토·인터뷰대기)에만 물어볼 수 있습니다.");
-		LocalDateTime now = LocalDateTime.now(SEOUL);
+		LocalDateTime now = LocalDateTime.now(SEOUL), intv = dateTime(a.get("INTV_DT"));
+		// again = 이미 잡힌 일정을 지우고 다시 조율. 다 검사한 뒤 한 번에 바꾼다
+		if (again) require("INTV".equals(s(a.get("STEP_CD"))) && intv != null && intv.isAfter(now), "앞으로 잡힌 인터뷰만 다시 조율할 수 있습니다.");
+		else require(ASK_STEPS.contains(s(a.get("STEP_CD"))), "인터뷰를 잡기 전(서류검토·인터뷰대기)에만 물어볼 수 있습니다.");
+		require(!send || talk.on(), "알림톡이 꺼져 있습니다. 링크 복사로 보내 주세요.");
+		String w = cut(s(why).replaceAll("\\s+", " ").trim(), 50), old = again ? TalkService.when(a.get("INTV_DT")) : null;
+		require(!again || !send || !w.isEmpty(), "본인에게 보낼 변경 사유를 적어 주세요.");
 		List<String> ds = new ArrayList<>();
 		for (String d : s(days).split(",")) if (!d.trim().isEmpty() && !ds.contains(d.trim())) ds.add(askDay(d.trim(), now.toLocalDate()));
 		require(!ds.isEmpty() && ds.size() <= 15, "물어볼 날짜를 골라 주세요.");
@@ -1031,11 +1091,12 @@ public class RecruitService {
 		require(dueAt.isAfter(now), "회신 기한이 이미 지났습니다.");
 		require(!dueAt.toLocalDate().isAfter(LocalDate.parse(ds.get(ds.size() - 1))), "회신 기한이 물어볼 날짜보다 늦습니다.");
 		Map<String, Object> me = admin(loginId), k = new LinkedHashMap<>(), in = parseNote(s(slots)), sl = new LinkedHashMap<>();
-		List<String> names = new ArrayList<>();
+		List<String> names = new ArrayList<>(), short_ = new ArrayList<>();
 		for (String d : ds) {
 			String p = cleanSlot(s(in.get(d)));
 			if (!p.isEmpty()) sl.put(d, p);
 			names.add(d + " " + slotName(p));
+			short_.add(TalkService.dayName(LocalDate.parse(d)) + " " + slotName(p));
 		}
 		k.put("token", newToken());
 		k.put("days", ds);
@@ -1045,8 +1106,13 @@ public class RecruitService {
 		k.put("nm", s(me.get("EMPLY_NM")));
 		k.put("tel", s(me.get("TEL")));
 		k.put("at", now.format(DT));
-		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET ASK_INFO = ? WHERE APPLY_SQ = ?", json(k), applySq);
-		log(a.get("RECRUIT_SQ"), applySq, "ASK", a.get("STAFF_NM") + " 인터뷰 가능 시간 물음 · " + String.join(", ", names) + " (" + due + "까지)", loginId);
+		if (again) {
+			k.put("old", old);
+			if (!w.isEmpty()) k.put("why", w);
+		}
+		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET ASK_INFO = ?" + (again ? ", STEP_CD = 'INTV_WAIT', INTV_DT = NULL, INTV_END_DT = NULL" : "") + ", UPDT_EMPLY_ID = ?, UPDT_DT = NOW() WHERE APPLY_SQ = ?", json(k), loginId, applySq);
+		log(a.get("RECRUIT_SQ"), applySq, "ASK", a.get("STAFF_NM") + (again ? " 인터뷰 일정 다시 조율(기존 " + a.get("INTV_DT") + " 지움" + (w.isEmpty() ? "" : ", 사유 " + w) + ")" : " 인터뷰 가능 시간 물음") + " · " + String.join(", ", names) + " (" + due + "까지)", loginId);
+		if (send) talk.ask(applySq, s(k.get("token")), String.join(", ", short_), TalkService.when(due), old, w, s(k.get("nm")), s(k.get("tel")));
 		return json(k);
 	}
 
@@ -1162,9 +1228,11 @@ public class RecruitService {
 	public Map<String, Object> linkView(String token) {
 		Map<String, Object> a = linkApply(token);
 		Map<String, Object> chk = parseNote(s(a.get("LINK_CHK")));
-		if (chk.get("open") == null) {
-			chk.put("open", LocalDateTime.now(SEOUL).format(DT));
-			jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET LINK_CHK = ? WHERE APPLY_SQ = ?", json(chk), a.get("APPLY_SQ"));
+		String now = LocalDateTime.now(SEOUL).format(DT);
+		if (!now.equals(chk.get("last"))) { // last = 마지막으로 연 시각(전날·참석 글을 받고 열었는지 본다)
+			if (chk.get("open") == null) chk.put("open", now);
+			chk.put("last", now);
+			saveChk(a.get("APPLY_SQ"), chk);
 		}
 		Map<String, Object> out = new HashMap<>();
 		for (String k : new String[] { "STAFF_NM", "CLIENT_NM", "PRJ_NM", "INTV_DT", "INTV_END", "INTV_PLACE", "INTV_MGR_NM", "INTV_MGR_TEL", "INTV_GUIDE", "SKILLS" }) out.put(k, a.get(k));
@@ -1173,6 +1241,15 @@ public class RecruitService {
 		out.put("codes", intvCodes());
 		out.put("note", cleanNote(s(a.get("INTV_NOTE"))));
 		out.put("LINK_EXP_DT", dateTime(a.get("LINK_EXP_DT")).format(DT));
+		return out;
+	}
+
+	/** 담당자의 「전화 걸기」: 본인 이름·번호. 링크가 만료되거나 새로 만들어지면 linkApply 가 막는다 */
+	public Map<String, Object> callView(String token) {
+		Map<String, Object> a = linkApply(token), out = new HashMap<>();
+		linkHit(token);
+		for (String k : new String[] { "STAFF_NM", "CLIENT_NM", "INTV_DT" }) out.put(k, a.get(k));
+		out.put("TEL", talk.row(a.get("APPLY_SQ")).get("PHONE"));
 		return out;
 	}
 
@@ -1207,6 +1284,11 @@ public class RecruitService {
 		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET LINK_CHK = ? WHERE APPLY_SQ = ?", json(chk), a.get("APPLY_SQ"));
 		if (on && ("late".equals(key) || "absent".equals(key)))
 			log(a.get("RECRUIT_SQ"), a.get("APPLY_SQ"), "CHK", a.get("STAFF_NM") + " 인터뷰 " + ("late".equals(key) ? "늦어요" : "못 가요") + (s(chk.get("why")).isEmpty() ? "" : " · " + chk.get("why")), "(링크)");
+		if (on) try { // 알림이 실패해도 체크는 저장된다
+			talk.progress(a.get("APPLY_SQ"), key, s(chk.get("why")));
+		} catch (RuntimeException e) {
+			log.warn("인터뷰 진행 알림톡 실패: {}", e.getClass().getSimpleName());
+		}
 		return chkOut(chk);
 	}
 
@@ -1295,12 +1377,28 @@ public class RecruitService {
 		// 담당자만 바꾸면 메일은 다시 보내지 않는다(일시·방식·장소가 그대로, 인터뷰 담당자·안내만 바뀜)
 		boolean same = changed && start.format(DT).equals(s(a.get("INTV_DT"))) && end.format(DT).equals(s(a.get("INTV_END_DT"))) && way.equals(s(a.get("INTV_WAY")))
 				&& place.equals(s(a.get("INTV_PLACE"))) && with.equals(s(a.get("INTV_WITH")));
+		boolean ahead = start.isAfter(LocalDateTime.now(SEOUL)), newTime = !start.format(DT).equals(s(a.get("INTV_DT")));
+		String why = changed && !same && ahead && "Y".equals(p.get("CHG_TALK")) ? talkWhy(s(p.get("WHY"))) : null;
 		// 서류검토·인터뷰대기만 인터뷰확정으로 올리고, 그 뒤 단계(결과 제출·확인중·투입·탈락)에서 날짜·담당자를 고치면 단계는 그대로
 		String step = Arrays.asList("DOC", "INTV_WAIT").contains(s(a.get("STEP_CD"))) ? "INTV" : s(a.get("STEP_CD"));
 		jdbc.update("UPDATE TB_EEP_RECRUIT_APPLY_R SET STEP_CD = ?, INTV_DT = ?, INTV_END_DT = ?, INTV_WAY = ?, INTV_PLACE = ?, INTV_WITH = ?, INTV_MGR_NM = ?, INTV_MGR_TEL = ?, INTV_GUIDE = ?, UPDT_EMPLY_ID = ?, UPDT_DT = NOW() WHERE APPLY_SQ = ?",
 				step, start.format(DT), end.format(DT), way, place, with, mgr.isEmpty() ? null : mgr, tel.isEmpty() ? null : tel, guide.isEmpty() ? null : guide, loginId, applySq);
 		log(a.get("RECRUIT_SQ"), applySq, "INTV", a.get("STAFF_NM") + " 인터뷰 " + (same ? "담당자 변경 " : changed ? "변경 " : "확정 ") + start.format(DT) + " · " + wayName(way) + (place.isEmpty() ? "" : " · " + place) + (mgr.isEmpty() ? "" : " · 인터뷰 담당 " + mgr), loginId);
-		if (same || !start.isAfter(LocalDateTime.now(SEOUL))) return new ArrayList<>(); // 지난 인터뷰의 기록을 고칠 때는 본인에게 메일하지 않는다
+		if (ahead) {
+			Map<String, Object> chk = chk(applySq);
+			if (newTime) clearChk(chk); // 새 일정은 열어 봄·참석부터 다시 받는다
+			if (Arrays.asList("Y", "N").contains(s(p.get("TALK")))) chk.put("talk", p.get("TALK"));
+			if (newTime) chk.put("from", LocalDateTime.now(SEOUL).format(DT));
+			saveChk(applySq, chk);
+			if (talk.on() && newTime) talk.reset(applySq, start.format(DT));
+			if (talk.on() && !changed && TalkService.sends(talk.row(applySq), chk)) talkStart(applySq, loginId);
+			else if (talk.on() && (why != null || newTime) && TalkService.sends(talk.row(applySq), chk)) linkIssue(applySq, loginId, true, true); // 만료를 새 일정에 맞춘다
+			if (why != null) {
+				if (s(talk.row(applySq).get("LINK_TOKEN")).isEmpty()) linkIssue(applySq, loginId, true, true);
+				talk.change(applySq, why);
+			}
+		}
+		if (same || !ahead) return new ArrayList<>(); // 지난 인터뷰의 기록을 고칠 때는 본인에게 메일하지 않는다
 		a.put("INTV_MGR_NM", mgr); a.put("INTV_MGR_TEL", tel); a.put("INTV_GUIDE", guide);
 		return mailInterview(a, changed ? "변경" : "안내", start, end, way, place, with);
 	}
