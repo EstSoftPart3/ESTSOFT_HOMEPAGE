@@ -41,7 +41,7 @@
 								<tbody id="bList"></tbody>
 							</table>
 						</div>
-						<div class="small text-muted px-3 py-2">사용을 끄면 다음 계산부터 빠집니다(마감된 달은 그대로). 켠 직원이 있는 항목은 지울 수 없어 사용을 끕니다.</div>
+						<div class="small text-muted px-3 py-2">사용을 끄면 다음 계산부터 빠집니다(마감된 달은 그대로). 켠 직원이 있는 항목은 바로 지울 수 없고, 수정 창의 「삭제」를 누르면 누가 켜져 있는지 명단이 나옵니다.</div>
 					</div>
 					<div class="cal-panel" id="bPersonView" style="display:none">
 						<div class="table-responsive">
@@ -406,9 +406,30 @@
 	}
 
 	function del() {
-		bootbox.confirm(editing.BONUS_NM + ' 항목을 지울까요?', function(ok) {
-			if (ok) hrPost('/admin/bonus/deleteBonusData.do', { BONUS_SQ: editing.BONUS_SQ }, function() { $('#bModal').modal('hide'); load(); });
+		var b = editing;
+		hrPost('/admin/bonus/bonusHoldersData.do', { BONUS_SQ: b.BONUS_SQ }, function(res) {
+			if (res.result.list.length || res.result.HIDDEN) return holders(b, res.result);
+			bootbox.confirm(b.BONUS_NM + ' 항목을 지울까요?', function(ok) {
+				if (ok) hrPost('/admin/bonus/deleteBonusData.do', { BONUS_SQ: b.BONUS_SQ }, function() { $('#bModal').modal('hide'); load(); });
+			});
 		});
+	}
+
+	// 삭제를 막는 직원 명단: 이름 → 직원 팝업, 닫으면 새로 읽고 비었으면 삭제를 다시 묻는다
+	function holders(b, x) {
+		var $b = $('<tbody>'), st = hrCodeMap('HR_STAFF_STATUS'), $d;
+		x.list.forEach(function(a) {
+			$b.append($('<tr>').append($('<td>').append($('<button type="button" class="btn btn-link btn-sm p-0 font-weight-bold">').text(a.STAFF_NM).on('click', function() { boStaffPop(a.STAFF_SQ, function() { load(); $d.one('hidden.bs.modal', del).modal('hide'); }); })),
+				$('<td>').text(st[a.STATUS_CD] || a.STATUS_CD), $('<td class="dp-num">').text(a.OFF_YN === 'Y' ? '—' : a.AMT === null || a.AMT === undefined ? '기본 금액' : dpWon(a.AMT)),
+				$('<td class="small text-muted">').append(a.OFF_YN === 'Y' ? $('<span class="badge badge-secondary mr-1">').text('끔 기록') : '', (a.EMPLY_NM || a.EMPLY_ID) + ' · ' + a.REG_DT)));
+		});
+		var tab = b.TARGET_CD === 'REFERRER' ? '「추천인」 탭에서 추천인을 지우면' : '「상여」 탭에서 끄면';
+		$d = bootbox.dialog({ title: $('<i>').text(b.BONUS_NM).html() + ' · 아직 지울 수 없어요 (' + (x.list.length + x.HIDDEN) + '명)', size: 'large', onEscape: true, message: $('<div>').append(
+			$('<p class="mb-2">').text('이름을 누르면 그 사람 팝업이 열려요. ' + tab + ' 명단에서 빠지고, 다 빠지면 지울 수 있어요.' + (b.USE_YN === 'Y' ? '' : ' 지금은 사용을 꺼 둔 항목이라 팝업에 안 보여요 — 먼저 「사용」을 켜 주세요.')),
+			$('<table class="table table-sm cal-table mb-0">').append('<thead><tr><th>이름</th><th>재직 상태</th><th class="dp-num">금액</th><th>켠 사람</th></tr></thead>', $b),
+			x.HIDDEN ? $('<div class="small text-danger mt-1">').text('이 계정으로 볼 수 없는 직원 ' + x.HIDDEN + '명이 더 있어요. 시크릿 계정에서 확인해 주세요.') : '',
+			x.list.some(function(a) { return a.OFF_YN === 'Y'; }) ? $('<div class="small text-muted mt-1">').text('「끔 기록」은 계약 형태 기본에서 이 사람만 뺀 표시예요. 상여 탭에서 켠 뒤 「기본으로」(없으면 다시 끄기)를 누르면 지워져요.') : ''),
+			buttons: { ok: { label: '닫기', className: 'btn-secondary' } } });
 	}
 	</script>
 </body>

@@ -36,7 +36,8 @@ public interface BoStaffMapper {
 	public int deleteStaffItem(Map<String, Object> param);						//추가 건 삭제 (ITEM_SQ, STAFF_SQ)
 	public int deleteStaffItemAll(Map<String, Object> param);					//STAFF_SQ 의 추가 건 전부
 
-	public Map<String, Object> selectStaffByTrainee(Map<String, Object> param);	//TRN_SQ 로 만든 대기 카드 (STAFF_SQ, STATUS_CD). 없으면 null
+	public Map<String, Object> selectStaffByTrainee(Map<String, Object> param);	//TRN_SQ 로 만든 대기 카드 (STAFF_SQ, STATUS_CD, JOIN_DT). 없으면 null
+	public int updateTraineeCard(Map<String, Object> param);					//TRN_SQ 카드의 재직 상태. ORG_NM 이 있으면 소속 교육생·신입을 그 값으로
 	public int insertWaitFromTrainee(Map<String, Object> param);				//TRN_SQ 또는 INTV_SQ 교육생의 대기 카드. 이미 있으면 넣지 않는다
 	public int insertWaitFromIntv(Map<String, Object> param);					//면접자(INTV_SQ)의 대기 카드. 이미 있거나 교육생인 신입이면 넣지 않는다
 	public List<Map<String, Object>> selectSameWait(Map<String, Object> param);	//아직 등록 안 한 면접자(INTV_SQ)와 이름이 같은 대기자

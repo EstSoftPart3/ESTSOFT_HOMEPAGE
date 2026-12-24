@@ -1753,6 +1753,7 @@
 			if (!on) $c.append($('<div class="small text-muted">').text('꺼져 있어요. 켜면 ' + dpBaseText(b) + '부터 세어 회차를 채우면 ' + (b.PAY_WHEN === 'SAME' ? '그 달' : b.PAY_WHEN === 'NEXT2' ? '다다음 달' : '다음 달') + ' 급여에 올라와요(「지급」을 눌러야 들어감).'));
 			else if (!plans.length) $c.append($('<div class="small text-muted">').text(deflt ? '계약 형태 기본으로 켜진 달부터 회차를 세요. 아직 이번 달 이후 회차가 없어요.' : '기준일(입사일·투입 기록)이 없어 회차를 셀 수 없어요.'));
 			else {
+				$c.append($('<div class="small text-muted">').text('기준일 ' + moment(plans[0].BASE_DT).format('YY.M.D') + ' · ' + plans[0].BASE_WHY));
 				var $t = $('<table class="table table-sm mb-0 bn-steps-t">');
 				plans.forEach(function(p) {
 					var d = dueOf.filter(function(x) { return x.BONUS_SQ === p.BONUS_SQ && String(x.MONTHS) === String(p.MONTHS); })[0];

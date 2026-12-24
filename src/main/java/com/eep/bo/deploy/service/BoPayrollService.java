@@ -571,6 +571,15 @@ public class BoPayrollService {
 		}
 	}
 
+	/** 인사카드 계약 목록의 마지막 정규·수습 계약 시작일(31일 안으로 이어진 정규·수습은 한 계약으로). 없으면 null */
+	static String regularStart(List<String[]> cs) {
+		List<String[]> reg = new ArrayList<>();
+		for (String[] c : cs == null ? new ArrayList<String[]>() : cs) {
+			if (PayCalc.isSalaried(c[3])) reg.add(c);
+		}
+		return reg.isEmpty() ? null : service(reg, null, YearMonth.of(9999, 12))[0].toString();
+	}
+
 	/** { 재직 시작, 계산 끝 }: 그 달 말에 걸친(또는 그 전 마지막) 계약에서 31일 안으로 이어진 앞 계약까지. 계약이 없으면 인사카드 입사일. 그 달에 계약이 끝나면 끝은 종료일 */
 	static LocalDate[] service(List<String[]> cs, Object join, YearMonth m) {
 		LocalDate end = m.atEndOfMonth();
@@ -659,6 +668,8 @@ public class BoPayrollService {
 
 	private List<Map<String, Object>> plans(List<Map<String, Object>> deploys) {
 		List<Map<String, Object>> bonuses = mapper.selectBonusList();
+		Map<String, List<String[]>> cs = contracts.periods();
+		deploys.forEach(d -> d.put("REG_DT", regularStart(cs.get(str(d.get("STAFF_SQ"))))));
 		List<Map<String, Object>> out = BonusCalc.plans(bonuses, mapper.selectBonusApplies(), deploys, mapper.selectBonusStops(), mapper.selectBonusAdjs(), LocalDate.now());
 		// 12/8: 같은 달에 같은 이름의 상여 줄을 사람이 넣어 뒀으면(급여관리 엑셀에서 옮긴 연차수당 등) 그 줄로 준 것 — 규칙 회차는 지급완료로 두고 합계에 다시 넣지 않는다
 		Map<String, String> names = new HashMap<>();

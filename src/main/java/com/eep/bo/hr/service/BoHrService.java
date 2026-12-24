@@ -44,6 +44,15 @@ public interface BoHrService {
 		}
 	}
 
+	/** 교육종료로 바꿀 때 직원관리 대기자로 등록할지 아직 안 골랐을 때. 화면에서 물어 WAIT_YN=Y·N 을 붙여 다시 보낸다 */
+	class AskWait extends RuntimeException {
+		private static final long serialVersionUID = 1L;
+
+		public AskWait() {
+			super("대기자로 등록할지 골라 주세요.");
+		}
+	}
+
 	/** 교육종료·중도이탈 전에 반납할 대여 장비가 있을 때. 화면에서 목록으로 확인받고 RETURN_YN=Y 로 다시 보낸다 */
 	class NeedReturn extends RuntimeException {
 		private static final long serialVersionUID = 1L;

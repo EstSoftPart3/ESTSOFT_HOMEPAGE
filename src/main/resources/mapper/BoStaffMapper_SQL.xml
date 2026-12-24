@@ -116,13 +116,20 @@
 	</delete>
 
 	<select id="selectStaffByTrainee" parameterType="hashMap" resultType="hashMap">
-		SELECT STAFF_SQ, STATUS_CD FROM TB_EEP_HR_STAFF_M WHERE TRN_SQ = #{TRN_SQ}
+		SELECT STAFF_SQ, STATUS_CD, JOIN_DT FROM TB_EEP_HR_STAFF_M WHERE TRN_SQ = #{TRN_SQ}
 	</select>
 
-	<!-- 교육생은 계약 전이라 대기 카드로 만든다. 연락처는 면접 기록에서 가져온다 -->
+	<update id="updateTraineeCard" parameterType="hashMap">
+		UPDATE TB_EEP_HR_STAFF_M SET STATUS_CD = #{STATUS_CD}
+			<if test="ORG_NM != null">, ORG_NM = IF(ORG_NM IN ('교육생', '신입'), #{ORG_NM}, ORG_NM)</if>
+			, UPDT_EMPLY_ID = #{UPDT_EMPLY_ID}, UPDT_DT = NOW()
+		WHERE TRN_SQ = #{TRN_SQ}
+	</update>
+
+	<!-- 교육생은 계약 전이라 대기 카드로 만든다(소속: 교육 중이면 교육생, 교육을 마쳤으면 신입). 연락처는 면접 기록에서 가져온다 -->
 	<insert id="insertWaitFromTrainee" parameterType="hashMap">
 		INSERT INTO TB_EEP_HR_STAFF_M (STATUS_CD, STAFF_NM, ORG_NM, PHONE, TRN_SQ, UPDT_EMPLY_ID, UPDT_DT)
-		SELECT 'WAIT', T.TRN_NM, '교육생', I.PHONE, T.TRN_SQ, #{UPDT_EMPLY_ID}, NOW()
+		SELECT 'WAIT', T.TRN_NM, IF(T.STATUS_CD = 'END', '신입', '교육생'), I.PHONE, T.TRN_SQ, #{UPDT_EMPLY_ID}, NOW()
 		FROM TB_EEP_HR_TRAINEE_M T LEFT JOIN TB_EEP_HR_INTV_M I ON I.INTV_SQ = T.INTV_SQ
 		WHERE <choose><when test="TRN_SQ != null">T.TRN_SQ = #{TRN_SQ}</when><otherwise>T.INTV_SQ = #{INTV_SQ}</otherwise></choose>
 		  AND NOT EXISTS (SELECT 1 FROM TB_EEP_HR_STAFF_M S WHERE S.TRN_SQ = T.TRN_SQ)

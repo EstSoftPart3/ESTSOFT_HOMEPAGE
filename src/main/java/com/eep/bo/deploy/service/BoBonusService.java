@@ -150,6 +150,11 @@ public class BoBonusService {
 		require(mapper.deleteBonus(q) == 1, "켠 직원이 있어 지울 수 없습니다. 사용을 끄면 다음 계산부터 빠집니다.");
 	}
 
+	/** 이 항목을 못 지우게 막는 줄: 켠 직원 + 「이 사람만 끔」 기록(OFF_YN=Y) */
+	public List<Map<String, Object>> holders(int bonusSq) {
+		return mapper.selectBonusApplies().stream().filter(a -> str(a.get("BONUS_SQ")).equals(String.valueOf(bonusSq))).collect(Collectors.toList());
+	}
+
 	/** 직원 한 명에게 상여를 켜거나 끈다. 켜고 끈 것은 이번 달 수정이력에 남는다 */
 	public void apply(Map<String, Object> p, String loginId) {
 		Map<String, Object> item = mapper.selectBonusList().stream().filter(b -> str(b.get("BONUS_SQ")).equals(str(p.get("BONUS_SQ")))).findFirst().orElse(null);
@@ -466,6 +471,7 @@ public class BoBonusService {
 		} else {
 			fact(f, "못 채움: " + (s.get("WHY") == null ? "조건 미달" : s.get("WHY")) + " — 지급하면 그래도 나가요", true);
 		}
+		if (!referral && b0 != null) fact(f, "기준일 " + shortDt(b0) + " · " + s.get("BASE_WHY"), false);
 		if (s.get("ADJ_REASON") != null) fact(f, "조정: " + s.get("ADJ_REASON"), false);
 		d.put("FACTS", f);
 		return d;

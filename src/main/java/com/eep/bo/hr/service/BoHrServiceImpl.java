@@ -704,13 +704,13 @@ public class BoHrServiceImpl implements BoHrService {
 		}
 	}
 
-	/** 교육생 상태가 바뀐 뒤 드라이브 폴더: 새 교육생이면 대기자 관리에 만들고, 교육종료·중도이탈이면 퇴사자 관리로 옮긴다 */
+	/** 교육생 상태가 바뀐 뒤 드라이브 폴더: 새 교육생이면 대기자 관리에 만들고, 중도이탈·「교육종료만」이면 퇴사자 관리로 옮긴다(대기자로 등록하면 그대로 둠) */
 	private void traineeDrive(Map<String, Object> param, String from, String to) {
 		if (to.equals(from)) return;
 		String name = hrMapper.selectPersonName(param);
 		if (name == null) return;
 		if (from == null && "ING".equals(to)) param.put("DRIVE_NOTE", staffDrive.traineeCreated(name));
-		else if ("END".equals(to) || "DROP".equals(to)) param.put("DRIVE_NOTE", staffDrive.traineeLeft(name));
+		else if ("DROP".equals(to) || "END".equals(to) && "N".equals(param.get("WAIT_YN"))) param.put("DRIVE_NOTE", staffDrive.traineeLeft(name));
 	}
 
 	@Override
@@ -779,7 +779,8 @@ public class BoHrServiceImpl implements BoHrService {
 		traineeDrive(param, from, value);
 	}
 
-	/** 교육생 상태가 바뀌면 직원관리 대기 카드를 맞춘다. 교육종료·중도이탈은 대기 카드의 대여 장비를 반납하고, 중도이탈은 대기 카드를 지운다 */
+	/** 교육생 상태가 바뀌면 직원관리 대기 카드를 맞춘다. 교육종료·중도이탈은 대기 카드의 대여 장비를 반납하고, 중도이탈은 대기 카드를 지운다.
+	 * 교육종료는 WAIT_YN 으로 고른다: Y 대기자로 등록(소속 신입), N 교육종료만(대기 카드를 퇴사로). 없으면 AskWait 로 화면에 묻는다 */
 	private void syncStaff(Object trnSq, String from, String to, Map<String, Object> param) {
 		if (trnSq == null || to.equals(from)) return;
 		Map<String, Object> key = new HashMap<>();
@@ -788,6 +789,10 @@ public class BoHrServiceImpl implements BoHrService {
 		Map<String, Object> staff = staffMapper.selectStaffByTrainee(key);
 		// 이미 계약해 재직 등으로 옮긴 카드는 건드리지 않는다
 		boolean waiting = staff != null && "WAIT".equals(staff.get("STATUS_CD"));
+		// 「교육종료만」으로 퇴사에 옮긴 카드(입사일 없음)는 다시 대기로 돌릴 수 있다
+		boolean open = staff == null || waiting || "LEFT".equals(staff.get("STATUS_CD")) && str(staff, "JOIN_DT").isEmpty();
+		boolean end = "END".equals(to), only = end && "N".equals(param.get("WAIT_YN"));
+		if (end && open && !only && !"Y".equals(param.get("WAIT_YN"))) throw new AskWait();
 		if (waiting && !"ING".equals(to)) {
 			Map<String, Object> s = new HashMap<>();
 			s.put("STAFF_SQ", staff.get("STAFF_SQ"));
@@ -802,8 +807,20 @@ public class BoHrServiceImpl implements BoHrService {
 				eqpMapper.closeRentsByStaff(s);
 			}
 		}
-		if (!"DROP".equals(to)) {
-			staffMapper.insertWaitFromTrainee(key);
+		if (only) {
+			if (waiting) {
+				key.put("STATUS_CD", "LEFT");
+				staffMapper.updateTraineeCard(key);
+			}
+		} else if (!"DROP".equals(to)) {
+			if (staff == null) {
+				staffMapper.insertWaitFromTrainee(key);
+			} else if (open) {
+				key.put("STATUS_CD", "WAIT");
+				key.put("ORG_NM", end ? "신입" : "교육생");
+				staffMapper.updateTraineeCard(key);
+			}
+			if (end && open) param.put("WAIT_STAFF_SQ", staffMapper.selectStaffByTrainee(key).get("STAFF_SQ"));
 		} else if (waiting) {
 			Map<String, Object> s = new HashMap<>();
 			s.put("STAFF_SQ", staff.get("STAFF_SQ"));

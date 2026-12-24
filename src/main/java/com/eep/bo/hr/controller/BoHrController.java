@@ -219,6 +219,8 @@ public class BoHrController {
 			param.put("UPDT_EMPLY_ID", loginId(session));
 			BoHrService.TraineeSave(param);
 			return withNote(json("result", "OK"), param);
+		} catch (BoHrService.AskWait e) {
+			return json("askWait", true);
 		} catch (BoHrService.NeedReturn e) {
 			return json("needReturn", e.rents);
 		} catch (IllegalArgumentException e) {
@@ -232,6 +234,8 @@ public class BoHrController {
 			param.put("UPDT_EMPLY_ID", loginId(session));
 			BoHrService.TraineeFieldSave(param);
 			return withNote(json("result", "OK"), param);
+		} catch (BoHrService.AskWait e) {
+			return json("askWait", true);
 		} catch (BoHrService.NeedReturn e) {
 			return json("needReturn", e.rents);
 		} catch (IllegalArgumentException e) {
@@ -288,6 +292,7 @@ public class BoHrController {
 	/** 드라이브 폴더 처리 안내(서비스가 param 의 DRIVE_NOTE 에 남긴 것). 화면은 hrPost 가 알림으로 보인다 */
 	private static ModelAndView withNote(ModelAndView mv, Map<String, Object> param) {
 		if (param.get("DRIVE_NOTE") != null) mv.addObject("driveNote", param.get("DRIVE_NOTE"));
+		if (param.get("WAIT_STAFF_SQ") != null) mv.addObject("waitStaffSq", param.get("WAIT_STAFF_SQ")); // 교육종료로 대기자가 된 직원 카드
 		return mv;
 	}
 }

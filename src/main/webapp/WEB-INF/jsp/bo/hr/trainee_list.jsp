@@ -404,9 +404,8 @@
 
 	// 상태 칸 저장과 같은 주소를 써서 직원관리 대기 카드·장비 반납 확인이 똑같이 돈다
 	function finishEdit() {
-		bootbox.confirm(editing.TRN_NM + ' 교육생을 교육완료(교육종료)로 바꿀까요?', function(ok) {
-			if (ok) hrPost('/admin/hr/saveTraineeFieldData.do', { TRN_SQ: editing.TRN_SQ, FIELD: 'STATUS_CD', VALUE: 'END' }, function() { $('#editModal').modal('hide'); current = 'END'; load(); });
-		});
+		// 확인은 서버가 되묻는 「대기자로 등록할까요?」 창이 맡는다(취소하면 그대로)
+		hrPost('/admin/hr/saveTraineeFieldData.do', { TRN_SQ: editing.TRN_SQ, FIELD: 'STATUS_CD', VALUE: 'END' }, function() { $('#editModal').modal('hide'); current = 'END'; load(); });
 	}
 
 	function deleteEdit() {

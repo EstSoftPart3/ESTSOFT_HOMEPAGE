@@ -97,6 +97,28 @@ public class BonusCalcCheck {
 		same(t.get("10:2:4").get("AMT"), 50000, "매월 연결 금액");
 		same(t.get("10:2:1").get("STEP"), "1개월", "매월 회차 이름");
 		same(t.containsKey("10:2:5"), false, "퇴사 뒤 매월 끝");
+
+		// 12/24 연차수당 기준일: 정규직 계약 시작부터(업체·프리로 일한 기간은 빼고), 인사카드 계약 목록에만 있어도
+		List<Map<String, Object>> b4 = Arrays.asList(map("BONUS_SQ", 7, "BONUS_NM", "연차수당", "BASE_CD", "JOIN_OR_CONTRACT", "TARGET_CD", "SELF", "STEPS", "3:FULL:500000", "PER_AMT_YN", "N", "USE_YN", "Y", "KIND_CD", "REPEAT", "CYCLE_M", 3, "PAY_WHEN", "NEXT2"));
+		List<Map<String, Object>> a4 = Arrays.asList(map("BONUS_SQ", 7, "STAFF_SQ", 1), map("BONUS_SQ", 7, "STAFF_SQ", 2), map("BONUS_SQ", 7, "STAFF_SQ", 3), map("BONUS_SQ", 7, "STAFF_SQ", 4, "BASE_DT", "2026-08-01"));
+		Map<String, Object> d1 = deploy(1, "2026-03-02", "2026-07-31", null), d2 = deploy(2, "2026-03-02", "2026-07-31", null), d2r = deploy(2, "2026-08-01", null, null), d3 = deploy(3, "2026-03-02", null, null), d4 = deploy(4, "2026-03-02", null, null);
+		d1.put("REG_DT", "2026-08-10");
+		d2.put("JOIN_DT", "2026-03-02");
+		d2r.put("JOIN_DT", "2026-03-02");
+		d2r.put("EMP_TYPE_CD", "REGULAR");
+		Map<String, Map<String, Object>> u = new HashMap<>();
+		for (Map<String, Object> x : BonusCalc.plans(b4, a4, Arrays.asList(d1, d2, d2r, d3, d4), new ArrayList<>(), new ArrayList<>(), LocalDate.parse("2026-11-30"))) {
+			u.put(x.get("PERSON_SQ") + ":" + x.get("MONTHS"), x);
+		}
+		same(u.get("1:3").get("BASE_DT"), "2026-08-10", "계약 목록의 정규직 시작일");
+		same(u.get("1:3").get("BASE_WHY"), "정규직 계약 시작", "기준일 근거");
+		same(u.get("1:3").get("OK"), true, "투입 건이 없어도 정규직이면 근무");
+		same(u.get("2:3").get("BASE_DT"), "2026-08-01", "계약 목록이 없으면 첫 정규직 투입일");
+		same(u.get("3:3").get("BASE_WHY"), "첫 투입일", "정규직이 아니면 예전대로");
+		same(u.get("4:3").get("BASE_WHY"), "이 사람만 정한 기준일", "직접 정한 기준일이 먼저");
+		same(BoPayrollService.regularStart(Arrays.asList(new String[] { "2023-11-16", "2024-02-29", "N", "REGULAR" }, new String[] { "2024-03-18", "2024-07-31", "N", "EMP_INS" },
+				new String[] { "2024-08-12", "2024-10-31", "N", "PROBATION" }, new String[] { "2024-11-01", null, "N", "REGULAR" })), "2024-08-12", "이어진 수습·정규는 한 계약, 끊기면 다시");
+		same(BoPayrollService.regularStart(null), null, "계약 없음");
 		System.out.println("BonusCalcCheck OK");
 	}
 

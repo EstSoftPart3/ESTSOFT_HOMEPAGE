@@ -816,6 +816,20 @@ public class BoDeployController {
 		});
 	}
 
+	/** 삭제를 막는 직원 명단. 시크릿 직원은 볼 수 있는 계정에게만, 아니면 몇 명인지만(HIDDEN) */
+	@RequestMapping(value = "/admin/bonus/bonusHoldersData.do", method = RequestMethod.POST)
+	public ModelAndView bonusHoldersData(@RequestParam("BONUS_SQ") int bonusSq, HttpSession session) {
+		return run(() -> {
+			List<Map<String, Object>> all = bonusService.holders(bonusSq);
+			int total = all.size();
+			Map<String, Object> out = new HashMap<>();
+			List<Map<String, Object>> list = secret.view(loginId(session)).filter(all);
+			out.put("list", list);
+			out.put("HIDDEN", total - list.size());
+			return out;
+		});
+	}
+
 	@RequestMapping(value = "/admin/bonus/deleteBonusData.do", method = RequestMethod.POST)
 	public ModelAndView deleteBonusData(@RequestParam("BONUS_SQ") int bonusSq) {
 		return run(() -> {

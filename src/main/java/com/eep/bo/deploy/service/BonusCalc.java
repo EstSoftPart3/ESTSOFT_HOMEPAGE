@@ -90,9 +90,15 @@ public final class BonusCalc {
 			Map<String, Object> b = byBonus.get(str(a.get("BONUS_SQ")));
 			List<Map<String, Object>> ds = byStaff.get(str(a.get("STAFF_SQ")));
 			boolean referral = "REFERRER".equals(b == null ? null : b.get("TARGET_CD"));
+			if (b != null && ds != null && "JOIN_OR_CONTRACT".equals(b.get("BASE_CD"))) ds = withRegular(ds);
 			Object recipient = referral ? a.get("REFERRER_SQ") : a.get("STAFF_SQ");
 			LocalDate base = b == null || ds == null ? null : base(str(b.get("BASE_CD")), ds);
-			if (base != null && PayCalc.date(a.get("BASE_DT")) != null) base = PayCalc.date(a.get("BASE_DT")); // 이 사람만 기준일(재투입·복직 뒤 다시 세기)
+			String baseWhy = base == null ? "" : baseWhy(str(b.get("BASE_CD")), ds);
+			if (base != null && PayCalc.date(a.get("BASE_DT")) != null) { // 이 사람만 기준일(재투입·복직 뒤 다시 세기)
+				LocalDate own = PayCalc.date(a.get("BASE_DT"));
+				if (!own.equals(base)) baseWhy = "이 사람만 정한 기준일";
+				base = own;
+			}
 			if (base == null || recipient == null || str(recipient).isEmpty()) {
 				continue;
 			}
@@ -172,6 +178,7 @@ public final class BonusCalc {
 				m.put("MONTHS", months);
 				m.put("COND", s.get("COND"));
 				m.put("BASE_DT", base.toString());
+				m.put("BASE_WHY", baseWhy);
 				m.put("ACHIEVE_DT", achieve == null ? "" : achieve.toString());
 				m.put("YM", ym);
 				m.put("AMT", amt);
@@ -318,10 +325,42 @@ public final class BonusCalc {
 		if ("JOIN".equals(code)) {
 			return join;
 		}
-		if ("CONTRACT".equals(code) || join == null) {
+		if ("CONTRACT".equals(code)) {
 			return contract;
 		}
-		return salaried(ds) ? join : contract;
+		LocalDate reg = regular(ds);
+		return reg != null ? reg : contract;
+	}
+
+	/** 정규·수습이 된 날: 인사카드 계약 목록(REG_DT) → 투입 건. 투입 건만 있으면 입사일이되, 정규직 전에 다른 형태로 투입됐으면 첫 정규·수습 투입일. 정규직이 아니면 null */
+	private static LocalDate regular(List<Map<String, Object>> ds) {
+		LocalDate reg = PayCalc.date(ds.get(0).get("REG_DT")), join = PayCalc.date(ds.get(0).get("JOIN_DT")), first = null, other = null;
+		if (reg != null) return reg;
+		for (Map<String, Object> d : ds) {
+			LocalDate s = PayCalc.date(d.get("START_DT"));
+			if (s == null) continue;
+			if (PayCalc.isSalaried(str(d.get("EMP_TYPE_CD")))) first = first == null || s.isBefore(first) ? s : first;
+			else other = other == null || s.isBefore(other) ? s : other;
+		}
+		return first != null && (join == null || other != null && other.isBefore(first) && join.isBefore(first)) ? first : first == null ? null : join;
+	}
+
+	/** 계약 목록에만 있는 정규직 계약도 근무로 세도록 투입 건에 더한다(연차수당만 — 인재추천 누적 근무는 그대로) */
+	private static List<Map<String, Object>> withRegular(List<Map<String, Object>> ds) {
+		if (PayCalc.date(ds.get(0).get("REG_DT")) == null) return ds;
+		Map<String, Object> r = new HashMap<>(ds.get(0));
+		r.put("EMP_TYPE_CD", "REGULAR");
+		r.put("START_DT", r.get("REG_DT"));
+		r.put("END_DT", null);
+		List<Map<String, Object>> out = new ArrayList<>(ds);
+		out.add(r);
+		return out;
+	}
+
+	/** 기준일을 그렇게 정한 근거(화면 「기준일 26.12.16 · 정규직 계약 시작」) */
+	private static String baseWhy(String code, List<Map<String, Object>> ds) {
+		if ("JOIN".equals(code)) return "입사일";
+		return "JOIN_OR_CONTRACT".equals(code) && regular(ds) != null ? "정규직 계약 시작" : "첫 투입일";
 	}
 
 	private static boolean salaried(List<Map<String, Object>> ds) {

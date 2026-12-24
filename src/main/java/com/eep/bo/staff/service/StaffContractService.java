@@ -272,12 +272,12 @@ public class StaffContractService {
 			throw new IllegalArgumentException("파일을 찾지 못했습니다.");
 	}
 
-	/** 사람별 계약 기간 { 시작, 종료(진행 중이면 null) }, 시작 순. 급여관리 법정 퇴직금의 재직일수용 */
+	/** 사람별 계약 기간 { 시작, 종료(진행 중이면 null), 퇴직금 정산, 계약 형태 }, 시작 순. 급여관리 법정 퇴직금의 재직일수·연차수당 기준일용 */
 	public Map<String, List<String[]>> periods() {
 		Map<String, List<String[]>> out = new LinkedHashMap<>();
 		// 직접 SQL 로 넣은 빈 글자 종료일('')도 진행 중(null)으로 읽는다(12/3 빈 글자로 급여관리 전체가 열리지 않았음)
-		jdbc.query("SELECT STAFF_SQ, START_DT, NULLIF(END_DT, ''), SETTLE_YN FROM TB_EEP_HR_CONTRACT_M ORDER BY STAFF_SQ, START_DT", rs -> {
-			out.computeIfAbsent(rs.getString(1), k -> new ArrayList<>()).add(new String[] { rs.getString(2), rs.getString(3), rs.getString(4) });
+		jdbc.query("SELECT STAFF_SQ, START_DT, NULLIF(END_DT, ''), SETTLE_YN, EMP_TYPE_CD FROM TB_EEP_HR_CONTRACT_M ORDER BY STAFF_SQ, START_DT", rs -> {
+			out.computeIfAbsent(rs.getString(1), k -> new ArrayList<>()).add(new String[] { rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5) });
 		});
 		return out;
 	}
