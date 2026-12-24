@@ -149,9 +149,15 @@
 	document.addEventListener('touchstart', snap, true);
 	function screen() {
 		try {
-			var top = window.top.document, me = window.frameElement;
-			var tab = [].filter.call(top.querySelectorAll('#boTabs .bo-tab'), function (w) { return w.tab && (me ? w.tab.frame === me : w.tab.self); })[0];
-			if (tab) return tab.querySelector('.t').textContent.trim();
+			var top = window.top.document;
+			var where = function (win) {
+				var me = win.frameElement;
+				var tab = [].filter.call(top.querySelectorAll('#boTabs .bo-tab'), function (w) { return w.tab && (me ? w.tab.frame === me : w.tab.self); })[0];
+				if (tab) return tab.querySelector('.t').textContent.trim();
+				// 12/24: 다른 화면 위에 띄운 팝업(공통 직원 팝업 등)은 「직원관리 › 직원 정보」처럼 뒤 화면 › 팝업 이름(팝업 안 팝업이면 이어서)
+				return me && win.parent !== win ? where(win.parent) + ' › ' + (me.title || '팝업') : win.document.title;
+			};
+			return where(window);
 		} catch (x) {}
 		return document.title;
 	}
@@ -240,9 +246,14 @@
 			var list = rows.filter(function (r) { return (!who || r.EMPLY_NM === who) && (!act || r.ACT_NM === act); });
 			body.appendChild(el('div', 'bo-hist-day', dayNm(day) + ' · ' + list.length + '건'));
 			if (!list.length) body.appendChild(el('p', 'bo-hist-empty', '이 날에는 수정 기록이 없습니다.'));
+			var here = screen();
 			list.forEach(function (r) {
 				var ev = el('div', 'bo-hist-ev');
 				ev.append(el('span', 'tm', r.TM), el('b', '', (r.EMPLY_NM || '?') + (r.MINE == 1 ? ' (나)' : '')), el('span', '', (r.ACT_NM || '') + ' · ' + (r.TARGET_NM || '')));
+				// 12/24 사용자: 어느 화면에서 했는지 — 이 화면이 아닌 곳(다른 화면의 팝업 등)에서 한 것만. 예전 팝업 기록은 화면 이름 대신 사이트 제목이 남아 있다
+				var at = String(r.SCREEN_NM || '').trim();
+				if (at === '주식회사 이에스티소프트') at = '다른 화면 위의 팝업';
+				if (at && at !== here) ev.appendChild(el('div', 'd', '화면: ' + at));
 				String(r.DIFF_TXT || '').split('\n').filter(Boolean).forEach(function (l) { ev.appendChild(el('div', 'd', l)); });
 				body.appendChild(ev);
 			});

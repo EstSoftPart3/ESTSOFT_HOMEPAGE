@@ -136,7 +136,9 @@ final class EditHistory {
 			o.put("ACT_NM", act(f));
 			o.put("TARGET_NM", who.isEmpty() ? more : more.isEmpty() ? who : who + " · " + more);
 			boolean whole = f.equals("NEW") || f.equals("DELETE") || f.equals("CLOSE") || f.equals("REOPEN");
-			o.put("DIFF_TXT", whole ? "" : label(src, f) + ": " + (masked(src, f, canPay) ? "값 바뀜" : show(r.get("BEFORE_VAL")) + " → " + show(r.get("AFTER_VAL"))));
+			// 12/24 사용자: 무엇을 지웠는지·등록했는지 — 투입 건은 「고객사 프로젝트 · 투입일 ~ 철수일」(금액 없음). 지운 건은 지금 표에 없어 이 글이 유일한 단서
+			String what = !"D".equals(src) ? "" : f.equals("DELETE") ? hide(r.get("BEFORE_VAL")) : f.equals("NEW") ? hide(r.get("AFTER_VAL")) : "";
+			o.put("DIFF_TXT", whole ? (what.isEmpty() ? "" : (f.equals("DELETE") ? "지운 투입 건: " : "등록한 투입 건: ") + what) :label(src, f) + ": " + (masked(src, f, canPay) ? "값 바뀜" : show(r.get("BEFORE_VAL")) + " → " + show(r.get("AFTER_VAL"))));
 			o.put("LEGACY", true);
 			out.add(o);
 		}
@@ -183,9 +185,18 @@ final class EditHistory {
 			}
 			if (same == null) {
 				out.add(e);
-			} else if (String.valueOf(same.get("DIFF_TXT")).isEmpty() && e.get("DIFF_TXT") != null) {
-				same.put("DIFF_TXT", e.get("DIFF_TXT")); // 12/24: 삭제·등록처럼 칸별 이력에 글이 없으면 새 기록의 「확인: …」을 보여 준다(같은 삭제인데 줄 모양이 달랐다)
+				continue;
 			}
+			// 12/24: 같은 저장이면 새 기록의 화면 이름과 「확인: …」 글을 칸별 이력 줄에 붙인다(같은 삭제인데 줄 모양이 달랐다)
+			same.putIfAbsent("SCREEN_NM", e.get("SCREEN_NM"));
+			String have = same.get("DIFF_TXT") == null ? "" : String.valueOf(same.get("DIFF_TXT"));
+			StringBuilder add = new StringBuilder(have);
+			for (String l : String.valueOf(e.get("DIFF_TXT") == null ? "" : e.get("DIFF_TXT")).split("\n")) {
+				if ((have.isEmpty() || l.startsWith("확인: ")) && !l.isEmpty() && !have.contains(l)) {
+					add.append(add.length() > 0 ? "\n" : "").append(l);
+				}
+			}
+			same.put("DIFF_TXT", add.toString());
 		}
 		out.sort((a, b) -> Long.compare(ms(b.get("AT")), ms(a.get("AT"))));
 		return out;
@@ -201,6 +212,7 @@ final class EditHistory {
 			o.put("ACT_NM", r.get("ACT_NM"));
 			o.put("TARGET_NM", r.get("TARGET_NM"));
 			o.put("DIFF_TXT", r.get("DIFF_TXT"));
+			o.put("SCREEN_NM", r.get("SCREEN_NM"));
 			o.put("MINE", me.equals(String.valueOf(r.get("EMPLY_ID"))) ? 1 : 0);
 			out.add(o);
 		}

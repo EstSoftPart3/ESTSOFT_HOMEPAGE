@@ -49,6 +49,12 @@ public class EditHistoryCheck {
 		List<Map<String, Object>> dm = EditHistory.merge(f2, del);
 		eq(dm.size(), 1);
 		eq(dm.get(0).get("DIFF_TXT"), "확인: 이 투입 건을 삭제할까요");
+		// 지운 투입 건 내용 + 확인 글 + 어느 화면(팝업)에서
+		List<Map<String, Object>> del2 = EditHistory.fromLegacy(java.util.Collections.singletonList(m("AT", t, "EMPLY_ID", "lee", "EMPLY_NM", "이국환", "FIELD_NM", "DELETE", "STAFF_NM", "정효진", "BEFORE_VAL", "KB국민은행 메시지 서비스 유지보수 · 2026-12-16 ~ 미정")), "D", true);
+		List<Map<String, Object>> f3 = java.util.Collections.singletonList(m("AT", Timestamp.valueOf("2026-11-30 14:32:06"), "EMPLY_ID", "lee", "SCREEN_NM", "직원관리 › 직원 정보", "DIFF_TXT", "확인: 이 투입 건을 삭제할까요"));
+		Map<String, Object> d3 = EditHistory.day(EditHistory.merge(f3, del2), "x").get(0);
+		eq(d3.get("DIFF_TXT"), "지운 투입 건: KB국민은행 메시지 서비스 유지보수 · 2026-12-16 ~ 미정\n확인: 이 투입 건을 삭제할까요");
+		eq(d3.get("SCREEN_NM"), "직원관리 › 직원 정보");
 		eq(EditHistory.show("2026-11-30"), "2026-11-30");
 		eq(EditHistory.show(""), "(빈칸)");
 		// 그 밖의 화면 이력: 동작 이름, 메일·전화 가림, 사람 없으면 「자동」

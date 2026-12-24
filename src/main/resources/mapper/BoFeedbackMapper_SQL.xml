@@ -103,7 +103,7 @@
 
 	<!-- FROM 이상 TO 미만. 일별·월별 모두 이 목록을 컨트롤러가 묶는다 -->
 	<select id="selectEditRange" parameterType="hashMap" resultType="hashMap">
-		SELECT REG_DT AS AT, EMPLY_ID, EMPLY_NM, ACT_NM, TARGET_NM, DIFF_TXT
+		SELECT REG_DT AS AT, EMPLY_ID, EMPLY_NM, ACT_NM, TARGET_NM, DIFF_TXT, SCREEN_NM
 		FROM TB_EEP_EDIT_LOG_H
 		WHERE SCREEN_URL = #{URL} AND REG_DT &gt;= #{FROM} AND REG_DT &lt; #{TO}
 		ORDER BY REG_DT DESC, EDIT_SQ DESC
