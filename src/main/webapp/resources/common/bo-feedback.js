@@ -40,7 +40,8 @@
 	function specFrame(html, h) { return $('<iframe class="fb-spec" sandbox title="기획서">').attr('srcdoc', html).css('height', h || 420); }
 
 	// ── 업데이트 상세 ──
-	window.BO_UPDATE = function (sq) {
+	// onCheck: 내 피드백에서 열면 「✅ 확인 완료」 버튼(누르면 확인 완료 탭으로)
+	window.BO_UPDATE = function (sq, onCheck) {
 		post('/admin/update/detailData.do', { UPD_SQ: sq }, function (u) {
 			if (!u) return;
 			var $b = $('<div class="fb-upd">');
@@ -51,7 +52,8 @@
 			$b.append($('<div class="fb-three">').append([['수정한 것', u.CHANGED_TXT], ['테스트할 것', u.TESTS_TXT], ['주의할 것', u.CAUTIONS_TXT]].map(function (x) {
 				return $('<div>').append($('<b>').text(x[0])).append(lines(x[1]));
 			})));
-			bootbox.dialog({ title: BO_FB.updPill(u.KIND_CD).prop('outerHTML') + (u.MAJOR_YN === 'Y' ? ' ⭐' : '') + ' ' + esc(u.TITLE) + (u.FB_SQ ? ' <span class="fb-pill warn">💬 피드백 반영</span>' : ''), message: $b, size: 'xl', onEscape: true, backdrop: true, buttons: { ok: { label: '닫기', className: 'btn-sm btn-outline-secondary' } } });
+			bootbox.dialog({ title: BO_FB.updPill(u.KIND_CD).prop('outerHTML') + (u.MAJOR_YN === 'Y' ? ' ⭐' : '') + ' ' + esc(u.TITLE) + (u.FB_SQ ? ' <span class="fb-pill warn">💬 피드백 반영</span>' : ''), message: $b, size: 'xl', onEscape: true, backdrop: true,
+				buttons: $.extend({ ok: { label: '닫기', className: 'btn-sm btn-outline-secondary' } }, onCheck ? { check: { label: '✅ 확인 완료', className: 'btn-sm btn-primary', callback: onCheck } } : {}) });
 		});
 	};
 
@@ -70,7 +72,7 @@
 	}
 
 	function openFeedback() {
-		var kind = BO_FB.kind(), mine = true, data = null;
+		var kind = BO_FB.kind(), tab = 'todo', data = null;
 		var $kind = $('<select class="form-control form-control-sm" aria-label="종류">');
 		$.each(kind, function (k, v) { $kind.append($('<option>').val(k).text(v)); });
 		var $screen = $('<input class="form-control form-control-sm" maxlength="100" aria-label="화면">').val(activeScreen());
@@ -83,25 +85,45 @@
 			.append('<label class="small mb-1">내용</label>').append($ta).append($('<div class="text-right mt-1">').append($send)).append($seg).append($list);
 
 		function draw() {
-			var me = data.me, status = BO_FB.status(), rows = data.list.filter(function (f) { return !mine || f.EMPLY_ID === me; });
-			$seg.empty().append([[true, '내 피드백', data.list.filter(function (f) { return f.EMPLY_ID === me; }).length], [false, '전체', data.list.length]].map(function (s) {
-				return $('<button type="button" role="tab">').attr('aria-selected', s[0] === mine).toggleClass('on', s[0] === mine).text(s[1] + ' ' + s[2]).on('click', function () { mine = s[0]; draw(); });
+			var me = data.me, status = BO_FB.status(), my = data.list.filter(function (f) { return f.EMPLY_ID === me; });
+			// 12/24 사용자: 내 피드백을 확인 전 / 확인 완료로. 확인 전은 반영·반려돼 내가 볼 차례인 것부터
+			var todo = my.filter(function (f) { return !f.CHECK_DT; }), done = my.filter(function (f) { return f.CHECK_DT; });
+			var ended = function (f) { return f.STATUS_CD === 'DONE' || f.STATUS_CD === 'REJECT'; };
+			todo = todo.filter(ended).concat(todo.filter(function (f) { return !ended(f); }));
+			var rows = { todo: todo, done: done, all: data.list }[tab];
+			$seg.empty().append([['todo', '확인 전', todo.length], ['done', '확인 완료', done.length], ['all', '전체', data.list.length]].map(function (s) {
+				return $('<button type="button" role="tab">').attr('aria-selected', s[0] === tab).toggleClass('on', s[0] === tab).text(s[1] + ' ' + s[2]).on('click', function () { tab = s[0]; draw(); });
 			}));
 			$list.empty();
-			if (!rows.length) $list.append('<div class="fb-mute py-2">아직 피드백이 없습니다.</div>');
+			if (!rows.length) $list.append($('<div class="fb-mute py-2">').text({ todo: '확인할 내 피드백이 없습니다.', done: '아직 확인한 피드백이 없습니다.', all: '아직 피드백이 없습니다.' }[tab]));
 			rows.slice(0, 50).forEach(function (f) {
 				var $st = pill(status[f.STATUS_CD] || f.STATUS_CD, TONE[f.STATUS_CD]);
 				var $it = $('<div class="fb-it">').append($('<div class="fb-who">').append($('<b>').text(f.EMPLY_ID === me ? '나' : (f.EMPLY_NM || f.EMPLY_ID)))
 					.append($('<span>').text([f.REG_DT, f.SCREEN_NM, kind[f.KIND_CD] || f.KIND_CD].filter(Boolean).join(' · '))).append($st))
 					.append($('<div class="fb-txt">').text(f.CONTENT));
+				var mineEnded = f.EMPLY_ID === me && ended(f);
+				if (f.EMPLY_ID === me) $it.append(stages(f, ended(f)));
 				if (f.STATUS_CD === 'REJECT' && f.REJECT_REASON) $it.append($('<div class="fb-why">').text('반려 사유: ' + f.REJECT_REASON));
-				var open = f.STATUS_CD !== 'DONE' && f.STATUS_CD !== 'REJECT';
-				if (f.STATUS_CD === 'DONE' && f.UPD_SQ) $it.append($('<button type="button" class="btn btn-link btn-sm p-0">').text('→ 업데이트 내역 보기').on('click', function () { BO_UPDATE(f.UPD_SQ); }));
+				var open = !ended(f);
+				var onCheck = mineEnded && !f.CHECK_DT ? function () { check(f, 'Y'); } : null;
+				if (f.STATUS_CD === 'DONE' && f.UPD_SQ) $it.append($('<button type="button" class="btn btn-link btn-sm p-0">').text('→ 업데이트 내역 보기').on('click', function () { BO_UPDATE(f.UPD_SQ, onCheck); }));
 				else if (f.HAS_SPEC == 1 && open && f.EMPLY_ID === me) mySpec($it, f);
 				else if (f.HAS_SPEC == 1) $it.append($('<button type="button" class="btn btn-link btn-sm p-0">').text('기획서 보기').on('click', function () { BO_SPEC(f.FB_SQ); }));
 				else if (f.STATUS_CD === 'NEW' && f.EMPLY_ID === me) $it.append($('<div class="fb-mute small">').text('기획서는 평일 9시 30분·11시·14시·16시에 만들어집니다.'));
+				if (onCheck) $it.addClass('hl').append($('<div class="text-right">').append($('<button type="button" class="btn btn-sm btn-primary py-0">').text('✅ 확인 완료').on('click', onCheck)));
+				else if (mineEnded) $it.append($('<div class="fb-mute small d-flex">').append($('<span class="mr-auto">').text('✅ ' + f.CHECK_DT + ' 확인 완료'),
+					$('<button type="button" class="btn btn-link btn-sm p-0">').text('확인 전으로').on('click', function () { check(f, 'N'); })));
 				$list.append($it);
 			});
+		}
+		// 접수 → 기획서 → 진행 → 반영(반려) → 확인, 지금 단계까지 진하게
+		function stages(f, end) {
+			var at = f.CHECK_DT ? 4 : end ? 3 : f.STATUS_CD === 'ING' ? 2 : f.HAS_SPEC == 1 ? 1 : 0;
+			var names = ['접수', '기획서', '진행', f.STATUS_CD === 'REJECT' ? '반려' : '반영', '확인'];
+			return $('<div class="fb-stage">').append(names.map(function (n, i) { return $('<span>').toggleClass('on', i <= at).toggleClass('now', i === at).text(n); }));
+		}
+		function check(f, yn) {
+			post('/admin/feedback/checkData.do', { FB_SQ: f.FB_SQ, CHECK: yn }, function () { tab = yn === 'Y' ? 'done' : 'todo'; load(); });
 		}
 		// 내 피드백에 기획서가 붙었으면: 예상 시간·바꿀 것 요약, 기획서 보기, 의견(남기면 접수로 돌아가 다시 만든다)
 		function mySpec($it, f) {
@@ -133,7 +155,7 @@
 			$.post('/admin/feedback/saveData.do', { SCREEN_NM: $screen.val(), SCREEN_URL: location.pathname, KIND_CD: $kind.val(), CONTENT: $ta.val() }).done(function (res) {
 				$send.prop('disabled', false);
 				if (res.error) { bootbox.alert(res.error); return; }
-				$ta.val(''); mine = true; load();
+				$ta.val(''); tab = 'todo'; load();
 			}).fail(function () { $send.prop('disabled', false); });
 		});
 		$ta.on('enter-send', function () { if (!$send.prop('disabled')) $send.click(); });

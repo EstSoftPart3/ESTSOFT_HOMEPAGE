@@ -16,6 +16,7 @@
 	<select id="selectFeedbacks" resultType="hashMap">
 		SELECT F.FB_SQ, F.SCREEN_NM, F.KIND_CD, F.CONTENT, F.EMPLY_ID, DATE_FORMAT(F.REG_DT, '%Y-%m-%d %H:%i') AS REG_DT
 			, F.STATUS_CD, F.PLAN_TXT, F.EST_TXT, F.DEV_NOTE, F.REJECT_REASON, F.ACT_EMPLY_ID, DATE_FORMAT(F.ACT_DT, '%Y-%m-%d') AS ACT_DT, F.UPD_SQ, F.SEEN_YN
+			, DATE_FORMAT(F.CHECK_DT, '%Y-%m-%d') AS CHECK_DT
 			, F.SPEC_HTML IS NOT NULL AS HAS_SPEC
 			, (SELECT COUNT(*) FROM TB_EEP_FEEDBACK_LOG L WHERE L.FB_SQ = F.FB_SQ AND L.LOG_CD = 'COMMENT') AS CMT_CNT
 			, (SELECT COUNT(*) FROM TB_EEP_FEEDBACK_LOG L WHERE L.FB_SQ = F.FB_SQ AND L.LOG_CD = 'SPEC') AS SPEC_CNT
@@ -62,6 +63,15 @@
 
 	<update id="updateSeen" parameterType="hashMap">
 		UPDATE TB_EEP_FEEDBACK_M SET SEEN_YN = 'Y' WHERE EMPLY_ID = #{EMPLY_ID} AND SEEN_YN = 'N'
+	</update>
+
+	<update id="addCheckCol">
+		ALTER TABLE TB_EEP_FEEDBACK_M ADD COLUMN IF NOT EXISTS CHECK_DT DATETIME NULL COMMENT '요청자가 반영 결과를 확인한 때(피드백 팝업 「확인 완료」)'
+	</update>
+
+	<update id="updateCheck" parameterType="hashMap">
+		UPDATE TB_EEP_FEEDBACK_M SET CHECK_DT = IF(#{CHECK} = 'Y', NOW(), NULL)
+		WHERE FB_SQ = #{FB_SQ} AND EMPLY_ID = #{EMPLY_ID} AND STATUS_CD IN ('DONE', 'REJECT')
 	</update>
 
 	<select id="selectUpdates" parameterType="hashMap" resultType="hashMap">

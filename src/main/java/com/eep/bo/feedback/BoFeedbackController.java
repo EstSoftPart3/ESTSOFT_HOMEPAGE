@@ -213,6 +213,27 @@ public class BoFeedbackController {
 		return run(() -> mapper.updateSeen(one("EMPLY_ID", loginId(session))));
 	}
 
+	@javax.annotation.PostConstruct
+	public void ensureCheckCol() {
+		try {
+			mapper.addCheckCol();
+		} catch (RuntimeException e) {
+			org.slf4j.LoggerFactory.getLogger(getClass()).warn("피드백 CHECK_DT 칸을 만들지 못함", e);
+		}
+	}
+
+	/** 12/24 내 피드백: 반영·반려 결과를 보고 「확인 완료」(Y) / 「확인 전으로」(N). 요청자 본인만 */
+	@RequestMapping(value = "/admin/feedback/checkData.do", method = RequestMethod.POST)
+	public ModelAndView checkData(@RequestParam("FB_SQ") int fbSq, @RequestParam(value = "CHECK", defaultValue = "Y") String check, HttpSession session) {
+		return run(() -> {
+			Map<String, Object> q = one("FB_SQ", fbSq);
+			q.put("EMPLY_ID", loginId(session));
+			q.put("CHECK", "N".equals(check) ? "N" : "Y");
+			require(mapper.updateCheck(q) == 1, "내가 올린, 반영·반려된 피드백만 확인할 수 있어요.");
+			return "OK";
+		});
+	}
+
 	// ── 지금 접속 중(상단 바 칩) ──
 
 	private static final long PRESENCE_TTL = 90 * 1000L;

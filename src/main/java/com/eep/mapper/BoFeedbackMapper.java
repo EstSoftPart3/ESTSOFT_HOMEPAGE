@@ -14,6 +14,8 @@ public interface BoFeedbackMapper {
 	public Map<String, Object> selectLogSpec(Map<String, Object> param);		//LOG_SQ → 그때의 기획서
 	public int countUnseen(Map<String, Object> param);							//EMPLY_ID: 상태가 바뀌었는데 안 본 내 피드백
 	public int updateSeen(Map<String, Object> param);							//EMPLY_ID
+	public int addCheckCol();													//기동 때: 요청자가 반영 결과를 확인한 때(CHECK_DT) 칸
+	public int updateCheck(Map<String, Object> param);							//FB_SQ, EMPLY_ID(요청자 본인), CHECK(Y 확인 완료 / N 확인 전으로) — 반영·반려 건만
 	public List<Map<String, Object>> selectUpdates(Map<String, Object> param);	//LIMIT(없으면 전체), MAJOR(있으면 주요 변경만) → 기획서 HTML 제외, SUMMARY 는 수정한 것 첫 줄
 	public int updateUpdateKind(Map<String, Object> param);						//UPD_SQ, KIND_CD, MAJOR_YN (sql/update_kind.sql)
 	public Map<String, Object> selectUpdate(Map<String, Object> param);			//UPD_SQ → 피드백 요청자·진행자 포함
