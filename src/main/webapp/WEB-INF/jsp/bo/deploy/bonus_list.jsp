@@ -17,7 +17,7 @@
 					<button type="button" class="btn btn-sm btn-primary ml-auto" id="btnNew">+ 상여 항목 등록</button>
 				</div>
 				<div class="card-body">
-					<div class="cal-panel bn-rule">탭 = 상여 <b>종류</b>(취업축하금 · 근속상여 · 연차수당 · 인재추천 …, 직원 팝업 「상여」 탭과 같음). 새 종류는 탭 끝 <b>「＋ 종류 추가」</b>. 항목마다 <b>지급 형태</b>: <b>한 번</b> = 기준일부터 n개월 채우면 · <b>반복</b> = 주기마다(정한 횟수 또는 퇴사까지) · <b>추천인에게</b> = 인재추천, 지급 방식 틀(기본 · 직접 지정 …)을 추천 연결마다 골라요.
+					<div class="cal-panel bn-rule">탭 = 상여 <b>종류</b>(취업축하금 · 근속상여 · 연차수당 · 인재추천 …, 직원 팝업 「상여」 탭과 같음). 새 종류는 탭 끝 <b>「＋ 종류 추가」</b>. 항목마다 <b>지급 형태</b>: <b>한 번</b> = 기준일부터 n개월 채우면 · <b>반복</b> = 주기마다(정한 횟수 또는 퇴사까지) · <b>추천인에게</b> = 인재추천, 지급 방식 틀(4회차 나눠 지급 · 1회성 · 근속 유지 시 매월)을 추천 연결마다 골라요.
 						<ol class="mb-0 mt-1 pl-3">
 							<li>여기서 <b>종류 → 지급 형태 → 조건</b>(기준일·회차·금액·지급 시점) 순서로 정해요. <b>계약 형태별 기본</b>을 켜면 그 형태 직원에게 자동으로 켜져요.</li>
 							<li><b>누구에게</b>: 직원 이름을 눌러 뜨는 팝업의 <b>「상여」 탭</b>에서 켜고 꺼요. 위 「사람별」 보기로 한 사람의 상여를 모아 볼 수 있어요.</li>
@@ -270,7 +270,8 @@
 		$('#bKindHelp').text(ref ? '추천인에게 — 받는 사람은 추천인, 틀은 추천 연결마다 골라요' : rep ? '주기마다 또는 나열한 회차마다' : '정한 때 한 번');
 		$('#bRepeatBox').toggle(rep);
 		$('.bn-cycle').toggle(cyc);
-		$('#bTypeBox, #bPerBox').toggle(!ref);
+		$('#bTypeBox').toggle(!ref);
+		$('#bPer').next('label').text(ref ? '추천 연결마다 금액(1회성·매월 틀)' : '사람마다 금액');
 		$('#bStepTitle').text(ref ? '지급 단계' : cyc ? '첫 회차' : rep ? '회차' : '지급 조건');
 		$('#bStepHelp').text(ref ? '· 비우면 「직접 지정」(연결마다 달·금액)' : cyc ? '· 이 회차를 주기마다 되풀이' : '');
 		$('#btnStep').toggle(ref || (rep && !cyc));
@@ -285,7 +286,7 @@
 		var v = $('#bGroupSel').val(), ref = v === '인재추천';
 		$('#bGroupBox').toggle(ref || v === '__NEW');
 		$('#bGroupLab').text(ref ? '지급 방식 틀 이름 (추천인 탭에서 연결마다 고름)' : '새 종류 이름');
-		$('#bGroup').attr('placeholder', ref ? '예: 기본, 직접 지정' : '예: 명절상여');
+		$('#bGroup').attr('placeholder', ref ? '예: 4회차 나눠 지급, 1회성' : '예: 명절상여');
 		setKind(ref ? 'REFERRER' : kind === 'REFERRER' ? 'ONCE' : kind);
 	}
 
@@ -363,12 +364,13 @@
 	}
 
 	function save() {
-		var ref = kind === 'REFERRER', cyc = kind === 'REPEAT' && $('#bRepMode').val() === 'CYCLE', sent = ref ? '' : typeDefSent();
+		var ref = kind === 'REFERRER', cyc = kind === 'REPEAT' && $('#bRepMode').val() === 'CYCLE', sent = ref ? '' : typeDefSent(), refRep = ref && !!editing && editing.KIND_CD === 'REPEAT';
 		var sel = $('#bGroupSel').val(), grp = ref || sel === '__NEW' ? $.trim($('#bGroup').val()) : sel;
 		if (sel === '__NEW' && !grp) return bootbox.alert('새 종류 이름을 적어 주세요.');
 		if (sel === '__NEW' && grp === '인재추천') return bootbox.alert('인재추천은 위 목록에서 「인재추천」을 골라요.');
 		var p = { BONUS_SQ: editing ? editing.BONUS_SQ : '', BONUS_NM: $('#bNm').val(), BASE_CD: $('#bBase').val(), TARGET_CD: ref ? 'REFERRER' : 'SELF',
-			KIND_CD: ref ? 'ONCE' : kind, GROUP_NM: grp, CYCLE_M: cyc ? $('#bCycle').val() : '', REPEAT_CNT: cyc ? $('#bCnt').val() : '', PAY_WHEN: $('#bWhen').val(), TYPE_DEF: sent,
+			// shortcut: 인재추천 「매월」 틀(반복)은 화면에서 반복을 고를 수 없어 저장 때 원래 주기를 그대로 둔다. 인재추천 반복 틀을 화면에서 만들게 되면 kind 를 나눌 것
+			KIND_CD: ref ? (refRep ? 'REPEAT' : 'ONCE') : kind, GROUP_NM: grp, CYCLE_M: cyc ? $('#bCycle').val() : refRep ? editing.CYCLE_M : '', REPEAT_CNT: cyc ? $('#bCnt').val() : refRep ? editing.REPEAT_CNT || '' : '', PAY_WHEN: $('#bWhen').val(), TYPE_DEF: sent,
 			STEPS: steps().join(','), PER_AMT_YN: $('#bPer').is(':checked') ? 'Y' : 'N', USE_YN: $('#bUse').is(':checked') ? 'Y' : 'N' };
 		confirmTypes(p, editing && editing.TYPE_DEF, function() { $('#bModal').modal('hide'); });
 	}

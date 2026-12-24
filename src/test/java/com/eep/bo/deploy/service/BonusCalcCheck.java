@@ -28,6 +28,10 @@ public class BonusCalcCheck {
 		}
 		same(p.get("1:0").get("YM"), "2026-02", "1개월 = 투입 익월");
 		same(p.get("1:0").get("STEP"), "1개월", "인재추천 계약 회차 이름");
+		same(BonusCalc.yearStep(3, 3), "1년차 1회(3개월)", "연차수당 첫 회차");
+		same(BonusCalc.yearStep(12, "3"), "1년차 4회(12개월)", "연차수당 1년 끝");
+		same(BonusCalc.yearStep(15, 3), "2년차 1회(15개월)", "연차수당 해마다 다시");
+		same(BonusCalc.yearStep(10, 5), "10개월", "12를 못 나누는 주기");
 		same(p.get("1:3").get("ACHIEVE_DT"), "2026-04-02", "쉬지 않은 3개월");
 		// 1/2~4/30 = 119일, 6개월 = 181일 → 8/1 부터 62일째(10/1)까지 근무, 10/2 채움
 		same(p.get("1:6").get("ACHIEVE_DT"), "2026-10-02", "쉰 기간 빼고 6개월");
@@ -76,6 +80,23 @@ public class BonusCalcCheck {
 		same(r.containsKey("7:2:3"), false, "이 사람만 끔(OFF_YN)");
 		same(r.get("8:1:3").get("STEP"), "1회", "직접 지정 틀 회차 이름");
 		same(BonusCalc.typeDef("BIZ:300000:2026-11,bad").size(), 1, "틀린 조각 버림");
+
+		// 12/24 인재추천 틀: 1회성(투입 익월 한 번) · 근속 유지 시 매월(재직하는 달마다, 퇴사하면 끝), 금액은 연결마다(PER_AMT_YN)
+		List<Map<String, Object>> b3 = Arrays.asList(
+				map("BONUS_SQ", 9, "BONUS_NM", "인재추천", "BASE_CD", "CONTRACT", "TARGET_CD", "REFERRER", "STEPS", "0:NONE:0", "PER_AMT_YN", "Y", "USE_YN", "Y", "KIND_CD", "ONCE", "PAY_WHEN", "NEXT"),
+				map("BONUS_SQ", 10, "BONUS_NM", "인재추천", "BASE_CD", "CONTRACT", "TARGET_CD", "REFERRER", "STEPS", "1:TENURE:0", "PER_AMT_YN", "Y", "USE_YN", "Y", "KIND_CD", "REPEAT", "CYCLE_M", 1, "PAY_WHEN", "NEXT"));
+		List<Map<String, Object>> a3 = Arrays.asList(map("BONUS_SQ", 9, "STAFF_SQ", 1, "REFERRER_SQ", 9, "AMT", 300000L), map("BONUS_SQ", 10, "STAFF_SQ", 2, "REFERRER_SQ", 9, "AMT", 50000L));
+		Map<String, Map<String, Object>> t = new HashMap<>();
+		for (Map<String, Object> x : BonusCalc.plans(b3, a3, deploys, new ArrayList<>(), new ArrayList<>(), LocalDate.parse("2026-11-30"))) {
+			t.put(x.get("BONUS_SQ") + ":" + x.get("PERSON_SQ") + ":" + x.get("MONTHS"), x);
+		}
+		same(t.get("9:1:0").get("YM"), "2026-02", "1회성 = 투입 익월");
+		same(t.get("9:1:0").get("AMT"), 300000, "1회성 연결 금액");
+		same(t.get("10:2:1").get("YM"), "2026-05", "매월 첫 달(3/2 투입 → 4/1 근무 → 5월 급여)");
+		same(t.get("10:2:4").get("OK"), true, "퇴사 전 마지막 달");
+		same(t.get("10:2:4").get("AMT"), 50000, "매월 연결 금액");
+		same(t.get("10:2:1").get("STEP"), "1개월", "매월 회차 이름");
+		same(t.containsKey("10:2:5"), false, "퇴사 뒤 매월 끝");
 		System.out.println("BonusCalcCheck OK");
 	}
 

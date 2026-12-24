@@ -160,7 +160,8 @@ public final class BonusCalc {
 				m.put("BONUS_SQ", b.get("BONUS_SQ"));
 				m.put("KIND_CD", b.get("KIND_CD")); // 꼬리표 색: 반복 = 노랑, 일회성 = 초록
 				// 인재추천의 계약 시 회차는 화면 용어대로 「1개월」(투입 익월 지급)
-				String step = "ADD".equals(cond) ? (manual ? (++added) + "회" : "추가 " + (++added)) : months == 0 ? (referral ? "1개월" : "계약") : months + "개월";
+				String step = "ADD".equals(cond) ? (manual ? (++added) + "회" : "추가 " + (++added)) : months == 0 ? (referral ? "1개월" : "계약")
+						: !referral && "REPEAT".equals(b.get("KIND_CD")) ? yearStep(months, b.get("CYCLE_M")) : months + "개월";
 				m.put("STEP", step);
 				m.put("REFERRAL", referral);
 				m.put("LABEL", str(b.get("BONUS_NM")) + (steps.size() > 1 ? " " + step : "")
@@ -296,6 +297,14 @@ public final class BonusCalc {
 			}
 		}
 		return sum;
+	}
+
+	/** 반복 상여 회차 이름(12/24 사용자: 연차수당은 해마다 1~4회차). 3개월마다면 15개월 = 「2년차 1회(15개월)」. 12를 못 나누는 주기는 「N개월」 그대로 */
+	static String yearStep(int months, Object cycleM) {
+		int c = cycleM == null || str(cycleM).isEmpty() ? 0 : Integer.parseInt(str(cycleM));
+		if (c <= 0 || 12 % c != 0 || months % c != 0) return months + "개월";
+		int per = 12 / c, k = months / c;
+		return ((k - 1) / per + 1) + "년차 " + ((k - 1) % per + 1) + "회(" + months + "개월)";
 	}
 
 	static LocalDate base(String code, List<Map<String, Object>> ds) {

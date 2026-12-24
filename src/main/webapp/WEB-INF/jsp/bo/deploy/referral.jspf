@@ -297,7 +297,17 @@ function refRuleSeg(l) {
 			});
 		}));
 	});
-	return $('<div class="mb-2 d-flex align-items-center flex-wrap">').append($('<b class="small">').text('지급 방식'), $seg, $('<span class="small text-muted ml-2">').text(dpBonusRuleText(rules.filter(function(b) { return String(b.BONUS_SQ) === String(l.BONUS_SQ); })[0] || {})));
+	var cur = rules.filter(function(b) { return String(b.BONUS_SQ) === String(l.BONUS_SQ); })[0] || {};
+	var $row = $('<div class="mb-2 d-flex align-items-center flex-wrap">').append($('<b class="small">').text('지급 방식'), $seg, $('<span class="small text-muted ml-2">').text(cur.PER_AMT_YN === 'Y' ? (cur.KIND_CD === 'REPEAT' ? '추천인재가 재직하는 달마다' : '추천인재 투입 다음 달 한 번') : dpBonusRuleText(cur)));
+	// 12/24: 「1회성」·「매월」 틀은 연결마다 금액을 적는다(비어 있으면 0원)
+	if (cur.PER_AMT_YN === 'Y') {
+		var $amt = $('<input class="form-control form-control-sm text-right ml-2" style="width:130px" inputmode="numeric" aria-label="추천비 금액">').val(l.LINK_AMT ? Number(l.LINK_AMT).toLocaleString('ko-KR') : '').attr('placeholder', '금액');
+		$row.append($amt, $('<span class="small ml-1">').text(cur.KIND_CD === 'REPEAT' ? '원 / 달' : '원'), $('<button type="button" class="btn btn-sm btn-outline-primary ml-1">').text('금액 저장').on('click', function() {
+			hrPost(REF.base + '/referralRuleAmtData.do', { STAFF_SQ: l.STAFF_SQ, AMT: $amt.val() }, function() { bootbox.hideAll(); refLoad(REF.base, REF.redraw); if (REF.afterStop) REF.afterStop(); });
+		}));
+		if (!l.LINK_AMT) $row.append($('<span class="small text-danger ml-2">').text('금액을 넣어야 지급돼요'));
+	}
+	return $row;
 }
 // 지급누락 사유(12/3): 정상 지급이 아니면 사유를 남긴다
 function refReason(l, s) {

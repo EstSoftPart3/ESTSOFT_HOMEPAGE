@@ -110,7 +110,8 @@ public class BoBonusService {
 		require(steps.size() <= 12, "지급 단계는 12개까지입니다.");
 		require(referral || !steps.isEmpty(), "지급 단계를 하나 이상 넣어 주세요.");
 		// 종류별 설정(12/3): 일회성 · 반복(주기·횟수) · 지급 시점 · 분류(직원 팝업 탭) · 계약 형태별 기본 적용
-		String kind = "REPEAT".equals(p.get("KIND_CD")) && !referral ? "REPEAT" : "ONCE", grp = str(p.get("GROUP_NM")).trim();
+		// 12/24: 인재추천도 반복(「근속 유지 시 매월」 틀)
+		String kind = "REPEAT".equals(p.get("KIND_CD")) ? "REPEAT" : "ONCE", grp = str(p.get("GROUP_NM")).trim();
 		require(grp.length() <= 30, "분류 이름은 30자까지입니다.");
 		Integer cycle = intOrNull(p.get("CYCLE_M"), 1, 120, "반복 주기는 1~120개월로 적어 주세요."), cnt = intOrNull(p.get("REPEAT_CNT"), 1, 200, "반복 횟수는 1~200회로 적어 주세요.");
 		require(!"REPEAT".equals(kind) || cycle == null || steps.size() == 1, "주기로 반복하면 첫 회차 한 줄만 넣어 주세요.");
@@ -224,6 +225,21 @@ public class BoBonusService {
 		payroll.change(YearMonth.now().toString(), ref == null ? staffSq : ref, "BONUS", null, null, "인재추천 " + staffName(str(staffSq)) + " 지급 방식 " + from.get("GROUP_NM") + " → " + to.get("GROUP_NM"), loginId);
 	}
 
+	/** 12/24: 「1회성」·「매월」 틀(사람마다 금액)은 추천 연결마다 금액을 적는다 = 그 연결의 STAFF_R.AMT */
+	public void setReferralAmt(Object staffSq, String amt, String loginId) {
+		Map<String, Object> item = referralItemOf(staffSq);
+		require(item != null && "Y".equals(item.get("PER_AMT_YN")), "이 지급 방식은 금액이 정해져 있어요.");
+		Map<String, Object> a = mapper.selectBonusApplies().stream().filter(x -> str(x.get("BONUS_SQ")).equals(str(item.get("BONUS_SQ"))) && str(x.get("STAFF_SQ")).equals(str(staffSq))).findFirst().orElse(null);
+		require(a != null, "추천인을 먼저 정해 주세요.");
+		String v = str(amt).replaceAll("[^0-9]", "");
+		require(!v.isEmpty() && v.length() <= 10, "금액을 숫자로 적어 주세요.");
+		Map<String, Object> q = new HashMap<>(a);
+		q.put("AMT", Long.parseLong(v));
+		q.put("EMPLY_ID", loginId);
+		mapper.saveBonusApply(q);
+		payroll.change(YearMonth.now().toString(), a.get("REFERRER_SQ") == null ? staffSq : a.get("REFERRER_SQ"), "BONUS", null, null, "인재추천 " + staffName(str(staffSq)) + " 금액 " + v + "원", loginId);
+	}
+
 	/**
 	 * 투입현황·급여관리·직원관리의 추천인·추천인재 칸.
 	 * links: 추천 연결마다 { STAFF_SQ 추천인재, REFERRER_SQ 추천인, 이름·퇴사, steps: 회차 [{MONTHS, STEP, AMT, ACHIEVE_DT, YM, STATUS, WHY, STOP_*}] }
@@ -269,6 +285,7 @@ public class BoBonusService {
 			l.put("STAFF_NM", a.get("STAFF_NM"));
 			l.put("STAFF_LEFT", person != null && "LEFT".equals(person.get("STATUS_CD")));
 			l.put("REFERRER_SQ", a.get("REFERRER_SQ"));
+			l.put("LINK_AMT", a.get("AMT")); // 「1회성」·「매월」 틀은 연결마다 금액
 			l.put("REFERRER_NM", ref == null ? null : ref.get("STAFF_NM"));
 			l.put("REFERRER_LEFT", ref != null && "LEFT".equals(ref.get("STATUS_CD")));
 			l.put("REFERRER_WAY", ways.getOrDefault(str(a.get("REFERRER_SQ")), "CORP")); // 퇴사한 추천인에게 주는 지급 방식(12/2)

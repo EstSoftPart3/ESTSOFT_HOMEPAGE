@@ -884,6 +884,16 @@ public class BoDeployController {
 		});
 	}
 
+	/** 「1회성」·「매월」 틀: 이 추천 연결의 금액 */
+	@RequestMapping(value = { "/admin/deploy/referralRuleAmtData.do", "/admin/pay/referralRuleAmtData.do", "/admin/staff/referralRuleAmtData.do" }, method = RequestMethod.POST)
+	public ModelAndView referralRuleAmtData(@RequestParam("STAFF_SQ") int staffSq, @RequestParam("AMT") String amt, HttpSession session) {
+		return run(() -> {
+			secret.view(loginId(session)).guard(staffSq);
+			bonusService.setReferralAmt(staffSq, amt, loginId(session));
+			return "OK";
+		});
+	}
+
 	/** STOP=Y 지급중지(사유 필수) / N 다시 지급. MONTHS = 회차 또는 ALL. YM 이 있으면 STAFF_SQ 는 받는 사람(급여관리 「퇴사한 추천인」 줄) */
 	@RequestMapping(value = { "/admin/deploy/referralStopData.do", "/admin/pay/referralStopData.do", "/admin/staff/referralStopData.do" }, method = RequestMethod.POST)
 	public ModelAndView referralStopData(@RequestParam("STAFF_SQ") int staffSq, @RequestParam(value = "MONTHS", required = false) String months,
