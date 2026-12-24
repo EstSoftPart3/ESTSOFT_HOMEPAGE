@@ -871,15 +871,17 @@
 			var block = r.CHECKS.some(function(c) { return c.BLOCK && !c.OK; });
 			var bad = r.CHECKS.filter(function(c) { return !c.OK; });
 			// 보내는 값 그대로 보이고, 이메일·작성일자·영수/청구만 그 자리에서 고친다
-			var h = ivDoc({ no: '<span class="text-muted">발급 후 표시</span>', S: S, P: $.extend({ PARTNER_NM: r.PARTNER_NM }, P), SUPPLY: r.SUPPLY, TAX: r.TAX, TOTAL: r.SUPPLY + r.TAX,
+			var mon = +ymNow().slice(5, 7) + '월', lock = !r.CLOSED ? '마감 전' : !prod ? '운영 연결 전' : '';
+			var h = (!lock ? '' : '<div class="alert alert-danger py-2 mb-2" role="status"><b style="font-size:16px">🔒 ' + (r.CLOSED ? '홈택스빌 운영 연결 전이라 발급할 수 없습니다' : mon + ' 투입현황 마감 전이라 발급할 수 없습니다') + '</b><div class="small">'
+				+ (r.CLOSED ? '' : '투입현황에서 ' + mon + '을 마감한 뒤 발급해 주세요. ') + (prod ? '' : (r.CLOSED ? '' : '홈택스빌 운영 연결도 아직 전이에요. ') + '지금은 「테스트 발급」만 할 수 있어요.') + '</div></div>')
+				+ ivDoc({ no: '<span class="text-muted">발급 후 표시</span>', S: S, P: $.extend({ PARTNER_NM: r.PARTNER_NM }, P), SUPPLY: r.SUPPLY, TAX: r.TAX, TOTAL: r.SUPPLY + r.TAX,
 				ITEMS: r.ITEMS.map(function(it) { return $.extend({ QTY: r.QTY, PRICE: r.PRICE }, it); }),
 				mail: '<input id="htbMail" class="form-control form-control-sm" maxlength="40" aria-label="세금계산서 이메일" placeholder="세금계산서 이메일" value="' + esc(P.TAX_EMAIL).replace(/"/g, '&quot;') + '"' + (P.TAX_EMAIL ? '' : ' style="border-color:#c62828"') + '>'
 					+ '<label class="mb-0 small"><input type="checkbox" id="htbSaveMail" checked> 거래처에도 저장</label>',
 				wd: '<input type="date" id="htbWd" class="form-control form-control-sm" aria-label="작성일자" value="' + r.WRITE_DT + '" max="' + r.TODAY + '">',
 				purpose: '<select id="htbPurpose" class="form-control form-control-sm d-inline-block" style="width:auto" aria-label="영수/청구"><option value="02">청구</option><option value="01">영수</option></select>' })
 				+ (bad.length ? '<ul class="list-unstyled mt-2 mb-0">' + bad.map(function(c) { return '<li class="' + (c.BLOCK ? 'text-danger font-weight-bold' : 'text-warning') + '">' + (c.BLOCK ? '❌ ' : '⚠ ') + esc(c.TEXT) + '</li>'; }).join('') + '</ul>'
-					: '<div class="text-success small mt-2">✅ 발급 전 점검 ' + r.CHECKS.length + '가지를 모두 통과했습니다</div>')
-				+ (prod ? '' : '<div class="small text-muted">지금은 테스트 환경이라 「발급」은 꺼져 있어요. 홈택스빌 운영 연결이 끝나 ⚙ 발급 설정을 운영으로 바꾸고, 그 달 투입현황을 마감하면 켜져요.</div>');
+					: '<div class="text-success small mt-2">✅ 발급 전 점검 ' + r.CHECKS.length + '가지를 모두 통과했습니다</div>');
 			var send = function() {
 				if (block) { bootbox.alert('❌ 항목을 먼저 해결해 주세요.'); return false; }
 				var data = { YM: ymNow(), KEY: keys, WRITE_DT: $('#htbWd').val(), PURPOSE: $('#htbPurpose').val(), EMAIL: $('#htbMail').val(), SAVE_EMAIL: $('#htbSaveMail').prop('checked') ? 'Y' : 'N', ENV: r.ENV };
@@ -899,8 +901,9 @@
 			var d = bootbox.dialog({ title: esc(pnm[p]) + ' · 계산서 ' + r.INV_NO + ' 미리보기', message: h, size: 'xl', buttons: {
 				cancel: { label: '취소', className: 'btn-outline-secondary' },
 				test: { label: '테스트 발급', className: 'btn-success', callback: send },
-				ok: { label: '발급', className: 'btn-danger', callback: send } } });
-			d.find(prod ? '.modal-footer .btn-success' + (r.CLOSED ? '' : ', .modal-footer .btn-danger') : '.modal-footer .btn-danger').prop('disabled', true);
+				ok: { label: lock ? '🔒 발급 불가 · ' + lock : '발급', className: lock ? 'btn-secondary' : 'btn-danger', callback: send } } });
+			if (prod) d.find('.modal-footer .btn-success').prop('disabled', true);
+			if (lock) d.find('.modal-footer .btn-secondary').prop('disabled', true).css('cursor', 'not-allowed');
 			var sync = function() {
 				var dt = ($('#htbWd').val() || '').split('-'), due = $('#htbPurpose').val() === '02', t = dpWon(r.SUPPLY + r.TAX);
 				d.find('.iv-m').text(dt[1] || ''); d.find('.iv-d').text(dt[2] || '');
