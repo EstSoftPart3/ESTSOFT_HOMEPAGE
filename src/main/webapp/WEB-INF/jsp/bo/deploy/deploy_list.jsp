@@ -1624,6 +1624,37 @@
 		(d.FACTS || []).forEach(function(f) { out.push($('<div class="small">').addClass(f.bad ? 'text-danger font-weight-bold' : 'text-muted').text(f.t)); });
 		return out;
 	}
+	// 이전 상여 전체보기(피드백 79): 마감된 달에 나간 상여. who 를 주면 그 이름으로 걸러 연다(카드가 나뉘어 있어도 이름이 같으면 같이 보임)
+	function paidPopup(who) {
+		hrPost('/admin/pay/bonusPaidData.do', {}, function(res) {
+			var all = (res.result || []).filter(showSecret);
+			var $q = $('<input type="search" class="form-control form-control-sm" id="bpKeyword" placeholder="이름 검색" aria-label="이름 검색" style="max-width:180px">').val(who || '');
+			var $y = $('<select class="form-control form-control-sm" id="bpYear" aria-label="지급 연도" style="max-width:130px">').append('<option value="">전체 연도</option>');
+			all.map(function(r) { return r.PAY_YM.substring(0, 4); }).filter(function(y, i, a) { return a.indexOf(y) === i; }).forEach(function(y) { $y.append($('<option>').val(y).text(y + '년')); });
+			var $b = $('<tbody>'), $sum = $('<div class="font-weight-bold mt-2" id="bpSum" aria-live="polite">');
+			var $t = $('<table class="table table-sm cal-table mb-0" id="bpList">').append('<thead><tr><th>지급 달</th><th>이름</th><th>종류</th><th class="dp-num">금액</th><th>그때 계약</th><th>메모</th></tr></thead>', $b);
+			function draw() {
+				var q = $.trim($q.val()), y = $y.val(), sum = 0;
+				var list = all.filter(function(r) { return (!q || String(r.STAFF_NM).indexOf(q) >= 0) && (!y || r.PAY_YM.substring(0, 4) === y); });
+				$b.empty();
+				if (!list.length) boEmpty($b, '지급한 상여가 없어요.');
+				list.forEach(function(r) {
+					sum += Number(r.AMT);
+					$b.append($('<tr>').append($('<td class="text-nowrap">').attr('data-sort', r.PAY_YM).text(dpYmLabel(r.PAY_YM)),
+						$('<td class="text-nowrap">').text(r.STAFF_NM).append(r.LEFT_YN === 'Y' ? $('<span class="rf-left">').text('퇴사') : ''),
+						$('<td class="text-nowrap">').text(r.KIND_NM), $('<td class="dp-num">').text(dpWon(r.AMT)), $('<td class="text-nowrap">').text(typeName(r.EMP_TYPE_CD)),
+						$('<td class="small text-truncate" style="max-width:260px">').attr('title', r.MEMO || '').text(r.MEMO || '')));
+				});
+				$sum.text(list.length + '건 · 합계 ' + dpWon(sum) + '원');
+			}
+			$q.on('input', draw);
+			$y.on('change', draw);
+			draw();
+			bootbox.dialog({ title: '이전 상여 전체보기', size: 'large', message: $('<div>').append(
+				$('<div class="small text-muted mb-2">').text('마감한 달까지 실제로 나간 상여예요(업체 계약 · 퇴사한 사람 포함). 아직 마감하지 않은 달은 나오지 않아요.'),
+				$('<div class="d-flex mb-2" style="gap:6px">').append($q, $y), $('<div class="table-responsive" style="max-height:60vh">').append($t), $sum), buttons: { ok: { label: '닫기', className: 'btn-secondary' } } });
+		});
+	}
 	function renderDueTab() {
 		var $t = $('<table class="table table-sm cal-table mb-0">').append('<thead><tr><th>받는 사람</th><th>상여 · 회차</th><th>대상</th><th class="dp-num">금액</th><th>지급 달</th><th>지급 조건</th><th>결정</th></tr></thead>');
 		var $b = $('<tbody>').appendTo($t), sum = 0;
@@ -1631,7 +1662,8 @@
 		DUE.list.forEach(function(d) {
 			sum += Number(d.AMT || 0);
 			$b.append($('<tr>').toggleClass('table-warning', !!d.LATE)
-				.append($('<td>').append($('<button type="button" class="dp-name">').text(d.RECIPIENT_NM || '').on('click', function() { if (typeof boStaffPop === 'function') boStaffPop(d.RECIPIENT_SQ, function() { load(); }); })))
+				.append($('<td>').append($('<button type="button" class="dp-name">').text(d.RECIPIENT_NM || '').on('click', function() { if (typeof boStaffPop === 'function') boStaffPop(d.RECIPIENT_SQ, function() { load(); }); }), ' ',
+					$('<button type="button" class="btn btn-sm btn-outline-secondary py-0 bp-one">').text('이전 상여').attr('title', '이 사람이 지금까지 받은 상여를 봐요').on('click', function() { paidPopup(d.RECIPIENT_NM); })))
 				.append($('<td>').text(d.BONUS_NM + ' ' + d.STEP))
 				.append($('<td>').text(d.REFERRAL ? '추천인재 ' + (d.PERSON_NM || '') : '본인'))
 				.append($('<td class="dp-num">').text(dpWon(d.AMT)))
@@ -1647,7 +1679,7 @@
 				(function next() { if (i < ok.length) hrPost('/admin/pay/bonusDecideData.do', { BONUS_SQ: ok[i].BONUS_SQ, PERSON_SQ: ok[i].PERSON_SQ, MONTHS: ok[i].MONTHS, HOW: 'PAY' }, function() { i++; next(); }); else { dueLoad(); refLoad(REF.base); loadPay(render); } })();
 			});
 		});
-		$('#altView').empty().append($('<h6 class="font-weight-bold mb-1">').text('💰 복지 · 상여 결정 ' + DUE.list.length + '건'))
+		$('#altView').empty().append($('<h6 class="font-weight-bold mb-1">').text('💰 복지 · 상여 결정 ' + DUE.list.length + '건 ').append($('<button type="button" class="btn btn-sm btn-primary py-0 ml-1" id="btnBonusPaid">').text('이전 상여 전체보기').on('click', function() { paidPopup(); })))
 			.append($('<div class="d-flex align-items-center flex-wrap mb-2" style="gap:8px">').append($('<div class="small text-muted">').html(
 			'지급 달이 된 상여 · 인재추천이에요. 금액은 계산돼 있지만 <b>「지급」을 눌러야 그 달 급여에 들어가요</b>(그 전에는 빠져 있음). <b>지급</b> · <b>익월이관</b>(한 달 미룸, 사유) · <b>미지급</b>(사유) 중 하나만 고르면 돼요. 빨간 사실(퇴직 · 조건 못 채움 · 기록 없음)은 살펴보고 정해 주세요. 노란 줄 · <b>지급누락</b> = 지급 달이 지났는데 정하지 않아 급여에 안 들어간 것. 합계 ' + dpWon(sum) + '원. 급여의 이상한 것은 「확인사항」 탭에서.'), $all)).append($t);
 	}

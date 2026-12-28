@@ -610,6 +610,19 @@ public class BoDeployController {
 		});
 	}
 
+	/** 이전 상여 전체보기: 마감된 달에 나간 상여 전부. 시크릿 직원의 줄은 빼고, 시크릿 추천인재 이름이 든 종류는 「인재추천」으로만 */
+	@RequestMapping(value = "/admin/pay/bonusPaidData.do", method = RequestMethod.POST)
+	public ModelAndView bonusPaidData(HttpSession session) {
+		return run(() -> {
+			String id = loginId(session);
+			if (!canPay(id)) throw new IllegalArgumentException("상여는 급여 권한이 있어야 볼 수 있습니다.");
+			SecretFilter.View v = secret.view(id);
+			List<Map<String, Object>> list = v.filter(payrollService.paidBonuses());
+			list.forEach(r -> { if (v.hides(r.remove("PERSON_SQ"))) r.put("KIND_NM", "인재추천"); });
+			return list;
+		});
+	}
+
 	/** 퇴사한 추천인 추천비 지급 방식(CORP 법인사업자·BIZ 개인사업자 = 매입, PERSON 개인 3.3% = 급여) (12/2) */
 	@RequestMapping(value = "/admin/pay/saveRefWayData.do", method = RequestMethod.POST)
 	public ModelAndView saveRefWayData(@RequestParam("STAFF_SQ") int staffSq, @RequestParam("WAY") String way, HttpSession session) {

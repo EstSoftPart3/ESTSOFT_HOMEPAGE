@@ -71,6 +71,51 @@ public class PayBonusItemService {
 		return jdbc.queryForList("SELECT " + COLS + " FROM TB_EEP_PAY_BONUS_R WHERE STAFF_SQ = ? ORDER BY START_YM DESC, ITEM_SQ DESC", staffSq);
 	}
 
+	/** 마감된 달에 상여가 나간 급여 줄(최근 달 먼저). 급여 줄이 없는 추천인은 추천비가 기본 칸에 들어 있어 그 값을 AMT 로 둔다 */
+	public List<Map<String, Object>> paidRows() {
+		return jdbc.queryForList("SELECT * FROM (SELECT P.PAY_YM, P.STAFF_SQ, S.STAFF_NM, IF(S.STATUS_CD = 'LEFT', 'Y', 'N') LEFT_YN, P.EMP_TYPE_CD, P.MEMO,"
+				+ " IF(P.EMP_TYPE_CD IN (?, ?), 'Y', 'N') REF_YN, P.BONUS_AMT + IF(P.EMP_TYPE_CD IN (?, ?), P.BASE_AMT, 0) AMT"
+				+ " FROM TB_EEP_PAYROLL_M P JOIN TB_EEP_PAYROLL_CLOSE_M C ON C.PAY_YM = P.PAY_YM AND C.CLOSED_YN = 'Y' JOIN TB_EEP_HR_STAFF_M S ON S.STAFF_SQ = P.STAFF_SQ) T"
+				+ " WHERE AMT <> 0 ORDER BY PAY_YM DESC, STAFF_NM, STAFF_SQ", BoPayrollService.REFERRAL_TYPE, PayCalc.REF_FREE, BoPayrollService.REFERRAL_TYPE, PayCalc.REF_FREE);
+	}
+
+	/** 지급한 급여 줄 하나를 종류별 줄로 나눈다: 상여 줄 → 규칙 회차(남은 금액과 합이 같을 때) → 그래도 남으면 한 줄. 줄 합은 늘 실제 지급액과 같다 */
+	static List<Map<String, Object>> paidLines(Map<String, Object> row, List<Map<String, Object>> items, List<Map<String, Object>> plans) {
+		String ym = str(row.get("PAY_YM"));
+		List<Map<String, Object>> out = new ArrayList<>();
+		long rest = BoPayrollService.n(row.get("AMT"));
+		for (Map<String, Object> i : items) {
+			if (str(i.get("START_YM")).compareTo(ym) > 0 || (i.get("END_YM") != null && str(i.get("END_YM")).compareTo(ym) < 0)) continue;
+			out.add(paidLine(row, i.get("KIND_NM"), i.get("AMT"), i.get("MEMO")));
+			rest -= BoPayrollService.n(i.get("AMT"));
+		}
+		if (rest != 0 && rest == BonusCalc.sumFor(plans, ym)) {
+			for (Map<String, Object> p : plans) {
+				if (!ym.equals(p.get("YM")) || !Boolean.TRUE.equals(p.get("OK"))) continue;
+				Map<String, Object> l = paidLine(row, p.get("LABEL"), p.get("AMT"), "");
+				l.put("PERSON_SQ", p.get("PERSON_SQ"));
+				out.add(l);
+			}
+		} else if (rest != 0) {
+			out.add(paidLine(row, "Y".equals(row.get("REF_YN")) ? "인재추천" : "기타", rest, row.get("MEMO")));
+		}
+		return out;
+	}
+
+	private static Map<String, Object> paidLine(Map<String, Object> row, Object kind, Object amt, Object memo) {
+		Map<String, Object> m = new HashMap<>();
+		for (String k : new String[] { "PAY_YM", "STAFF_SQ", "STAFF_NM", "LEFT_YN", "EMP_TYPE_CD" }) m.put(k, row.get(k));
+		m.put("KIND_NM", kind);
+		m.put("AMT", amt);
+		m.put("MEMO", memo);
+		return m;
+	}
+
+	/** 상여 줄 전부 */
+	List<Map<String, Object>> all() {
+		return jdbc.queryForList("SELECT " + COLS + " FROM TB_EEP_PAY_BONUS_R ORDER BY START_YM, ITEM_SQ");
+	}
+
 	public static long sum(List<Map<String, Object>> items) {
 		long s = 0;
 		if (items != null) for (Map<String, Object> r : items) s += BoPayrollService.n(r.get("AMT"));

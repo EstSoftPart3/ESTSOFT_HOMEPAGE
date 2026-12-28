@@ -152,6 +152,15 @@ public class BoPayrollService {
 		return bonusItems.list(staffSq);
 	}
 
+	/** 이전 상여 전체보기(피드백 79): 마감된 달에 실제로 나간 상여를 종류별 줄로, 최근 달 먼저. 업체 계약·퇴사한 사람도 포함 */
+	public List<Map<String, Object>> paidBonuses() {
+		Map<String, List<Map<String, Object>>> plans = BonusCalc.byRecipient(bonusPlans()), items = new HashMap<>();
+		bonusItems.all().forEach(i -> items.computeIfAbsent(str(i.get("STAFF_SQ")), k -> new ArrayList<>()).add(i));
+		List<Map<String, Object>> out = new ArrayList<>();
+		bonusItems.paidRows().forEach(r -> out.addAll(PayBonusItemService.paidLines(r, items.getOrDefault(str(r.get("STAFF_SQ")), new ArrayList<>()), plans.getOrDefault(str(r.get("STAFF_SQ")), new ArrayList<>()))));
+		return out;
+	}
+
 	public Object bonusItemStaff(long itemSq) {
 		return bonusItems.staffOf(itemSq);
 	}

@@ -318,7 +318,29 @@ public class PayCalcCheck {
 		same(PayBonusItemService.endOf("2026-12", "MONTHLY", "", ""), null, "상여 매달 계속");
 		same(PayBonusItemService.endOf("2026-12", "MONTHLY", "2027-03", ""), "2027-03", "상여 매달 ~3월");
 		same(PayBonusItemService.endOf("2026-12", "COUNT", "", "4"), "2027-03", "상여 4회 = 12~3월");
+		paidBonus();
 		System.out.println("PayCalcCheck OK");
+	}
+
+	/** 이전 상여: 줄 합이 늘 실제 지급액과 같다(상여 줄 → 규칙 회차 → 남은 금액) */
+	private static void paidBonus() {
+		Map<String, Object> row = new HashMap<>(), item = new HashMap<>(), old = new HashMap<>(), plan = new HashMap<>();
+		row.put("PAY_YM", "2026-11"); row.put("AMT", 900000L); row.put("REF_YN", "N");
+		item.put("KIND_NM", "교통비"); item.put("AMT", 400000L); item.put("START_YM", "2026-10"); item.put("END_YM", null);
+		old.put("KIND_NM", "체제비"); old.put("AMT", 100000L); old.put("START_YM", "2026-09"); old.put("END_YM", "2026-10");
+		plan.put("LABEL", "연차수당 3개월"); plan.put("AMT", 500000L); plan.put("YM", "2026-11"); plan.put("OK", true);
+		List<Map<String, Object>> items = java.util.Arrays.asList(item, old), plans = java.util.Collections.singletonList(plan);
+		same(kinds(PayBonusItemService.paidLines(row, items, plans)), "교통비400000 연차수당 3개월500000 ", "상여 줄 + 규칙 회차, 끝난 줄은 빠짐");
+		row.put("AMT", 700000L);
+		same(kinds(PayBonusItemService.paidLines(row, items, plans)), "교통비400000 기타300000 ", "규칙과 안 맞으면 남은 금액 한 줄");
+		row.put("REF_YN", "Y"); row.put("AMT", 300000L);
+		same(kinds(PayBonusItemService.paidLines(row, new ArrayList<>(), new ArrayList<>())), "인재추천300000 ", "퇴사한 추천인 줄");
+	}
+
+	private static String kinds(List<Map<String, Object>> lines) {
+		StringBuilder b = new StringBuilder();
+		lines.forEach(l -> b.append(l.get("KIND_NM")).append(l.get("AMT")).append(' '));
+		return b.toString();
 	}
 
 	/** 세무서 엑셀: 구역 나누기(정규 + 알바, 업체 몫 빠짐), 수습, 전월 비교(노란색·기타) */
