@@ -31,6 +31,14 @@ public class StaffPrjCheck {
 		rejected(with("END_YM", "2023-12"), "종료월이 시작월보다 빠름");
 		check("PL, 분석, 개발".equals(StaffCareerService.clean(with("ROLE_NM", "PL,분석, 개발")).get("ROLE_NM")), "역할 여러 개");
 
+		// 추천 목록: 표기 합치기·기호 빼기·다른 칸 값 빼기·한 번뿐인 값은 본인 것만
+		Map<String, List<String>> sug = StaffCareerService.suggest(Arrays.asList(env(1, "Java", "Oracle", "VS Code"), env(2, "Java, Srping", "Oracle, HTML, /", "VS Code, -"),
+				env(2, "HTML, Java", "Oracle", "VSCODE"), env(3, "HTML, Kotlin", "✅, O", "Cursor")), 3);
+		check("[HTML, Kotlin, Java]".equals(sug.get("LANG_NM").toString()), "추천 언어: " + sug.get("LANG_NM"));
+		check("[Oracle]".equals(sug.get("DBMS_NM").toString()), "추천 DBMS: " + sug.get("DBMS_NM"));
+		check("[Cursor, VS Code]".equals(sug.get("TOOL_NM").toString()), "추천 TOOL: " + sug.get("TOOL_NM"));
+		check(sug.get("ROLE_NM").contains("개발") && sug.get("IND_NM").isEmpty(), "추천 역할 기본값");
+
 		// 사내 투입 묶기: 같은 고객사·프로젝트가 이어지면 한 줄, 떨어지면 따로
 		List<Map<String, Object>> groups = StaffCareerService.mergeDeploys(Arrays.asList(dep(1, "가은행", "포털", "2025-03-03", "2025-05-31"), dep(2, "가은행", "포털", "2025-06-01", null),
 				dep(3, "나공단", "민원", "2023-01-02", "2023-06-30"), dep(4, "나공단", "민원", "2024-01-02", "2024-03-31")));
@@ -266,6 +274,15 @@ public class StaffPrjCheck {
 			return;
 		}
 		throw new AssertionError(label);
+	}
+
+	private static Map<String, Object> env(int staffSq, String lang, String dbms, String tool) {
+		Map<String, Object> m = new HashMap<>();
+		m.put("STAFF_SQ", staffSq);
+		m.put("LANG_NM", lang);
+		m.put("DBMS_NM", dbms);
+		m.put("TOOL_NM", tool);
+		return m;
 	}
 
 	private static Map<String, Object> item(String cd, String c1, String c2) {

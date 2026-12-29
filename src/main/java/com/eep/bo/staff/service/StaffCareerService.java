@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -173,16 +174,13 @@ public class StaffCareerService {
 		return out;
 	}
 
-	/** 칸마다 자주 쓰는 값. 이 사람이 쓴 것 먼저, 그다음 회사 전체에서 많이 쓴 순 */
+	/** 칸마다 자주 쓰는 값. 이 사람이 쓴 것 먼저, 그다음 회사 전체에서 많이 쓴 순. 역할·산업·기술 칸은 suggest 로 정리한다 */
 	public Map<String, List<String>> chips(Object staffSq) {
 		List<Map<String, Object>> all = jdbc.queryForList("SELECT STAFF_SQ, CLIENT_NM, COMPANY_NM, " + String.join(", ", MULTI) + " FROM TB_EEP_HR_STAFF_PRJ_R");
 		Map<String, List<String>> out = new LinkedHashMap<>();
-		List<String> cols = new ArrayList<>(MULTI);
-		cols.add("CLIENT_NM");
-		cols.add("COMPANY_NM");
-		for (String col : cols) {
+		out.putAll(suggest(all, staffSq));
+		for (String col : Arrays.asList("CLIENT_NM", "COMPANY_NM")) {
 			Map<String, int[]> count = new LinkedHashMap<>(); // {회사 전체, 이 사람}
-			if ("ROLE_NM".equals(col)) for (String r : DEFAULT_ROLES) count.put(r, new int[2]);
 			for (Map<String, Object> row : all) {
 				boolean mine = s(row.get("STAFF_SQ")).equals(s(staffSq));
 				for (String t : new LinkedHashSet<>(tokens(s(row.get(col))))) {
@@ -192,8 +190,58 @@ public class StaffCareerService {
 				}
 			}
 			List<String> keys = new ArrayList<>(count.keySet());
-			if (!"ROLE_NM".equals(col)) keys.sort((a, b) -> count.get(b)[1] != count.get(a)[1] ? count.get(b)[1] - count.get(a)[1] : count.get(b)[0] - count.get(a)[0]);
+			keys.sort((a, b) -> count.get(b)[1] != count.get(a)[1] ? count.get(b)[1] - count.get(a)[1] : count.get(b)[0] - count.get(a)[0]);
 			out.put(col, keys.size() > 40 ? keys.subList(0, 40) : keys);
+		}
+		return out;
+	}
+
+	/**
+	 * 추천·검색에 쓸 값. 저장된 값은 그대로 두고 보여 줄 목록만 정리한다:
+	 * 표기만 다른 값(VSCODE·VS Code)은 많이 쓴 표기 하나로, 기호만 있는 값과 O·X 표시는 빼고, 기술은 가장 많이 쓰인 칸에만,
+	 * 회사 전체에서 한 번뿐인 값(대개 오타)은 이 사람이 쓴 것만.
+	 */
+	static Map<String, List<String>> suggest(List<Map<String, Object>> rows, Object staffSq) {
+		Map<String, Map<String, int[]>> counts = new LinkedHashMap<>(); // 칸 → 열쇠 → {회사 전체, 이 사람}
+		Map<String, Map<String, Integer>> names = new HashMap<>(); // 칸|열쇠 → 표기별 수
+		for (String col : MULTI) {
+			Map<String, int[]> count = new LinkedHashMap<>();
+			counts.put(col, count);
+			for (Map<String, Object> row : rows) {
+				boolean mine = s(row.get("STAFF_SQ")).equals(s(staffSq));
+				Set<String> seen = new HashSet<>();
+				for (String t : tokens(TECH_COLS.contains(col) ? canonTech(s(row.get(col))) : s(row.get(col)))) {
+					String key = techKey(t);
+					if (!key.matches(".*[\\p{L}\\p{N}].*") || key.matches("[ox]") || !seen.add(key)) continue;
+					int[] c = count.computeIfAbsent(key, k -> new int[2]);
+					c[0]++;
+					if (mine) c[1]++;
+					names.computeIfAbsent(col + "|" + key, k -> new LinkedHashMap<>()).merge(t, 1, (a, b) -> a + b);
+				}
+			}
+		}
+		Map<String, String> home = new HashMap<>(); // 기술 열쇠 → 가장 많이 쓰인 칸(같으면 TECH 앞 칸)
+		for (String col : TECH) for (Map.Entry<String, int[]> e : counts.get(col).entrySet()) {
+			String h = home.get(e.getKey());
+			if (h == null || counts.get(h).get(e.getKey())[0] < e.getValue()[0]) home.put(e.getKey(), col);
+		}
+		Map<String, List<String>> out = new LinkedHashMap<>();
+		for (String col : MULTI) {
+			Map<String, int[]> count = counts.get(col);
+			boolean role = "ROLE_NM".equals(col), tech = Arrays.asList(TECH).contains(col);
+			List<String> keys = new ArrayList<>();
+			for (Map.Entry<String, int[]> e : count.entrySet())
+				if ((e.getValue()[0] > 1 || e.getValue()[1] > 0) && (!tech || col.equals(home.get(e.getKey())))) keys.add(e.getKey());
+			keys.sort((a, b) -> count.get(b)[1] != count.get(a)[1] ? count.get(b)[1] - count.get(a)[1] : count.get(b)[0] - count.get(a)[0]);
+			Map<String, String> list = new LinkedHashMap<>();
+			for (String k : keys) {
+				String best = null;
+				Map<String, Integer> nm = names.get(col + "|" + k);
+				for (String n : nm.keySet()) if (best == null || nm.get(n) > nm.get(best)) best = n;
+				list.put(k, best);
+			}
+			if (role) for (String r : DEFAULT_ROLES) list.putIfAbsent(techKey(r), r);
+			out.put(col, new ArrayList<>(list.values()));
 		}
 		return out;
 	}

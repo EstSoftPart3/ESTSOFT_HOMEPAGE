@@ -140,7 +140,11 @@
 	.st-pick { display: grid; grid-template-columns: 92px 1fr; gap: 8px 10px; align-items: start; margin-top: 12px; padding-top: 12px; border-top: 1px solid #e3e8ee; font-size: 13px; }
 	.st-pick .k { color: #6b7785; padding-top: 5px; }
 	.st-pick .sc-chip { padding: 3px 11px; font-size: 12.5px; }
-	.st-pick input.st-add { display: inline-block; width: 110px; height: 26px; font-size: 12px; padding: 0 8px; vertical-align: middle; border-radius: 999px; }
+	.st-pick input.st-add { display: inline-block; width: 170px; height: 28px; font-size: 12.5px; padding: 0 10px; margin: 2px 8px 2px 0; vertical-align: middle; border-radius: 6px; }
+	/* 고른 값은 앞에 진하게(누르면 빠짐), 추천은 점선 */
+	.st-pick .sc-chip.on::after { content: ' ×'; font-weight: 400; }
+	.st-pick .sc-chip.sc-sug { background: #fff; border: 1px dashed #93a1ae; color: #44505c; font-weight: 400; } .st-pick .sc-chip.sc-sug:hover { border-color: #0b6e8a; color: #0b6e8a; }
+	.sc-morebtn { background: none; border: 0; padding: 8px 0 0; color: #0b6e8a; font-weight: 700; font-size: 13px; text-align: left; } .sc-morebtn small { color: #5d6975; font-weight: 400; }
 	#copyToast { position: fixed; right: 18px; bottom: 18px; z-index: 2000; background: #222; color: #fff; font-size: 12px; padding: 6px 12px; border-radius: 6px; display: none; }
 	/* 폰: 카드 1열, 서류 줄은 2칸×2줄, 고르기 칸은 이름 위·값 아래, select 는 손가락 크기 */
 	@media (max-width: 767px) {
@@ -148,6 +152,7 @@
 		.st-dtiles { grid-template-columns: minmax(0, 1fr); }
 		.st-pick { grid-template-columns: minmax(0, 1fr); }
 		.st-pick .k { padding-top: 0; }
+		.st-pick .sc-chip { min-height: 32px; } .st-pick input.st-add { width: 100%; height: 36px; margin-right: 0; font-size: 16px; }
 		.st-bn select { height: 36px; font-size: 13px; }
 	}
 </style>
@@ -311,9 +316,11 @@
 							<div class="col-md-3 mb-2"><label for="scWORK_AREA">근무지</label><input id="scWORK_AREA" class="form-control form-control-sm" maxlength="200"></div>
 						</div>
 						<div class="small text-muted" id="scDeployNote" hidden>투입현황에 등록된 건이라 프로젝트명·고객사·기간은 투입현황에서 고칩니다. 여기서는 담당업무·역할·개발환경을 보탭니다.</div>
-						<div class="st-pick" id="scPick"></div>
-						<div class="small text-muted mt-2">칩을 누르면 켜지고 다시 누르면 꺼집니다. 목록에 없는 값은 「＋ 직접 입력」 칸에 적고 Enter. 한 번 넣은 값은 다음부터 칩으로 나옵니다.
-							<button type="button" class="btn btn-link btn-sm p-0" id="scCopyPrev">이전 프로젝트의 개발환경 복사</button></div>
+						<div class="text-right mt-2"><button type="button" class="btn btn-sm btn-outline-secondary" id="scCopyPrev"><i class="far fa-copy"></i> 이전 프로젝트의 개발환경 복사</button></div>
+						<div class="st-pick" id="scPick" style="margin-top:8px"></div>
+						<button type="button" class="sc-morebtn" id="scMoreBtn" aria-expanded="false" aria-controls="scPickMore"></button>
+						<div class="st-pick" id="scPickMore" style="border-top:0;padding-top:0" hidden></div>
+						<div class="small text-muted mt-2">점선 칩은 추천입니다. 다른 값은 칸에 글자를 쳐서 고르거나, 그대로 적고 Enter 를 누릅니다(쉼표로 여러 개). 파란 칩을 누르면 빠집니다.</div>
 					</div>
 					<div class="modal-footer">
 						<button type="button" class="btn btn-sm btn-outline-danger mr-auto" id="scDelete">삭제</button>
@@ -436,6 +443,7 @@
 	var SALES_TEXTS = ['WORK_DOMAIN', 'EXPERTISE', 'REPORT', 'ETC1', 'ETC2'];
 	// 수행이력 입력 창에서 칩으로 고르는 칸
 	var SC_PICKS = [['ROLE_NM', '역할'], ['IND_NM', '산업'], ['APP_NM', '응용'], ['LANG_NM', '언어'], ['FRAMEWORK_NM', '프레임워크'], ['DBMS_NM', 'DBMS'], ['TOOL_NM', 'TOOL'], ['OS_NM', 'O.S'], ['MACHINE_NM', '기종'], ['ETC_NM', '기타']];
+	var SC_MORE = ['IND_NM', 'APP_NM', 'OS_NM', 'MACHINE_NM', 'ETC_NM']; // 자주 안 쓰는 칸은 「더 입력하기」 로 접어 둔다
 	var SC_TEXTS = ['PRJ_NM', 'CLIENT_NM', 'COMPANY_NM', 'START_YM', 'END_YM', 'WORK_NM', 'WORK_AREA'];
 	var cardTab = 0, career = null; // career: { sq, d: 서버 상태(items·ver·dirty·logs·chips), pick: 골라 보는 기술 }
 	var EDU_TYPE = { list: [['', '선택']].concat(['검정고시', '고등학교(인문계)', '고등학교(실업계)', '대학교(2~3년제)', '대학교(4년제)', '사이버·방통대·학점은행제', '대학원(석사)', '대학원(박사)'].map(function(k) { return [k, k]; })) };
@@ -1346,14 +1354,21 @@
 		$('#scSaveMore').on('click', function() { if ($('#scForm')[0].reportValidity()) saveCareer(true); });
 		$('#scDelete').on('click', function() { $('#scModal').modal('hide'); deleteCareer(opened, [scEdit.PRJ_SQ], $('#scPRJ_NM').val()); });
 		$('#scCopyPrev').on('click', copyPrevEnv);
-		$('#scPick').on('click', '.sc-chip', function() { $(this).toggleClass('on').attr('aria-pressed', $(this).hasClass('on')); })
-			.on('keydown', '.st-add', function(e) {
-				if (e.key !== 'Enter') return;
-				e.preventDefault(); // 폼이 저장되지 않게
-				var $in = $(this);
-				scTokens($in.val()).forEach(function(v) { pickChip($in.closest('[data-col]'), v, true); });
-				$in.val('');
-			});
+		$('#scPick, #scPickMore').on('click', '.sc-chip', function() {
+			var $row = $(this).closest('[data-col]'), v = $(this).attr('data-v'), on = $(this).hasClass('on'), vals = $row.data('vals');
+			if (on) vals.splice(vals.indexOf(v), 1); else vals.push(v);
+			paintPick($row);
+			$row.find('.sc-chip').first().focus(); // 입력칸에 두면 휴대폰에서 자판이 올라온다
+		}).on('keydown', '.st-add', function(e) {
+			if (e.key !== 'Enter') return;
+			e.preventDefault(); // 폼이 저장되지 않게
+			addTyped($(this));
+		}).on('input', '.st-add', function(e) {
+			// 목록에서 고르면 바로 넣는다(크롬은 inputType 이 없고 파이어폭스는 insertReplacementText)
+			var t = e.originalEvent && e.originalEvent.inputType;
+			if (!t || t === 'insertReplacementText') addTyped($(this));
+		});
+		$('#scMoreBtn').on('click', function() { toggleMore($('#scPickMore').prop('hidden')); });
 		$('#scImpFile').on('change', readImport);
 		$('#scImpApply').on('click', applyImport);
 		genInit();
@@ -1366,12 +1381,40 @@
 		if (on) $('#scEND_YM').val('');
 	}
 
-	// 있는 칩이면 켜고, 없으면 만들어 켠다
-	function pickChip($row, v, on) {
-		var $chip = $row.find('.sc-chip').filter(function() { return $(this).text() === v; });
-		if (!$chip.length) $chip = $('<button type="button" class="sc-chip gray">').text(v).insertBefore($row.find('.st-add'));
-		if (on) $chip.addClass('on');
-		$chip.attr('aria-pressed', $chip.hasClass('on'));
+	// 값 하나를 고른 값에 더한다. 띄어쓰기·대소문자만 다르면 추천 목록의 표기로
+	function pickChip($row, v) {
+		var vals = $row.data('vals'), key = techKey(v);
+		if (vals.some(function(x) { return techKey(x) === key; })) return;
+		vals.push((career.d.chips[$row.attr('data-col')] || []).filter(function(x) { return techKey(x) === key; })[0] || v);
+	}
+
+	function addTyped($in) {
+		var $row = $in.closest('[data-col]');
+		scTokens($in.val()).forEach(function(v) { pickChip($row, v); });
+		$in.val('');
+		paintPick($row);
+	}
+
+	// 한 칸: 고른 값 · 입력칸 · 추천 5개. 입력칸은 다시 만들지 않아 이어서 칠 수 있다
+	function paintPick($row) {
+		var vals = $row.data('vals'), keys = vals.map(techKey), left = (career.d.chips[$row.attr('data-col')] || []).filter(function(v) { return keys.indexOf(techKey(v)) < 0; });
+		function chip(v, on) { return $('<button type="button" class="sc-chip">').addClass(on ? 'on' : 'sc-sug').attr({ 'data-v': v, 'aria-pressed': on, title: on ? '누르면 빠집니다' : '누르면 들어갑니다' }).text(on ? v : '＋ ' + v); }
+		$row.find('.sc-chip').remove();
+		$row.find('.st-add').before(vals.map(function(v) { return chip(v, true); })).after(left.slice(0, 5).map(function(v) { return chip(v, false); }));
+		$row.find('datalist').empty().append(left.map(function(v) { return $('<option>').val(v); }));
+		paintMore();
+	}
+
+	function toggleMore(open) {
+		$('#scPickMore').prop('hidden', !open);
+		paintMore();
+	}
+
+	// 접힌 줄에는 칸 이름과 이미 넣은 값을 보여 준다
+	function paintMore() {
+		var open = !$('#scPickMore').prop('hidden'), nm = [], has = [];
+		$('#scPickMore [data-col]').each(function() { var v = $(this).data('vals') || [], n = $(this).attr('aria-label'); nm.push(n); if (v.length) has.push(n + ' ' + v.join(', ')); });
+		$('#scMoreBtn').attr('aria-expanded', open).text((open ? '▾ ' : '▸ ') + '더 입력하기 ').append($('<small>').text(open ? '' : nm.join(' · ') + (has.length ? ' (입력됨: ' + has.join(' / ') + ')' : '')));
 	}
 
 	function openCareer(it, copy) {
@@ -1383,13 +1426,15 @@
 		$('#scDeployNote').prop('hidden', !deploy);
 		$('#scClients').empty().append((d.chips.CLIENT_NM || []).map(function(v) { return $('<option>').val(v); }));
 		$('#scCompanies').empty().append((d.chips.COMPANY_NM || []).map(function(v) { return $('<option>').val(v); }));
-		var $p = $('#scPick').empty();
+		$('#scPick, #scPickMore').empty();
 		SC_PICKS.forEach(function(p) {
-			var $row = $('<div>').attr('data-col', p[0]).append($('<input class="form-control st-add" placeholder="＋ 직접 입력">').attr('aria-label', p[1] + ' 직접 입력'));
-			$p.append($('<span class="k">').text(p[1])).append($row);
-			(d.chips[p[0]] || []).forEach(function(v) { pickChip($row, v, false); });
-			scTokens(x[p[0]]).forEach(function(v) { pickChip($row, v, true); });
+			// 저장된 값은 표기를 바꾸지 않고 그대로 켠다
+			var $row = $('<div role="group">').attr({ 'data-col': p[0], 'aria-label': p[1] }).data('vals', scTokens(x[p[0]]).filter(function(v, i, a) { return a.indexOf(v) === i; }))
+				.append($('<input class="form-control st-add" placeholder="검색 또는 직접 입력" autocomplete="off">').attr({ 'aria-label': p[1] + ' 검색 또는 직접 입력', list: 'scList_' + p[0] })).append($('<datalist>').attr('id', 'scList_' + p[0]));
+			$(SC_MORE.indexOf(p[0]) >= 0 ? '#scPickMore' : '#scPick').append($('<span class="k">').text(p[1])).append($row);
+			paintPick($row);
 		});
+		toggleMore(false);
 		$('#scDelete').prop('hidden', !scEdit.PRJ_SQ || deploy);
 		$('#scSaveMore').prop('hidden', !!it && !copy);
 		$('#scTitle').text('수행이력 ' + (!it ? '추가' : copy ? '복제' : deploy ? '개발환경 입력' : '수정'));
@@ -1400,16 +1445,20 @@
 	function copyPrevEnv() {
 		var prev = career.d.items.filter(function(it) { return !(scEdit.PRJ_SQ && String(it.PRJ_SQ) === String(scEdit.PRJ_SQ)) && scEnv.some(function(e) { return it[e[0]]; }); })[0];
 		if (!prev) { toast('개발환경이 입력된 다른 프로젝트가 없습니다'); return; }
-		scEnv.forEach(function(e) { scTokens(prev[e[0]]).forEach(function(v) { pickChip($('#scPick [data-col=' + e[0] + ']'), v, true); }); });
-		toast(prev.PRJ_NM + ' 의 개발환경을 켰습니다');
+		scEnv.forEach(function(e) {
+			var $row = $('#scForm [data-col=' + e[0] + ']');
+			scTokens(prev[e[0]]).forEach(function(v) { pickChip($row, v); });
+			paintPick($row);
+		});
+		toast(prev.PRJ_NM + ' 의 개발환경을 넣었습니다');
 	}
 
 	function saveCareer(more) {
 		var sq = opened, data = { STAFF_SQ: sq, PRJ_SQ: scEdit.PRJ_SQ, DEPLOY_SQ: scEdit.DEPLOY_SQ, ONGOING_YN: $('#scOngoing').prop('checked') ? 'Y' : 'N' };
 		SC_TEXTS.forEach(function(f) { data[f] = $.trim($('#sc' + f).val()); });
-		$('#scPick [data-col]').each(function() {
+		$('#scForm [data-col]').each(function() {
 			// 적어 두고 Enter 를 안 누른 값도 넣는다
-			data[$(this).attr('data-col')] = $(this).find('.sc-chip.on').map(function() { return $(this).text(); }).get().concat(scTokens($(this).find('.st-add').val())).join(', ');
+			data[$(this).attr('data-col')] = $(this).data('vals').concat(scTokens($(this).find('.st-add').val())).join(', ');
 		});
 		hrPost('/admin/staff/saveCareerData.do', data, function() {
 			toast('수행이력을 저장했습니다');
