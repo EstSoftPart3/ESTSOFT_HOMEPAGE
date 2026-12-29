@@ -21,8 +21,8 @@ import common.util.RrnCipher;
 public class BoStaffService {
 
 	private static final List<String> STATUS_CODES = Arrays.asList("WORK", "LEFT", "WAIT");
-	private static final List<String> EDU_KINDS = Arrays.asList("검정고시", "고등학교(인문계)", "고등학교(실업계)", "대학교(2~3년제)", "대학교(4년제)", "사이버·방통대·학점은행제", "대학원(석사)", "대학원(박사)");
-	private static final List<String> EDU_STATES = Arrays.asList("졸업", "재학", "휴학", "수료", "중퇴");
+	static final List<String> EDU_KINDS = Arrays.asList("검정고시", "고등학교(인문계)", "고등학교(실업계)", "대학교(2~3년제)", "대학교(4년제)", "사이버·방통대·학점은행제", "대학원(석사)", "대학원(박사)");
+	static final List<String> EDU_STATES = Arrays.asList("졸업", "재학", "휴학", "수료", "중퇴");
 	/** 항목 -> 필수 칸 {컬럼, 이름} */
 	private static final Map<String, String[][]> ITEM_REQUIRED = new HashMap<>();
 	static {

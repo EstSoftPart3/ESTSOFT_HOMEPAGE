@@ -160,7 +160,7 @@
 <%@ include file="/WEB-INF/jsp/bo/boinclude/page_open.jspf"%>
 				<div class="card-header d-flex align-items-center">
 					<h3 class="card-title bTitle"><b>직원관리</b></h3>
-					<div class="bo-actions"><span id="xlBtns" style="display:inline-flex;gap:6px"></span> <button type="button" class="btn btn-sm btn-primary" onclick="openNew();"><i class="fas fa-plus"></i> 직원 등록</button></div>
+					<div class="bo-actions"><button type="button" class="btn btn-sm btn-outline-primary" id="btnSelf">✉ 정보 수정 요청</button> <span id="xlBtns" style="display:inline-flex;gap:6px"></span> <button type="button" class="btn btn-sm btn-primary" onclick="openNew();"><i class="fas fa-plus"></i> 직원 등록</button></div>
 				</div>
 
 				<div class="card-body">
@@ -428,6 +428,13 @@
 	<script>$(function() { hrDriveGear('STAFF'); }); // 드라이브 폴더·파일 이름 규칙 ⚙</script>
 	<%@ include file="/WEB-INF/jsp/bo/hr/hr_missing.jspf"%>
 	<script>$(function() { hrMissingInit('/admin/staff/', function($b) { $('#stChks').after($b); }, function() { load(); }); }); // ⚠ 미등록 합격자: 재직 상태 칩 옆</script>
+	<%@ include file="/WEB-INF/jsp/bo/staff/self_send.jspf"%>
+	<script>
+	// ✉ 정보 수정 요청: 줄 앞 체크(ui-table.js 공통)로 고른 직원에게. 고르지 않았으면 창에서 이름으로 추가한다
+	function selfPicked() { return $('#listBody tr').has('input.tp-row:checked').map(function() { return $(this).attr('data-staff'); }).get(); }
+	function selfCount() { setTimeout(function() { var n = selfPicked().length; $('#btnSelf').text('✉ 정보 수정 요청' + (n ? ' (' + n + '명)' : '')); }, 60); }
+	$(function() { $('#btnSelf').on('click', function() { selfSend.open(selfPicked()); }); $(document).on('change', 'input.tp-row, input.tp-all', selfCount); });
+	</script>
 	<script src="/resources/common/staff-career.js?v=20261201a"></script>
 	<script src="/resources/common/staff-vacation.js?v=20261201a"></script>
 
@@ -706,9 +713,10 @@
 			REF.ready ? ['REF_BY', '추천인'] : null, REF.ready ? ['REF_PICK', '추천인재 💰'] : null, ['_MEMO', '메모']].filter(Boolean);
 		$('#listHead').empty().append($('<tr>').append(cols.map(function(c) { return $('<th>').attr('data-c', /^REF_/.test(c[0]) ? c[0] : null).text(c[1]); })));
 		var $body = $('#listBody').empty();
+		selfCount();
 		if (!list.length) { boEmpty($body, '해당하는 직원이 없습니다.'); return; }
 		list.forEach(function(r) {
-			var $tr = $('<tr>').toggleClass('st-secret-row', !!r.SECRET);
+			var $tr = $('<tr>').attr('data-staff', r.STAFF_SQ).toggleClass('st-secret-row', !!r.SECRET);
 			cols.forEach(function(c) {
 				var $td = $('<td>');
 				if (c[0] === 'STAFF_NM') {
@@ -822,6 +830,7 @@
 			if (!r[f[1]]) return;
 			$info.append(copyable($('<span>').append($('<small>').text(f[0])).append(document.createTextNode(r[f[1]] + (f[1] === 'JOIN_DT' && tenure(r) ? ' (' + tenure(r) + ')' : ''))), r, f[1]));
 		});
+		$info.append($('<button type="button" class="btn btn-sm btn-outline-primary py-0" id="btnSelfOne">').text('✉ 정보 수정 요청').on('click', function() { selfSend.open([r.STAFF_SQ]); }));
 		var $b = $('#cardBody').empty();
 		var $tabs = $('<ul class="nav nav-tabs mb-3" role="tablist">').appendTo($b), $p = $('<div role="tabpanel">').appendTo($b);
 		CARD_TABS.forEach(function(t, i) {

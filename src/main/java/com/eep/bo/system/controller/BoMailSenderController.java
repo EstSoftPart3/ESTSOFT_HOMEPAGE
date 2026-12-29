@@ -32,6 +32,7 @@ public class BoMailSenderController {
 		SCREEN.put("RECRUIT_INTV", "/admin/recruit/openRecruitList.do");
 		SCREEN.put("EQP_AUDIT", "/admin/equipment/openAuditList.do");
 		SCREEN.put("QUICK_PAY", "/admin/quick/openQuickList.do");
+		SCREEN.put("SELF_REQ", "/admin/selfreq/openSelfReqList.do");
 		SCREEN.put(MailConfService.GRANT, "/admin/member/memberList.do");
 		SCREEN.put(MailConfService.GRANT_REQ, "/admin/member/memberList.do");
 	}

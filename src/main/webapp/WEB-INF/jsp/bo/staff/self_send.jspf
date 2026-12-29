@@ -1,0 +1,139 @@
+<%@ page pageEncoding="UTF-8"%>
+<%-- 정보 수정 요청 보내기 창. 직원관리(체크한 여러 명)·인사카드(한 명)·관리 화면(새 요청)이 같이 쓴다: selfSend.open([직원 번호], 보낸 뒤 할 일) --%>
+<style>
+	/* 파란 주 버튼 모양이지만 btn-primary 가 아니다: 닫을 때 묻는 공통 「저장하고 닫기」(bootbox-close.js)로 메일이 나가거나 적용되지 않게 */
+	.self-go { background: #0b6e8a; border-color: #0b6e8a; color: #fff; } .self-go:hover { background: #095a71; color: #fff; }
+	#ssModal .ss-sec { margin-bottom: 14px; }
+	#ssModal .ss-sec > b { display: block; font-size: 13px; margin-bottom: 4px; }
+	#ssModal label { font-size: 13px; margin: 0; }
+	#ssModal .ss-list { max-height: 190px; overflow: auto; border: 1px solid #e3e8ec; border-radius: 8px; }
+	#ssModal .ss-list > div { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 5px 10px; font-size: 13px; border-bottom: 1px solid #f0f2f4; overflow-wrap: anywhere; }
+	#ssModal .ss-list > div:last-child { border-bottom: 0; }
+	#ssModal .ss-no { color: #a32020; }
+	#ssModal .ss-items { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+	#ssModal .ss-items label { display: inline-flex; align-items: center; gap: 5px; }
+	#ssModal .ss-off { color: #8a949c; }
+</style>
+<div class="modal fade" id="ssModal" tabindex="-1" role="dialog" aria-labelledby="ssTitle" aria-hidden="true">
+	<div class="modal-dialog" role="document">
+		<div class="modal-content">
+			<div class="modal-header"><h5 class="modal-title" id="ssTitle">✉ 정보 수정 요청 보내기</h5><button type="button" class="close" data-dismiss="modal" aria-label="닫기"><span aria-hidden="true">&times;</span></button></div>
+			<form onsubmit="return false;">
+				<div class="modal-body">
+					<div class="ss-sec" id="ssWho">
+						<b>받는 사람 (<span id="ssCnt">0</span>명)</b>
+						<input type="search" id="ssFind" class="form-control form-control-sm mb-1" list="ssNames" placeholder="직원 이름으로 추가" aria-label="직원 이름으로 추가" autocomplete="off"><datalist id="ssNames"></datalist>
+						<div class="ss-list" id="ssList"></div>
+						<div class="small text-muted mt-1">개인 메일로 보내고, 없으면 회사 메일로 보냅니다.</div>
+					</div>
+					<div class="ss-sec" id="ssItemBox">
+						<b>요청할 항목</b>
+						<label class="mb-1"><input type="checkbox" id="ssAll"> 전체 선택</label>
+						<div class="ss-items" id="ssItems" role="group" aria-label="요청할 항목"></div>
+					</div>
+					<div class="ss-sec" id="ssWay">
+						<b>보내는 방법</b>
+						<label class="mr-3"><input type="radio" name="ssWay" checked> 메일</label>
+						<label class="ss-off"><input type="radio" name="ssWay" disabled> 알림톡 <small>문구 승인 뒤 사용 가능</small></label>
+					</div>
+					<div class="form-row">
+						<div class="form-group col-md-7 mb-1" id="ssFromBox"><label for="ssFrom"><b>보내는 사람</b></label><select id="ssFrom" class="form-control form-control-sm"></select></div>
+						<div class="form-group col-md-5 mb-1"><label for="ssDue"><b>제출 기한</b></label><input type="date" id="ssDue" class="form-control form-control-sm" required></div>
+					</div>
+				</div>
+				<div class="modal-footer"><button type="button" class="btn btn-sm btn-outline-secondary" data-dismiss="modal">취소</button><button type="button" class="btn btn-sm self-go" id="ssSend" onclick="selfSend.send();">보내기</button></div>
+			</form>
+		</div>
+	</div>
+</div>
+<script>
+var selfSend = (function() {
+	var ITEMS = [['PHONE', '전화번호'], ['EMAIL', '개인 메일'], ['ADDR', '주소'], ['STATION', '지하철역'], ['BANK', '급여 계좌'], ['EMG', '비상연락망'], ['EDU', '학력'], ['MIL', '병역'], ['TRAIN', '교육·자격'], ['ETC', '기타'],
+		['CAREER', '수행이력'], ['RRN', '주민등록번호', '빈 사람만'], ['DOCS', '서류', '미제출만']];
+	var people = [], picked = [], done = null, busy = false;
+
+	function who(sq) { return people.filter(function(p) { return String(p.STAFF_SQ) === String(sq); })[0]; }
+	function name(p) { return p.STAFF_NM + (p.DEPT_NM ? ' · ' + p.DEPT_NM : ''); }
+	function ready() { return picked.map(who).filter(function(p) { return p && !p.WHY; }); }
+	function items() { return $('#ssItems .ss-item:checked').map(function() { return this.value; }).get(); }
+
+	function open(sqs, after) {
+		if (busy) { $('#ssModal').modal('show'); return; }
+		done = after;
+		hrPost('/admin/selfreq/targetListData.do', {}, function(res) {
+			people = res.result;
+			picked = sqs.map(String).filter(function(q) { return who(q); });
+			$('#ssNames').empty().append(people.filter(function(p) { return p.STATUS_CD !== 'LEFT'; }).map(function(p) { return $('<option>').val(name(p)); }));
+			$('#ssItems').empty().append(ITEMS.map(function(i) {
+				return $('<label>').append($('<input type="checkbox" class="ss-item">').val(i[0]), $('<span>').text(i[1]), i[2] ? $('<small class="text-muted">').text(i[2]) : '');
+			}));
+			$('#ssAll').prop('checked', false);
+			$('#ssFind').val('');
+			$('#ssDue').attr({ min: moment().format('YYYY-MM-DD'), max: moment().add(30, 'days').format('YYYY-MM-DD') }).val(moment().add(7, 'days').format('YYYY-MM-DD'));
+			$.post('/admin/my/mailSenderData.do', { USES: 'SELF_REQ' }, function(r) { // 고를 수 있는 계정: 이 메일의 기본 계정 + 메일 설정 규칙대로
+				var $f = $('#ssFrom').empty();
+				if (r.error) { $f.append($('<option value="">').text('메일 설정의 기본 계정')); return; }
+				var u = r.result.uses[0];
+				[u].concat(r.result.accounts.filter(function(a) { return String(a.ACC_SQ) !== String(u.ACC_SQ); })).forEach(function(a, i) {
+					$f.append($('<option>').val(a.ACC_SQ).text((a.ACC_NM || '') + ' <' + (a.FROM_ADDR || '주소 없음') + '>' + (i ? '' : ' · 기본')));
+				});
+				if (r.result.mine) $f.val(String(r.result.mine)); // 내 계정이 있으면 먼저 고른다
+			});
+			paint();
+			$('#ssModal').modal('show');
+		});
+	}
+
+	function paint() {
+		var $l = $('#ssList').empty();
+		picked.forEach(function(sq) {
+			var p = who(sq);
+			$l.append($('<div>').append($('<b>').text(p.STAFF_NM), $('<span>').addClass(p.WHY ? 'ss-no' : 'text-muted').text(p.WHY || p.MAIL),
+				$('<button type="button" class="btn btn-sm btn-link p-0 ml-auto">').text('빼기').attr('aria-label', p.STAFF_NM + ' 빼기').on('click', function() { picked = picked.filter(function(x) { return x !== sq; }); paint(); })));
+		});
+		if (!picked.length) $l.append($('<div class="text-muted">').text('받는 사람을 추가해 주세요.'));
+		count();
+	}
+	function count() {
+		var n = ready().length;
+		$('#ssCnt').text(n);
+		$('#ssSend').text(n + '명에게 보내기').prop('disabled', busy || !n || !items().length);
+		var $i = $('#ssItems .ss-item');
+		$('#ssAll').prop('checked', $i.length > 0 && $i.length === $i.filter(':checked').length);
+	}
+
+	// 한 명씩 차례로 보낸다(메일 서버가 막지 않게). 못 보낸 사람은 까닭과 함께 모아 알린다
+	function send() {
+		var list = ready(), it = items().join(','), acc = $('#ssFrom').val() || '', due = $('#ssDue').val(), ok = 0, bad = [];
+		if (busy || !list.length || !it) return;
+		busy = true;
+		$('#ssSend').prop('disabled', true);
+		(function next(i) {
+			if (i === list.length) {
+				busy = false;
+				$('#ssModal').modal('hide');
+				bootbox.alert({ message: $('<div style="white-space:pre-line">').text(ok + '명에게 보냈습니다.' + (bad.length ? '\n\n보내지 못함 ' + bad.length + '명\n' + bad.join('\n') : '')) });
+				if (done) done();
+				return;
+			}
+			$('#ssSend').text('보내는 중 ' + (i + 1) + '/' + list.length);
+			$.post('/admin/selfreq/sendSelfReqData.do', { STAFF_SQ: list[i].STAFF_SQ, ITEMS: it, ACC_SQ: acc, DUE_DT: due }, function(r) {
+				if (r.error) bad.push(r.error.indexOf(list[i].STAFF_NM) === 0 ? r.error : list[i].STAFF_NM + ': ' + r.error); else ok++;
+			}).fail(function() { bad.push(list[i].STAFF_NM + ': 서버에 연결하지 못했습니다.'); }).always(function() { next(i + 1); });
+		})(0);
+	}
+
+	$(function() {
+		$('#ssAll').on('change', function() { $('#ssItems .ss-item').prop('checked', this.checked); count(); });
+		$('#ssItems').on('change', 'input', count);
+		$('#ssFind').on('change input', function() {
+			var v = $.trim(this.value), hit = people.filter(function(p) { return p.STATUS_CD !== 'LEFT' && name(p) === v && picked.indexOf(String(p.STAFF_SQ)) < 0; });
+			if (!hit.length) return;
+			picked.push(String(hit[0].STAFF_SQ)); // 같은 이름·부서가 둘이면 한 번 더 고르면 다음 사람이 들어간다
+			this.value = '';
+			paint();
+		}).on('keydown', function(e) { if (e.key === 'Enter') e.preventDefault(); });
+	});
+	return { open: open, send: send };
+})();
+</script>

@@ -41,7 +41,7 @@ public class StaffCareerService {
 			"MACHINE_NM", "OS_NM", "LANG_NM", "DBMS_NM", "TOOL_NM", "FRAMEWORK_NM", "ETC_NM" };
 	/** 쉼표로 여러 값을 담는 칸(칩으로 고른다) */
 	public static final List<String> MULTI = Arrays.asList("ROLE_NM", "IND_NM", "APP_NM", "MACHINE_NM", "OS_NM", "LANG_NM", "DBMS_NM", "TOOL_NM", "FRAMEWORK_NM", "ETC_NM");
-	private static final Map<String, String> LABEL = new LinkedHashMap<>();
+	static final Map<String, String> LABEL = new LinkedHashMap<>();
 	static {
 		String[][] l = { { "PRJ_NM", "프로젝트명" }, { "CLIENT_NM", "고객사" }, { "COMPANY_NM", "근무회사" }, { "WORK_NM", "담당업무" }, { "WORK_AREA", "근무지" }, { "ROLE_NM", "역할" },
 				{ "START_YM", "시작월" }, { "END_YM", "종료월" }, { "IND_NM", "산업" }, { "APP_NM", "응용" }, { "MACHINE_NM", "기종" }, { "OS_NM", "O.S" }, { "LANG_NM", "언어" },

@@ -55,6 +55,9 @@ public class BoStaffController {
 	private com.eep.bo.staff.service.StaffVacationService vacations;
 
 	@Autowired
+	private com.eep.bo.staff.service.StaffSelfService selfReqs;
+
+	@Autowired
 	private BoMemberService memberService;
 
 	@Autowired
@@ -171,6 +174,7 @@ public class BoStaffController {
 		career.deleteAll(param.get("STAFF_SQ"));
 		contracts.deleteAll(param.get("STAFF_SQ"));
 		vacations.deleteAll(param.get("STAFF_SQ"));
+		selfReqs.deleteAll(param.get("STAFF_SQ"));
 		return json("result", "OK");
 	}
 

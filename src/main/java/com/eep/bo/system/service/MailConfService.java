@@ -56,7 +56,8 @@ public class MailConfService {
 			{ LAB_CEO, "연구일지", "대표 참조", "마감 메일과 함께", "결재라인 '대표' 단계" },
 			{ "RECRUIT_INTV", "모집", "인터뷰 일정 안내", "인터뷰확정·변경·취소", "지원자 회사 메일" },
 			{ "EQP_AUDIT", "장비", "전수조사 확인 요청", "전수조사 메일 보내기", "대여자 인사카드 개인 메일" },
-			{ "QUICK_PAY", "복리후생", "퀵 결제 요청", "퀵 발송 등록(검토중)", null } };
+			{ "QUICK_PAY", "복리후생", "퀵 결제 요청", "퀵 발송 등록(검토중)", null },
+			{ "SELF_REQ", "인사", "정보 수정 요청", "정보 수정 요청 보내기·재요청", "직원 인사카드 개인 메일" } };
 	private static final Pattern EMAIL = Pattern.compile("[^@\\s<>\",]+@[^@\\s<>\",]+\\.[^@\\s<>\",]+");
 	private static final String DEFAULT_FROM_NM = "주식회사 이에스티소프트";
 
@@ -83,7 +84,23 @@ public class MailConfService {
 	}
 
 	public Mail create(String use, boolean multipart) throws MessagingException {
+		return create(account(use), multipart);
+	}
+
+	/** 보낼 때 계정을 고른 메일. 비었거나 이 메일의 계정이면 메일 설정대로, 다른 계정이면 고를 수 있는 사람인지 확인하고 그 계정 값으로 */
+	public Mail create(String use, boolean multipart, String accSq, String loginId, boolean superUser) throws MessagingException {
 		Map<String, Object> a = account(use);
+		if (!str(accSq).isEmpty() && !accSq.equals(str(a.get("ACC_SQ")))) {
+			Map<String, Object> my = mine(loginId);
+			require(canPick(superUser, accSq, my == null ? "" : str(my.get("ACC_SQ"))), "본인 계정만 고를 수 있습니다.");
+			a = null;
+			for (Map<String, Object> x : mapper.selectAccounts()) if (accSq.equals(str(x.get("ACC_SQ")))) a = x;
+			require(a != null, "보내는 계정을 골라 주세요.");
+		}
+		return create(a, multipart);
+	}
+
+	private Mail create(Map<String, Object> a, boolean multipart) throws MessagingException {
 		JavaMailSender s = sender(a);
 		MimeMessage message = s.createMimeMessage();
 		MimeMessageHelper h = new MimeMessageHelper(message, multipart, "UTF-8");
