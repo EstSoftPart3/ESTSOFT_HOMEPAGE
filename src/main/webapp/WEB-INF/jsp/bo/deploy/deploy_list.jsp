@@ -712,6 +712,7 @@
 	}
 	// 퇴사일: 인사카드 퇴사일. 기준월에 아니면 계약직 끊김(12/7 사용자) — 정규·수습 아닌 투입이 기준월에 끝나고 다음 날 이어지는 투입이 없으면 끝난 날(재입사로 인사카드가 덮인 사람)
 	function leaveDt(r) {
+		if (r._NEWC) return '';
 		var card = String(r.LEAVE_DT || staffOf(r.STAFF_SQ).LEAVE_DT || '').substring(0, 10);
 		return card.substring(0, 7) === ym ? card : (gapLeave()[r.STAFF_SQ] || card);
 	}
@@ -2002,17 +2003,24 @@
 		return ps.slice(0, -1).filter(function(p) { return p.join <= d && (!p.leave || d <= p.leave); })[0] || null;
 	}
 	function applyRejoin() {
-		if (!data.rejoin || !data.rejoin.length) return;
 		var d = moment(ym + '-01').endOf('month').format('YYYY-MM-DD'), has = {};
-		data.rejoin.forEach(function(c) { has[c.STAFF_SQ] = 1; });
+		(data.rejoin || []).forEach(function(c) { has[c.STAFF_SQ] = 1; });
 		[data.all, data.staff].forEach(function(list) {
 			(list || []).forEach(function(r) {
-				if (!has[r.STAFF_SQ] && !('_J0' in r)) return;
+				var fut = list === data.all && r.START_DT > d && newContract(r);
+				if (!has[r.STAFF_SQ] && !fut && !('_J0' in r)) return;
 				if (!('_J0' in r)) { r._J0 = r.JOIN_DT; r._L0 = r.LEAVE_DT; }
 				var p = rejoinPeriod(r.STAFF_SQ, d);
-				r.JOIN_DT = p ? p.join : r._J0; r.LEAVE_DT = p ? p.leave : r._L0;
+				r.JOIN_DT = p ? p.join : r._J0; r.LEAVE_DT = p ? p.leave : r._L0; r._NEWC = false;
+				// 12/30 사용자: 기준월 뒤에 시작하는 투입 건(투입예정 줄)이 새 계약이면 입사일 = 그 투입 시작일, 퇴사일 없음(앞 계약 퇴사일을 끌어오지 않게)
+				if (fut) { r.JOIN_DT = r.START_DT; r.LEAVE_DT = ''; r._NEWC = true; }
 			});
 		});
+	}
+	// 새 계약 = 같은 형태의 투입이 그 전날까지 이어지지 않음(형태가 바뀌었거나 공백이 있음)
+	function newContract(r) {
+		var prev = moment(r.START_DT).subtract(1, 'days').format('YYYY-MM-DD');
+		return !data.all.some(function(x) { return x !== r && x.STAFF_SQ === r.STAFF_SQ && x.EMP_TYPE_CD === r.EMP_TYPE_CD && x.START_DT < r.START_DT && (!x.END_DT || x.END_DT >= prev); });
 	}
 	function render() {
 		applyRejoin();
@@ -2227,7 +2235,7 @@
 	function isSevRow(x) { return /퇴직금/.test(String(x.PRJ_NM || '')); }
 	function viewRow(r, g, child) {
 		var $tr = $('<tr>').toggleClass('dp-secret', !!r.SECRET).toggleClass('dp-sub', !!child).toggleClass('dp-sev', isSevRow(r)), rm = remain(r);
-		$tr.toggleClass('dp-leaving', leavingIn(r)); // 기준월 퇴사자 줄
+		$tr.toggleClass('dp-leaving', g.kind !== 'FUTURE' && leavingIn(r)); // 기준월 퇴사자 줄(투입예정 줄은 회색 그대로)
 		$tr.toggleClass('dp-future', g.kind === 'FUTURE'); // 12/7 사용자: 투입예정(아직 투입 전) 줄은 줄 전체 회색
 		if (!child) $tr.attr({ 'data-sq': g.top.STAFF_SQ, 'data-chip': groupChip(g) }); // 줄 끌기(같은 칩 묶음 안에서만)
 		// 매출이 있는 줄이 둘 이상(같은 정규직에서 프로젝트만 바뀐 사람 등)이면 윗줄 매출단가 아래에 작게 그 달 매출 합계
