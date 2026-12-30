@@ -1846,6 +1846,11 @@
 		return data.all.filter(function(x) { return showSecret(x) && leavingIn(x) && String(x.START_DT || '').substring(0, 10) <= leaveDt(x); }) /* 재입사 투입 말고 끝난 투입 */.sort(function(a, b) { return String(b.START_DT).localeCompare(String(a.START_DT)); })
 			.filter(function(x) { return seen[x.STAFF_SQ] ? false : (seen[x.STAFF_SQ] = 1); });
 	}
+	// 그 사람의 기준월 다음 달에 시작하는 투입 건(기준월에 투입 중인 사람의 다음 투입 표시용)
+	function nextDeploy(staffSq) {
+		var nf = moment(ym + '-01').add(1, 'month'), nl = nf.clone().endOf('month');
+		return data.all.filter(function(x) { return String(x.STAFF_SQ) === String(staffSq) && showSecret(x) && !moment(x.START_DT).isBefore(nf) && !moment(x.START_DT).isAfter(nl); });
+	}
 	// 기준월에 걸친 투입이 없고 다음 달에 시작하는 투입 건(사람마다 첫 건)
 	function futureNew() {
 		var f = moment(ym + '-01'), l = f.clone().endOf('month'), nf = f.clone().add(1, 'month'), nl = nf.clone().endOf('month'), cur = {}, seen = {};
@@ -2242,6 +2247,11 @@
 			}
 			if (c[0] === 'PRJ_NM' && !child) leaveMarks($td, g);
 			if (c[0] === 'PRJ_NM' && g.kind === 'FUTURE') $td.append($('<span class="dp-st w ml-1">').text(moment(r.START_DT).format('M/D') + ' 투입예정'));
+			// 12/30 사용자: 이 달 투입 중인 사람의 다음 달 투입(투입예정 탭에만 보이던 것)을 윗줄 프로젝트 칸에
+			else if (c[0] === 'PRJ_NM' && !child && !r.PSEUDO) nextDeploy(r.STAFF_SQ).forEach(function(x) {
+				$td.append($('<button type="button" class="dp-st w ml-1 border-0" title="다음 달 투입 건 열기">').text('→ ' + moment(x.START_DT).format('M/D') + ' 다음 투입: ' + (x.PRJ_NM || '') + ' · ' + typeName(x.EMP_TYPE_CD))
+					.on('click', function(e) { e.stopPropagation(); openDetail(x); }));
+			});
 			// 기준월에 투입하면 투입일 노랑, 기준월에 철수하면 철수일 빨강
 			if (c[0] === 'START_DT' && String(r.START_DT || '').substring(0, 7) === ym) $td.addClass('dp-in-month').attr('title', dpYmLabel(ym) + ' 투입');
 			// 기준월에 새로 투입한 줄은 성명·프로젝트명도 노랑
