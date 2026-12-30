@@ -2565,13 +2565,13 @@
 		return s;
 	}
 
-	// 일반프리(수수료)는 개인에게 우리가 급여로 주므로 매입처(업체)가 없다(서버도 비움)
+	// 12/30 사용자: 일반프리(수수료)는 우리가 급여로 주므로 매입처는 우리 회사(이에스티) 고정(서버도 같게)
 	function payWayInit(r) {
 		var $t = $('#detailForm [name=EMP_TYPE_CD]'), $b = $('#detailForm [name=BUY_PARTNER_SQ]');
 		function show() {
 			var person = $t.val() === 'FEE_FREE';
-			$b.prop('disabled', person).attr('title', person ? '일반프리(수수료)는 업체가 없습니다(우리가 급여로 3.3% 떼고 지급)' : '');
-			if (person) $b.val('');
+			$b.prop('disabled', person).attr('title', person ? '일반프리(수수료)는 우리가 급여로 3.3% 떼고 주므로 매입처는 이에스티로 고정이에요' : '');
+			if (person) $b.val($b.find('option').filter(function() { return $.trim($(this).text()) === '이에스티'; }).val() || '');
 		}
 		$t.off('change.way').on('change.way', show);
 		show();

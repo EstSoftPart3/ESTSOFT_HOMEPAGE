@@ -364,6 +364,11 @@ public class BoDeployService {
 		require(end.isEmpty() || (PayCalc.date(end) != null && !PayCalc.date(end).isBefore(start)), "철수일은 투입일보다 빠를 수 없습니다.");
 		require(release.isEmpty() || PayCalc.date(release) != null, "수습해제일이 날짜가 아닙니다.");
 		payWay(p);
+		// 12/30 사용자: 일반프리(수수료)도 우리가 지급하니 매입처는 우리 회사(정규·특고·고용보험알바와 같게)
+		if (PayCalc.FEE_FREE.equals(text(p, "EMP_TYPE_CD"))) {
+			p.put("BUY_PARTNER_SQ", mapper.selectPartnerList().stream().filter(x -> PayTransferService.OWN_PARTNER.equals(String.valueOf(x.get("PARTNER_NM")).trim()) && !"D".equals(x.get("USE_YN")))
+					.map(x -> String.valueOf(x.get("PARTNER_SQ"))).findFirst().orElse(""));
+		}
 		boolean keepMemo = !p.containsKey("MEMO"); // 상세 팝업은 메모 칸을 보내지 않는다(메모는 💬 메모 탭) — 지금 값을 지킨다
 		for (String f : DEPLOY_TEXT) {
 			p.put(f, text(p, f));
@@ -410,9 +415,6 @@ public class BoDeployService {
 	static void payWay(Map<String, Object> p) {
 		// 12/2 뒤에 정리: 지급 방식 고르기는 없앴다. 형태가 곧 방식 — 외부수수료(사업자) EXTERNAL_MCS = 업체 계산서, 일반프리(수수료) FEE_FREE = 개인 3.3%
 		String type = text(p, "EMP_TYPE_CD");
-		if (PayCalc.FEE_FREE.equals(type)) {
-			p.put("BUY_PARTNER_SQ", ""); // 개인이라 업체(매입처) 없음
-		}
 		p.put("PAY_WAY_CD", "EXTERNAL_MCS".equals(type) ? "CORP" : "");
 	}
 
