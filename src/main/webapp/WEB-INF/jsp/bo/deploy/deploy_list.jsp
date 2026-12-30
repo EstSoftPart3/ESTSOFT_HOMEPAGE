@@ -688,12 +688,12 @@
 		sortGroups(monthGroups()).forEach(function(g) {
 			var xg = xlGroupOf(g), ownFirst = g.rows.filter(function(x) { return PAY_OWN.indexOf(x.EMP_TYPE_CD) >= 0; })[0];
 			g.rows.forEach(function(r, i) {
-				var v = xlInfo(r, g, i > 0), p = xlPay(r, g, i, ownFirst), key = i ? xlRowGroup(r, g, xg) : xg;
+				var v = xlInfo(r, g, i > 0), p = g.kind === 'FUTURE' ? { v: {} } : xlPay(r, g, i, ownFirst), key = i ? xlRowGroup(r, g, xg) : xg;
 				cur = key === xg ? g : $.extend({}, g, { top: r }); // 다른 묶음으로 간 줄(기타계약 등)은 그 줄 값으로 정렬
 				push($.extend(v, p.v), key, p.st, leaveDt(r).substring(0, 7) === ym);
 			});
 			cur = g;
-			sevOf(g.top.STAFF_SQ).forEach(function(s) { push(xlSev(s), xg); });
+			if (g.kind !== 'FUTURE') sevOf(g.top.STAFF_SQ).forEach(function(s) { push(xlSev(s), xg); });
 		});
 		cur = null;
 		var all = {}, q = $.trim($('#keyword').val() || '');
@@ -1518,8 +1518,8 @@
 				STATE: o.kind === 'WAIT' ? 'WAIT' : o.kind === 'FUTURE' ? 'FUTURE' : '', END_DT: o.kind === 'WAIT' ? last1.END_DT : '', START_DT: o.kind === 'FUTURE' ? o.future.START_DT : '' };
 			groups.push({ top: r, rows: [r], leaves: [], kind: 'IDLE', idle: o });
 		});
-		// 투입예정: 기준월에 투입이 없고 다음 달에 시작하는 사람(합계에는 넣지 않는다)
-		if (checked._FUTURE) futureNew().forEach(function(x) { if (!by[x.STAFF_SQ]) { by[x.STAFF_SQ] = [x]; groups.push({ top: x, rows: [x], leaves: [], kind: 'FUTURE' }); } });
+		// 투입예정: 다음 달에 시작하는 투입 건 모두(12/30 사용자: 기준월에 투입 중인 사람의 다음 투입도 따로 한 줄). 합계에는 넣지 않는다
+		if (checked._FUTURE) futureNew().forEach(function(x) { if (!by[x.STAFF_SQ]) by[x.STAFF_SQ] = [x]; groups.push({ top: x, rows: [x], leaves: [], kind: 'FUTURE' }); });
 		// 급여 모드: 그 달 급여 줄은 있는데 걸친 투입 건이 없는 사람(추천비만 받는 사람 등)도 한 줄. 내근·휴직·대기는 위 칩이 정한다
 		if (PAY_MODE) {
 			var idleSq = {}; idleInMonth().forEach(function(o) { idleSq[o.s.STAFF_SQ] = 1; });
@@ -1846,16 +1846,10 @@
 		return data.all.filter(function(x) { return showSecret(x) && leavingIn(x) && String(x.START_DT || '').substring(0, 10) <= leaveDt(x); }) /* 재입사 투입 말고 끝난 투입 */.sort(function(a, b) { return String(b.START_DT).localeCompare(String(a.START_DT)); })
 			.filter(function(x) { return seen[x.STAFF_SQ] ? false : (seen[x.STAFF_SQ] = 1); });
 	}
-	// 그 사람의 기준월 다음 달에 시작하는 투입 건(기준월에 투입 중인 사람의 다음 투입 표시용)
-	function nextMonthDeps(staffSq) {
-		var nf = moment(ym + '-01').add(1, 'month'), nl = nf.clone().endOf('month');
-		return data.all.filter(function(x) { return String(x.STAFF_SQ) === String(staffSq) && showSecret(x) && !moment(x.START_DT).isBefore(nf) && !moment(x.START_DT).isAfter(nl); });
-	}
-	// 기준월에 걸친 투입이 없고 다음 달에 시작하는 투입 건(사람마다 첫 건)
+	// 기준월 다음 달에 시작하는 투입 건(사람마다 첫 건). 12/30 사용자: 기준월에 투입 중인 사람의 다음 투입도 넣는다(투입예정 탭과 같게)
 	function futureNew() {
-		var f = moment(ym + '-01'), l = f.clone().endOf('month'), nf = f.clone().add(1, 'month'), nl = nf.clone().endOf('month'), cur = {}, seen = {};
-		data.all.forEach(function(x) { if (!moment(x.START_DT).isAfter(l) && (!x.END_DT || !moment(x.END_DT).isBefore(f))) cur[x.STAFF_SQ] = 1; });
-		return data.all.filter(function(x) { return showSecret(x) && !cur[x.STAFF_SQ] && !moment(x.START_DT).isBefore(nf) && !moment(x.START_DT).isAfter(nl); })
+		var nf = moment(ym + '-01').add(1, 'month'), nl = nf.clone().endOf('month'), seen = {};
+		return data.all.filter(function(x) { return showSecret(x) && !moment(x.START_DT).isBefore(nf) && !moment(x.START_DT).isAfter(nl); })
 			.sort(function(a, b) { return a.START_DT.localeCompare(b.START_DT); }).filter(function(x) { return seen[x.STAFF_SQ] ? false : (seen[x.STAFF_SQ] = 1); });
 	}
 	// 투입현황 표의 대기중: 마지막 투입이 정규·수습이고 입사일이 기준월 말일 이전이며, 그 달에 걸친 투입 건이 없는 사람만(대기 현황 탭은 모두)
@@ -2042,7 +2036,7 @@
 			var xg = xlGroupOf(g);
 			// 엑셀 묶음: └ 줄(다른 계약)은 자기 계약 형태 묶음으로(12/4 사용자: 외부수수료·기타계약도 다 분류). 같은 형태면 사람 묶음 그대로
 			g.rows.forEach(function(r, i) { if (!i || open) $b.append(viewRow(r, g, i > 0).toggleClass('dp-dup', g.rows.length > 1).attr('data-xg', i ? xlRowGroup(r, g, xg) : xg)); });
-			sevOf(g.top.STAFF_SQ).forEach(function(s) { $b.append(sevRow(s).attr('data-xg', xg)); });
+			if (g.kind !== 'FUTURE') sevOf(g.top.STAFF_SQ).forEach(function(s) { $b.append(sevRow(s).attr('data-xg', xg)); });
 		});
 		// 이 달 투입이 아예 없는 사람의 퇴직금(급여 줄 없이 퇴직금만)은 맨 아래에. 검색어는 이름으로
 		var all = {}, q = $.trim($('#keyword').val() || '');
@@ -2247,11 +2241,6 @@
 			}
 			if (c[0] === 'PRJ_NM' && !child) leaveMarks($td, g);
 			if (c[0] === 'PRJ_NM' && g.kind === 'FUTURE') $td.append($('<span class="dp-st w ml-1">').text(moment(r.START_DT).format('M/D') + ' 투입예정'));
-			// 12/30 사용자: 이 달 투입 중인 사람의 다음 달 투입(투입예정 탭에만 보이던 것)을 윗줄 프로젝트 칸에
-			else if (c[0] === 'PRJ_NM' && !child && !r.PSEUDO) nextMonthDeps(r.STAFF_SQ).forEach(function(x) {
-				$td.append($('<button type="button" class="dp-st w ml-1 border-0" title="다음 달 투입 건 열기">').text('→ ' + moment(x.START_DT).format('M/D') + ' 다음 투입: ' + (x.PRJ_NM || '') + ' · ' + typeName(x.EMP_TYPE_CD))
-					.on('click', function(e) { e.stopPropagation(); openDetail(x); }));
-			});
 			// 기준월에 투입하면 투입일 노랑, 기준월에 철수하면 철수일 빨강
 			if (c[0] === 'START_DT' && String(r.START_DT || '').substring(0, 7) === ym) $td.addClass('dp-in-month').attr('title', dpYmLabel(ym) + ' 투입');
 			// 기준월에 새로 투입한 줄은 성명·프로젝트명도 노랑
@@ -2260,7 +2249,8 @@
 			$tr.append($td);
 		});
 		// 급여는 사람 단위: 윗줄에만, └ 줄은 빈 칸
-		$tr.append(child ? payChildCells(r) : payCells(r.STAFF_SQ, r.PSEUDO ? null : r, g.rows));
+		// 투입예정 줄은 그 달 급여가 아님(12월에 투입 중인 사람의 1월 건이면 12월 급여가 두 번 보이지 않게 빈 칸)
+		$tr.append(g.kind === 'FUTURE' ? payKeys().map(function(k) { return $('<td class="dp-pay">').attr('data-c', k); }) : child ? payChildCells(r) : payCells(r.STAFF_SQ, r.PSEUDO ? null : r, g.rows));
 		$tr.append($('<td data-c="_ACT">'));
 		return $tr;
 	}
