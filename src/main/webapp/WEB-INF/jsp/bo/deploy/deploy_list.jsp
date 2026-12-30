@@ -1989,7 +1989,33 @@
 	}
 	// 투입 현황·퇴사자 탭은 같은 표(퇴사자 탭은 기준월 퇴사자만)
 	function mainPage() { return page === 'ACTIVE' || page === 'LEAVE'; }
+	// 12/30 사용자: 재입사한 사람(퇴직금 정산한 계약 SETTLE_YN=Y 가 있는 사람)은 기준월이 앞 재직 기간이면 입사·퇴사일을 그 기간으로.
+	// 인사카드는 마지막 재직 기간이라, 새 계약은 시작한 달부터 카드 값. 기간 = 정산 계약부터 다음 정산 계약 전까지
+	function rejoinPeriod(sq, d) {
+		var ps = [];
+		(data.rejoin || []).forEach(function(c) {
+			if (String(c.STAFF_SQ) !== String(sq)) return;
+			var p = ps[ps.length - 1];
+			if (!p || c.SETTLE_YN === 'Y') ps.push({ join: c.START_DT, leave: c.END_DT || '' });
+			else if (p.leave && (!c.END_DT || c.END_DT > p.leave)) p.leave = c.END_DT || '';
+		});
+		return ps.slice(0, -1).filter(function(p) { return p.join <= d && (!p.leave || d <= p.leave); })[0] || null;
+	}
+	function applyRejoin() {
+		if (!data.rejoin || !data.rejoin.length) return;
+		var d = moment(ym + '-01').endOf('month').format('YYYY-MM-DD'), has = {};
+		data.rejoin.forEach(function(c) { has[c.STAFF_SQ] = 1; });
+		[data.all, data.staff].forEach(function(list) {
+			(list || []).forEach(function(r) {
+				if (!has[r.STAFF_SQ] && !('_J0' in r)) return;
+				if (!('_J0' in r)) { r._J0 = r.JOIN_DT; r._L0 = r.LEAVE_DT; }
+				var p = rejoinPeriod(r.STAFF_SQ, d);
+				r.JOIN_DT = p ? p.join : r._J0; r.LEAVE_DT = p ? p.leave : r._L0;
+			});
+		});
+	}
 	function render() {
+		applyRejoin();
 		GAP = {}; // 칸 고침(철수일 등)이 같은 배열 안에서 바뀌므로 그릴 때마다 다시 계산
 		if (data && data.canPay) applyMonthPrices();
 		var idle = idleList(), ending = endingList(), office = officeList(), rest = restList(), showYm = (mainPage() && view === 'table') || page === 'DUE'; // 확인사항 탭의 이상한 것은 기준월 급여 기준
@@ -2051,23 +2077,29 @@
 	function putSums($h, groups) {
 		// 체크한 형태의 줄만(내근·휴직 사람은 그 사람 줄 모두). 건수는 사람·형태별 한 건(같은 정규직에서 프로젝트만 바뀐 줄은 한 건)
 		// 휴가 건(대기-유급휴가 등, 줄 대신 🏖 로 보이는 건)도 투입 건이라 합계에 넣는다(엑셀처럼 계약단가 포함)
-		groups = groups.filter(function(g) { return g.kind !== 'FUTURE'; }); // 다음 달 투입예정은 이 달 합계에 넣지 않는다
-		var rows = [].concat.apply([], groups.map(function(g) { return g.rows.concat(g.leaves || []).filter(function(x) { return !x.PSEUDO && (g.kind || checked[chipOf(effType(x))]); }); }));
-		var cnt = {}; rows.forEach(function(x) { cnt[x.STAFF_SQ + '|' + chipOf(effType(x))] = 1; });
+		// 12/30 사용자: 켠 칩의 줄은 투입예정(다음 달 건)도 단가·건수 합계에 넣는다. 급여는 이 달 것이라 투입예정 줄은 빼고(같은 사람 급여가 두 번 더해지지 않게)
+		var all = groups, fut = {};
+		groups.forEach(function(g) { if (g.kind === 'FUTURE') g.rows.forEach(function(x) { fut[x.DEPLOY_SQ] = 1; }); });
+		groups = groups.filter(function(g) { return g.kind !== 'FUTURE'; });
+		var rows = [].concat.apply([], all.map(function(g) { return g.rows.concat(g.leaves || []).filter(function(x) { return !x.PSEUDO && (g.kind || checked[chipOf(effType(x))]); }); }));
+		var nowRows = rows.filter(function(x) { return !fut[x.DEPLOY_SQ]; }); // 급여 칸 합계는 이 달 줄만
+		var key = function(x) { return (fut[x.DEPLOY_SQ] ? 'F' : '') + x.STAFF_SQ + '|' + chipOf(effType(x)); };
+		var cnt = {}; rows.forEach(function(x) { cnt[key(x)] = 1; });
 		var ps = groups.map(function(g) { return pay.by[g.top.STAFF_SQ]; }).filter(Boolean);
 		function sum(list, f) { return list.reduce(function(s, x) { return s + Number(x[f] || 0); }, 0); }
 		function put(k, txt) { $h.children('[data-c="' + k + '"]').append($('<div class="dp-sumv th-sum">').text(txt)); }
-		put('STAFF_NM', '합계 ' + groups.length + '명 · ' + Object.keys(cnt).length + '건');
+		var people = {}; all.forEach(function(g) { people[g.top.STAFF_SQ] = 1; });
+		put('STAFF_NM', '합계 ' + Object.keys(people).length + '명 · ' + Object.keys(cnt).length + '건');
 		// 매출단가는 고객사 직접계약을 뺀 우리 매출(엑셀 월매출과 같은 기준)
 		visibleCols().forEach(function(c) { if (c[2]) put(c[0], dpWon(c[0] === 'SALE_PRICE' ? sum(rows, 'SALE_PRICE') - sum(rows, 'CLIENT_DIRECT_AMT') : c[0] === 'REAL_SALE' ? rows.reduce(function(s, x) { return s + saleOf(x).amt; }, 0) : c[0] === 'COST_PRICE' ? costOnce() : sum(rows, c[0]))); });
 		// 계약단가는 사람·형태마다 한 번(윗줄 단가). 같은 정규직에서 프로젝트만 바뀐 줄·휴가 건은 같은 계약이라 다시 더하지 않는다(엑셀 계약단가와 같은 기준)
-		function costOnce() { var seen = {}; return rows.reduce(function(s, x) { var k = x.STAFF_SQ + '|' + chipOf(effType(x)); if (seen[k]) return s; seen[k] = 1; return s + Number(x.COST_PRICE || 0); }, 0); }
+		function costOnce() { var seen = {}; return rows.reduce(function(s, x) { var k = key(x); if (seen[k]) return s; seen[k] = 1; return s + Number(x.COST_PRICE || 0); }, 0); }
 		// 실지급·영업이익: 계약 줄마다 나눈 사람은 합계에 넣은 줄의 몫만(체크 안 한 기타계약·외부 몫은 빼고)
 		function partSum(f) {
 			return groups.reduce(function(s, g) {
 				var sq = g.top.STAFF_SQ, m = payParts(sq), r = pay.by[sq];
 				if (!m) return s + (r ? Number(r[f] || 0) : 0);
-				return s + rows.filter(function(x) { return x.STAFF_SQ === sq && m.by[x.DEPLOY_SQ]; }).reduce(function(t, x) { return t + m.by[x.DEPLOY_SQ][f]; }, 0);
+				return s + nowRows.filter(function(x) { return x.STAFF_SQ === sq && m.by[x.DEPLOY_SQ]; }).reduce(function(t, x) { return t + m.by[x.DEPLOY_SQ][f]; }, 0);
 			}, 0);
 		}
 		payCols().forEach(function(c) {
@@ -2083,7 +2115,7 @@
 				var sq = g.top.STAFF_SQ, r = pay.by[sq], m = payParts(sq);
 				if (!r) return s;
 				if (!m) return s + val(r);
-				var vis = rows.filter(function(x) { return x.STAFF_SQ === sq; }), own = vis.some(function(x) { return PAY_OWN.indexOf(x.EMP_TYPE_CD) >= 0; }) || !vis.length;
+				var vis = nowRows.filter(function(x) { return x.STAFF_SQ === sq; }), own = vis.some(function(x) { return PAY_OWN.indexOf(x.EMP_TYPE_CD) >= 0; }) || !vis.length;
 				var lines = vis.filter(function(x) { return PAY_OWN.indexOf(x.EMP_TYPE_CD) < 0; }).map(function(x) { return lineOf(sq, x); }).filter(Boolean);
 				if (lineField) return s + (own ? val(r) : 0) + lines.reduce(function(t, d) { return t + val(d); }, 0);
 				// 손익 칸(실매출·기타·수수료·회사부담·퇴직적립)은 사람 단위. 업체 몫 줄만 보이면 그 줄 실매출만

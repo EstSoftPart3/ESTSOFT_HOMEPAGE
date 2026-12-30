@@ -61,6 +61,7 @@ public class BoDeployService {
 		Map<String, Object> out = new HashMap<>();
 		out.put("codes", mapper.selectCodes());
 		out.put("staff", mapper.selectStaffOptions());
+		out.put("rejoin", mapper.selectRejoinContracts());
 		out.put("partners", mapper.selectPartnerList());
 		out.put("columns", columnOrder(loginId));
 		out.put("detailTabs", columnOrder(loginId, DETAIL_TABS_PREF));

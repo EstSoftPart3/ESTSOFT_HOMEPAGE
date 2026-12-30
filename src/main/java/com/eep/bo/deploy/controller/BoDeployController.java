@@ -82,7 +82,7 @@ public class BoDeployController {
 		((Map<String, Object>) out.get("prices")).keySet().retainAll(seen);
 		out.put("me", id);
 		out.put("canStaff", canStaff(id));
-		out.putAll(v.filterMap(deployService.options(id), "staff"));
+		out.putAll(v.filterMap(deployService.options(id), "staff", "rejoin"));
 		// 대기 현황의 「프로필 버전」「지원 중 모집」 칸
 		out.put("profiles", v.filter(recruitService.profiles()));
 		out.put("recruitApplies", v.filter(recruitService.activeApplies()));

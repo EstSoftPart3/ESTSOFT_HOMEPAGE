@@ -15,6 +15,7 @@ public interface BoDeployMapper {
 
 	public List<Map<String, Object>> selectCodes();								//HR_EMP_TYPE, HR_DEPLOY_GRADE
 	public List<Map<String, Object>> selectStaffOptions();						//재직·대기 직원
+	public List<Map<String, Object>> selectRejoinContracts();					//재입사(퇴직금 정산 SETTLE_YN=Y 계약)가 있는 직원의 계약 기간 — 투입현황 달별 입사·퇴사일
 	public String selectPref(Map<String, Object> param);						//EMPLY_ID, PREF_KEY
 	public List<Map<String, Object>> selectPrefsLike(Map<String, Object> param);	//EMPLY_ID, PREF_KEY(LIKE)
 	public int savePref(Map<String, Object> param);								//EMPLY_ID, PREF_KEY, PREF_VAL

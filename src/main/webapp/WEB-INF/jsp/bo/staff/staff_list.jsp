@@ -963,7 +963,18 @@
 
 	function editSection(r, title, fields) {
 		openEditor(title + ' 수정', fields.map(function(f) { return { name: f[0], label: f[1], type: f[2] === 'secret' ? null : f[2], val: r[f[0]] || '' }; }), function(vals, done) {
-			saveFields(r, fields.map(function(f) { return [f[0], vals[f[0]], r[f[0]] || '']; }), done);
+			var go = function() { saveFields(r, fields.map(function(f) { return [f[0], vals[f[0]], r[f[0]] || '']; }), done); };
+			// 12/30: 입사일만 새 계약 날짜로 바꾸면 앞 재직 기간이 사라지고 입사일 > 퇴사일로 꼬인다(양윤정). 막고, 늦추는 것은 한 번 묻는다
+			if ('JOIN_DT' in vals && 'LEAVE_DT' in vals) {
+				if (vals.JOIN_DT && vals.LEAVE_DT && vals.JOIN_DT > vals.LEAVE_DT) { bootbox.alert('입사일이 퇴사일보다 늦어요. 다시 들어온 것(재입사)이면 퇴사일을 비우고, 아래 계약 목록에서 「＋ 계약 추가」로 새 계약을 넣어 주세요.'); return; }
+				var old = String(r.JOIN_DT || '').substring(0, 10);
+				if (old && vals.JOIN_DT && vals.JOIN_DT > old) {
+					bootbox.confirm({ title: '입사일을 늦출까요?', message: '입사일 ' + old + ' → ' + vals.JOIN_DT + '<br>새 계약(재계약·형태 변경·재입사)이면 입사일을 바꾸지 말고 계약 목록에서 「＋ 계약 추가」로 넣어 주세요. 인사카드 입사일은 마지막 재직 기간의 시작이라, 이어서 다니는 사람은 그대로 둬요.<br>처음 입력이 틀려서 고치는 것이면 계속하세요.',
+						buttons: { cancel: { label: '취소' }, confirm: { label: '입사일 고치기', className: 'btn-danger' } }, callback: function(ok) { if (ok) go(); } });
+					return;
+				}
+			}
+			go();
 		});
 	}
 
