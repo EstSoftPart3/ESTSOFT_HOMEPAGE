@@ -738,7 +738,7 @@
 			kpi('idle', '대기', waiting.length, waiting.length ? '최장 대기 ' + waiting[0].days + '일' : '대기 없음', URL.deploy + '?page=IDLE', waiting.length ? 'warn' : '');
 			if (soon.length) todo(2, '철수 임박', 'bad', $('<span>').append(soon.slice(0, 4).map(function(x, i) {
 				return $('<span>').append(i ? ', ' : '').append(link(x.STAFF_NM, staffHref(x.STAFF_SQ))).append(' D-' + moment(x.END_DT).diff(today, 'days') + (x.CLIENT_NM ? ' (' + x.CLIENT_NM + ')' : ''));
-			})).append(soon.length > 4 ? ' 외 ' + (soon.length - 4) + '명' : ''), URL.deploy + '?page=ENDING', '투입현황 · 철수 임박');
+			})).append(soon.length > 4 ? ' 외 ' + (soon.length - 4) + '명' : ''), URL.deploy + '?page=IDLE', '투입현황 · 대기 및 철수현황');
 			if (prob.length) todo(3, '수습 해제', 'rent', $('<span>').append(prob.map(function(x, i) {
 				return $('<span>').append(i ? ', ' : '').append(link(x.STAFF_NM, staffHref(x.STAFF_SQ))).append(' 수습(D-' + moment(x.PROB_END_DT).diff(today, 'days') + ')');
 			})), URL.deploy, '투입현황');

@@ -313,7 +313,7 @@ public class BoRecruitController {
 		word(career, secret.view(loginId(session)), staffSq, verNo, response);
 	}
 
-	/** 투입현황 대기 현황 칸과 같이 쓴다 */
+	/** 저장된 수행이력 버전의 워드를 내려준다 */
 	public static void word(StaffCareerService career, SecretFilter.View v, int staffSq, String verNo, HttpServletResponse response) throws IOException {
 		byte[] data;
 		try {

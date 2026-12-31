@@ -53,12 +53,6 @@ public class BoDeployController {
 	private SecretFilter secret;
 
 	@Autowired
-	private com.eep.bo.recruit.service.RecruitService recruitService;
-
-	@Autowired
-	private com.eep.bo.staff.service.StaffCareerService career;
-
-	@Autowired
 	private com.eep.bo.staff.service.StaffVacationService vacations;
 
 	// ── 투입현황 ──
@@ -83,9 +77,6 @@ public class BoDeployController {
 		out.put("me", id);
 		out.put("canStaff", canStaff(id));
 		out.putAll(v.filterMap(deployService.options(id), "staff", "rejoin"));
-		// 대기 현황의 「프로필 버전」「지원 중 모집」 칸
-		out.put("profiles", v.filter(recruitService.profiles()));
-		out.put("recruitApplies", v.filter(recruitService.activeApplies()));
 		// 인사카드 휴가(🏖 표시·휴직 판단·상세 팝업 휴가 탭). 직원관리 권한이 없어도 투입현황에서 보이게 서버에서 같이 보낸다
 		out.put("vacations", v.filter(vacations.range("2000-01-01", "2099-12-31")));
 		out.put("secretViewer", v.secret);
@@ -120,12 +111,6 @@ public class BoDeployController {
 			else deployClose.reopen(ym, reason, loginId(session));
 			return "OK";
 		});
-	}
-
-	/** 대기 현황 프로필 버전 칩: 그 버전 워드 받기 */
-	@RequestMapping(value = "/admin/deploy/profileWord.do", method = RequestMethod.GET)
-	public void profileWord(@RequestParam("STAFF_SQ") int staffSq, @RequestParam(value = "VER_NO", defaultValue = "") String verNo, HttpServletResponse response, HttpSession session) throws IOException {
-		com.eep.bo.recruit.controller.BoRecruitController.word(career, secret.view(loginId(session)), staffSq, verNo, response);
 	}
 
 	@RequestMapping(value = "/admin/deploy/saveDeployData.do", method = RequestMethod.POST)

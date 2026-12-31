@@ -67,6 +67,7 @@
 	#altView td { white-space: nowrap; vertical-align: middle; }
 	#altView tr.dp-child td { background: #f4fafc; font-size: 12px; }
 	#altView tr.dp-child td:first-child { padding-left: 24px; color: #0b6e8a; font-weight: 700; }
+	#altView .dp-lvact .btn { padding: 1px 6px; font-size: 12px; }
 	#altView tr.dp-form td { background: #fff8e3; }
 	#altView tr.dp-form .form-control { height: 26px; padding: 0 4px; font-size: 12px; display: inline-block; width: auto; min-width: 90px; margin: 2px 2px; }
 	.prj-item { border: 1px solid rgba(17,17,17,.1); border-left: 4px solid #b9dbe6; border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
@@ -276,7 +277,7 @@
 						</div>
 						<div class="flt-row">
 							<div id="secretBox" data-nosum hidden><label class="dp-secret-chip"><input type="checkbox" class="dp-secret-chk pl-chk" id="showSecret" value="SECRET" autocomplete="off"> 🔒 시크릿 <b id="secretCnt"></b></label></div>
-							<select class="form-control form-control-sm dp-filter dp-act" data-field="CLIENT_NM" aria-label="고객사"></select>
+							<select class="form-control form-control-sm dp-filter dp-act" data-field="CLIENT_NM" aria-label="고객사(메모)" title="알게 된 1차 업체 등을 적어 둔 메모예요. 등록된 거래처가 아니에요"></select>
 							<select class="form-control form-control-sm dp-filter dp-act" data-field="SALE_PARTNER_NM" aria-label="매출처"></select>
 							<select class="form-control form-control-sm dp-filter dp-act" data-field="WORK_AREA" aria-label="근무지역"></select>
 							<select class="form-control form-control-sm dp-filter dp-act" data-field="GRADE_CD" aria-label="등급"></select>
@@ -410,9 +411,9 @@
 	window.BO_CHIP_PATH = '/admin/deploy/openDeployList.do';
 	var PAY_HIDE = ['SALE_PARTNER_NM', 'BUY_PARTNER_NM', 'PRJ_NM', 'GRADE_CD', 'START_DT', 'END_DT', 'REMAIN', 'HOME_AREA', 'WORK_AREA', 'CLIENT_NM', 'PRJ'];
 	var data = null, order = [], view = 'table', drag = null, page = 'ACTIVE', prjCache = {};
-	// 관리자 홈 바로가기: ?page=IDLE(대기 현황) · ENDING(철수 임박)
+	// 관리자 홈 바로가기: ?page=IDLE(대기 및 철수현황). ENDING 은 합치기 전 주소
 	var pageParam = /[?&]page=(IDLE|ENDING|FUTURE|OFFICE|REST|LEAVE|REF|DUE|BONUS)\b/.exec(location.search);
-	if (pageParam && !PAY_MODE) page = pageParam[1];
+	if (pageParam && !PAY_MODE) page = pageParam[1] === 'ENDING' ? 'IDLE' : pageParam[1];
 	// 12/8 사용자: 급여관리 탭 틀(?embed=1&page=BONUS·REF) 안에서는 투입현황 머리(제목·버튼)와 보기 탭을 숨기고 그 화면만
 	if (pageParam && !PAY_MODE && /[?&]embed=1\b/.test(location.search)) document.documentElement.classList.add('dp-sub');
 	// 기준월과 체크 칩(급여관리와 같은 구분). [키, 이름, 고용형태들]
@@ -848,7 +849,6 @@
 			// 시크릿 계정에게만 서버가 secretViewer 와 시크릿 행(SECRET)을 준다
 			$('#secretBox').prop('hidden', !data.secretViewer);
 			$('#secretCnt').text(data.staff.filter(function(s) { return s.SECRET; }).length);
-			fillFilters();
 			loadPay(function() { render(); if (after) after(); });
 		});
 	}
@@ -1452,14 +1452,26 @@
 		return (m >= 12 ? Math.floor(m / 12) + '년 ' : '') + (m % 12) + '개월';
 	}
 
+	// 드롭다운에는 지금 표에 나온 줄(기준월·칩·검색)의 값만(피드백 83). 드롭다운끼리는 서로 거르지 않는다. 매출처는 업체관리에서 쓰는 업체만
+	var fltSkip = false;
 	function fillFilters() {
-		var labels = { CLIENT_NM: '고객사', SALE_PARTNER_NM: '매출처', WORK_AREA: '지역', GRADE_CD: '등급' };
+		var labels = { CLIENT_NM: '고객사(메모)', SALE_PARTNER_NM: '매출처', WORK_AREA: '지역', GRADE_CD: '등급' }, live = {}, kw = $.trim($('#keyword').val()).toLowerCase();
+		data.partners.forEach(function(p) { if (p.USE_YN === 'Y') live[p.PARTNER_SQ] = 1; });
+		fltSkip = true;
+		var rows = view === 'timeline' ? filtered() : [].concat.apply([], monthGroups().map(function(g) {
+			return (g.kind ? [g.top] : g.rows).filter(function(x) { return matches(x, kw, !!g.kind || page === 'LEAVE'); });
+		}));
+		if (view === 'timeline' && page === 'LEAVE') rows = rows.filter(leavingIn);
+		fltSkip = false;
 		$('.dp-filter').each(function() {
 			var $s = $(this), f = $s.data('field'), keep = $s.val();
-			var vals = data.all.map(function(r) { return r[f]; }).filter(Boolean).filter(function(v, i, a) { return a.indexOf(v) === i; }).sort();
+			// 고른 값은 표에서 사라져도 풀 때까지 남긴다. 시크릿을 꺼서 볼 수 없게 된 값은 푼다
+			if (keep && !data.all.some(function(r) { return r[f] === keep && showSecret(r); })) keep = '';
+			var vals = rows.filter(function(r) { return f !== 'SALE_PARTNER_NM' || live[r.SALE_PARTNER_SQ]; }).map(function(r) { return r[f]; }).concat(keep || [])
+				.filter(function(v, i, a) { return v && !/^\s*-?\s*$/.test(v) && a.indexOf(v) === i; }).sort();
 			$s.empty().append($('<option value="">').text(labels[f] + ' 전체'));
 			vals.forEach(function(v) { $s.append($('<option>').val(v).text(v)); });
-			$s.val(keep || '');
+			$s.val(keep || '').prop('hidden', !vals.length);
 		});
 	}
 
@@ -1477,7 +1489,7 @@
 	function matches(r, kw, anyChip) {
 		if (!anyChip && !checked[chipOf(effType(r))]) return false;
 		var ok = true;
-		$('.dp-filter').each(function() { if ($(this).val() && r[$(this).data('field')] !== $(this).val()) ok = false; });
+		if (!fltSkip) $('.dp-filter').each(function() { if ($(this).val() && r[$(this).data('field')] !== $(this).val()) ok = false; });
 		return ok && (!kw || [r.STAFF_NM, r.PRJ_NM, r.CLIENT_NM].some(function(v) { return v && String(v).toLowerCase().indexOf(kw) >= 0; }));
 	}
 
@@ -1853,7 +1865,7 @@
 		return data.all.filter(function(x) { return showSecret(x) && !moment(x.START_DT).isBefore(nf) && !moment(x.START_DT).isAfter(nl); })
 			.sort(function(a, b) { return a.START_DT.localeCompare(b.START_DT); }).filter(function(x) { return seen[x.STAFF_SQ] ? false : (seen[x.STAFF_SQ] = 1); });
 	}
-	// 투입현황 표의 대기중: 마지막 투입이 정규·수습이고 입사일이 기준월 말일 이전이며, 그 달에 걸친 투입 건이 없는 사람만(대기 현황 탭은 모두)
+	// 투입현황 표의 대기중: 마지막 투입이 정규·수습이고 입사일이 기준월 말일 이전이며, 그 달에 걸친 투입 건이 없는 사람만(대기 및 철수현황 탭은 모두)
 	function idleInMonth() {
 		var first = moment(ym + '-01'), last = first.clone().endOf('month');
 		return idleList().filter(function(o) {
@@ -1899,7 +1911,7 @@
 		});
 	}
 
-	// ── 탭: 투입 현황 · 대기 현황 · 철수 임박 ──
+	// ── 탭: 투입 현황 · 대기 및 철수현황 ──
 
 	function staffOf(sq) { return data.staff.filter(function(s) { return s.STAFF_SQ === sq; })[0] || {}; }
 	function depsOf(sq) { return data.all.filter(function(x) { return x.STAFF_SQ === sq; }); }
@@ -1946,7 +1958,7 @@
 			var past = deps.filter(function(x) { return x.END_DT && !moment(x.END_DT).isAfter(today); }).pop();
 			var kind = future ? 'FUTURE' : past ? 'WAIT' : 'NONE';
 			var since = kind === 'WAIT' ? moment(past.END_DT).add(1, 'days') : moment(s.JOIN_DT, 'YYYY-MM-DD', true);
-			return { s: s, kind: kind, future: future, last: past || last, days: since.isValid() ? today.diff(since, 'days') : 0 };
+			return { s: s, kind: kind, future: future, past: past, last: past || last, days: since.isValid() ? today.diff(since, 'days') : 0 };
 		}).filter(Boolean).sort(function(a, b) { return secretFirst(a.s, b.s) || (a.kind === 'FUTURE') - (b.kind === 'FUTURE') || b.days - a.days; });
 	}
 
@@ -1971,9 +1983,9 @@
 		return h && known.indexOf(w) >= 0 && h !== w;
 	}
 
-	function renderViews(idle, ending, office, rest) {
+	function renderViews(leaving, office, rest) {
 		var active = data.current.filter(function(r) { return r.STATE === 'ACTIVE' && showSecret(r) && !away(r.STAFF_SQ); }).length;
-		$('#views').empty().append([['ACTIVE', '투입 현황', active, ''], ['IDLE', '대기 현황', idle.length, 'warn'], ['ENDING', '철수 임박', ending.length, 'bad'], ['FUTURE', '투입 예정', futureList().length, ''], ['OFFICE', '내근직', office.length, ''], ['REST', '휴직', rest.length, ''], ['LEAVE', '퇴사자', leaversIn().length, ''], ['REF', '인재추천', refList().length, '']].concat(DUE.ready ? [['BONUS', '상여', DUE.list.length, DUE.list.length ? 'bad' : ''], ['DUE', '확인사항', oddList().length, oddList().length ? 'bad' : '']] : []).map(function(v) {
+		$('#views').empty().append([['ACTIVE', '투입 현황', active, ''], ['IDLE', '대기 및 철수현황', leaving.length, 'warn'], ['FUTURE', '투입 예정', futureList().length, ''], ['OFFICE', '내근직', office.length, ''], ['REST', '휴직', rest.length, ''], ['LEAVE', '퇴사자', leaversIn().length, ''], ['REF', '인재추천', refList().length, '']].concat(DUE.ready ? [['BONUS', '상여', DUE.list.length, DUE.list.length ? 'bad' : ''], ['DUE', '확인사항', oddList().length, oddList().length ? 'bad' : '']] : []).map(function(v) {
 			return $('<button type="button" role="tab">').addClass(v[3]).attr({ 'data-page': v[0], 'aria-selected': page === v[0] }).text(v[1]).append($('<b>').text(v[2]));
 		}));
 		if (window.hrMissingPaint) hrMissingPaint(); // 투입현황(급여관리 아님)이면 ⚠ 미등록 합격자 알림을 탭 끝에 다시 붙인다
@@ -2026,20 +2038,20 @@
 		applyRejoin();
 		GAP = {}; // 칸 고침(철수일 등)이 같은 배열 안에서 바뀌므로 그릴 때마다 다시 계산
 		if (data && data.canPay) applyMonthPrices();
-		var idle = idleList(), ending = endingList(), office = officeList(), rest = restList(), showYm = (mainPage() && view === 'table') || page === 'DUE'; // 확인사항 탭의 이상한 것은 기준월 급여 기준
-		renderViews(idle, ending, office, rest);
+		var leaving = leavingList(idleList()), office = officeList(), rest = restList(), showYm = (mainPage() && view === 'table') || page === 'DUE'; // 확인사항 탭의 이상한 것은 기준월 급여 기준
+		renderViews(leaving, office, rest);
 		$('#ymBox').toggleClass('d-flex', showYm).toggleClass('d-none', !showYm);
 		$('#mainPanel, .dp-act').toggle(mainPage());
 		$('#altPanel').toggle(!mainPage());
 		$('#btnAdd').toggle(page === 'ACTIVE');
-		if (page === 'IDLE') return renderIdle(idle);
+		if (page === 'IDLE') return renderLeaving(leaving);
 		if (page === 'REF') return renderRefTab(refList());
 		if (page === 'BONUS') return renderDueTab();
 		if (page === 'DUE') return renderOdd();
-		if (page === 'ENDING') return renderEnding(ending);
 		if (page === 'FUTURE') return renderFuture(futureList());
 		if (page === 'OFFICE') return renderOffice(office);
 		if (page === 'REST') return renderRest(rest);
+		if (!PAY_MODE) fillFilters();
 		renderChips(monthGroups(true), office, rest, idleInMonth());
 		$('#tableView').toggle(view === 'table');
 		$('#timelineView').toggle(view === 'timeline');
@@ -3167,7 +3179,7 @@
 		else deploy();
 	}
 
-	// 철수 처리: 철수일(기본 오늘)을 넣고 대기 현황 탭으로 옮겨 보여 준다. 철수일이 오늘이면 그날부터 대기로 본다
+	// 철수 처리: 철수일(기본 오늘)을 넣고 대기 및 철수현황 탭으로 옮겨 보여 준다. 철수일이 오늘이면 그날부터 대기로 본다
 	function leaveDeploy() {
 		var sq = $('#detailForm [name=DEPLOY_SQ]').val(), name = $('#detailForm [name=STAFF_NM]').val();
 		bootbox.prompt({ title: name + ' 철수 처리 · 철수일', inputType: 'date', value: today.format('YYYY-MM-DD'), callback: function(v) {
@@ -3182,7 +3194,7 @@
 		} });
 	}
 
-	// 연장: 철수 임박의 연장과 같은 저장(같은 건의 철수일을 늘리고, 단가는 급여 권한자가 넣었을 때만 바꿈)
+	// 연장: 대기 및 철수현황의 연장등록과 같은 저장(같은 건의 철수일을 늘리고, 단가는 급여 권한자가 넣었을 때만 바꿈)
 	function extendDetail() {
 		var sq = Number($('#detailForm [name=DEPLOY_SQ]').val()), x = data.all.filter(function(d) { return d.DEPLOY_SQ === sq; })[0];
 		if (!x) return;
@@ -3260,7 +3272,7 @@
 		$('#altView').empty().append(withPay($t));
 	}
 
-	// 대기·내근직·휴직 표에도 같은 급여 칸 묶음(머리글)
+	// 내근직·휴직 표에도 같은 급여 칸 묶음(머리글)
 	function withPay($t) { $t.find('thead tr').first().append(payHeads()); return $t; }
 
 	function deleteDetail() {
@@ -3290,49 +3302,8 @@
 		addRow(true, { STAFF_LABEL: s ? staffLabel(s) : '', EMP_TYPE_CD: $('#detailForm [name=EMP_TYPE_CD]').val(), GRADE_CD: $('#detailForm [name=GRADE_CD]').val() });
 	}
 
-	// ── 대기 현황 ──
-
 	function regionCell(addr) { return $('<td>').text(area(addr)); }
 	function wantCell(s) { return $('<td class="dp-want">').text(s.WISH_LOC || ''); }
-
-	function renderIdle(list) {
-		var KIND = { WAIT: ['대기', 'warn'], NONE: ['이력 없음', ''], FUTURE: ['투입 예정', 'rent'] };
-		var $t = $('<table class="table table-sm cal-table mb-0">').append('<thead><tr><th>성명</th><th>구분</th><th>직급·소속</th><th>거주지역</th><th>희망지역</th><th>프로필 버전</th><th>지원 중 모집</th><th>입사일</th><th>대기 기간</th><th>프로젝트 이력</th><th><span class="sr-only">작업</span></th></tr></thead>');
-		var $b = $('<tbody>').appendTo($t);
-		if (!list.length) boEmpty($b, '대기 중인 직원이 없습니다.');
-		var STEP = { DOC: '서류검토', INTV_WAIT: '인터뷰대기', INTV: '인터뷰확정', INTV_SUB: '인터뷰 결과 제출', INTV_CHK: '인터뷰 결과 확인중', JOIN_WAIT: '투입대기' };
-		// 프로필 버전 칩(누르면 그 버전 워드), 지원 중 모집(누르면 모집 관리) — 모집 관리(RecruitService)가 채운다
-		function verCell(sq) {
-			var ps = (data.profiles || []).filter(function(p) { return String(p.STAFF_SQ) === String(sq); });
-			if (!ps.length) return $('<td>').append('<span class="dp-pill">없음</span>');
-			return $('<td class="text-nowrap">').append(ps.slice(0, 3).map(function(p) {
-				return $('<a class="dp-prj mr-1">').attr({ href: '/admin/deploy/profileWord.do?STAFF_SQ=' + sq + '&VER_NO=' + p.VER_NO, title: p.REG_DT + ' · 눌러서 워드 받기' }).css(p.VER_KIND === 'EDIT' ? { borderColor: '#b197fc', color: '#6741d9', background: '#f3f0ff' } : {})
-					.text((p.VER_KIND === 'EDIT' ? '가필 v' : '순정 v') + p.VER_NO);
-			}));
-		}
-		function applyCell(sq) {
-			var as = (data.recruitApplies || []).filter(function(a) { return String(a.STAFF_SQ) === String(sq); });
-			return $('<td class="text-nowrap">').append(as.length ? as.map(function(a) {
-				return $('<div>').append($('<a target="_blank" rel="noopener">').attr('href', '/admin/recruit/openRecruitList.do?open=' + a.RECRUIT_SQ).text((a.CLIENT_NM || '모집') + ' · ' + STEP[a.STEP_CD] + (a.STEP_CD === 'INTV' && a.INTV_DT ? ' 🎤' + a.INTV_DT : '') + ' ↗'));
-			}) : '-');
-		}
-		list.forEach(function(it) {
-			var s = it.s, k = KIND[it.kind];
-			var wait = it.kind === 'FUTURE' ? moment(it.future.START_DT).diff(today, 'days') + '일 뒤 투입' : it.days + '일' + (it.kind === 'NONE' ? ' (입사 후)' : '');
-			var $tr = $('<tr>').toggleClass('dp-secret', !!s.SECRET).append($('<td>').append($('<button type="button" class="dp-name">').text(s.STAFF_NM).on('click', function() { if (it.last || it.future) openDetail(it.future || it.last); else if (typeof boStaffPop === 'function') boStaffPop(s.STAFF_SQ, function() { load(); }); }))) // 투입 건이 없는 사람(이력 없음)은 인사카드 팝업
-				.append($('<td>').append($('<span class="dp-pill">').addClass(k[1]).text(k[0])))
-				.append($('<td>').text([s.POSITION_NM, s.DEPT_NM || s.ORG_NM].filter(Boolean).join(' · ')))
-				.append(regionCell(s.ADDR)).append(wantCell(s)).append(verCell(s.STAFF_SQ)).append(applyCell(s.STAFF_SQ)).append($('<td>').text(s.JOIN_DT || ''))
-				.append($('<td>').append($('<span>').toggleClass('text-danger font-weight-bold', it.kind !== 'FUTURE' && it.days > 14).text(wait)))
-				.append($('<td>').append(prjBtn(s.STAFF_SQ, s.STAFF_NM)))
-				.append($('<td class="text-nowrap">').append(it.kind === 'FUTURE'
-					? $('<button type="button" class="btn btn-sm btn-outline-secondary">투입 수정</button>').on('click', function() { openDetail(it.future); })
-					: $('<button type="button" class="btn btn-sm btn-primary">+ 투입 등록</button>').on('click', function() { regForm($tr, s, it.last, 11); })));
-			$b.append($tr.append(payCells(s.STAFF_SQ)));
-			if (it.kind === 'FUTURE') $b.append(childRow('└ 투입 예정', it.future, 11, 'D-' + moment(it.future.START_DT).diff(today, 'days')));
-		});
-		$('#altView').empty().append(withPay($t));
-	}
 
 	// 예정·다음 투입을 한 줄로
 	function childRow(label, x, span, badge) {
@@ -3379,30 +3350,88 @@
 		f.EMP_TYPE_CD.focus();
 	}
 
-	// ── 철수 임박 ──
+	// ── 대기 및 철수현황(피드백 84): 철수 임박 + 대기, 한 사람 한 줄 ──
 
-	function renderEnding(list) {
-		var thisM = moment().format('YYYY-MM');
+	// 철수 임박이 위, 대기가 아래. xs = 끝나는(끝난) 투입 건들(철수일 순), next = 이미 등록된 다음 투입
+	function leavingList(idle) {
+		var by = {}, out = [];
+		endingList().forEach(function(o) {
+			var sq = o.x.STAFF_SQ;
+			if (o.x.STATUS_CD === 'LEFT') return;
+			if (by[sq]) { by[sq].xs.push(o.x); by[sq].next = o.next; return; }
+			out.push(by[sq] = { s: staffOf(sq), kind: 'END', xs: [o.x], next: o.next });
+		});
+		return out.concat(idle.filter(function(o) { return !by[o.s.STAFF_SQ]; }).map(function(o) {
+			return { s: o.s, kind: o.kind, xs: o.past ? depsOf(o.s.STAFF_SQ).filter(function(x) { return x.END_DT === o.past.END_DT; }) : [], next: o.future, days: o.days };
+		}));
+	}
+	// 이번 재직 기간의 인사카드 퇴사일. 재입사 전 퇴사일이나 그 뒤에 새로 투입된 옛 퇴사일은 뺀다
+	function cardLeave(it) {
+		var s = it.s, d = String(s.CARD_LEAVE_DT || '').substring(0, 10);
+		return d && d >= String(('_J0' in s ? s._J0 : s.JOIN_DT) || '') && (d >= today.format('YYYY-MM-DD') || !it.xs.concat(it.next || []).some(function(x) { return x.START_DT > d; })) ? d : '';
+	}
+
+	function renderLeaving(list) {
+		var thisM = moment().format('YYYY-MM'), now = today.format('YYYY-MM-DD');
 		var $t = $('<table class="table table-sm cal-table mb-0">').append('<thead><tr><th>성명</th><th>형태</th><th>거주지역</th><th>근무지역</th><th>희망지역</th><th>고객사 · 프로젝트</th><th>철수일</th><th>남은 기간</th><th>프로젝트 이력</th><th><span class="sr-only">작업</span></th></tr></thead>');
 		var $b = $('<tbody>').appendTo($t);
-		if (!list.length) boEmpty($b, '이번 달·다음 달 철수 예정자가 없습니다.');
+		if (!list.length) boEmpty($b, '대기 중이거나 이번 달·다음 달에 철수하는 사람이 없습니다.');
 		list.forEach(function(it) {
-			var x = it.x, s = staffOf(x.STAFF_SQ), d = moment(x.END_DT).diff(today, 'days');
-			var $tr = $('<tr>').toggleClass('dp-secret', !!x.SECRET).append($('<td>').append($('<button type="button" class="dp-name">').text(x.STAFF_NM).on('click', function() { openDetail(x); })))
-				.append($('<td>').text(typeName(x.EMP_TYPE_CD))).append(regionCell(x.HOME_ADDR))
-				.append($('<td>').text(x.WORK_AREA || '').append(farFrom(x.HOME_ADDR, x.WORK_AREA) ? $('<span class="dp-far">원거리</span>') : ''))
-				.append($('<td class="dp-want">').text(x.WISH_LOC || ''))
-				.append($('<td>').text([x.CLIENT_NM, x.PRJ_NM].filter(Boolean).join(' · ')))
-				.append($('<td>').text(x.END_DT).append(x.END_DT.substring(0, 7) === thisM ? ' <span class="dp-pill bad">이번 달</span>' : ' <span class="dp-pill warn">다음 달</span>'))
-				.append($('<td>').append($('<span class="dp-pill">').addClass(d <= 14 ? 'bad' : 'warn').text('D-' + d)))
-				.append($('<td>').append(prjBtn(x.STAFF_SQ, x.STAFF_NM)));
-			var $act = $('<td class="text-nowrap">').append($('<button type="button" class="btn btn-sm btn-outline-secondary">연장</button>').on('click', function() { extendForm($tr, x); }));
-			if (!it.next) $act.append(' ').append($('<button type="button" class="btn btn-sm btn-primary">다음 투입 등록</button>')
-				.on('click', function() { regForm($tr, s.STAFF_SQ ? s : { STAFF_SQ: x.STAFF_SQ, STAFF_NM: x.STAFF_NM }, x, 10, moment(x.END_DT).add(1, 'days').format('YYYY-MM-DD')); }));
+			var s = it.s, x = it.xs[0], last = it.xs[it.xs.length - 1], info = x || it.next || {}, end = it.kind === 'END', leave = cardLeave(it);
+			var types = (it.xs.length ? it.xs : [info]).map(function(o) { return typeName(o.EMP_TYPE_CD); }).filter(function(v, i, a) { return v && a.indexOf(v) === i; });
+			var days = end ? moment(x.END_DT).diff(today, 'days') : it.kind === 'FUTURE' ? moment(it.next.START_DT).diff(today, 'days') : it.days;
+			var $tr = $('<tr>').toggleClass('dp-secret', !!s.SECRET)
+				.append($('<td>').append($('<button type="button" class="dp-name">').text(s.STAFF_NM).on('click', function() {
+					var d = it.kind === 'FUTURE' ? it.next : x;
+					if (d) openDetail(d); else if (typeof boStaffPop === 'function') boStaffPop(s.STAFF_SQ, function() { load(); }); // 투입 건이 없는 사람은 인사카드 팝업
+				})).append(leave && leave >= now ? $('<span class="dp-pill bad ml-1">').text('퇴사 예정 ' + leave) : ''))
+				.append($('<td>').text(types.join(' · '))).append(regionCell(s.ADDR))
+				.append($('<td>').text(info.WORK_AREA || '').append(farFrom(s.ADDR, info.WORK_AREA) ? $('<span class="dp-far">원거리</span>') : ''))
+				.append(wantCell(s)).append($('<td>').text([info.CLIENT_NM, info.PRJ_NM].filter(Boolean).join(' · ')))
+				.append($('<td>').text(x ? x.END_DT : '').append(!end ? '' : x.END_DT.substring(0, 7) === thisM ? ' <span class="dp-pill bad">이번 달</span>' : ' <span class="dp-pill warn">다음 달</span>'))
+				.append($('<td>').append($('<span class="dp-pill">').addClass(it.kind === 'FUTURE' ? 'rent' : (end ? days <= 14 : days > 14) ? 'bad' : 'warn')
+					.text(end ? 'D-' + days : it.kind === 'FUTURE' ? days + '일 뒤 투입' : '대기 ' + days + '일')))
+				.append($('<td>').append(prjBtn(s.STAFF_SQ, s.STAFF_NM)));
+			var $act = $('<td class="text-nowrap dp-lvact">');
+			if (data.canStaff) $act.append($('<button type="button" class="btn btn-sm mr-1">').addClass(leave && leave < now ? 'btn-danger' : 'btn-outline-danger').text(leave && leave < now ? '퇴사 확정' : '퇴사처리').on('click', function() { leaveStaff(it, leave); }));
+			$act.append($('<button type="button" class="btn btn-sm btn-outline-secondary mr-1">연장등록</button>').prop('disabled', !x).attr('title', x ? null : '연장할 투입 건이 없어요').on('click', function() {
+				$tr.nextUntil(':not(.dp-form)').remove();
+				it.xs.reduce(extendForm, $tr); // 계약이 둘이면 건마다 한 줄
+			}));
+			$act.append(it.next ? $('<button type="button" class="btn btn-sm btn-outline-secondary">다음투입수정</button>').on('click', function() { openDetail(it.next); })
+				: $('<button type="button" class="btn btn-sm btn-primary">다음투입등록</button>').on('click', function() { regForm($tr, s, last, 10, end ? moment(last.END_DT).add(1, 'days').format('YYYY-MM-DD') : ''); }));
 			$b.append($tr.append($act));
-			if (it.next) $b.append(childRow('└ 다음 투입', it.next, 10, moment(it.next.START_DT).format('M/D') + ' 시작 · 공백 ' + Math.max(0, moment(it.next.START_DT).diff(moment(x.END_DT), 'days') - 1) + '일'));
+			if (it.next) $b.append(childRow(end ? '└ 다음 투입' : '└ 투입 예정', it.next, 10, end ? moment(it.next.START_DT).format('M/D') + ' 시작 · 공백 ' + Math.max(0, moment(it.next.START_DT).diff(moment(last.END_DT), 'days') - 1) + '일' : 'D-' + days));
 		});
 		$('#altView').empty().append($t);
+	}
+
+	// 퇴사처리: 인사카드 퇴사일을 저장하고, 그날이 지났으면 퇴사로 옮긴다. 아직이면 날짜만(「퇴사 예정」)
+	function leaveStaff(it, leave) {
+		var s = it.s, now = today.format('YYYY-MM-DD'), last = it.xs[it.xs.length - 1];
+		function open(eqp) {
+			var $day = $('<input type="date" class="form-control form-control-sm" id="leaveDay">').val(leave || (last ? last.END_DT : now)), $note = $('<div class="small mt-2" style="white-space:pre-line">');
+			function paint() {
+				var v = $day.val(), after = v ? depsOf(s.STAFF_SQ).filter(function(x) { return !x.END_DT || x.END_DT > v; }).length : 0;
+				$note.text([v >= now ? '퇴사일이 아직 지나지 않아 날짜만 저장하고 「퇴사 예정」으로 보여요. 그날이 지나면 「퇴사 확정」을 눌러 마무리해 주세요.' : '인사카드에 퇴사일을 저장하고 직원관리에서 퇴사로 옮겨요.',
+					!eqp ? '⚠ 보유 장비를 확인하지 못했어요. 직원관리에서 확인해 주세요.' : eqp.length ? '⚠ 반납하지 않은 장비가 ' + eqp.length + '대 있어요.' : '',
+					after ? '⚠ 퇴사일 뒤까지 잡힌 투입이 ' + after + '건 있어요. 철수일은 따로 고쳐 주세요.' : ''].filter(Boolean).join('\n'));
+			}
+			$day.on('change', paint);
+			paint();
+			bootbox.confirm({ title: $('<div>').text(s.STAFF_NM + ' · 퇴사처리').html(), message: $('<div>').append('<label class="small text-muted mb-1" for="leaveDay">퇴사일</label>', $day, $note),
+				buttons: { cancel: { label: '취소', className: 'btn-sm btn-outline-secondary' }, confirm: { label: '퇴사 확정', className: 'btn-sm btn-primary' } }, callback: function(ok) {
+					if (!ok) return;
+					var v = $day.val();
+					if (!v) { $day.focus(); return false; }
+					if (window.BO_EDIT) BO_EDIT.note({ target: s.STAFF_NM, lines: [BO_EDIT.line('퇴사일', leave, v)] });
+					hrPost('/admin/staff/saveStaffFieldData.do', { STAFF_SQ: s.STAFF_SQ, FIELD: 'LEAVE_DT', VALUE: v }, function() {
+						if (v >= now) return load();
+						hrPost('/admin/staff/saveStaffFieldData.do', { STAFF_SQ: s.STAFF_SQ, FIELD: 'STATUS_CD', VALUE: 'LEFT' }, function() { load(); }, function() { load(); });
+					});
+				} });
+		}
+		hrPost('/admin/equipment/staffEquipmentData.do', { STAFF_SQ: s.STAFF_SQ }, function(res) { open(res.result || []); }, function() { open(null); });
 	}
 
 	// 투입 예정 탭: 오늘 기준 다음 달에 시작하는 투입 건 모두(지금 진행 중인 사람의 다음 투입 포함)
@@ -3435,7 +3464,6 @@
 	}
 
 	function extendForm($after, x) {
-		$after.next('tr.dp-form').remove();
 		var $end = $('<input class="form-control" type="date" aria-label="새 철수일">').attr('min', x.END_DT);
 		var $memo = $('<input class="form-control" placeholder="메모(선택)" aria-label="연장 메모" style="min-width:220px">');
 		var $td = $('<td colspan="10">').append($('<b class="mr-2">').text(x.STAFF_NM + ' 연장')).append($('<span class="dp-mute">').text('철수일 ' + x.END_DT + ' → ')).append($end);
@@ -3458,6 +3486,7 @@
 		$tr.append($td).on('keydown', function(e) { if (e.key === 'Escape') $tr.remove(); else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); save(); } });
 		$after.after($tr);
 		$end.focus();
+		return $tr;
 	}
 
 	// ── 프로젝트 이력: 📂 숫자, 마우스 올리면 많이 쓴 기술 미리보기, 클릭하면 팝업 ──

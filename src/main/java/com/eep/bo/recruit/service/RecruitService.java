@@ -280,15 +280,9 @@ public class RecruitService {
 		return out;
 	}
 
-	/** 직원별 저장된 수행이력 버전(순정·가필). 투입현황 대기 현황 칸도 쓴다 */
+	/** 직원별 저장된 수행이력 버전(순정·가필) */
 	public List<Map<String, Object>> profiles() {
 		return jdbc.queryForList("SELECT STAFF_SQ, VER_NO, VER_KIND, PRJ_CNT, DATE_FORMAT(REG_DT, '%Y-%m-%d') AS REG_DT FROM TB_EEP_HR_STAFF_PRJ_VER_H ORDER BY STAFF_SQ, VER_NO DESC");
-	}
-
-	/** 투입현황 대기 현황의 「지원 중 모집」: 탈락·투입확정 전 단계 */
-	public List<Map<String, Object>> activeApplies() {
-		return jdbc.queryForList("SELECT A.STAFF_SQ, A.RECRUIT_SQ, A.STEP_CD, DATE_FORMAT(A.INTV_DT, '%m-%d %H:%i') AS INTV_DT, R.CLIENT_NM, R.PRJ_NM"
-				+ " FROM TB_EEP_RECRUIT_APPLY_R A JOIN TB_EEP_RECRUIT_M R ON R.RECRUIT_SQ = A.RECRUIT_SQ AND R.DEL_YN = 'N' WHERE A.STEP_CD IN " + ACTIVE_IN + " ORDER BY A.APPLY_SQ");
 	}
 
 	public List<Map<String, Object>> files(Object recruitSq) {
