@@ -101,12 +101,13 @@ try {
 
 	# 7) 기동 확인: 최대 3분
 	$ok = $false; $why = ''
+	# 이전 서버가 꺼지며 남긴 SEVERE(메모리 누수 경고)는 새 서버 오류가 아니라서 종료 로그는 버린다(12/31 이걸로 정상 배포를 되돌림)
 	for ($i = 0; $i -lt 36 -and -not $ok; $i++) {
 		Start-Sleep 5
 		$r = Remote @"
 main=`$(curl -s -o /dev/null -m 10 -w '%{http_code}' http://localhost:8080/)
 adm=`$(curl -s -o /dev/null -m 10 -w '%{http_code}' http://localhost:8080/admin/login/loginPage.do)
-log=`$(docker logs --tail 3000 homepage 2>&1 | awk '/Starting Servlet engine/{b=""} {b=b `$0 "\n"} END{printf "%s", b}')
+log=`$(docker logs --tail 3000 homepage 2>&1 | awk '/Pausing ProtocolHandler/{b="";off=1} /Server version name|Starting Servlet engine/{b="";off=0} !off{b=b `$0 "\n"} END{printf "%s", b}')
 echo "main=`$main adm=`$adm started=`$(echo "`$log" | grep -c 'Server startup in') severe=`$(echo "`$log" | grep -c SEVERE)"
 "@
 		$why = $r
