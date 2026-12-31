@@ -59,7 +59,7 @@
         <label><input type="radio" name="loginType" value="staff" ${param.type == 'admin' ? '' : 'checked'}><span>일반 직원</span></label>
         <label><input type="radio" name="loginType" value="admin" ${param.type == 'admin' ? 'checked' : ''}><span>관리자</span></label>
       </div>
-      <form action="#" method="post">
+      <form action="#" method="post" novalidate onsubmit="memberLogin(); return false;"><%-- novalidate: 아이디는 메일의 @ 앞부분이라 type=email 검사에 걸린다 --%>
         <div class="input-group mb-3">
           <input type="email" class="form-control" id="emplyId"  placeholder="아이디" aria-label="아이디" autocomplete="username" value="<c:out value='${savedId}'/>">
           <div class="input-group-append">
@@ -89,7 +89,7 @@
           </div>
           <!-- /.col -->
           <div class="col-12">
-            <button type="button" class="btn btn-primary btn-block" onclick="memberLogin();">로그인</button>
+            <button type="submit" class="btn btn-primary btn-block">로그인</button>
           </div>
           <!-- /.col -->
         </div>
@@ -114,7 +114,9 @@
 
  <script>
 
+  var loggingIn = false;
   function memberLogin() {
+	 if (loggingIn || $('.bootbox').length) return; // 처리 중이거나 안내 창이 떠 있으면 Enter 를 또 눌러도 다시 보내지 않는다
 	 var emplyId = $("#emplyId").val();
 	 var emplyPw = $("#emplyPw").val();
 
@@ -139,8 +141,10 @@
 	 }
 
 
+	 loggingIn = true;
 	 $.ajax({
          type: "post",
+         complete: function() { loggingIn = false; },
          // 관리자는 관리자 로그인 처리(관리자 계정만 통과)를 그대로 쓴다
          url: isAdmin() ? "/admin/login/loginData.do" : "/eep/login/loginData.do",
          data: {
@@ -233,7 +237,7 @@
 var EG = { title: '로그인', tail: false, modals: {}, page: [
 	['.login-type', '직원 / 관리자 고르기', '홈페이지(내 장비 등)를 쓰려면 일반 직원,\n관리자 화면으로 가려면 관리자를 골라요. 관리자 권한이 있는 계정만 관리자로 들어가요.'],
 	['#emplyId', '아이디', '회사 메일(@gmail.com)의 @ 앞부분이 아이디예요.\n예: hong.gd@gmail.com 이면 hong.gd'],
-	['#emplyPw', '비밀번호', '처음엔 가입하거나 발급받을 때 받은 초기 비밀번호를 넣어요.\n로그인 후 바꾸라는 안내가 나오면 바꿔 주세요.'],
+	['#emplyPw', '비밀번호', '처음엔 가입하거나 발급받을 때 받은 초기 비밀번호를 넣어요.\n로그인 후 바꾸라는 안내가 나오면 바꿔 주세요.\n다 넣고 Enter 를 눌러도 로그인돼요.'],
 	['label[for="saveId"]', '아이디 저장', '체크하면 다음에 들어올 때 아이디가 미리 채워져 있어요.'],
 	['label[for="autoLogin"]', '자동로그인 (7일)', '체크하면 7일 동안 로그인이 유지돼요.\n여러 사람이 같이 쓰는 PC 에서는 체크하지 마세요.'],
 	['.login-card-body .btn-primary', '로그인', '누르면 들어가요. 아이디나 비밀번호가 틀리면 다시 이 화면으로 와요.'],
