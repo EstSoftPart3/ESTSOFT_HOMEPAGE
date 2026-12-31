@@ -73,13 +73,20 @@ public class HometaxBillCheck {
 					return 1;
 				}
 				return 0;
+			case "updatePartnerTaxEmail": return 1;
+			case "selectAmends": { List<Map<String, Object>> l = new ArrayList<>(); for (Map<String, Object> h : hist) if (a[0].equals(h.get("ORIG_ID"))) l.add(new HashMap<>(h)); return l; }
+			case "selectIssueList": for (Map<String, Object> h : hist) if (h.get("MUNSEO_ID").equals(((Map<String, Object>) a[0]).get("MUNSEO_ID"))) return java.util.Arrays.asList(new HashMap<>(h));
 			default: return new ArrayList<>(hist); // selectIssueH·selectPendingIssueH·selectIssueList
 			}
 		});
+		JSONObject[] stored = new JSONObject[1];
+		int[] rejectAt = { -1 };
 		HometaxBillService svc = new HometaxBillService() {
 			@Override
 			JSONObject call(String e, String path, JSONObject body) throws Exception {
+				if (path.equals("getpkeyAll") && stored[0] != null) return stored[0];
 				if (path.equals("post")) sent.add(body);
+				if (path.equals("post") && sent.size() == rejectAt[0]) return (JSONObject) new org.json.simple.parser.JSONParser().parse("{\"code\":\"E9\",\"msg\":\"no\"}");
 				if (reply[0] instanceof Exception) throw (Exception) reply[0];
 				return (JSONObject) new org.json.simple.parser.JSONParser().parse((String) reply[0]);
 			}
@@ -160,6 +167,41 @@ public class HometaxBillCheck {
 		boolean denied = false;
 		try { svc.detail("x", k -> true); } catch (IllegalArgumentException e) { denied = true; }
 		check(denied, "시크릿 직원이 든 장은 거절");
+		// 수정발급: 당초 계산서가 승인된 상태에서 시작
+		hist.clear(); sent.clear(); locks.clear();
+		reply[0] = "{\"code\":\"0\"}";
+		go.call();
+		String o1 = (String) hist.get(0).get("MUNSEO_ID");
+		stored[0] = (JSONObject) new org.json.simple.parser.JSONParser().parse(sent.get(0).toJSONString());
+		stored[0].put("ie_companyname", "옛상호"); stored[0].put("ie_email1", ""); stored[0].put("chargetotal", "1000.0000");
+		java.util.function.Function<String, String> fix = code -> { try { return (String) svc.amend(o1, code, "new@example.com", today, false, "PROD", "u", k -> false).get("STATUS_CD"); } catch (IllegalArgumentException e) { return e.getMessage(); } catch (Exception e) { return "EX " + e; } };
+		check(fix.apply("01").contains("승인까지") && sent.size() == 1, "승인 전에는 수정발급 안 됨");
+		hist.get(0).put("STATUS_CD", "08"); hist.get(0).put("ISSUE_ID", "A1");
+		// 취소분이 거절되면 새 계산서도 안 나가고 당초 잠금은 그대로
+		rejectAt[0] = 2;
+		check(fix.apply("01").contains("E9") && sent.size() == 2 && hist.size() == 3 && "REJ".equals(hist.get(2).get("STATUS_CD")) && locks.toString().equals("[true]"), "취소분 거절: 새 계산서 안 나감, 당초 잠금 유지");
+		// 취소분만 나가고 새 계산서가 거절되면, 다시 눌렀을 때 새 계산서만
+		rejectAt[0] = 4;
+		check("REJ".equals(fix.apply("01")) && sent.size() == 4, "새 계산서만 거절");
+		check(((List<?>) svc.amendPreview(o1, "01", "", k -> false).get("DOCS")).size() == 1 && fix.apply("04").contains("다른 사유"), "이어서 보낼 것은 한 장, 다른 사유는 거절");
+		check("SENT".equals(fix.apply("01")) && sent.size() == 5 && fix.apply("01").contains("이미 수정발급") && sent.size() == 5, "새 계산서만 이어서, 끝나면 다시 안 나감");
+		JSONObject n = sent.get(2), nw = sent.get(4);
+		check("-1000".equals(n.get("chargetotal")) && "-100".equals(n.get("taxtotal")) && "-1100".equals(n.get("grandtotal")) && "-1100".equals(n.get("uncollected")) && "-1000".equals(((JSONObject) ((JSONArray) n.get("taxdetailList")).get(0)).get("supplyprice")) && "옛상호".equals(n.get("ie_companyname")), "취소분: 당초 내용 그대로 마이너스");
+		check("1000".equals(nw.get("chargetotal")) && "가나다".equals(nw.get("ie_companyname")) && "new@example.com".equals(nw.get("ie_email1")) && "02".equals(nw.get("typecode1")) && "01".equals(nw.get("modifytype")) && "A1".equals(nw.get("originalissueid")) && today.replace("-", "").equals(nw.get("issuedate")), "새 계산서: 지금 업체 정보·이메일·수정사유·당초 승인번호·당초 작성일자");
+		check(go.call().contains("이미 발급") && locks.toString().equals("[true]"), "착오정정 뒤에도 잠금 유지, 새로 발급 안 됨");
+		// 계약해제: 취소가 승인되면 잠금이 풀리고 다시 발급할 수 있다
+		while (hist.size() > 1) hist.remove(1);
+		sent.clear(); locks.clear(); rejectAt[0] = -1;
+		check("SENT".equals(fix.apply("04")) && sent.size() == 1 && locks.isEmpty() && go.call().contains("이미 발급"), "계약해제: 한 장, 승인 전에는 잠금 유지");
+		reply[0] = "{\"declarestatus\":\"08\",\"issueid\":\"C1\"}";
+		svc.refresh(null);
+		check(locks.toString().equals("[false]") && "04".equals(sent.get(0).get("modifytype")) && ((String) sent.get(0).get("description")).contains(today), "취소 승인: 잠금 풀림");
+		reply[0] = "{\"code\":\"0\"}";
+		check("SENT".equals(go.call()) && sent.size() == 2, "해제한 품목은 다시 발급 가능");
+		stored[0].put("chargetotal", "999");
+		while (hist.size() > 1) hist.remove(1);
+		check(fix.apply("01").contains("금액이") , "저장된 금액이 다르면 거절");
+		stored[0] = null;
 		// 테스트 환경은 여러 번 보낼 수 있고 잠그지 않는다
 		env[0] = "TEST"; closed[0] = false; hist.clear(); sent.clear(); locks.clear();
 		reply[0] = "{\"code\":\"0\"}";

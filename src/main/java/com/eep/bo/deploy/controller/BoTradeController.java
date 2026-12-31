@@ -72,10 +72,25 @@ public class BoTradeController {
 	/** 발급 내역에서 누른 한 장을 홈택스빌에서 조회. 시크릿 직원이 든 장은 시크릿 계정만 */
 	@RequestMapping(value = "/admin/trade/sale/htbIssueDetailData.do", method = RequestMethod.POST)
 	public ModelAndView htbIssueDetailData(@RequestParam("MUNSEO_ID") String munseoId, HttpSession session) {
-		return run(() -> {
-			SecretFilter.View v = secret.view(loginId(session));
-			return htb.detail(munseoId, k -> k.startsWith("D:") && v.hides(secret.staffOfDeploy(k.substring(2))));
-		});
+		return run(() -> htb.detail(munseoId, hidden(session)));
+	}
+
+	/** 시크릿 직원이 든 건인지(시크릿 계정이면 늘 아니오) */
+	private java.util.function.Predicate<String> hidden(HttpSession session) {
+		SecretFilter.View v = secret.view(loginId(session));
+		return k -> k.startsWith("D:") && v.hides(secret.staffOfDeploy(k.substring(2)));
+	}
+
+	/** 수정발급 미리보기(MOD_CD 01 착오정정, 04 계약해제) */
+	@RequestMapping(value = "/admin/trade/sale/htbAmendPreviewData.do", method = RequestMethod.POST)
+	public ModelAndView htbAmendPreviewData(@RequestParam("MUNSEO_ID") String munseoId, @RequestParam("MOD_CD") String code, HttpSession session) {
+		return run(() -> htb.amendPreview(munseoId, code, "", hidden(session)));
+	}
+
+	@RequestMapping(value = "/admin/trade/sale/htbAmendData.do", method = RequestMethod.POST)
+	public ModelAndView htbAmendData(@RequestParam("MUNSEO_ID") String munseoId, @RequestParam("MOD_CD") String code, @RequestParam(value = "EMAIL", defaultValue = "") String email,
+			@RequestParam(value = "WRITE_DT", defaultValue = "") String writeDt, @RequestParam(value = "SAVE_EMAIL", defaultValue = "N") String saveEmail, @RequestParam(value = "ENV", defaultValue = "") String env, HttpSession session) {
+		return run(() -> htb.amend(munseoId, code, email, writeDt, "Y".equals(saveEmail), env, loginId(session), hidden(session)));
 	}
 
 	/** 그 달(작성일자) 결과를 지금 바로 조회(5분 배치를 기다리지 않고) */

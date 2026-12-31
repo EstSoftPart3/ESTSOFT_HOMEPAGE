@@ -218,10 +218,7 @@ public class HometaxBillService {
 		List<Map<String, Object>> checks = (List<Map<String, Object>>) pv.get("CHECKS");
 		for (Map<String, Object> c : checks) if (Boolean.TRUE.equals(c.get("BLOCK")) && !Boolean.TRUE.equals(c.get("OK"))) throw new IllegalArgumentException("발급할 수 없습니다: " + c.get("TEXT"));
 		// 이메일 없이는 테스트도 안 나간다. 저장된 주소로 대신 보내지 않고 화면에 보이던 값만 쓴다(12/31 사용자)
-		String mail = s(email).trim();
-		if (mail.isEmpty()) throw new IllegalArgumentException("공급받는자 이메일이 없어 발급할 수 없습니다. 미리보기에서 이메일을 넣어 주세요.");
-		if (!mail.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) throw new IllegalArgumentException("공급받는자 이메일 형식을 확인해 주세요.");
-		if (mail.length() > 40) throw new IllegalArgumentException("세금계산서 이메일은 40자까지 보낼 수 있습니다. 더 짧은 주소를 넣어 주세요.");
+		String mail = mail(email);
 		p.put("TAX_EMAIL", mail);
 		LocalDate wd = PayCalc.date(writeDt);
 		YearMonth m = BoTradeService.month(ym);
@@ -229,7 +226,7 @@ public class HometaxBillService {
 		if (wd.isAfter(LocalDate.now(ZoneId.of("Asia/Seoul")))) throw new IllegalArgumentException("작성일자는 오늘 이후로 할 수 없습니다: 오늘이나 그 전 날짜를 골라 주세요.");
 		if (!"01".equals(purpose) && !"02".equals(purpose)) throw new IllegalArgumentException("영수/청구를 골라 주세요.");
 		Map<String, String> a = auth();
-		String munseo = "EST" + LocalDateTime.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.ofPattern("yyMMddHHmmssSSS")) + ThreadLocalRandom.current().nextInt(100, 1000);
+		String munseo = munseo();
 		@SuppressWarnings("unchecked")
 		JSONObject body = request(a, munseo, (Map<String, String>) pv.get("SUPPLIER"), p, (List<Map<String, Object>>) pv.get("ITEMS"), wd, purpose, (Long) pv.get("SUPPLY"), (Long) pv.get("TAX"));
 		Map<String, Object> h = new HashMap<>();
@@ -246,18 +243,53 @@ public class HometaxBillService {
 		h.put("REQ_EMPLY_ID", loginId);
 		boolean prod = "PROD".equals(a.get("ENV"));
 		synchronized (this) { // 동시에 누른 둘째 요청은 첫째의 기록을 보고 멈춘다
+			long live = 0; // 나가 있는 공급가액(계약해제로 취소가 끝난 장은 0이 되어 다시 발급할 수 있다)
 			for (Map<String, Object> o : mapper.selectIssueH(ym)) {
 				if (!s(o.get("ENV_CD")).equals(a.get("ENV")) || Collections.disjoint(Arrays.asList(s(o.get("KEYS_TXT")).split(",")), Arrays.asList(keys))) continue;
 				if ("WAIT".equals(s(o.get("STATUS_CD")))) throw new IllegalArgumentException("이 계산서는 방금 보냈고 홈택스빌에 접수됐는지 확인하고 있습니다. 「발급 내역」에서 결과를 본 뒤 다시 해 주세요.");
-				if (prod && !failed(s(o.get("STATUS_CD")))) throw new IllegalArgumentException("이미 발급한 품목이 들어 있습니다. 「발급 내역」을 확인해 주세요.");
+				long amt = ((Number) o.get("SUPPLY_AMT")).longValue();
+				if (amt > 0 ? !failed(s(o.get("STATUS_CD"))) : "08".equals(s(o.get("STATUS_CD")))) live += amt;
 			}
+			if (prod && live > 0) throw new IllegalArgumentException("이미 발급한 품목이 들어 있습니다. 「발급 내역」을 확인해 주세요.");
 			// 운영으로 보낸 장만 잠근다(묶음·금액 못 고침). 실패로 끝나면 apply 가 푼다. 테스트는 미발급 그대로
 			if (prod) trade.issue("SALE", ym, keys, true, new HashSet<>(Arrays.asList(keys)));
 			mapper.insertIssueH(h);
 		}
+		String[] res = post(h, body);
+		String st = res[0];
+		if ("REJ".equals(st)) throw new IllegalArgumentException(res[1]);
+		if (saveEmail) saveMail(p.get("PARTNER_SQ"), mail);
+		Map<String, Object> out = new HashMap<>();
+		out.put("MUNSEO_ID", munseo);
+		out.put("ENV", a.get("ENV"));
+		out.put("STATUS_CD", st);
+		return out;
+	}
+
+	private static String munseo() {
+		return "EST" + LocalDateTime.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.ofPattern("yyMMddHHmmssSSS")) + ThreadLocalRandom.current().nextInt(100, 1000);
+	}
+
+	private static String mail(String email) {
+		String mail = s(email).trim();
+		if (mail.isEmpty()) throw new IllegalArgumentException("공급받는자 이메일이 없어 발급할 수 없습니다. 미리보기에서 이메일을 넣어 주세요.");
+		if (!mail.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) throw new IllegalArgumentException("공급받는자 이메일 형식을 확인해 주세요.");
+		if (mail.length() > 40) throw new IllegalArgumentException("세금계산서 이메일은 40자까지 보낼 수 있습니다. 더 짧은 주소를 넣어 주세요.");
+		return mail;
+	}
+
+	private void saveMail(Object partnerSq, String mail) {
+		Map<String, Object> q = new HashMap<>();
+		q.put("PARTNER_SQ", partnerSq);
+		q.put("TAX_EMAIL", mail);
+		mapper.updatePartnerTaxEmail(q);
+	}
+
+	/** 기록(WAIT)을 남긴 장을 보내고 결과를 반영한다. @return { SENT·REJ·WAIT, 안내 } */
+	private String[] post(Map<String, Object> h, JSONObject body) {
 		String st = "WAIT", msg = "홈택스빌 응답을 받지 못해 접수됐는지 확인하고 있습니다";
 		try {
-			JSONObject r = call(a.get("ENV"), "post", body);
+			JSONObject r = call(s(h.get("ENV_CD")), "post", body);
 			String code = s(r.get("code")).trim();
 			if ("0".equals(code)) {
 				st = "SENT";
@@ -270,21 +302,168 @@ public class HometaxBillService {
 			st = "REJ";
 			msg = "홈택스빌에 연결하지 못해 보내지 않았습니다. 잠시 뒤 다시 해 주세요.";
 		} catch (Exception e) { // 시간 초과 등: 접수됐을 수도 있다
-			System.out.println("HTB_ISSUE_UNKNOWN " + munseo + " " + e.getClass().getSimpleName());
+			System.out.println("HTB_ISSUE_UNKNOWN " + h.get("MUNSEO_ID") + " " + e.getClass().getSimpleName());
 		}
 		apply(h, st, null, msg);
-		if ("REJ".equals(st)) throw new IllegalArgumentException(msg);
-		if (saveEmail) {
-			Map<String, Object> q = new HashMap<>();
-			q.put("PARTNER_SQ", p.get("PARTNER_SQ"));
-			q.put("TAX_EMAIL", mail);
-			mapper.updatePartnerTaxEmail(q);
+		return new String[] { st, msg };
+	}
+
+	// ── 수정발급: 발급완료된 장을 홈택스빌에 저장된 내용 그대로 마이너스로 취소하고(N), 착오정정이면 지금 업체 정보로 새로 낸다(R) ──
+	private static final String FIX = "01", CANCEL = "04";
+
+	/** 살아 있는(실패하지 않은) 수정발급 기록 */
+	private List<Map<String, Object>> amends(String munseoId) {
+		List<Map<String, Object>> l = new ArrayList<>(mapper.selectAmends(munseoId));
+		l.removeIf(c -> failed(s(c.get("STATUS_CD"))));
+		return l;
+	}
+
+	/** 아직 안 나간 쪽: N 취소분, R 새 계산서. 한쪽이 실패했으면 그쪽만 다시 보낸다 */
+	private List<String> missing(String munseoId, String code) {
+		List<String> kinds = new ArrayList<>(FIX.equals(code) ? Arrays.asList("N", "R") : Arrays.asList("N"));
+		for (Map<String, Object> c : amends(munseoId)) {
+			if (!code.equals(s(c.get("MOD_CD")))) throw new IllegalArgumentException("이미 다른 사유로 수정발급한 계산서입니다.");
+			if ("WAIT".equals(s(c.get("STATUS_CD")))) throw new IllegalArgumentException("방금 보낸 수정발급이 홈택스빌에 접수됐는지 확인하고 있습니다. 「발급 내역」에서 결과를 본 뒤 다시 해 주세요.");
+			kinds.remove(((Number) c.get("SUPPLY_AMT")).longValue() < 0 ? "N" : "R");
 		}
+		if (kinds.isEmpty()) throw new IllegalArgumentException("이미 수정발급한 계산서입니다.");
+		return kinds;
+	}
+
+	/** 보낼 요청을 만든다(미리보기와 발급이 같이 쓴다). out: 당초 기록 REC, 종류별 요청 N·R, 알릴 것 WARN */
+	private Map<String, Object> amendBodies(String munseoId, String code, String mail, String writeDt, Predicate<String> hidden) throws Exception {
+		Map<String, Object> h = one(munseoId);
+		for (String k : s(h.get("KEYS_TXT")).split(",")) if (hidden.test(k)) throw new IllegalArgumentException("이 계산서는 볼 수 없습니다.");
+		if (!FIX.equals(code) && !CANCEL.equals(code)) throw new IllegalArgumentException("수정 사유를 골라 주세요.");
+		long supply = ((Number) h.get("SUPPLY_AMT")).longValue(), tax = ((Number) h.get("TAX_AMT")).longValue();
+		if (!"08".equals(s(h.get("STATUS_CD"))) || s(h.get("ISSUE_ID")).isEmpty() || supply <= 0) throw new IllegalArgumentException("국세청 승인까지 끝난 계산서만 수정발급할 수 있습니다.");
+		Map<String, String> a = auth();
+		if (!s(h.get("ENV_CD")).equals(a.get("ENV"))) throw new IllegalArgumentException("지금 발급 환경과 다른 환경에서 보낸 계산서라 수정발급할 수 없습니다.");
+		JSONObject r = call(a.get("ENV"), "getpkeyAll", req(a, munseoId));
+		if (r.get("taxdetailList") == null) throw new IllegalArgumentException("홈택스빌에서 당초 계산서를 찾지 못했습니다.");
+		Map<String, Object> d = doc(r);
+		List<Map<String, Object>> plus = new ArrayList<>(), minus = new ArrayList<>();
+		long sum = 0, taxSum = 0;
+		for (Object o : (List<?>) d.get("ITEMS")) {
+			Map<?, ?> it = (Map<?, ?>) o;
+			long amt = won(it.get("AMT")), t = won(it.get("TAX"));
+			sum += amt;
+			taxSum += t;
+			for (int sign : new int[] { 1, -1 }) {
+				Map<String, Object> n = new HashMap<>();
+				n.put("ITEM_NM", it.get("ITEM_NM"));
+				n.put("PERIOD", it.get("PERIOD"));
+				n.put("AMT", sign * amt);
+				n.put("TAX", sign * t);
+				(sign > 0 ? plus : minus).add(n);
+			}
+		}
+		if (sum != supply || taxSum != tax || won(d.get("SUPPLY")) != supply || won(d.get("TAX")) != tax) throw new IllegalArgumentException("홈택스빌에 저장된 금액이 우리 기록과 달라 수정발급할 수 없습니다. 홈택스빌에 확인해 주세요.");
+		LocalDate first = LocalDate.parse(s(d.get("WRITE_DT")), DateTimeFormatter.BASIC_ISO_DATE), wd = first; // 착오정정은 당초 작성일자 그대로
+		if (CANCEL.equals(code)) {
+			wd = PayCalc.date(writeDt);
+			if (wd == null || wd.isBefore(first) || wd.isAfter(LocalDate.now(ZoneId.of("Asia/Seoul")))) throw new IllegalArgumentException("계약 해제일은 당초 작성일자(" + first + ")부터 오늘까지의 날짜여야 합니다.");
+		}
+		String note = FIX.equals(code) ? "기재사항 착오정정" : "계약해제, 당초 작성일자 " + first, purpose = s(d.get("PURPOSE"));
 		Map<String, Object> out = new HashMap<>();
-		out.put("MUNSEO_ID", munseo);
-		out.put("ENV", a.get("ENV"));
-		out.put("STATUS_CD", st);
+		List<Map<String, Object>> warn = new ArrayList<>();
+		out.put("REC", h);
+		out.put("WARN", warn);
+		out.put("WRITE_DT", wd.toString());
+		out.put("FIRST_DT", first.toString());
+		@SuppressWarnings("unchecked")
+		Map<String, String> oldSup = new HashMap<>((Map<String, String>) (Map<?, ?>) (Map<?, ?>) d.get("SUPPLIER"));
+		@SuppressWarnings("unchecked")
+		Map<String, Object> oldP = new HashMap<>((Map<String, Object>) d.get("PARTNER"));
+		Map<String, Object> now = null;
+		for (Map<String, Object> x : mapper.selectPartnerTax()) if (s(x.get("PARTNER_SQ")).equals(s(h.get("PARTNER_SQ")))) now = new HashMap<>(x);
+		if (mail == null) mail = now == null ? s(oldP.get("TAX_EMAIL")) : s(now.get("TAX_EMAIL")).trim(); // 미리보기 처음 값
+		out.put("EMAIL", mail);
+		oldP.put("TAX_EMAIL", mail);
+		out.put("N", amendBody(request(a, "", oldSup, oldP, minus, wd, purpose, -supply, -tax), code, h, note));
+		if (FIX.equals(code)) {
+			if (now == null || !HometaxExcel.digits(s(now.get("BIZ_NO"))).equals(HometaxExcel.digits(s(oldP.get("BIZ_NO"))))) throw new IllegalArgumentException("거래처 사업자번호가 당초 계산서와 달라 착오정정으로 낼 수 없습니다. 매출/매입처 관리를 확인해 주세요.");
+			Map<String, String> sup = trade.supplier();
+			fit(warn, sup, SUP_FIT, "공급자");
+			fit(warn, now, PARTNER_FIT, "공급받는자");
+			now.put("TAX_EMAIL", mail);
+			out.put("R", amendBody(request(a, "", sup, now, plus, wd, purpose, supply, tax), code, h, note));
+		}
 		return out;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static JSONObject amendBody(JSONObject d, String code, Map<String, Object> h, String note) {
+		d.put("typecode1", "02"); // 02 수정세금계산서
+		d.put("modifytype", code);
+		d.put("originalissueid", h.get("ISSUE_ID"));
+		d.put("description", note);
+		return d;
+	}
+
+	public Map<String, Object> amendPreview(String munseoId, String code, String writeDt, Predicate<String> hidden) throws Exception {
+		List<String> kinds = missing(munseoId, code);
+		String today = LocalDate.now(ZoneId.of("Asia/Seoul")).toString();
+		Map<String, Object> b = amendBodies(munseoId, code, null, s(writeDt).isEmpty() ? today : writeDt, hidden), out = new HashMap<>();
+		List<Map<String, Object>> docs = new ArrayList<>();
+		for (String k : kinds) {
+			Map<String, Object> d = doc((JSONObject) b.get(k));
+			d.put("KIND", k);
+			docs.add(d);
+		}
+		out.put("DOCS", docs);
+		for (String k : new String[] { "REC", "WARN", "EMAIL", "WRITE_DT", "FIRST_DT" }) out.put(k, b.get(k));
+		out.put("TODAY", today);
+		return out;
+	}
+
+	/** 취소분을 먼저 보내고, 접수됐을 때만 새 계산서를 보낸다. 두 기록을 미리 남겨 두 번 나가지 않게 한다(중간에 끊기면 refresh 가 「접수 안 됨」으로 푼다) */
+	@SuppressWarnings("unchecked")
+	public Map<String, Object> amend(String munseoId, String code, String email, String writeDt, boolean saveEmail, String env, String loginId, Predicate<String> hidden) throws Exception {
+		String mail = mail(email);
+		Map<String, Object> b = amendBodies(munseoId, code, mail, writeDt, hidden), o = (Map<String, Object>) b.get("REC");
+		if (!s(o.get("ENV_CD")).equals(env)) throw new IllegalArgumentException("발급 환경(테스트·운영)이 바뀌었습니다: 화면을 새로 고친 뒤 다시 해 주세요.");
+		Map<String, Map<String, Object>> hs = new java.util.LinkedHashMap<>();
+		synchronized (this) {
+			for (String k : missing(munseoId, code)) {
+				JSONObject body = (JSONObject) b.get(k);
+				Map<String, Object> h = new HashMap<>();
+				for (String c : new String[] { "YM", "PARTNER_SQ", "INV_NO", "KEYS_TXT", "ENV_CD" }) h.put(c, o.get(c));
+				h.put("MUNSEO_ID", munseo());
+				h.put("WRITE_DT", b.get("WRITE_DT"));
+				h.put("SUPPLY_AMT", won(body.get("chargetotal")));
+				h.put("TAX_AMT", won(body.get("taxtotal")));
+				h.put("STATUS_CD", "WAIT");
+				h.put("REQ_EMPLY_ID", loginId);
+				h.put("MOD_CD", code);
+				h.put("ORIG_ID", munseoId);
+				body.put("homemunseo_id", h.get("MUNSEO_ID"));
+				mapper.insertIssueH(h);
+				hs.put(k, h);
+			}
+		}
+		List<String> sent = new ArrayList<>();
+		String st = "SENT", msg = "";
+		for (Map.Entry<String, Map<String, Object>> e : hs.entrySet()) {
+			if (!"SENT".equals(st)) {
+				apply(e.getValue(), "REJ", null, "취소분이 접수되지 않아 새 계산서는 보내지 않았습니다.");
+				continue;
+			}
+			String[] res = post(e.getValue(), (JSONObject) b.get(e.getKey()));
+			st = res[0];
+			msg = res[1];
+			if ("SENT".equals(st)) sent.add(e.getKey());
+		}
+		if ("REJ".equals(st) && sent.isEmpty()) throw new IllegalArgumentException(msg);
+		if (saveEmail) saveMail(o.get("PARTNER_SQ"), mail);
+		Map<String, Object> out = new HashMap<>();
+		out.put("STATUS_CD", st);
+		out.put("MSG", msg);
+		return out;
+	}
+
+	private static long won(Object v) {
+		return new java.math.BigDecimal(s(v).trim()).longValueExact();
 	}
 
 	/** 홈택스빌 정발행 요청(예제 RestApiSample_post 와 같은 칸). 칸 길이는 preview 의 fit 이 이미 맞췄다. 청구(02)면 외상미수금, 영수(01)면 현금에 합계 */
@@ -426,7 +605,9 @@ public class HometaxBillService {
 		u.put("STATUS_CD", st);
 		u.put("ISSUE_ID", issueId);
 		u.put("MSG", msg.length() > 500 ? msg.substring(0, 500) : msg);
-		if (mapper.updateIssueH(u) != 1 || !failed(st) || !"PROD".equals(s(h.get("ENV_CD")))) return;
+		if (mapper.updateIssueH(u) != 1 || !"PROD".equals(s(h.get("ENV_CD")))) return;
+		// 잠금을 푸는 때: 발급이 실패했거나, 계약해제 취소가 국세청까지 끝났을 때. 수정발급이 실패한 것은 당초 계산서가 살아 있어 그대로 둔다
+		if (s(h.get("MOD_CD")).isEmpty() ? !failed(st) : !CANCEL.equals(h.get("MOD_CD")) || !"08".equals(st)) return;
 		String[] keys = s(h.get("KEYS_TXT")).split(",");
 		trade.issue("SALE", s(h.get("YM")), keys, false, new HashSet<>(Arrays.asList(keys)));
 	}
@@ -450,6 +631,7 @@ public class HometaxBillService {
 		Map<String, Object> out = new HashMap<>();
 		out.put("REC", h);
 		out.put("DOC", r.get("taxdetailList") == null ? null : doc(r));
+		out.put("AMENDS", amends(munseoId));
 		return out;
 	}
 
@@ -465,7 +647,7 @@ public class HometaxBillService {
 
 	/** getpkeyAll 응답에서 화면에 쓰는 칸만 고른다(응답에 인증키가 들어 있어 통째로 내보내지 않는다). 칸 이름은 preview 와 같다 */
 	static Map<String, Object> doc(JSONObject r) {
-		Map<String, Object> out = pick(r, "SUPPLY", "chargetotal", "TAX", "taxtotal", "TOTAL", "grandtotal", "CASH", "cash", "DUE", "uncollected", "WRITE_DT", "issuedate", "PURPOSE", "purposetype", "SEND_DT", "senddate");
+		Map<String, Object> out = pick(r, "SUPPLY", "chargetotal", "TAX", "taxtotal", "TOTAL", "grandtotal", "CASH", "cash", "DUE", "uncollected", "WRITE_DT", "issuedate", "PURPOSE", "purposetype", "SEND_DT", "senddate", "MOD_CD", "modifytype", "NOTE", "description", "ORIG_ISSUE_ID", "originalissueid");
 		if (s(out.get("SEND_DT")).startsWith("1900")) out.put("SEND_DT", ""); // 아직 국세청에 안 보냄
 		out.put("SUPPLIER", pick(r, "BIZ_NO", "ir_companynumber", "NM", "ir_companyname", "CEO", "ir_ceoname", "ADDR", "ir_companyaddress", "TYPE", "ir_biztype", "ITEM", "ir_bizclassification", "EMAIL", "ir_email"));
 		out.put("PARTNER", pick(r, "BIZ_NO", "ie_companynumber", "PARTNER_NM", "ie_companyname", "CEO_NM", "ie_ceoname", "ADDR", "ie_companyaddress", "BIZ_TYPE", "ie_biztype", "BIZ_ITEM", "ie_bizclassification", "TAX_EMAIL", "ie_email1"));

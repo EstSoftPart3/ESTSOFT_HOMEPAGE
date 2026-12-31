@@ -329,7 +329,7 @@
 			lines = res.result.lines;
 			dropped = res.result.dropped || [];
 			htbByKey = { PROD: {}, TEST: {} };
-			(res.result.issues || []).forEach(function(h) { h.KEYS_TXT.split(',').forEach(function(k) { (htbByKey[h.ENV_CD] || {})[k] = h; }); }); // 보낸 순서대로라 뒤의 것이 최신
+			(res.result.issues || []).forEach(function(h) { if (h.MOD_CD && htbFailed(h)) return; h.KEYS_TXT.split(',').forEach(function(k) { (htbByKey[h.ENV_CD] || {})[k] = h; }); }); // 보낸 순서대로라 뒤의 것이 최신
 			tabOrder = (res.result.tabOrder || '').split('|').filter(Boolean);
 			partners = res.result.partners;
 			$('#typeList').empty().append(res.result.types.map(function(t) { return $('<option>').val(t); }));
@@ -833,13 +833,16 @@
 	var htbByKey = { PROD: {}, TEST: {} };
 	function htbOf(g, env) { return htbByKey[env || 'PROD'][g[0].KEY]; }
 	function htbFailed(h) { return h && ['09', '99', 'REJ'].indexOf(h.STATUS_CD) >= 0; }
+	// 수정발급으로 나간 장의 이름
+	function modName(h) { return h.MOD_CD === '04' ? '계약해제 취소' : h.MOD_CD ? (+h.SUPPLY_AMT < 0 ? '수정 취소분' : '수정발급') : ''; }
 	function htbPill(h) {
 		var st = htbSt(h);
-		return $('<span class="dp-pill">').addClass(h.ENV_CD === 'TEST' ? 'off' : st[0]).attr('title', st[2] + ' · ' + h.REQ_DT + ' 보냄').text((h.ENV_CD === 'TEST' ? '🧪 테스트 ' : '') + st[1] + (h.ISSUE_ID ? ' · 승인번호 ' + h.ISSUE_ID : '') + (htbFailed(h) && h.MSG ? ' · ' + h.MSG : ''));
+		return $('<span class="dp-pill">').addClass(h.ENV_CD === 'TEST' ? 'off' : st[0]).attr('title', st[2] + ' · ' + h.REQ_DT + ' 보냄').text((h.ENV_CD === 'TEST' ? '🧪 테스트 ' : '') + (modName(h) ? modName(h) + ' · ' : '') + st[1] + (h.ISSUE_ID ? ' · 승인번호 ' + h.ISSUE_ID : '') + (htbFailed(h) && h.MSG ? ' · ' + h.MSG : ''));
 	}
 
 	function ivEsc(v) { return $('<div>').text(v == null ? '' : String(v)).html(); }
 	// 홈택스 계산서와 같은 표(미리보기와 발급 내역이 같이 쓴다). v.no·mail·wd·purpose 는 HTML, 나머지는 값
+	var MOD_NM = { '01': '기재사항 착오정정', '04': '계약의 해제' };
 	function ivDoc(v) {
 		var esc = ivEsc, S = v.S, P = v.P;
 		var biz = function(n) { return esc(n).replace(/^(\d{3})(\d{2})(\d{5})$/, '$1-$2-$3'); };
@@ -857,11 +860,11 @@
 		});
 		while (rows.length < 4) rows.push('<tr>' + '<td>&nbsp;</td>'.repeat(9) + '</tr>');
 		return '<div class="table-responsive" style="max-height:none"><div class="iv-doc">'
-			+ '<table class="iv red"><colgroup><col><col style="width:110px"><col style="width:36%"></colgroup><tr><td class="iv-title">전 자 세 금 계 산 서</td><th>승인번호</th><td class="c">' + v.no + '</td></tr></table>'
+			+ '<table class="iv red"><colgroup><col><col style="width:110px"><col style="width:36%"></colgroup><tr><td class="iv-title">' + (v.MOD_CD ? '수 정 ' : '') + '전 자 세 금 계 산 서</td><th>승인번호</th><td class="c">' + v.no + '</td></tr></table>'
 			+ '<div class="iv-two">' + party('red', '공급자', S.BIZ_NO, S.NM, S.CEO, S.ADDR, S.TYPE, S.ITEM, esc(S.EMAIL))
 			+ party('blue', '공급받는자', P.BIZ_NO, P.PARTNER_NM, P.CEO_NM, P.ADDR, P.BIZ_TYPE, P.BIZ_ITEM, v.mail) + '</div>'
 			+ '<table class="iv blue"><colgroup><col style="width:150px"><col style="width:19%"><col style="width:19%"><col><col></colgroup><tr><th>작성일자</th><th>공급가액</th><th>세액</th><th>수정사유</th><th>비고</th></tr>'
-			+ '<tr><td class="c">' + v.wd + '</td><td class="r">' + dpWon(v.SUPPLY) + '</td><td class="r">' + dpWon(v.TAX) + '</td><td></td><td></td></tr></table>'
+			+ '<tr><td class="c">' + v.wd + '</td><td class="r">' + dpWon(v.SUPPLY) + '</td><td class="r">' + dpWon(v.TAX) + '</td><td class="c">' + esc(MOD_NM[v.MOD_CD] || '') + '</td><td>' + esc(v.NOTE) + '</td></tr></table>'
 			+ '<table class="iv blue"><colgroup><col style="width:34px"><col style="width:34px"><col><col style="width:100px"><col style="width:44px"><col style="width:70px"><col style="width:110px"><col style="width:100px"><col style="width:70px"></colgroup>'
 			+ '<tr><th>월</th><th>일</th><th>품목</th><th>규격</th><th>수량</th><th>단가</th><th>공급가액</th><th>세액</th><th>비고</th></tr>' + rows.join('') + '</table>'
 			+ '<table class="iv blue"><colgroup><col span="5" style="width:15%"><col></colgroup><tr><th>합계금액</th><th>현금</th><th>수표</th><th>어음</th><th>외상미수금</th>'
@@ -972,6 +975,12 @@
 			open();
 		});
 	}
+	// 홈택스빌에 저장된(또는 보낼) 내용으로 계산서를 그린다
+	function ivStored(D, no, mail, wd) {
+		return ivDoc({ no: no, S: D.SUPPLIER, P: D.PARTNER, SUPPLY: D.SUPPLY, TAX: D.TAX, TOTAL: D.TOTAL, CASH: D.CASH, DUE: D.DUE, mail: mail, MOD_CD: D.MOD_CD, NOTE: D.NOTE,
+			wd: wd || ivEsc(D.WRITE_DT.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')), purpose: D.PURPOSE === '01' ? '<b>영수</b>' : '<b>청구</b>',
+			ITEMS: D.ITEMS.map(function(it) { return $.extend({}, it, { QTY: it.QTY === '' ? '' : +it.QTY }); }) });
+	}
 	// 한 장: 홈택스빌에 저장된 그대로
 	function openIssueDoc(id) {
 		hrPost('/admin/trade/sale/htbIssueDetailData.do', { MUNSEO_ID: id }, function(res) {
@@ -981,11 +990,56 @@
 			var info = '<div class="mb-2"><span class="dp-pill ' + st[0] + '">' + esc(st[1]) + '</span> ' + esc(st[2]) + (htbFailed(h) && h.MSG ? '<div class="text-danger">사유: ' + esc(h.MSG) + '</div>' : '')
 				+ '<div class="small text-muted mt-1">보낸 때 ' + esc(h.REQ_DT) + ' (' + esc(h.REQ_NM) + ') · 국세청 전송 ' + (D && D.SEND_DT ? esc(D.SEND_DT.slice(0, 16)) : '아직 없음') + (h.CHK_DT ? ' · 상태 확인 ' + esc(h.CHK_DT) : '') + '</div>'
 				+ (D && (+D.SUPPLY !== +h.SUPPLY_AMT || +D.TAX !== +h.TAX_AMT) ? '<div class="text-danger font-weight-bold">⚠ 우리가 보낸 금액(공급가액 ' + dpWon(h.SUPPLY_AMT) + ' · 세액 ' + dpWon(h.TAX_AMT) + ')과 다릅니다. 홈택스빌에 확인해 주세요.</div>' : '') + '</div>';
-			bootbox.dialog({ title: (h.ENV_CD === 'TEST' ? '🧪 테스트 · ' : '') + esc(h.PARTNER_NM || '(삭제된 거래처)') + ' · 계산서 ' + h.INV_NO, size: 'xl', message: info + (D ? ivDoc({
-				no: esc(h.ISSUE_ID || '아직 없음'), S: D.SUPPLIER, P: D.PARTNER, SUPPLY: D.SUPPLY, TAX: D.TAX, TOTAL: D.TOTAL, CASH: D.CASH, DUE: D.DUE, mail: esc(D.PARTNER.TAX_EMAIL),
-				wd: esc(D.WRITE_DT.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')), purpose: D.PURPOSE === '01' ? '<b>영수</b>' : '<b>청구</b>',
-				ITEMS: D.ITEMS.map(function(it) { return $.extend({}, it, { QTY: it.QTY === '' ? '' : +it.QTY }); }) }) : '<div class="text-muted py-4 text-center">홈택스빌에 저장된 계산서가 없습니다.</div>'),
-				buttons: { close: { label: '닫기', className: 'btn-outline-secondary' } } });
+			// 수정발급: 승인까지 끝난 장만. 착오정정에서 한쪽이 실패했으면 그쪽만 이어서 보낸다
+			var am = res.result.AMENDS, part = am.length === 1 && am[0].MOD_CD === '01', btns = { close: { label: '닫기', className: 'btn-outline-secondary' } };
+			if (am.length) info += '<div class="alert alert-' + (part ? 'danger' : 'secondary') + ' py-2 mb-2">' + (part ? '⚠ 수정발급이 한쪽만 나갔습니다. 「이어서 보내기」로 나머지를 보내 주세요.' : '이 계산서는 수정발급했습니다.')
+				+ am.map(function(c) { return '<div class="small">' + esc(modName(c) + ' ' + dpWon(c.SUPPLY_AMT) + ' · ' + htbSt(c)[1] + (c.ISSUE_ID ? ' · 승인번호 ' + c.ISSUE_ID : '')) + '</div>'; }).join('') + '</div>';
+			if (D && h.STATUS_CD === '08' && h.ISSUE_ID && +h.SUPPLY_AMT > 0 && (!am.length || part)) btns = { amend: { label: part ? '✎ 이어서 보내기' : '✎ 수정발급', className: 'btn-warning', callback: function() { openAmend(id, '01', part); } }, close: btns.close };
+			bootbox.dialog({ title: (h.ENV_CD === 'TEST' ? '🧪 테스트 · ' : '') + (modName(h) ? '✎ ' + modName(h) + ' · ' : '') + esc(h.PARTNER_NM || '(삭제된 거래처)') + ' · 계산서 ' + h.INV_NO, size: 'xl', message: info + (D ? ivStored(D, esc(h.ISSUE_ID || '아직 없음'), esc(D.PARTNER.TAX_EMAIL)) : '<div class="text-muted py-4 text-center">홈택스빌에 저장된 계산서가 없습니다.</div>'),
+				buttons: btns });
+		});
+	}
+	// 수정발급: 보낼 장(취소분·새 계산서)을 그대로 보이고, 이메일과 계약 해제일만 고친다
+	function openAmend(id, code, part) {
+		hrPost('/admin/trade/sale/htbAmendPreviewData.do', { MUNSEO_ID: id, MOD_CD: code }, function(res) {
+			var r = res.result, h = r.REC, esc = ivEsc, two = r.DOCS.length > 1;
+			var NM = { N: '취소분(마이너스) — 당초 계산서를 없던 것으로 합니다', R: '새 계산서 — 지금 저장된 업체 정보로 나갑니다' };
+			var msg = '<div id="amNo" class="alert alert-danger py-2 mb-2 d-none" role="status"></div><div class="d-flex flex-wrap align-items-end mb-2" style="gap:12px">'
+				+ '<div><label for="amCode" class="mb-0 small font-weight-bold">수정 사유</label><select id="amCode" class="form-control form-control-sm"' + (part ? ' disabled' : '') + '><option value="01">기재사항 착오정정 (취소분 + 새 계산서)</option><option value="04">계약의 해제 (취소분만)</option></select></div>'
+				+ (code === '04' ? '<div><label for="amWd" class="mb-0 small font-weight-bold">계약 해제일</label><input type="date" id="amWd" class="form-control form-control-sm" value="' + r.WRITE_DT + '" min="' + r.FIRST_DT + '" max="' + r.TODAY + '"></div>' : '')
+				+ '<div style="flex:1;min-width:220px"><label for="amMail" class="mb-0 small font-weight-bold">받는 이메일</label><input id="amMail" class="form-control form-control-sm" maxlength="40" value="' + esc(r.EMAIL).replace(/"/g, '&quot;') + '"></div>'
+				+ '<label class="mb-1 small"><input type="checkbox" id="amSave" checked> 거래처에도 저장</label></div>'
+				+ '<div class="small text-muted mb-2">당초 승인번호 ' + esc(h.ISSUE_ID) + ' · 작성일자 ' + esc(r.FIRST_DT) + '. ' + (code === '01' ? '금액·품목은 당초와 같게 나갑니다. 이메일·상호·주소 같은 업체 정보를 고칠 때 쓰세요.' : '취소가 국세청까지 끝나면 이 장의 잠금이 풀려 품목을 다시 묶어 발급할 수 있습니다.') + '</div>'
+				+ r.WARN.map(function(c) { return '<div class="text-warning">⚠ ' + esc(c.TEXT) + '</div>'; }).join('')
+				+ r.DOCS.map(function(D, i) { return '<h6 class="mt-3 font-weight-bold">' + (two ? '①②'.charAt(i) + ' ' : '') + NM[D.KIND] + '</h6>' + ivStored(D, '<span class="text-muted">발급 후 표시</span>', '<span class="am-mail"></span>', '<span class="am-wd"></span>'); }).join('');
+			var d = bootbox.dialog({ title: '✎ 수정발급 · ' + esc(h.PARTNER_NM || '') + ' · 계산서 ' + h.INV_NO, size: 'xl', message: msg, buttons: {
+				cancel: { label: '취소', className: 'btn-outline-secondary' },
+				ok: { label: '수정발급', className: 'btn-danger', callback: function() {
+					var data = { MUNSEO_ID: id, MOD_CD: code, EMAIL: $('#amMail').val(), WRITE_DT: $('#amWd').val() || '', SAVE_EMAIL: $('#amSave').prop('checked') ? 'Y' : 'N', ENV: h.ENV_CD };
+					bootbox.confirm((h.ENV_CD === 'TEST' ? '테스트로 ' : '국세청에 실제로 ') + r.DOCS.length + '장을 보냅니다(' + (two ? '취소분과 새 계산서' : r.DOCS[0].KIND === 'N' ? '취소분' : '새 계산서') + '). 보낸 계산서는 지울 수 없습니다. 보낼까요?', function(ok) {
+						if (!ok) return;
+						var $in = d.find('.modal-footer .btn-danger, #amCode, #amMail, #amWd').prop('disabled', true);
+						hrPost('/admin/trade/sale/htbAmendData.do', data, function(res) {
+							d.modal('hide');
+							if ($('#ilBody').length) $('#ilRefresh').click();
+							load();
+							if (res.result.STATUS_CD === 'SENT') toast('수정발급을 보냈습니다. 결과는 몇 분 안에 발급 내역에 보입니다');
+							else bootbox.alert(ivEsc(res.result.STATUS_CD === 'WAIT' ? '홈택스빌 응답이 늦어 접수됐는지 확인하고 있습니다. 15분 안에 「발급 내역」에서 결과를 보고, 빠진 장이 있으면 당초 계산서에서 이어서 보내 주세요.'
+								: '취소분은 나갔지만 새 계산서는 나가지 않았습니다. ' + res.result.MSG + ' 당초 계산서를 열어 「이어서 보내기」를 눌러 주세요.'));
+						}, function() { $in.prop('disabled', false); if (part) $('#amCode').prop('disabled', true); sync(); if ($('#ilBody').length) $('#ilRefresh').click(); });
+					});
+					return false;
+				} } } });
+			var sync = function() {
+				var m = $.trim($('#amMail').val()), wd = $('#amWd').length ? $('#amWd').val() : r.WRITE_DT, p = (wd || '').split('-');
+				var no = !m ? '받는 이메일이 없어' : !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m) ? '이메일 형식이 맞지 않아' : !wd ? '계약 해제일이 없어' : '';
+				$('#amNo').toggleClass('d-none', !no).text('🔒 ' + no + ' 수정발급할 수 없습니다');
+				d.find('.am-mail').text(m); d.find('.am-wd').text(wd); d.find('.iv-m').text(p[1] || ''); d.find('.iv-d').text(p[2] || '');
+				d.find('.modal-footer .btn-danger').prop('disabled', !!no);
+			};
+			$('#amCode').val(code).on('change', function() { var c = this.value; d.one('hidden.bs.modal', function() { openAmend(id, c, false); }).modal('hide'); });
+			d.on('input change', '#amMail, #amWd', sync);
+			sync();
 		});
 	}
 	function drawIssueList() {
@@ -1007,7 +1061,7 @@
 			sup += +h.SUPPLY_AMT; tax += +h.TAX_AMT;
 			var st = htbSt(h), nm = (h.PARTNER_NM || '(삭제된 거래처)') + ' · 계산서 ' + h.INV_NO;
 			$b.append($('<tr style="cursor:pointer">').on('click', function() { openIssueDoc(h.MUNSEO_ID); }).append($('<td>').text(h.REQ_DT), $('<td>').text(h.WRITE_DT),
-				$('<td>').append($('<button type="button" class="btn btn-sm btn-link p-0">').text(nm).attr('title', h.YM + ' 계산서 열기')),
+				$('<td>').append($('<button type="button" class="btn btn-sm btn-link p-0">').text(nm).attr('title', h.YM + ' 계산서 열기'), modName(h) ? $('<span class="dp-pill off ml-1">').text('✎ ' + modName(h)) : '', h.AMEND_CD ? $('<span class="dp-pill off ml-1">').text(h.AMEND_CD === '04' ? '해제됨' : '수정발급됨') : ''),
 				$('<td class="text-right">').text(h.ITEM_CNT + '줄'), $('<td class="text-right font-weight-bold">').text(dpWon(+h.SUPPLY_AMT + +h.TAX_AMT)).attr('title', '공급가액 ' + dpWon(h.SUPPLY_AMT) + ' · 세액 ' + dpWon(h.TAX_AMT)),
 				$('<td>').append($('<span class="dp-pill">').addClass(st[0]).text(st[1]).attr('title', st[2]), htbFailed(h) && h.MSG ? $('<div class="small text-danger text-truncate" style="max-width:260px">').text(h.MSG).attr('title', h.MSG) : ''),
 				$('<td>').text(h.ISSUE_ID || '—'), $('<td>').text(h.REQ_NM || '')));

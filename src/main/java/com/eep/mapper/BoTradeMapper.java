@@ -48,6 +48,7 @@ public interface BoTradeMapper {
 	public int updateIssueH(Map<String, Object> param);
 	public List<Map<String, Object>> selectPendingIssueH(Map<String, Object> q);
 	public List<Map<String, Object>> selectIssueH(String ym);
+	public List<Map<String, Object>> selectAmends(String munseoId);	//그 장을 당초로 한 수정발급 기록
 
 	public List<Map<String, Object>> selectIssueList(Map<String, Object> q);
 	public int updatePartnerTaxEmail(Map<String, Object> param);
