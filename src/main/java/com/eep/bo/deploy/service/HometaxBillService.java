@@ -158,7 +158,6 @@ public class HometaxBillService {
 		check(checks, HometaxExcel.digits(sup.get("BIZ_NO")).length() == 10 && !sup.get("NM").isEmpty() && !sup.get("CEO").isEmpty(), true, "공급자(우리 회사) 사업자번호·상호·대표자 — ⚙ 발급 설정");
 		check(checks, p != null, true, "공급받는자가 매출/매입처 관리에 등록된 거래처");
 		check(checks, p != null && HometaxExcel.digits(s(p.get("BIZ_NO"))).length() == 10 && !s(p.get("CEO_NM")).trim().isEmpty(), true, "공급받는자 사업자번호·대표자 — 매출/매입처 관리");
-		check(checks, p != null && !s(p.get("TAX_EMAIL")).trim().isEmpty(), false, "공급받는자 세금계산서 이메일(없으면 거래처로 메일이 가지 않음)");
 		boolean issued = false;
 		for (Map<String, Object> l : g) issued |= l.get("ISSUE_DT") != null;
 		check(checks, !issued, true, "아직 발급하지 않은 장(두 번 발급 막음)");
@@ -215,20 +214,20 @@ public class HometaxBillService {
 		if ("PROD".equals(env) && !Boolean.TRUE.equals(pv.get("CLOSED"))) throw new IllegalArgumentException(ym + " 투입현황 마감 전이라 발급할 수 없습니다. 투입현황에서 마감한 뒤 다시 해 주세요.");
 		@SuppressWarnings("unchecked")
 		Map<String, Object> p = (Map<String, Object>) pv.get("PARTNER");
-		String mail = s(email).trim();
-		if (!mail.isEmpty()) {
-			if (!mail.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+") || mail.length() > 100) throw new IllegalArgumentException("세금계산서 이메일을 확인해 주세요.");
-			if (p != null) p.put("TAX_EMAIL", mail);
-		}
 		@SuppressWarnings("unchecked")
 		List<Map<String, Object>> checks = (List<Map<String, Object>>) pv.get("CHECKS");
 		for (Map<String, Object> c : checks) if (Boolean.TRUE.equals(c.get("BLOCK")) && !Boolean.TRUE.equals(c.get("OK"))) throw new IllegalArgumentException("발급할 수 없습니다: " + c.get("TEXT"));
+		// 이메일 없이는 테스트도 안 나간다. 저장된 주소로 대신 보내지 않고 화면에 보이던 값만 쓴다(12/31 사용자)
+		String mail = s(email).trim();
+		if (mail.isEmpty()) throw new IllegalArgumentException("공급받는자 이메일이 없어 발급할 수 없습니다. 미리보기에서 이메일을 넣어 주세요.");
+		if (!mail.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) throw new IllegalArgumentException("공급받는자 이메일 형식을 확인해 주세요.");
+		if (mail.length() > 40) throw new IllegalArgumentException("세금계산서 이메일은 40자까지 보낼 수 있습니다. 더 짧은 주소를 넣어 주세요.");
+		p.put("TAX_EMAIL", mail);
 		LocalDate wd = PayCalc.date(writeDt);
 		YearMonth m = BoTradeService.month(ym);
 		if (wd == null || !YearMonth.from(wd).equals(m)) throw new IllegalArgumentException("작성일자는 " + ym + " 안의 날짜여야 합니다.");
 		if (wd.isAfter(LocalDate.now(ZoneId.of("Asia/Seoul")))) throw new IllegalArgumentException("작성일자는 오늘 이후로 할 수 없습니다: 오늘이나 그 전 날짜를 골라 주세요.");
 		if (!"01".equals(purpose) && !"02".equals(purpose)) throw new IllegalArgumentException("영수/청구를 골라 주세요.");
-		if (s(p.get("TAX_EMAIL")).trim().length() > 40) throw new IllegalArgumentException("세금계산서 이메일은 40자까지 보낼 수 있습니다. 더 짧은 주소를 넣어 주세요.");
 		Map<String, String> a = auth();
 		String munseo = "EST" + LocalDateTime.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.ofPattern("yyMMddHHmmssSSS")) + ThreadLocalRandom.current().nextInt(100, 1000);
 		@SuppressWarnings("unchecked")
@@ -275,7 +274,7 @@ public class HometaxBillService {
 		}
 		apply(h, st, null, msg);
 		if ("REJ".equals(st)) throw new IllegalArgumentException(msg);
-		if (saveEmail && !mail.isEmpty() && p != null) {
+		if (saveEmail) {
 			Map<String, Object> q = new HashMap<>();
 			q.put("PARTNER_SQ", p.get("PARTNER_SQ"));
 			q.put("TAX_EMAIL", mail);

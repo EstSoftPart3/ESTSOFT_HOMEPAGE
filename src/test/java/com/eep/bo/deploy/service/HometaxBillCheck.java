@@ -107,17 +107,23 @@ public class HometaxBillCheck {
 			}
 		});
 		String[] keys = { "D:1" };
+		String[] mail = { "bill@example.com" };
 		java.util.concurrent.Callable<String> go = () -> {
 			List<Map<String, Object>> v = new ArrayList<>();
 			v.add(map("KEY", "D:1", "PARTNER_SQ", 1, "PARTNER_NM", "가나다", "INV_NO", 1, "SORT_NO", 1, "ITEM_NM", "용역", "AMT", 1000L));
 			try {
-				return (String) svc.issue(ym, keys, today, "02", "", false, env[0], "u", v).get("STATUS_CD");
+				return (String) svc.issue(ym, keys, today, "02", mail[0], false, env[0], "u", v).get("STATUS_CD");
 			} catch (IllegalArgumentException e) {
 				return e.getMessage();
 			}
 		};
 		check(go.call().contains("투입현황 마감") && sent.isEmpty() && hist.isEmpty() && locks.isEmpty(), "투입현황 마감 전에는 운영 발급 안 나감");
 		closed[0] = true;
+		mail[0] = " ";
+		check(go.call().contains("이메일이 없어") && sent.isEmpty() && hist.isEmpty() && locks.isEmpty(), "이메일을 비우면 거래처에 저장돼 있어도 안 나감");
+		mail[0] = "bill@";
+		check(go.call().contains("이메일 형식") && sent.isEmpty() && hist.isEmpty(), "이메일 형식이 틀리면 안 나감");
+		mail[0] = "bill@example.com";
 		// 응답이 끊김 → 기록·잠금이 남고 다시 눌러도 안 나간다
 		reply[0] = new java.net.SocketTimeoutException();
 		check("WAIT".equals(go.call()) && sent.size() == 1 && locks.toString().equals("[true]"), "응답 끊김: 확인 중으로 남기고 잠금");

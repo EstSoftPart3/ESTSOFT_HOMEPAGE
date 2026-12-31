@@ -879,14 +879,15 @@
 			var mon = +ymNow().slice(5, 7) + '월', lock = !r.CLOSED ? '마감 전' : !prod ? '테스트 설정' : '';
 			var h = (!lock ? '' : '<div class="alert alert-danger py-2 mb-2" role="status"><b style="font-size:16px">🔒 ' + (r.CLOSED ? '발급 설정이 「테스트」라 발급할 수 없습니다' : mon + ' 투입현황 마감 전이라 발급할 수 없습니다') + '</b><div class="small">'
 				+ (r.CLOSED ? '' : '투입현황에서 ' + mon + '을 마감한 뒤 발급해 주세요. ') + (prod ? '' : '⚙ 발급 설정에서 환경을 운영으로 바꿔야 해요. 지금은 「테스트 발급」만 할 수 있어요.') + '</div></div>')
+				+ '<div id="htbNoMail" class="alert alert-danger py-2 mb-2 d-none" role="status"><b style="font-size:16px"></b><div class="small">아래 공급받는자의 이메일 칸에 받을 주소를 넣으면 바로 풀려요.</div></div>'
 				+ ivDoc({ no: '<span class="text-muted">발급 후 표시</span>', S: S, P: $.extend({ PARTNER_NM: r.PARTNER_NM }, P), SUPPLY: r.SUPPLY, TAX: r.TAX, TOTAL: r.SUPPLY + r.TAX,
 				ITEMS: r.ITEMS.map(function(it) { return $.extend({ QTY: r.QTY, PRICE: r.PRICE }, it); }),
-				mail: '<input id="htbMail" class="form-control form-control-sm" maxlength="40" aria-label="세금계산서 이메일" placeholder="세금계산서 이메일" value="' + esc(P.TAX_EMAIL).replace(/"/g, '&quot;') + '"' + (P.TAX_EMAIL ? '' : ' style="border-color:#c62828"') + '>'
+				mail: '<input id="htbMail" class="form-control form-control-sm" maxlength="40" aria-label="세금계산서 이메일" placeholder="세금계산서 이메일" value="' + esc(P.TAX_EMAIL).replace(/"/g, '&quot;') + '">'
 					+ '<label class="mb-0 small"><input type="checkbox" id="htbSaveMail" checked> 거래처에도 저장</label>',
 				wd: '<input type="date" id="htbWd" class="form-control form-control-sm" aria-label="작성일자" value="' + r.WRITE_DT + '" max="' + r.TODAY + '">',
 				purpose: '<select id="htbPurpose" class="form-control form-control-sm d-inline-block" style="width:auto" aria-label="영수/청구"><option value="02">청구</option><option value="01">영수</option></select>' })
 				+ (bad.length ? '<ul class="list-unstyled mt-2 mb-0">' + bad.map(function(c) { return '<li class="' + (c.BLOCK ? 'text-danger font-weight-bold' : 'text-warning') + '">' + (c.BLOCK ? '❌ ' : '⚠ ') + esc(c.TEXT) + '</li>'; }).join('') + '</ul>'
-					: '<div class="text-success small mt-2">✅ 발급 전 점검 ' + r.CHECKS.length + '가지를 모두 통과했습니다</div>');
+					: '<div class="text-success small mt-2 htb-pass">✅ 발급 전 점검 ' + r.CHECKS.length + '가지를 모두 통과했습니다</div>');
 			var send = function() {
 				if (block) { bootbox.alert('❌ 항목을 먼저 해결해 주세요.'); return false; }
 				var data = { YM: ymNow(), KEY: keys, WRITE_DT: $('#htbWd').val(), PURPOSE: $('#htbPurpose').val(), EMAIL: $('#htbMail').val(), SAVE_EMAIL: $('#htbSaveMail').prop('checked') ? 'Y' : 'N', ENV: r.ENV };
@@ -894,21 +895,32 @@
 					if (!ok) return;
 					// 답이 올 때까지 두 번 누르지 못하게
 					var $btn = d.find('.modal-footer .btn-success, .modal-footer .btn-danger').filter(':enabled').prop('disabled', true).text('보내는 중…');
+						$('#htbMail').prop('disabled', true);
 					hrPost('/admin/trade/sale/htbIssueData.do', $.param(data, true), function(res) {
 						d.modal('hide');
 						load();
 						if (res.result.STATUS_CD === 'WAIT') bootbox.alert('홈택스빌 응답이 늦어 접수됐는지 확인하고 있습니다. 다시 보내지 말고 「🧾 발급 내역」에서 결과를 확인해 주세요. 15분 안에 접수 여부가 표시됩니다.');
 						else toast('보냈습니다. 결과는 몇 분 안에 꼬리표로 보입니다');
-					}, function() { $btn.prop('disabled', false).text(prod ? '발급' : '테스트 발급'); load(); });
+					}, function() { $btn.text('테스트 발급'); $('#htbMail').prop('disabled', false); mailSync(); load(); });
 				});
 				return false;
 			};
 			var d = bootbox.dialog({ title: esc(pnm[p]) + ' · 계산서 ' + r.INV_NO + ' 미리보기', message: h, size: 'xl', buttons: {
 				cancel: { label: '취소', className: 'btn-outline-secondary' },
 				test: { label: '테스트 발급', className: 'btn-success', callback: send },
-				ok: { label: lock ? '🔒 발급 불가 · ' + lock : '발급', className: lock ? 'btn-secondary' : 'btn-danger', callback: send } } });
-			if (prod) d.find('.modal-footer .btn-success').prop('disabled', true);
-			if (lock) d.find('.modal-footer .btn-secondary').prop('disabled', true).css('cursor', 'not-allowed');
+				ok: { label: '발급', className: 'btn-danger', callback: send } } });
+			// 이메일이 없거나 틀리면 운영·테스트 모두 잠그고, 고치면 바로 푼다
+			var $test = d.find('.modal-footer .btn-success'), $ok = d.find('.modal-footer').find('.btn-secondary, .btn-danger');
+			var mailSync = function() {
+				var v = $.trim($('#htbMail').val()), no = !v ? '이메일 없음' : /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? '' : '이메일 확인', why = lock || no;
+				$('#htbNoMail').toggleClass('d-none', !no).find('b').text('🔒 공급받는자 ' + (v ? '이메일 형식이 맞지 않아' : '이메일이 없어') + ' 발급할 수 없습니다');
+				$('#htbMail').css('border-color', no ? '#c62828' : '');
+				d.find('.htb-pass').toggleClass('d-none', !!no);
+				$test.prop('disabled', prod || !!no);
+				$ok.prop('disabled', !!why).text(why ? '🔒 발급 불가 · ' + why : '발급').toggleClass('btn-secondary', !!why).toggleClass('btn-danger', !why).css('cursor', why ? 'not-allowed' : '');
+			};
+			d.on('input change', '#htbMail', mailSync);
+			mailSync();
 			var sync = function() {
 				var dt = ($('#htbWd').val() || '').split('-'), due = $('#htbPurpose').val() === '02', t = dpWon(r.SUPPLY + r.TAX);
 				d.find('.iv-m').text(dt[1] || ''); d.find('.iv-d').text(dt[2] || '');
